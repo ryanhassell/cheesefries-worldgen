@@ -313,8 +313,8 @@ public final class PuffyShapes {
      * A closed deck between the {@link DeckField}'s base and top. Its underside is blocky pillows: one per jittered 90-block
      * cell, 34 to 60 blocks in radius, with steep edges. Each pillow hangs 5 to 14 blocks below the level
      * {@code deckBase + 14}, and a slow wobble of ±4 blocks is added, so the underside lies between 4 blocks below and 18
-     * blocks above the field's base. The top is set by 45 blocks below the deck top, plus two slow wobbles, so thick patches
-     * (darker bases) and thin patches (paler bases) drift across the sky.
+     * blocks above the field's base. The top dips by up to 90 blocks. Scale the relief to the available depth so
+     * the two surfaces cannot cross on shallow sheets. Cloud-map coverage determines where the holes belong.
      *
      * <p>Deviation from the shared envelope: the candidate's pillow underside is kept as drawn, so this shape does not read
      * {@link DeckField#undersideY} or {@link DeckField#lumpDepth}. Consumers that assume the deck's lowest point is the field
@@ -361,14 +361,16 @@ public final class PuffyShapes {
                 }
             }
             double broad = 4 * Noise.value(seed + 1, x / 300.0, 0.3, z / 300.0);
-            return deckBase + 14 - hang + broad;
+            return deckBase + (14 - hang + broad) * Math.min(1, (topY - deckBase) / 40);
         }
 
         @Override
         public double sdf(double x, double y, double z) {
             double b = baseAt(x, z);
-            double t = topY - 45 - 32 * Noise.value(seed + 2, x / 420.0, 0.7, z / 420.0)
-                    - 13 * Noise.value(seed + 6, x / 160.0, 0.2, z / 160.0);
+            // Preserve a 16-block voxel and room for the fine noise on both sides when the slab permits.
+            double relief = Math.clamp((topY - b - 18) / 90, 0, 1);
+            double t = topY - relief * (45 + 32 * Noise.value(seed + 2, x / 420.0, 0.7, z / 420.0)
+                    + 13 * Noise.value(seed + 6, x / 160.0, 0.2, z / 160.0));
             return Math.min(y - b, t - y) + 0.7 * Noise.value(seed + 7, x / 5.0, y / 5.0, z / 5.0);
         }
     }

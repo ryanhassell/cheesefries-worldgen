@@ -291,7 +291,7 @@ public final class StyleBBackend implements CloudBackend {
         Matrix4f view = RenderSystem.getModelViewMatrixCopy();
         RenderSystem.bindDefaultUniforms(pass);
         pass.setPipeline(pipeline);
-        if (band != null) CloudPipelines.bindNoise(pass);
+        CloudPipelines.bindNoise(pass);
         pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
         pass.setIndexBuffer(indexBuffer, indices.type());
         long sent = 0;

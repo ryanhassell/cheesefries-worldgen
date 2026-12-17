@@ -15,8 +15,8 @@ layout(location = 1) flat in float faceHaze;
 layout(location = 2) flat in vec2 faceBand;
 layout(location = 3) in vec2 horizontalOffset;
 layout(location = 4) flat in float edgeEnd;
-#ifdef RWG_MOTTLE
 uniform sampler2D Sampler0;
+#ifdef RWG_MOTTLE
 layout(location = 5) in vec4 noiseUv;
 layout(location = 6) flat in int underside;
 #endif
@@ -25,10 +25,11 @@ layout(location = 6) flat in int underside;
 layout(location = 0) out vec4 fragColor;
 #endif
 
-// Interleaved gradient noise (Jimenez 2014) of the integer pixel: a fixed, fine, blue-ish screen pattern in [0, 1). It does
-// not depend on the frame, so a fading face is a stable see-through screen door that thins out pixel by pixel.
+// Periodic blue-noise ranks in GB. Bodies, rims and both halves of a swap use the same stable pixel threshold.
+// The independent red channel still holds the moving underside lattice.
 float pixelNoise(vec2 fragCoord) {
-    return fract(52.9829189 * fract(dot(floor(fragCoord), vec2(0.06711056, 0.00583715))));
+    vec2 rank = texelFetch(Sampler0, ivec2(fragCoord) & ivec2(255), 0).gb;
+    return (dot(round(rank * 255.0), vec2(256.0, 1.0)) + 0.5) / 65536.0;
 }
 
 void main() {
@@ -39,9 +40,11 @@ void main() {
         discard;
     }
     // CL-9: the fade. A pixel outside the face's keep band [lo, hi) is dropped (per pixel, never per cell).
-    float n = pixelNoise(gl_FragCoord.xy);
-    if (n < faceBand.x || n >= faceBand.y) {
-        discard;
+    if (faceBand.x > 0.0 || faceBand.y < 1.0) {
+        float n = pixelNoise(gl_FragCoord.xy);
+        if (n < faceBand.x || n >= faceBand.y) {
+            discard;
+        }
     }
     vec4 color = faceColor;
     #ifdef RWG_MOTTLE

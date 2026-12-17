@@ -31,11 +31,16 @@ public final class StormShadowRenderer {
     private static ClientLevel level;private static long built=Long.MIN_VALUE;private static List<Tile> tiles=List.of();private static RenderType type;
     private StormShadowRenderer() {}
 
+    static boolean due(long last, long now) {
+        // A first tick has no prior sample. Subtracting MIN_VALUE would wrap negative.
+        return last == Long.MIN_VALUE || now < last || now - last >= REBUILD_TICKS;
+    }
+
     static void tick(Air.State state,List<DistantStormLayout.Cue> source) {
         if(level!=state.level){level=state.level;built=Long.MIN_VALUE;tiles=List.of();}
         if(!CloudStyleRouter.owns()||!state.skyOpen||state.underwater||state.underground||!state.sunUp
-                ||state.sunY<=DistantStormCloudShadow.MIN_SUN){tiles=List.of();return;}
-        if(state.time-built<REBUILD_TICKS&&state.time>=built)return;
+                ||state.sunY<=DistantStormCloudShadow.MIN_SUN){built=Long.MIN_VALUE;tiles=List.of();return;}
+        if(!due(built,state.time))return;
         built=state.time;var samples=new LinkedHashMap<Long,Sample>();var pos=new BlockPos.MutableBlockPos();
         var receivers=new java.util.ArrayList<Receiver>();
         int x0=(int)Math.floor((state.x-RADIUS)/STEP)*STEP,z0=(int)Math.floor((state.z-RADIUS)/STEP)*STEP;

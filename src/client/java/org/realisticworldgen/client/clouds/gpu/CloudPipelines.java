@@ -87,6 +87,7 @@ public final class CloudPipelines {
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withBindGroupLayout(BindGroupLayouts.FOG)
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withBindGroupLayout(CLOUD_FRAME)
             .withVertexShader(id("core/rwg_cloud_mesh"))
             .withFragmentShader(id("core/rwg_cloud_mesh"))
@@ -100,7 +101,6 @@ public final class CloudPipelines {
      */
     public static final RenderPipeline MESH_OPAQUE = RenderPipeline.builder(MESH)
             .withShaderDefine("RWG_MOTTLE")
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withLocation(id("pipeline/cloud_mesh_opaque"))
             .withShaderDefine("RWG_OPAQUE")
             .withColorTargetState(ColorTargetState.DEFAULT)
@@ -115,7 +115,6 @@ public final class CloudPipelines {
      */
     public static final RenderPipeline MESH_EDGE = RenderPipeline.builder(MESH)
             .withShaderDefine("RWG_MOTTLE")
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withLocation(id("pipeline/cloud_mesh_edge"))
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
             .withDepthStencilState(DepthStencilState.DEFAULT)
@@ -138,6 +137,7 @@ public final class CloudPipelines {
                     .withVertexBinding(0, CLOUD_FACE)
                     .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
                     .withBindGroupLayout(BindGroupLayouts.FOG)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
                     .withBindGroupLayout(CLOUD_FRAME))
             .withDepthBoundsModifier(depthBounds -> depthBounds.withDepthStencilState(DepthStencilState.DEFAULT))
             .build();

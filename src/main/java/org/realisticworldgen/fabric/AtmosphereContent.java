@@ -163,6 +163,7 @@ public final class AtmosphereContent {
             "mob.squirrel.step","mob.woodpecker.alarm","mob.woodpecker.beg","mob.woodpecker.call","mob.woodpecker.death",
             "mob.woodpecker.drum","mob.woodpecker.hurt","mob.woodpecker.tap","vent.chimney.tick",
             "vent.field.rumble","vent.smoker.jet","water.catchment.rain","water.fall.behind","water.fall.gulp",
+            "water.cave.warning","water.cave.current",
             "water.fall.roar","water.fall.rush","water.fall.trickle","water.fall.under","water.pool.boom",
             "water.rapid.distant","water.rapid.riffle","water.rapid.roar","water.rapid.run","water.sea.boom",
             "water.surf.break","water.surf.cliff",

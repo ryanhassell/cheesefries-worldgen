@@ -1,11 +1,9 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import org.realisticworldgen.planet.FlashFloodTrigger;
@@ -280,7 +278,7 @@ public final class SlotCanyonFlood {
                 // The roar, before the water: heard while the front is still upstream and closing.
                 double ahead=here.along-front.front();
                 if(ahead>0&&ahead<HEARD&&front.peak()>0)
-                    level.playSound(null,player.blockPosition(),SoundEvents.WEATHER_RAIN,SoundSource.WEATHER,
+                    FloodEffects.roar(level,player.blockPosition(),
                             (float)(.25+.75*(1-ahead/HEARD)),.6F);
                 surge(level,canyons,player.getBlockX(),player.getBlockY(),player.getBlockZ(),age,storm.raining(),since,
                         FloodToggles.pushEnabled(level));
@@ -306,9 +304,8 @@ public final class SlotCanyonFlood {
             var flood=SlotCanyons.flood(column.canyon,column.along,age,raining,since);
             if(flood.level()<SHALLOWEST) continue;
             double top=surface(column,flood);
-            level.sendParticles(ParticleTypes.SPLASH,bx+.5,top,bz+.5,6,.35,.05,.35,.1);
-            level.sendParticles(ParticleTypes.BUBBLE_POP,bx+.5,top-.1,bz+.5,2,.3,.05,.3,.02);
-            if(flood.level()>1.5) level.sendParticles(ParticleTypes.CLOUD,bx+.5,top+.2,bz+.5,1,.3,.1,.3,.01);
+            FloodEffects.spray(level,bx,top,bz,6,.35);
+            FloodEffects.foam(level,bx,top,bz,flood.level()>1.5);
         }
         if(!pushing) return 0;
         int carried=0;
@@ -324,10 +321,7 @@ public final class SlotCanyonFlood {
             double[] down=downstream(canyons,column);
             double depth=Math.min(top-living.getY(),SlotCanyons.DEPTH_CAP);
             double push=Math.min(CARRY_MOST,CARRY*depth);
-            living.push(down[0]*push,.02,down[1]*push);
-            living.resetFallDistance();
-            living.clearFire();
-            if(living instanceof ServerPlayer) living.syncVelocity=true;
+            FloodEffects.carry(living,FloodEffects.along(down[0],down[1],push,.02),true);
             carried++;
             // And under it, drowning.
             if(living.getEyeY()<top&&!living.canBreatheUnderwater()) {

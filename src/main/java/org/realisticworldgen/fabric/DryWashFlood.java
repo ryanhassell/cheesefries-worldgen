@@ -1,11 +1,9 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -226,7 +224,7 @@ public final class DryWashFlood {
             nearest=d;roarLevel=lv;
         }
         float volume=DryWashSurge.roar(roarLevel,nearest);
-        if(volume>0) level.playSound(null,player.blockPosition(),SoundEvents.WEATHER_RAIN,SoundSource.WEATHER,volume,(float)DryWashSurge.ROAR_PITCH);
+        if(volume>0) FloodEffects.roar(level,player.blockPosition(),volume,(float)DryWashSurge.ROAR_PITCH);
         double flat=levelAt.at(px,pz);
         if(flat<DryWashSurge.SHALLOWEST&&volume<=0) return;
         // The spray: wash columns within SPLASH_REACH of the player.
@@ -237,7 +235,7 @@ public final class DryWashFlood {
             double lv=levelAt.at(bx,bz);
             if(lv<DryWashSurge.SHALLOWEST||!floods(model,desert,bx,bz)||!level.hasChunk(bx>>4,bz>>4)) continue;
             double top=floorY(level,bx,bz)+lv;
-            level.sendParticles(ParticleTypes.SPLASH,bx+.5,top,bz+.5,5,.3,.05,.3,.1);
+            FloodEffects.spray(level,bx,top,bz,5,.3);
         }
         if(!FloodToggles.pushEnabled(level)) return;
         var box=new AABB(px-REACH,player.getY()-8,pz-REACH,px+REACH+1,player.getY()+8,pz+REACH+1);
@@ -250,8 +248,7 @@ public final class DryWashFlood {
             double[] flow=flowOver(model,bx,bz,()->DryWashSurge.downhill((x,z)->heightAt(level,(int)x,(int)z),bx,bz));
             var push=DryWashSurge.carry(floods(model,desert,bx,bz),exempt,floor+lv,living.getY(),lv,flow);
             if(push==null) continue;
-            living.push(push[0],0,push[1]);
-            if(living instanceof ServerPlayer) living.syncVelocity=true;
+            FloodEffects.carry(living,FloodEffects.along(push[0],push[1],1,0),false);
         }
     }
 

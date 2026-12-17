@@ -453,6 +453,22 @@
     ],
     "subtitle": "subtitles.realistic_worldgen.water.fall.trickle"
   },
+  "water.cave.warning": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/water_cave_warning"
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.water.cave.warning"
+  },
+  "water.cave.current": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/water_cave_current"
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.water.cave.current"
+  },
   "water.fall.rush": {
     "sounds": [
       {

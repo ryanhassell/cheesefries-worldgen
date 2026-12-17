@@ -7,9 +7,9 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.fabric.Heights;
 
 /**
- * The level side of {@link GroundSnapshot} (task CR10): the highest free Y of a loaded client chunk, read the same way as
- * {@code LoadedCloudTerrain} (the motion-blocking, non-leaf heightmap). Render thread only. It never loads, promotes or
- * generates a chunk: an unloaded chunk is {@link GroundSnapshot.ChunkHeights#MISSING}.
+ * Read the highest free Y from the motion-blocking, non-leaf heightmap for {@link GroundSnapshot}.
+ * Runs on the render thread and never loads, promotes or generates chunks. Unloaded chunks return
+ * {@link GroundSnapshot.ChunkHeights#MISSING}.
  */
 public record LevelChunkHeights(ClientLevel level) implements GroundSnapshot.ChunkHeights {
     @Override

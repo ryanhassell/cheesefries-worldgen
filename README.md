@@ -12,6 +12,8 @@ World Generator also changes survival systems, including food saturation and bla
 
 Storms could vanish and reappear in a crowded sky as the nearest 64 changed. The new weather channel carries up to 128 storms and remembers each player's selection while storms stay in range. In a ten-minute simulation with up to 104 storms in range, the old channel dropped 18 visible storms. The new channel dropped zero.
 
+The cloud renderer no longer loads an unused hook into Minecraft’s private texture data.
+
 Use matching versions on the client and server. Earlier versions use a different channel and will miss weather updates.
 
 ## Weather compatibility in 0.4.2

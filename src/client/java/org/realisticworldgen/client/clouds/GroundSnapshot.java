@@ -10,7 +10,7 @@ import java.util.Map;
  * the ground without touching the level.
  *
  * <p>A snapshot is immutable. {@link #groundY} answers a world point with its chunk's highest free Y (the first air block
- * above the topmost motion-blocking, non-leaf block, as {@code LoadedCloudTerrain} reads it), or NaN when that chunk is
+ * above the topmost motion-blocking, non-leaf block, as {@link LevelChunkHeights} reads it), or NaN when that chunk is
  * outside the window or was not loaded. NaN is the "use your own default" value of {@link CloudSource#layers}.
  *
  * <p>Snapshots are made by a {@link Cache} on the render thread, which reads at most {@link Cache#CHUNKS_PER_CAPTURE}

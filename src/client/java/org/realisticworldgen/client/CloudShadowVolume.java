@@ -6,7 +6,7 @@ import org.realisticworldgen.client.clouds.ShadowMask;
  *  answered only by the shared {@link ShadowMask} ({@link #maskOpacity}, {@link #maskFirst}); the Wave-1 prism path was
  *  retired with {@code VolumetricCloudRenderer} (CR25). */
 final class CloudShadowVolume {
-    /** The largest ground-shadow opacity, the same cap as {@link CloudShadowProjection#opacity}. */
+    /** Largest ground-shadow opacity allowed by the shared mask. */
     static final double MASK_CAP = .82;
 
     record Hit(double x, double y, double z) {}

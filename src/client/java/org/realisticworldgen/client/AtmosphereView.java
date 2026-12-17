@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 
 /**
  * The client's live atmosphere (phase-2 plan P2-3): the Minecraft glue around the pure {@link AtmosphereTimeline}. It
- * receives the {@code atmosphere_window_v1} and {@code atmosphere_point_v1} packets (always, whatever the authority mode
+ * receives the {@code atmosphere_window_v2} and {@code atmosphere_point_v1} packets (always, whatever the authority mode
  * currently is: window packets can arrive before the authority packet on a flip), forgets on disconnect, on a dimension
  * change and on a new source id (the timeline), advances once per client tick with the camera and feet and the client
  * heightmap's ground, and publishes one immutable {@link AtmosphereNow} per tick, readable from any thread.

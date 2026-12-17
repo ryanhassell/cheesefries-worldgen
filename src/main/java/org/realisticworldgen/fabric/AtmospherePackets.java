@@ -29,7 +29,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * The server side of the live atmosphere's client feed (phase-2 plan P2-2, section 1): the {@code atmosphere_window_v1}
+ * The server side of the live atmosphere's client feed (phase-2 plan P2-2, section 1): the {@code atmosphere_window_v2}
  * packets (near window, far window, cells, systems, clock anchor) and the {@code atmosphere_point_v1} packets (clock
  * anchor, the four terrain-surface values at the player, the server's own sample there) for every player of a level whose
  * <em>effective authority is the atmosphere</em>. A level in legacy mode sends none of it, so legacy stays what it was.
@@ -45,9 +45,8 @@ import java.util.function.Predicate;
  * <p>Which levels are served is {@link AtmosphereGate#served}: every planet level whose engine has run. The older
  * {@link #setAuthorityGate} hook is kept only for the code that still installs it and no longer decides what this tick sends.
  *
- * <p><b>Format rule:</b> any layout change of the window or point packet bumps the channel name ({@code atmosphere_window_v2},
- * {@code atmosphere_point_v2}), so {@link ServerPlayNetworking#canSend} shields old clients. Nothing has shipped yet, so
- * the point packet of {@link WindowCodec} stayed {@code _v1} when it grew to 56 bytes.
+ * <p>The v2 window allows 128 storms. {@link ServerPlayNetworking#canSend} shields clients with the old 64-cell
+ * decoder. The header layout and the separate point channel remain unchanged.
  */
 public final class AtmospherePackets {
     private static final int MAX_PACKET = 16_384;
@@ -55,7 +54,7 @@ public final class AtmospherePackets {
     /** The window packet: the bytes {@link WindowCodec#encode} wrote. */
     public record Window(byte[] data) implements CustomPacketPayload {
         public static final Type<Window> TYPE =
-                new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atmosphere_window_v1"));
+                new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atmosphere_window_v2"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Window> CODEC = StreamCodec.of(
                 (b, p) -> b.writeByteArray(p.data), b -> new Window(b.readByteArray(MAX_PACKET)));
 
@@ -161,7 +160,7 @@ public final class AtmospherePackets {
                     var state = PLAYERS.computeIfAbsent(id, k -> new WindowSchedule.State());
                     var plan = WindowSchedule.plan(state, level.dimension().identifier().toString(), ahead.sourceId(),
                             ahead.step(), game, WindowSchedule.stagger(hash), player.getX(), player.getZ());
-                    if (plan.send()) sendFrames(player, snapshot, plan, clock);
+                    if (plan.send()) sendFrames(player, snapshot, state, plan, clock);
                 }
                 if (canPoint && WindowSchedule.pointDue(game, hash)) {
                     if (surface == null) surface = WeatherSampler.surfaceOf(generator.model());
@@ -215,8 +214,8 @@ public final class AtmospherePackets {
         PLAYERS.clear();
     }
 
-    private static void sendFrames(ServerPlayer player, AtmosphereService.AtmosphereSnapshot s, WindowSchedule.Plan plan,
-                                   WindowCodec.Clock clock) {
+    private static void sendFrames(ServerPlayer player, AtmosphereService.AtmosphereSnapshot s, WindowSchedule.State state,
+                                   WindowSchedule.Plan plan, WindowCodec.Clock clock) {
         WeatherFrame ahead = s.frameAhead();
         // The published triple, oldest first, one per distinct step of this source that the plan still needs.
         List<WeatherFrame> frames = new ArrayList<>(3);
@@ -227,9 +226,10 @@ public final class AtmospherePackets {
         frames.sort(java.util.Comparator.comparingLong(WeatherFrame::step));
         int cx = ahead.globalColumnOf(player.getX()), cz = ahead.globalRowOf(player.getZ());
         for (WeatherFrame f : frames) {
-            WeatherFrame near = WeatherFrame.packetWindow(f, cx, cz);
+            WeatherFrame near = state.packetWindow(f, cx, cz);
             FarWindow far = plan.far() ? FarWindow.of(f, cx, cz) : null;
             ServerPlayNetworking.send(player, new Window(WindowCodec.encode(near, far, clock)));
+            state.sentWindow(near);
         }
     }
 

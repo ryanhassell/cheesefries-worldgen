@@ -1,0 +1,78 @@
+package org.realisticworldgen.client;
+
+import com.google.gson.JsonParser;
+import net.minecraft.client.sounds.JOrbisAudioStream;
+import org.junit.jupiter.api.Test;
+
+import java.io.BufferedInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PenguinVoiceTests {
+    private static final Path ASSETS = Path.of("src/main/resources/assets/realistic_worldgen");
+    private static final List<String> EVENTS = List.of(
+            "mob.penguin.bray", "mob.emperor_penguin.trumpet",
+            "mob.penguin.chick.peep", "mob.emperor_penguin.chick.peep",
+            "mob.penguin.alarm", "mob.emperor_penguin.alarm",
+            "mob.penguin.hurt", "mob.emperor_penguin.hurt",
+            "mob.penguin.death", "mob.emperor_penguin.death",
+            "mob.penguin.step", "mob.penguin.slide");
+
+    @Test void penguinCallsFitTheirAnimationBeats() throws Exception {
+        var sounds = JsonParser.parseString(Files.readString(ASSETS.resolve("sounds.json"))).getAsJsonObject();
+        var lang = JsonParser.parseString(Files.readString(ASSETS.resolve("lang/en_us.json"))).getAsJsonObject();
+        var hashes = new HashSet<String>();
+        for (var event : EVENTS) {
+            var entry = sounds.getAsJsonObject(event);
+            String subtitle = "subtitles.realistic_worldgen." + event;
+            assertEquals(subtitle, entry.get("subtitle").getAsString());
+            assertFalse(lang.get(subtitle).getAsString().isBlank());
+            boolean movement = event.endsWith(".step") || event.endsWith(".slide");
+            var variants = entry.getAsJsonArray("sounds");
+            assertEquals(movement ? 1 : 3, variants.size(), event);
+            for (int i = 0; i < variants.size(); i++) {
+                var file = variants.get(i).getAsJsonObject();
+                String stem = "ambient/" + event.replace('.', '_') + (i == 0 ? "" : "_" + (i + 1));
+                assertEquals("realistic_worldgen:" + stem, file.get("name").getAsString());
+                assertFalse(file.get("stream").getAsBoolean(), stem);
+                var path = ASSETS.resolve("sounds/" + stem + ".ogg");
+                byte[] hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path));
+                assertTrue(hashes.add(HexFormat.of().formatHex(hash)), stem);
+                try (var stream = new JOrbisAudioStream(new BufferedInputStream(Files.newInputStream(path)))) {
+                    assertEquals(1, stream.getFormat().getChannels(), stem);
+                    assertEquals(32000F, stream.getFormat().getSampleRate(), stem);
+                    var meter = new Meter();
+                    while (stream.readChunk(meter::sample)) assertTrue(meter.count <= 32000, stem);
+                    assertTrue(meter.count >= 6400, stem);
+                    // Two display calls 18 ticks apart, or a begging chick every 12 ticks.
+                    double seconds = meter.count / 32000.0;
+                    if (event.endsWith(".bray")) assertTrue(seconds / .85 < .9, stem);
+                    if (event.endsWith(".trumpet")) assertTrue(seconds / .60 < .9, stem);
+                    if (event.endsWith(".peep")) assertTrue(seconds / .94 < .6, stem);
+                    double rms = Math.sqrt(meter.energy / meter.count);
+                    // Colony calls overlap. Keep both the average and transient levels low.
+                    assertTrue(rms > .02 && rms < .06, stem + " RMS " + rms);
+                    assertTrue(meter.peak < .27, stem + " peak " + meter.peak);
+                }
+            }
+        }
+        assertEquals(32, hashes.size());
+    }
+
+    private static final class Meter {
+        int count;
+        double energy, peak;
+
+        void sample(float v) {
+            count++;
+            energy += v * v;
+            peak = Math.max(peak, Math.abs(v));
+        }
+    }
+}

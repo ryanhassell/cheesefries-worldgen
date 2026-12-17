@@ -129,6 +129,8 @@ public final class AtmosphereContent {
             "mob.otter.death","mob.otter.hurt","mob.otter.knock","mob.otter.squeak","mob.pangolin.curl",
             "mob.pangolin.death","mob.pangolin.dig","mob.pangolin.hiss","mob.pangolin.hurt","mob.pangolin.snuffle",
             "mob.pangolin.step","mob.penguin.alarm","mob.penguin.bray","mob.penguin.death",
+            "mob.penguin.chick.peep","mob.emperor_penguin.chick.peep","mob.emperor_penguin.trumpet",
+            "mob.emperor_penguin.alarm","mob.emperor_penguin.hurt","mob.emperor_penguin.death",
             "mob.penguin.hurt","mob.penguin.slide","mob.penguin.step","mob.reindeer.death","mob.reindeer.grunt",
             "mob.reindeer.hurt","mob.reindeer.snort","mob.reindeer.step","mob.walrus.bellow","mob.walrus.death",
             "mob.walrus.grumble","mob.walrus.heap","mob.walrus.heave","mob.walrus.hurt","mob.walrus.root",

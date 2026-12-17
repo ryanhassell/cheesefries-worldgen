@@ -778,6 +778,14 @@
       {
         "name": "realistic_worldgen:ambient/mob_penguin_bray",
         "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_bray_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_bray_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.mob.penguin.bray"
@@ -795,6 +803,14 @@
     "sounds": [
       {
         "name": "realistic_worldgen:ambient/mob_penguin_death",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_death_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_death_3",
         "stream": false
       }
     ],
@@ -1787,6 +1803,14 @@
       {
         "name": "realistic_worldgen:ambient/mob_penguin_alarm",
         "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_alarm_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_alarm_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.mob.penguin.alarm"
@@ -1795,6 +1819,14 @@
     "sounds": [
       {
         "name": "realistic_worldgen:ambient/mob_penguin_hurt",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_hurt_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_hurt_3",
         "stream": false
       }
     ],
@@ -3310,5 +3342,107 @@
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.mob.giant_anteater.pup.squeak"
+  },
+  "mob.penguin.chick.peep": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_chick_peep",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_chick_peep_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_penguin_chick_peep_3",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.mob.penguin.chick.peep"
+  },
+  "mob.emperor_penguin.trumpet": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_trumpet",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_trumpet_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_trumpet_3",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.mob.emperor_penguin.trumpet"
+  },
+  "mob.emperor_penguin.alarm": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_alarm",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_alarm_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_alarm_3",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.mob.emperor_penguin.alarm"
+  },
+  "mob.emperor_penguin.chick.peep": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_chick_peep",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_chick_peep_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_chick_peep_3",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.mob.emperor_penguin.chick.peep"
+  },
+  "mob.emperor_penguin.hurt": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_hurt",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_hurt_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_hurt_3",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.mob.emperor_penguin.hurt"
+  },
+  "mob.emperor_penguin.death": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_death",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_death_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/mob_emperor_penguin_death_3",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.mob.emperor_penguin.death"
   }
 }

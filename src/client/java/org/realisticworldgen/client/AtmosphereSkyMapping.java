@@ -40,8 +40,8 @@ public final class AtmosphereSkyMapping {
     }
 
     /**
-     * Whether {@code Level.isRaining()} (and so {@code isRainingAt}, which asks {@code precipitationAt}, which asks {@code isRaining})
-     * answers true: exactly when the client shows rain or snow, i.e. the shown intensity (after the WX-2 knee) is above 0. A dry overcast
+     * Whether {@code Level.isRaining()} answers true at the camera. Individual blocks use the local column and shelter.
+     * The camera shows rain or snow when the shown intensity (after the WX-2 knee) is above 0. A dry overcast
      * therefore dims the sky through {@link #rainLevel} without calling it raining; before WX-3 a rain level of 0.6 from sun occlusion
      * alone crossed vanilla's 0.2 line, which is why the sky reported rain under every deck.
      */

@@ -1,7 +1,9 @@
 package org.realisticworldgen.mixin;
 
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import org.realisticworldgen.client.AtmosphereSky;
 import org.realisticworldgen.client.LocalWeatherView;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,14 +26,20 @@ public class LocalSkyWeatherMixin {
         if(LocalWeatherView.hasAuthoritativeSample(level))info.setReturnValue(LocalWeatherView.skyRain(level,0));
     }
 
-    /** WX-3: vanilla's {@code isRaining()} is {@code canHaveWeather() && getRainLevel(1) > 0.2} (26.3 bytecode), and {@code isRainingAt} reaches it
-     *  through {@code precipitationAt}. The sky rain level above carries the overcast's grey, so on a planet client the answer comes from the
-     *  shown rain instead: a dry deck greys the sky without making puddles, drips or the after-rain look believe it is raining. */
+    /** A dry overcast greys the sky without switching on precipitation at the camera. */
     @Inject(method="isRaining()Z",at=@At("HEAD"),cancellable=true)
     private void realistic_worldgen$skyRaining(CallbackInfoReturnable<Boolean> info) {
         Object self=this;
         if(!(self instanceof ClientLevel level)||LocalWeatherView.readingVanilla()||!AtmosphereSky.active(level))return;
         info.setReturnValue(level.canHaveWeather()&&AtmosphereSky.raining());
+    }
+
+    /** Level.isRainingAt also goes through here. The biome cannot tell which phase is reaching this block. */
+    @Inject(method="precipitationAt",at=@At("HEAD"),cancellable=true)
+    private void realistic_worldgen$column(BlockPos pos,CallbackInfoReturnable<Biome.Precipitation> info) {
+        Object self=this;
+        if(!(self instanceof ClientLevel level)||LocalWeatherView.readingVanilla()||!AtmosphereSky.active(level))return;
+        info.setReturnValue(AtmosphereSky.precipitationAt(level,pos));
     }
 
     @Inject(method="getThunderLevel(F)F",at=@At("HEAD"),cancellable=true)

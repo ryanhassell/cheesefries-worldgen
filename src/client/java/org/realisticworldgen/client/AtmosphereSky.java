@@ -3,8 +3,13 @@ package org.realisticworldgen.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
 /**
  * Phase-2 plan P2-6, the Minecraft glue: in atmosphere authority the sky darkness of the live atmosphere drives vanilla's
@@ -17,11 +22,33 @@ public final class AtmosphereSky {
 
     private static final AtmosphereSkyMapping.Smoother SMOOTHER = new AtmosphereSkyMapping.Smoother();
     private static final WeatherSample SCRATCH = new WeatherSample();
+    private static final ClientRainColumns COLUMNS = new ClientRainColumns();
     private static boolean running;
 
     /** Whether the level is in atmosphere authority (the sky answers from here). */
     public static boolean active(ClientLevel level) {
         return AtmosphereFacade.active(level);
+    }
+
+    /** Exposure belongs to the individual block, even for two neighbours in the same weather column. */
+    public static Biome.Precipitation precipitationAt(ClientLevel level, BlockPos pos) {
+        if (!AtmosphereView.ready() || !level.canHaveWeather() || !level.canSeeSky(pos)
+                || level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getY() > pos.getY()) {
+            return Biome.Precipitation.NONE;
+        }
+        AtmosphereNow now = AtmosphereView.player();
+        if (!Minecraft.getInstance().isSameThread()) {
+            // Background readers may only see the published frame pair, never the mutable timeline or cache.
+            int x = ClientRainColumns.centre(pos.getX()), z = ClientRainColumns.centre(pos.getZ());
+            WeatherSample s = WeatherSampler.sample(now.frameA(), now.frameB(), x, pos.getY(), z, Double.NaN,
+                    now.weatherTick(), null);
+            return AtmosphereWeatherAdapter.phase(AtmosphereWeatherAdapter.columnOf(s,
+                    now.introRamp() * now.staleFactor()));
+        }
+        return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, (x, z) -> {
+            int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            return AtmosphereView.sampleAt(x, ground + 1, z, ground, 0, SCRATCH);
+        });
     }
 
     /** The displayed vanilla rain level for the sky (0 while no frame is held). */
@@ -72,6 +99,7 @@ public final class AtmosphereSky {
     static double cloudShare() {return running ? SMOOTHER.cloudShare() : 0;}
 
     static void forget() {
+        COLUMNS.clear();
         SMOOTHER.reset();
         running = false;
     }

@@ -2424,8 +2424,8 @@
   "weather.blizzard.roar": {
     "sounds": [
       {
-        "name": "minecraft:item.elytra.flying",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_blizzard_roar",
+        "stream": true
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.blizzard.roar"
@@ -2433,8 +2433,16 @@
   "weather.blizzard.grain": {
     "sounds": [
       {
-        "name": "minecraft:block.powder_snow.step",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_blizzard_grain",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_blizzard_grain_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_blizzard_grain_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.blizzard.grain"
@@ -2442,8 +2450,8 @@
   "weather.sandstorm.roar": {
     "sounds": [
       {
-        "name": "minecraft:item.elytra.flying",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_sandstorm_roar",
+        "stream": true
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.sandstorm.roar"
@@ -2451,8 +2459,16 @@
   "weather.sandstorm.grain": {
     "sounds": [
       {
-        "name": "minecraft:block.sand.idle",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_sandstorm_grain",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_sandstorm_grain_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_sandstorm_grain_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.sandstorm.grain"
@@ -2460,8 +2476,16 @@
   "weather.hail.hard": {
     "sounds": [
       {
-        "name": "minecraft:block.glass.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_hard",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_hard_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_hard_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.hard"
@@ -2469,8 +2493,16 @@
   "weather.hail.wood": {
     "sounds": [
       {
-        "name": "minecraft:block.wood.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_wood",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_wood_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_wood_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.wood"
@@ -2478,8 +2510,16 @@
   "weather.hail.leaves": {
     "sounds": [
       {
-        "name": "minecraft:block.azalea_leaves.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_leaves",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_leaves_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_leaves_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.leaves"
@@ -2487,8 +2527,16 @@
   "weather.hail.snow": {
     "sounds": [
       {
-        "name": "minecraft:block.snow.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_snow",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_snow_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_snow_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.snow"
@@ -2496,8 +2544,16 @@
   "weather.hail.soft": {
     "sounds": [
       {
-        "name": "minecraft:block.grass.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_soft",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_soft_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_soft_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.soft"
@@ -2505,8 +2561,16 @@
   "weather.hail.water": {
     "sounds": [
       {
-        "name": "minecraft:entity.generic.splash",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_water",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_water_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_water_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.water"
@@ -2514,8 +2578,16 @@
   "weather.hail.hit": {
     "sounds": [
       {
-        "name": "minecraft:block.glass.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_hit",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_hit_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_hit_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.hit"
@@ -2523,8 +2595,16 @@
   "weather.hail.tink": {
     "sounds": [
       {
-        "name": "minecraft:block.amethyst_block.hit",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/weather_hail_tink",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_tink_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/weather_hail_tink_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.hail.tink"
@@ -2532,8 +2612,16 @@
   "volcano.rumble": {
     "sounds": [
       {
-        "name": "minecraft:entity.generic.explode",
-        "type": "event"
+        "name": "realistic_worldgen:ambient/volcano_rumble",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/volcano_rumble_2",
+        "stream": false
+      },
+      {
+        "name": "realistic_worldgen:ambient/volcano_rumble_3",
+        "stream": false
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.volcano.rumble"

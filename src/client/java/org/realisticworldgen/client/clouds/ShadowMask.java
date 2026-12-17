@@ -275,6 +275,13 @@ public final class ShadowMask {
      * line that is not upward (dirY at or below 0.001) or leaves the window finds nothing.
      */
     public Hit first(double x, double y, double z, double dirX, double dirY, double dirZ, boolean fairOnly) {
+        return first(x, y, z, dirX, dirY, dirZ, fairOnly, 0);
+    }
+
+    /** For a beam survey, pass through fair cloud below the given vertical optical depth.
+     * Storm bands remain blockers regardless of the fair cloud above or below them. */
+    public Hit first(double x, double y, double z, double dirX, double dirY, double dirZ, boolean fairOnly,
+                     double minFairTau) {
         if (!(Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
                 && Double.isFinite(dirX) && Double.isFinite(dirY) && Double.isFinite(dirZ) && dirY > 0.001)) {
             return null;
@@ -286,7 +293,8 @@ public final class ShadowMask {
             double px = x + kx * dh;
             double pz = z + kz * dh;
             int i = index(px, pz);
-            if (i >= 0 && density(i, h, fairOnly) > 0) {
+            if (i >= 0 && ((fairTau[i] > 0 && fairTau[i] >= minFairTau && h >= fairBase[i] && h <= fairTop[i])
+                    || (!fairOnly && stormTau[i] > 0 && h >= stormBase[i] && h <= stormTop[i]))) {
                 return new Hit(px, h, pz);
             }
         }

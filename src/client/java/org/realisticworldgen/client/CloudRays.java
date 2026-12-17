@@ -37,6 +37,9 @@ final class CloudRays implements AirEffect {
     static final double REACH=260,STEP=6,SHORTEST=30;
     /** How many lengths overlap at any point of a beam. */
     static final double COVER=2.5;
+    // A veil that takes out less than about 39% of vertical light still admits a shaft.
+    // The same threshold must hold for the sun sight line, the gap and its edges.
+    static final double MIN_FAIR_TAU=.5;
 
     private record Beam(double x,double y,double z,double length,double strength) {}
     private final List<Beam> beams=new ArrayList<>();
@@ -66,7 +69,10 @@ final class CloudRays implements AirEffect {
         // The shared mask answers the sight lines (CR8). With no mask there is no cloud to light through (CR25).
         var mask=ShadowMaskSource.current(s);
         if(mask==null) return;
-        readHits(s,(x,y,z,dx,dy,dz,fair)->CloudShadowVolume.maskFirst(mask,x,y,z,dx,dy,dz,fair),ShadowMask.CELL_BLOCKS,ShadowMask.HALF_SPAN);
+        readHits(s,(x,y,z,dx,dy,dz,fair)->{
+            var hit=mask.first(x,y,z,dx,dy,dz,fair,MIN_FAIR_TAU);
+            return hit==null?null:new CloudShadowVolume.Hit(hit.x(),hit.y(),hit.z());
+        },ShadowMask.CELL_BLOCKS,ShadowMask.HALF_SPAN);
     }
 
     /** The gap survey and the beam walk over the shared mask's cloud query (CR8). {@code step} is the cell size the gaps are

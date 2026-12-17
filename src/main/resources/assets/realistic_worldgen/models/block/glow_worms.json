@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross_emissive",
+  "textures": {
+    "cross": "realistic_worldgen:block/glow_worms",
+    "cross_emissive": "realistic_worldgen:block/glow_worms_emissive"
+  }
+}

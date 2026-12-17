@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/termite_comb"
+      },
+      {
+        "model": "realistic_worldgen:block/termite_comb",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/termite_comb",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/termite_comb",
+        "y": 270
+      }
+    ]
+  }
+}

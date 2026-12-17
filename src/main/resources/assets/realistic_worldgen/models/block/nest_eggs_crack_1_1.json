@@ -1,0 +1,87 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/nest_eggs_crack_1",
+    "c": "realistic_worldgen:block/nest_eggs_crack_1"
+  },
+  "elements": [
+    {
+      "from": [
+        5.57,
+        1.97,
+        5.57
+      ],
+      "to": [
+        7.43,
+        4.23,
+        8.23
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            3,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            3,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "north": {
+          "uv": [
+            3,
+            0,
+            5,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "south": {
+          "uv": [
+            3,
+            0,
+            5,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "up": {
+          "uv": [
+            0,
+            3,
+            2,
+            6
+          ],
+          "texture": "#c"
+        },
+        "down": {
+          "uv": [
+            3,
+            3,
+            5,
+            6
+          ],
+          "texture": "#c"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "y",
+        "origin": [
+          6.5,
+          2,
+          6.9
+        ]
+      }
+    }
+  ]
+}

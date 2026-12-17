@@ -1,0 +1,160 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_1"
+      },
+      "when": {
+        "facing": "north",
+        "shells": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_1",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "shells": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_1",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "shells": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_1",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "shells": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_2"
+      },
+      "when": {
+        "facing": "north",
+        "shells": "2|3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_2",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "shells": "2|3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_2",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "shells": "2|3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_2",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "shells": "2|3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_3"
+      },
+      "when": {
+        "facing": "north",
+        "shells": "3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_3",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "shells": "3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_3",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "shells": "3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_3",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "shells": "3"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_4"
+      },
+      "when": {
+        "facing": "north",
+        "shells": "4"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_4",
+        "y": 90
+      },
+      "when": {
+        "facing": "east",
+        "shells": "4"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_4",
+        "y": 180
+      },
+      "when": {
+        "facing": "south",
+        "shells": "4"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/sea_shells_4",
+        "y": 270
+      },
+      "when": {
+        "facing": "west",
+        "shells": "4"
+      }
+    }
+  ]
+}

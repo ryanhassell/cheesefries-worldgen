@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:andesite",
+  "result": {
+    "id": "realistic_worldgen:andesite_gravel",
+    "count": 1
+  }
+}

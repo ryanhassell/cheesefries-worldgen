@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:date_palm_fronds",
+    "realistic_worldgen:sphagnum_moss",
+    "realistic_worldgen:red_sphagnum",
+    "realistic_worldgen:den_bedding"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:slate",
+  "result": {
+    "id": "realistic_worldgen:slate_gravel",
+    "count": 1
+  }
+}

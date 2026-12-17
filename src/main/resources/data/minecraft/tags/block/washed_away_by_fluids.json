@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:flowering_lily_pad",
+    "realistic_worldgen:fireweed",
+    "realistic_worldgen:rock_lichen",
+    "realistic_worldgen:beach_wrack",
+    "realistic_worldgen:fallen_branches"
+  ]
+}

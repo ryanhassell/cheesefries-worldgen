@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:bird_nest",
+          "modifier": {
+            "type": "minecraft:copy_state",
+            "block": "realistic_worldgen:bird_nest",
+            "properties": [
+              "kind",
+              "eggs",
+              "built",
+              "species"
+            ]
+          }
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/bird_nest"
+}

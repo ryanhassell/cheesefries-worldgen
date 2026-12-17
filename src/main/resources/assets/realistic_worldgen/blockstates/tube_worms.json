@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/tube_worms"
+      },
+      {
+        "model": "realistic_worldgen:block/tube_worms_drift"
+      }
+    ]
+  }
+}

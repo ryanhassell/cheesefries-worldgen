@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:granite",
+    "realistic_worldgen:gneiss",
+    "realistic_worldgen:gneiss_emerald_ore",
+    "realistic_worldgen:gneiss_garnet_ore",
+    "realistic_worldgen:gneiss_iron_ore",
+    "realistic_worldgen:granite_copper_ore",
+    "realistic_worldgen:granite_emerald_ore",
+    "realistic_worldgen:granite_fluorite_ore",
+    "realistic_worldgen:granite_iron_ore",
+    "realistic_worldgen:granite_uranium_ore",
+    "realistic_worldgen:greisen",
+    "realistic_worldgen:greisen_tin_ore"
+  ]
+}

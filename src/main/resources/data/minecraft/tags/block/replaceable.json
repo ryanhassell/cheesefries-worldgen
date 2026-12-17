@@ -1,0 +1,22 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:red_seaweed",
+    "realistic_worldgen:hanging_moss",
+    "realistic_worldgen:cotton_grass",
+    "realistic_worldgen:wall_fern",
+    "realistic_worldgen:cave_roots",
+    "realistic_worldgen:tepui_rosette",
+    "realistic_worldgen:sun_pitcher",
+    "realistic_worldgen:frailejon",
+    "realistic_worldgen:restio",
+    "realistic_worldgen:heather",
+    "realistic_worldgen:wind_combed_grass",
+    "realistic_worldgen:erica",
+    "realistic_worldgen:fynbos_ash",
+    "realistic_worldgen:bulrush",
+    "realistic_worldgen:rock_lichen",
+    "realistic_worldgen:beach_wrack",
+    "realistic_worldgen:fallen_branches"
+  ]
+}

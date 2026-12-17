@@ -1,0 +1,320 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey"
+      },
+      "when": {
+        "north": "true",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey"
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "y": 90
+      },
+      "when": {
+        "east": "true",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "y": 90
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "y": 180
+      },
+      "when": {
+        "south": "true",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "y": 180
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "y": 270
+      },
+      "when": {
+        "west": "true",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "y": 270
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "x": 270
+      },
+      "when": {
+        "up": "true",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "x": 270
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "x": 90
+      },
+      "when": {
+        "down": "true",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_grey",
+        "uvlock": true,
+        "x": 90
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "grey"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange"
+      },
+      "when": {
+        "north": "true",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange"
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "y": 90
+      },
+      "when": {
+        "east": "true",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "y": 90
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "y": 180
+      },
+      "when": {
+        "south": "true",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "y": 180
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "y": 270
+      },
+      "when": {
+        "west": "true",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "y": 270
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "x": 270
+      },
+      "when": {
+        "up": "true",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "x": 270
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "x": 90
+      },
+      "when": {
+        "down": "true",
+        "tone": "orange"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/rock_lichen_orange",
+        "uvlock": true,
+        "x": 90
+      },
+      "when": {
+        "down": "false",
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "west": "false",
+        "tone": "orange"
+      }
+    }
+  ]
+}

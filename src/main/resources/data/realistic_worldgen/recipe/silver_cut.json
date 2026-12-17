@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "silver_cut",
+  "key": {
+    "#": "realistic_worldgen:silver_block"
+  },
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "result": {
+    "count": 4,
+    "id": "realistic_worldgen:silver_cut"
+  }
+}

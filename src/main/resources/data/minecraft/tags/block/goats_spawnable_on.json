@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:smooth_basalt",
+    "minecraft:basalt",
+    "minecraft:blackstone",
+    "minecraft:tuff",
+    "minecraft:andesite",
+    "minecraft:calcite",
+    "realistic_worldgen:cinder",
+    "realistic_worldgen:pahoehoe_basalt",
+    "realistic_worldgen:oxide_rock"
+  ]
+}

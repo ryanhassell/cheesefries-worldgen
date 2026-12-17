@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": "minecraft:tool/can_shear",
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:cave_roots"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/cave_roots"
+}

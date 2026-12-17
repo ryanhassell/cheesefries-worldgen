@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "N": "realistic_worldgen:silver_nugget",
+    "#": "minecraft:stick",
+    "F": "minecraft:feather"
+  },
+  "pattern": [
+    "N",
+    "#",
+    "F"
+  ],
+  "result": {
+    "id": "realistic_worldgen:silver_arrow",
+    "count": 4
+  }
+}

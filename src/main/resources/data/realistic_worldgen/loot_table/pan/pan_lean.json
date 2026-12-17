@@ -1,0 +1,51 @@
+{
+  "type": "minecraft:archaeology",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:gold_flake",
+          "weight": 55
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:gold_flake",
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": 2
+          },
+          "weight": 15
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:gold_nugget",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:black_sand_pinch",
+          "weight": 15
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:iron_nugget",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:raw_iron",
+          "modifier": {
+            "type": "minecraft:set_name",
+            "name": {
+              "translate": "item.realistic_worldgen.fools_gold"
+            },
+            "target": "item_name"
+          },
+          "weight": 2
+        }
+      ],
+      "rolls": 1
+    }
+  ]
+}

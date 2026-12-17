@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:shale",
+  "result": {
+    "id": "realistic_worldgen:shale_gravel",
+    "count": 1
+  }
+}

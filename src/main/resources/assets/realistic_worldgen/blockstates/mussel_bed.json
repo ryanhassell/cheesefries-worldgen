@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/mussel_bed"
+      },
+      {
+        "model": "realistic_worldgen:block/mussel_bed",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/mussel_bed",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/mussel_bed",
+        "y": 270
+      }
+    ]
+  }
+}

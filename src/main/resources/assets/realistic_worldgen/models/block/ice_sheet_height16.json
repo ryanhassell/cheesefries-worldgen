@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/ice",
+  "textures": {
+    "all": {
+      "sprite": "minecraft:block/ice",
+      "force_translucent": true
+    }
+  }
+}

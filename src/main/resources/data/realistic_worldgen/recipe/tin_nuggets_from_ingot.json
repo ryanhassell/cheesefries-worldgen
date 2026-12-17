@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:tin_ingot"
+  ],
+  "result": {
+    "id": "realistic_worldgen:tin_nugget",
+    "count": 9
+  }
+}

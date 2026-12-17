@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/seep_mussels"
+      },
+      {
+        "model": "realistic_worldgen:block/seep_mussels",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seep_mussels",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seep_mussels",
+        "y": 270
+      }
+    ]
+  }
+}

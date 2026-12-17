@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "film_silver_cut",
+  "key": {
+    "#": "realistic_worldgen:film_silver_block"
+  },
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "result": {
+    "count": 4,
+    "id": "realistic_worldgen:film_silver_cut"
+  }
+}

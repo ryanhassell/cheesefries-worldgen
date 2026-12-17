@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget",
+    "realistic_worldgen:zinc_nugget"
+  ],
+  "result": {
+    "id": "realistic_worldgen:zinc_ingot",
+    "count": 1
+  }
+}

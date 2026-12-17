@@ -1,0 +1,31 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/wood_chips",
+    "chips": "realistic_worldgen:block/wood_chips"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        4,
+        1
+      ],
+      "to": [
+        11,
+        5,
+        11
+      ],
+      "faces": {
+        "up": {
+          "texture": "#chips"
+        },
+        "north": {
+          "texture": "#chips"
+        }
+      }
+    }
+  ],
+  "render_type": "minecraft:cutout"
+}

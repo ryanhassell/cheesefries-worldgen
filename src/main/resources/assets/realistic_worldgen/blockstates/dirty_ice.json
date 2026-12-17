@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/dirty_ice"
+      },
+      {
+        "model": "realistic_worldgen:block/dirty_ice",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/dirty_ice",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/dirty_ice",
+        "y": 270
+      }
+    ]
+  }
+}

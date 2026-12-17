@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/dried_mud"
+      },
+      {
+        "model": "realistic_worldgen:block/dried_mud",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/dried_mud",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/dried_mud",
+        "y": 270
+      }
+    ]
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=north,sap=0": {
+      "model": "realistic_worldgen:block/sap_well_dry"
+    },
+    "facing=north,sap=1": {
+      "model": "realistic_worldgen:block/sap_well_running"
+    },
+    "facing=north,sap=2": {
+      "model": "realistic_worldgen:block/sap_well_running"
+    },
+    "facing=north,sap=3": {
+      "model": "realistic_worldgen:block/sap_well_running"
+    },
+    "facing=east,sap=0": {
+      "model": "realistic_worldgen:block/sap_well_dry",
+      "y": 90
+    },
+    "facing=east,sap=1": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 90
+    },
+    "facing=east,sap=2": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 90
+    },
+    "facing=east,sap=3": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 90
+    },
+    "facing=south,sap=0": {
+      "model": "realistic_worldgen:block/sap_well_dry",
+      "y": 180
+    },
+    "facing=south,sap=1": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 180
+    },
+    "facing=south,sap=2": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 180
+    },
+    "facing=south,sap=3": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 180
+    },
+    "facing=west,sap=0": {
+      "model": "realistic_worldgen:block/sap_well_dry",
+      "y": 270
+    },
+    "facing=west,sap=1": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 270
+    },
+    "facing=west,sap=2": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 270
+    },
+    "facing=west,sap=3": {
+      "model": "realistic_worldgen:block/sap_well_running",
+      "y": 270
+    }
+  }
+}

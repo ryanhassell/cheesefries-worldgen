@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:blasting",
+  "category": "blocks",
+  "ingredient": "realistic_worldgen:termite_mound",
+  "result": {
+    "id": "minecraft:terracotta",
+    "count": 1
+  },
+  "experience": 0.1,
+  "cookingtime": 100
+}

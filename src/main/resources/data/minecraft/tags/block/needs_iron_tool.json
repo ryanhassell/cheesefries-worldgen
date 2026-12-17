@@ -1,0 +1,18 @@
+{
+  "values": [
+    "#realistic_worldgen:host_ores/gold",
+    "#realistic_worldgen:host_ores/redstone",
+    "#realistic_worldgen:host_ores/diamond",
+    "#realistic_worldgen:host_ores/emerald",
+    "#realistic_worldgen:host_ores/silver",
+    "#realistic_worldgen:host_ores/uranium",
+    "#realistic_worldgen:host_ores/platinum",
+    "#realistic_worldgen:host_ores/fluorite",
+    "#realistic_worldgen:host_ores/ruby",
+    "#realistic_worldgen:host_ores/sapphire",
+    "#realistic_worldgen:host_ores/garnet",
+    "#realistic_worldgen:host_ores/jade",
+    "#realistic_worldgen:host_ores/opal",
+    "realistic_worldgen:peridotite_peridot_ore"
+  ]
+}

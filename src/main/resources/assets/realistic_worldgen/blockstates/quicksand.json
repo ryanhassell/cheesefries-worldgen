@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/quicksand"
+      },
+      {
+        "model": "realistic_worldgen:block/quicksand",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/quicksand",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/quicksand",
+        "y": 270
+      }
+    ]
+  }
+}

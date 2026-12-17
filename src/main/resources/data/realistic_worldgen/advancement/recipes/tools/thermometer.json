@@ -1,0 +1,43 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_quicksilver_cinnabar": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:quicksilver_cinnabar"
+          }
+        ]
+      }
+    },
+    "has_mercury_bucket": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:mercury_bucket"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipes": "realistic_worldgen:thermometer"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_quicksilver_cinnabar",
+      "has_mercury_bucket",
+      "has_the_recipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:thermometer"
+    ]
+  }
+}

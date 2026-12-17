@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "": [
+      { "model": "realistic_worldgen:block/frailejon_trunk", "y": 0 },
+      { "model": "realistic_worldgen:block/frailejon_trunk", "y": 90 },
+      { "model": "realistic_worldgen:block/frailejon_trunk", "y": 180 },
+      { "model": "realistic_worldgen:block/frailejon_trunk", "y": 270 }
+    ]
+  }
+}

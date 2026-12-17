@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:waxed_black_silver_block",
+  "result": {
+    "count": 4,
+    "id": "realistic_worldgen:waxed_black_silver_cut_stairs"
+  }
+}

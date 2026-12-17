@@ -1,0 +1,96 @@
+{
+  "values": [
+    {
+      "id": "realistic_worldgen:raw_flounder",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_flounder",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:minnow",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_brook_trout",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_brook_trout",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_yellow_perch",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_yellow_perch",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_bluegill",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_bluegill",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_catfish",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_catfish",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_herring",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_herring",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_eel",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_eel",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_archerfish",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_archerfish",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_hagfish",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_hagfish",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_pike",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_pike",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:raw_sturgeon",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:cooked_sturgeon",
+      "required": false
+    }
+  ]
+}

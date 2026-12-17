@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:granite_gravel",
+    "realistic_worldgen:diorite_gravel",
+    "realistic_worldgen:andesite_gravel",
+    "realistic_worldgen:basalt_gravel",
+    "realistic_worldgen:tuff_gravel",
+    "realistic_worldgen:deepslate_gravel",
+    "realistic_worldgen:calcite_gravel",
+    "realistic_worldgen:limestone_gravel",
+    "realistic_worldgen:marble_gravel",
+    "realistic_worldgen:slate_gravel",
+    "realistic_worldgen:shale_gravel",
+    "realistic_worldgen:gneiss_gravel",
+    "realistic_worldgen:dolerite_gravel",
+    "realistic_worldgen:breccia_gravel"
+  ]
+}

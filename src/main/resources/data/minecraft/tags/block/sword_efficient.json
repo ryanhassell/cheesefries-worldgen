@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:date_palm_fronds",
+    "realistic_worldgen:dates",
+    "realistic_worldgen:cotton_grass",
+    "realistic_worldgen:tepui_rosette",
+    "realistic_worldgen:sun_pitcher",
+    "realistic_worldgen:frailejon",
+    "realistic_worldgen:frailejon_trunk",
+    "realistic_worldgen:restio",
+    "realistic_worldgen:heather",
+    "realistic_worldgen:wind_combed_grass",
+    "realistic_worldgen:erica",
+    "realistic_worldgen:protea",
+    "realistic_worldgen:bulrush",
+    "realistic_worldgen:rock_lichen"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:copper_ingot",
+    "minecraft:copper_ingot",
+    "minecraft:copper_ingot",
+    "realistic_worldgen:tin_ingot"
+  ],
+  "result": {
+    "id": "realistic_worldgen:bronze_ingot",
+    "count": 4
+  }
+}

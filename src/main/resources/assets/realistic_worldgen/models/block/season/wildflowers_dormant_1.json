@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/flowerbed_1",
+  "textures": {
+    "flowerbed": "realistic_worldgen:block/dormant_wildflowers_leaves",
+    "stem": "minecraft:block/wildflowers_stem"
+  }
+}

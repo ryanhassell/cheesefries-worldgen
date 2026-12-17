@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:limestone",
+    "realistic_worldgen:marble",
+    "realistic_worldgen:slate",
+    "realistic_worldgen:shale",
+    "realistic_worldgen:gneiss",
+    "realistic_worldgen:dolerite",
+    "realistic_worldgen:breccia"
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:dirt",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "dirt"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:coarse_dirt",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "coarse_dirt"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:sand",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "sand"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:red_sand",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "red_sand"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:clay",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "clay"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:gravel",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "gravel"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:mud",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:bird_burrow",
+            "state": {
+              "bank": "mud"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/bird_burrow"
+}

@@ -1,0 +1,23 @@
+{
+  "values": [
+    "realistic_worldgen:andesite_iron_ore",
+    "realistic_worldgen:basalt_iron_ore",
+    "realistic_worldgen:calcite_iron_ore",
+    "realistic_worldgen:dolerite_iron_ore",
+    "realistic_worldgen:gneiss_iron_ore",
+    "realistic_worldgen:granite_iron_ore",
+    "realistic_worldgen:jaspilite_iron_ore",
+    "realistic_worldgen:laterite_iron_ore",
+    "realistic_worldgen:limestone_iron_ore",
+    "realistic_worldgen:peridotite_iron_ore",
+    "realistic_worldgen:quartzite_iron_ore",
+    "realistic_worldgen:red_sandstone_iron_ore",
+    "realistic_worldgen:sandstone_iron_ore",
+    "realistic_worldgen:serpentinite_iron_ore",
+    "realistic_worldgen:shale_iron_ore",
+    "realistic_worldgen:skarn_iron_ore",
+    "realistic_worldgen:smooth_basalt_iron_ore",
+    "realistic_worldgen:terracotta_iron_ore",
+    "realistic_worldgen:tuff_iron_ore"
+  ]
+}

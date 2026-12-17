@@ -1,0 +1,1313 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/tree_hollow_cones",
+    "heap": "realistic_worldgen:block/tree_hollow_cones"
+  },
+  "elements": [
+    {
+      "from": [
+        5.75,
+        4.375,
+        2.125
+      ],
+      "to": [
+        6.25,
+        5.125,
+        2.875
+      ],
+      "rotation": {
+        "origin": [
+          5.75,
+          4,
+          2.5
+        ],
+        "axis": "y",
+        "angle": -10
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.25,
+        4,
+        1.75
+      ],
+      "to": [
+        8.25,
+        5.5,
+        3.25
+      ],
+      "rotation": {
+        "origin": [
+          5.75,
+          4,
+          2.5
+        ],
+        "axis": "y",
+        "angle": -10
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        8.25,
+        4.25,
+        2
+      ],
+      "to": [
+        9.25,
+        5.25,
+        3
+      ],
+      "rotation": {
+        "origin": [
+          5.75,
+          4,
+          2.5
+        ],
+        "axis": "y",
+        "angle": -10
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        9.9,
+        4.375,
+        3.875
+      ],
+      "to": [
+        10.4,
+        5.125,
+        4.625
+      ],
+      "rotation": {
+        "origin": [
+          9.9,
+          4,
+          4.25
+        ],
+        "axis": "y",
+        "angle": -165
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        10.4,
+        4,
+        3.5
+      ],
+      "to": [
+        12.4,
+        5.5,
+        5
+      ],
+      "rotation": {
+        "origin": [
+          9.9,
+          4,
+          4.25
+        ],
+        "axis": "y",
+        "angle": -165
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        12.4,
+        4.25,
+        3.75
+      ],
+      "to": [
+        13.4,
+        5.25,
+        4.75
+      ],
+      "rotation": {
+        "origin": [
+          9.9,
+          4,
+          4.25
+        ],
+        "axis": "y",
+        "angle": -165
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        4.375,
+        6.375
+      ],
+      "to": [
+        6.5,
+        5.125,
+        7.125
+      ],
+      "rotation": {
+        "origin": [
+          6,
+          4,
+          6.75
+        ],
+        "axis": "y",
+        "angle": 15
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.5,
+        4,
+        6
+      ],
+      "to": [
+        8.5,
+        5.5,
+        7.5
+      ],
+      "rotation": {
+        "origin": [
+          6,
+          4,
+          6.75
+        ],
+        "axis": "y",
+        "angle": 15
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        8.5,
+        4.25,
+        6.25
+      ],
+      "to": [
+        9.5,
+        5.25,
+        7.25
+      ],
+      "rotation": {
+        "origin": [
+          6,
+          4,
+          6.75
+        ],
+        "axis": "y",
+        "angle": 15
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        10,
+        4.375,
+        8.625
+      ],
+      "to": [
+        10.5,
+        5.125,
+        9.375
+      ],
+      "rotation": {
+        "origin": [
+          10,
+          4,
+          9
+        ],
+        "axis": "y",
+        "angle": 170
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        10.5,
+        4,
+        8.25
+      ],
+      "to": [
+        12.5,
+        5.5,
+        9.75
+      ],
+      "rotation": {
+        "origin": [
+          10,
+          4,
+          9
+        ],
+        "axis": "y",
+        "angle": 170
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        12.5,
+        4.25,
+        8.5
+      ],
+      "to": [
+        13.5,
+        5.25,
+        9.5
+      ],
+      "rotation": {
+        "origin": [
+          10,
+          4,
+          9
+        ],
+        "axis": "y",
+        "angle": 170
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.25,
+        5.875,
+        3.125
+      ],
+      "to": [
+        6.75,
+        6.625,
+        3.875
+      ],
+      "rotation": {
+        "origin": [
+          6.25,
+          5.5,
+          3.5
+        ],
+        "axis": "y",
+        "angle": -30
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.75,
+        5.5,
+        2.75
+      ],
+      "to": [
+        8.75,
+        7,
+        4.25
+      ],
+      "rotation": {
+        "origin": [
+          6.25,
+          5.5,
+          3.5
+        ],
+        "axis": "y",
+        "angle": -30
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        8.75,
+        5.75,
+        3
+      ],
+      "to": [
+        9.75,
+        6.75,
+        4
+      ],
+      "rotation": {
+        "origin": [
+          6.25,
+          5.5,
+          3.5
+        ],
+        "axis": "y",
+        "angle": -30
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        9.25,
+        5.625,
+        5.875
+      ],
+      "to": [
+        9.75,
+        6.375,
+        6.625
+      ],
+      "rotation": {
+        "origin": [
+          9.25,
+          5.25,
+          6.25
+        ],
+        "axis": "y",
+        "angle": -150
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        9.75,
+        5.25,
+        5.5
+      ],
+      "to": [
+        11.75,
+        6.75,
+        7
+      ],
+      "rotation": {
+        "origin": [
+          9.25,
+          5.25,
+          6.25
+        ],
+        "axis": "y",
+        "angle": -150
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        11.75,
+        5.5,
+        5.75
+      ],
+      "to": [
+        12.75,
+        6.5,
+        6.75
+      ],
+      "rotation": {
+        "origin": [
+          9.25,
+          5.25,
+          6.25
+        ],
+        "axis": "y",
+        "angle": -150
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        4.375,
+        9.375
+      ],
+      "to": [
+        6.5,
+        5.125,
+        10.125
+      ],
+      "rotation": {
+        "origin": [
+          6,
+          4,
+          9.75
+        ],
+        "axis": "y",
+        "angle": -5
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5.5,
+            4,
+            5,
+            4.75
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.5,
+            4.75
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            5,
+            5.5,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            5.75,
+            4.75
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.5,
+        4,
+        9
+      ],
+      "to": [
+        8.5,
+        5.5,
+        10.5
+      ],
+      "rotation": {
+        "origin": [
+          6,
+          4,
+          9.75
+        ],
+        "axis": "y",
+        "angle": -5
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            0,
+            5.5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            0,
+            4,
+            2,
+            5.5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            2,
+            4,
+            4,
+            5.5
+          ]
+        },
+        "west": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            6,
+            4,
+            7.5,
+            5.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        8.5,
+        4.25,
+        9.25
+      ],
+      "to": [
+        9.5,
+        5.25,
+        10.25
+      ],
+      "rotation": {
+        "origin": [
+          6,
+          4,
+          9.75
+        ],
+        "axis": "y",
+        "angle": -5
+      },
+      "faces": {
+        "north": {
+          "texture": "#heap",
+          "uv": [
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        "up": {
+          "texture": "#heap",
+          "uv": [
+            4,
+            5,
+            5,
+            6
+          ]
+        },
+        "east": {
+          "texture": "#heap",
+          "uv": [
+            7,
+            6,
+            8,
+            7
+          ]
+        }
+      }
+    }
+  ],
+  "render_type": "minecraft:cutout"
+}

@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "realistic_worldgen:lead"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "realistic_worldgen:lead"
+      }
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+package org.realisticworldgen.fabric;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class OreTooltips {
+    private OreTooltips() {}
+
+    public static final String KEY_PREFIX="tooltip."+RealisticWorldgen.ID+".ore.";
+
+    private static boolean isOre(Block block) {
+        return HostOreContent.oreOf(block)!=null||HostOreContent.isModOre(block)||PeridotContent.isOre(block)||block==Blocks.NETHER_GOLD_ORE||block==Blocks.NETHER_QUARTZ_ORE;
+    }
+
+    /** The lang key of an item's line, or null when the item carries none (every item that is not an ore block's). */
+    public static String keyOf(Item item) {
+        var block=Block.byItem(item);
+        if(block==Blocks.AIR||!isOre(block)) return null;
+        return KEY_PREFIX+BuiltInRegistries.BLOCK.getKey(block).getPath();
+    }
+
+    /** Every block with a line, by id, in registry order: the table the tests read. */
+    public static Map<String,String> all() {
+        var out=new LinkedHashMap<String,String>();
+        for(Block block:BuiltInRegistries.BLOCK) {
+            if(block==Blocks.AIR||!isOre(block)) continue;
+            var id=BuiltInRegistries.BLOCK.getKey(block);
+            out.put(id.toString(),KEY_PREFIX+id.getPath());
+        }
+        return out;
+    }
+
+    /** Puts the ore's line directly under the name (index 1), gray. Fabric's event hands over vanilla's returned list unguarded, and
+     *  on a hidden tooltip ({@code TooltipDisplay.hideTooltip()}, not creative) that list is the immutable {@code List.of()}, so such a
+     *  stack is left alone. The event runs after vanilla has added enchantments and detail lines, so the line is inserted, not appended. */
+    public static void insert(ItemStack stack,List<Component> lines) {
+        if(stack.isEmpty()||lines.isEmpty()) return;
+        var key=keyOf(stack.getItem());
+        if(key==null) return;
+        if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
+        lines.add(1,Component.translatable(key).withStyle(ChatFormatting.GRAY));
+    }
+}

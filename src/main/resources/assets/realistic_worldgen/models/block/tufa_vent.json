@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "realistic_worldgen:block/tufa",
+    "side": "realistic_worldgen:block/tufa",
+    "top": "realistic_worldgen:block/tufa_vent"
+  }
+}

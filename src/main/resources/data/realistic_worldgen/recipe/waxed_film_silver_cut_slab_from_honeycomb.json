@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "waxed_film_silver_cut_slab",
+  "ingredients": [
+    "realistic_worldgen:film_silver_cut_slab",
+    "minecraft:honeycomb"
+  ],
+  "result": {
+    "id": "realistic_worldgen:waxed_film_silver_cut_slab"
+  }
+}

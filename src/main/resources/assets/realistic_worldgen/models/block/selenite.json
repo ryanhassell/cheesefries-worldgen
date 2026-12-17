@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "realistic_worldgen:block/selenite_top",
+    "side": "realistic_worldgen:block/selenite"
+  }
+}

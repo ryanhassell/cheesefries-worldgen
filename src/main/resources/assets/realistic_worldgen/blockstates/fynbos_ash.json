@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "burning=false,layers=1": {
+      "model": "realistic_worldgen:block/fynbos_ash_1"
+    },
+    "burning=false,layers=2": {
+      "model": "realistic_worldgen:block/fynbos_ash_2"
+    },
+    "burning=false,layers=3": {
+      "model": "realistic_worldgen:block/fynbos_ash_3"
+    },
+    "burning=true,layers=1": {
+      "model": "realistic_worldgen:block/fynbos_ash_1"
+    },
+    "burning=true,layers=2": {
+      "model": "realistic_worldgen:block/fynbos_ash_2"
+    },
+    "burning=true,layers=3": {
+      "model": "realistic_worldgen:block/fynbos_ash_3"
+    }
+  }
+}

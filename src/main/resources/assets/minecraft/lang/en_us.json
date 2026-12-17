@@ -1,0 +1,20 @@
+{
+  "block.minecraft.coal_ore": "Bituminous Coal",
+  "block.minecraft.deepslate_coal_ore": "Semi-Anthracite",
+  "block.minecraft.iron_ore": "Hematite",
+  "block.minecraft.deepslate_iron_ore": "Magnetite",
+  "block.minecraft.copper_ore": "Chalcopyrite",
+  "block.minecraft.deepslate_copper_ore": "Chalcopyrite",
+  "block.minecraft.gold_ore": "Native Gold",
+  "block.minecraft.deepslate_gold_ore": "Native Gold",
+  "block.minecraft.redstone_ore": "Realgar",
+  "block.minecraft.deepslate_redstone_ore": "Realgar",
+  "block.minecraft.lapis_ore": "Lazurite",
+  "block.minecraft.deepslate_lapis_ore": "Lazurite",
+  "block.minecraft.diamond_ore": "Kimberlite",
+  "block.minecraft.deepslate_diamond_ore": "Kimberlite",
+  "block.minecraft.emerald_ore": "Beryl",
+  "block.minecraft.deepslate_emerald_ore": "Beryl",
+  "block.minecraft.nether_gold_ore": "Electrum",
+  "block.minecraft.nether_quartz_ore": "Vein Quartz"
+}

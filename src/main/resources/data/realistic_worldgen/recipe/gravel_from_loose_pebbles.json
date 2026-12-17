@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "realistic_worldgen:loose_pebbles",
+    "realistic_worldgen:loose_pebbles",
+    "realistic_worldgen:loose_pebbles",
+    "realistic_worldgen:loose_pebbles"
+  ],
+  "result": {
+    "id": "minecraft:gravel",
+    "count": 1
+  }
+}

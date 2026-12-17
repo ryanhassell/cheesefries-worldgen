@@ -1,0 +1,347 @@
+package org.realisticworldgen.fabric;
+
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.atmosphere.CellRec;
+import org.realisticworldgen.planet.atmosphere.SysRec;
+import org.realisticworldgen.planet.atmosphere.WeatherFrame;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The ESC map's storm layer, drawn from the live atmosphere (LW-8, the old P2-14). The {@code atmosphere_map_v1} packet
+ * answers a client's request, which the open map screen sends on open and every 100 ticks while open. It carries a square
+ * of at most 128 x 128 map cells at three bytes each (low cloud, high cloud, precipitation strength and phase), the
+ * convective cells of kind THUNDER and above at 12 bytes each, and the synoptic systems at 10 bytes each, all taken from the
+ * level's current {@link AtmosphereService.AtmosphereSnapshot}. Cells and systems carry their velocity, so the client draws
+ * them at moving, extrapolated positions between packets.
+ *
+ * <p>A level the atmosphere does not serve (not a planet level, authority not the atmosphere, no snapshot, a failed or
+ * paused-until-restart engine, a cube planet) gets nothing, so the map shows a calm sky there and never a stale one.
+ *
+ * <p><b>Format rule:</b> any layout change bumps the channel name ({@code atmosphere_map_v2}).
+ */
+public final class AtmosphereMapPackets {
+    public static final int MAX_GRID = 128, MIN_GRID = 16, LAYERS = 3, MAX_SPAN = 4_194_304;
+    public static final int MAX_CELLS = 64, CELL_BYTES = 12, MAX_SYSTEMS = 24, SYSTEM_BYTES = 10;
+    /** The server's gap between two answers to one player; the client asks no faster than it. */
+    public static final int REQUEST_GAP_TICKS = 40;
+    /** Wire units of a position offset: {@code span / OFFSET_UNITS} blocks per step, an int16 reaching +-4 spans. */
+    public static final double OFFSET_UNITS = 8192.0;
+    /** Cells (and systems) within this many spans of the packet centre are carried. */
+    static final double REACH_SPANS = 3.0;
+    /** The first {@link CellRec} kind ordinal that is sent: THUNDER, after SHOWER (ConvectiveCell.Kind). */
+    public static final int FIRST_STORM_KIND = 1;
+    /** Cell velocity steps, m/s (as {@code FrameQuantizer.CELL_VELOCITY_STEP}) and system velocity steps. */
+    public static final double CELL_VELOCITY_STEP = 0.2, SYSTEM_VELOCITY_STEP = 0.25;
+    /** Precipitation of this ledger rate (mm per tick) draws at full strength; the square root keeps light rain visible. */
+    static final double FULL_RATE = 0.1, MIN_RATE = 0.002;
+    private static final Map<UUID, Long> LAST_REQUEST = new HashMap<>();
+
+    private AtmosphereMapPackets() {}
+
+    public record Request(int token, int centerX, int centerZ, int span) implements CustomPacketPayload {
+        public static final Type<Request> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atmosphere_map_request_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Request> CODEC = StreamCodec.of((b, p) -> {
+            b.writeInt(p.token);
+            b.writeInt(p.centerX);
+            b.writeInt(p.centerZ);
+            b.writeInt(p.span);
+        }, b -> new Request(b.readInt(), b.readInt(), b.readInt(), b.readInt()));
+
+        @Override
+        public Type<Request> type() {
+            return TYPE;
+        }
+    }
+
+    /** A convective storm at the packet's own time: block position, velocity in m/s, core radius in blocks. */
+    public record Storm(double x, double z, double vx, double vz, int radius, int kind, int stage, int strength,
+                        int age, int flash) {}
+
+    /** A synoptic low or high: block position, velocity in m/s, core radius, pressure anomaly in hPa. */
+    public record Pressure(double x, double z, double vx, double vz, int coreRadius, double hpa, boolean high) {}
+
+    /**
+     * One answer. {@code weatherTick} is the weather tick the packet was built for; the positions of the cells and
+     * systems belong to {@code weatherTick - ageTicks} (the frame's own tick), and the client extrapolates from there.
+     * {@code layers} is {@code grid * grid * 3} bytes, row-major, three bytes per map cell.
+     */
+    public record State(int token, String dimension, long weatherTick, int ageTicks, int centerX, int centerZ, int span,
+                        int grid, byte[] layers, byte[] cells, byte[] systems) implements CustomPacketPayload {
+        public static final Type<State> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atmosphere_map_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, State> CODEC = StreamCodec.of((b, p) -> {
+            b.writeInt(p.token);
+            b.writeUtf(p.dimension, 128);
+            b.writeVarLong(p.weatherTick);
+            b.writeVarInt(p.ageTicks);
+            b.writeInt(p.centerX);
+            b.writeInt(p.centerZ);
+            b.writeInt(p.span);
+            b.writeByte(p.grid);
+            b.writeByteArray(p.layers);
+            b.writeByteArray(p.cells);
+            b.writeByteArray(p.systems);
+        }, b -> new State(b.readInt(), b.readUtf(128), b.readVarLong(), b.readVarInt(), b.readInt(), b.readInt(),
+                b.readInt(), b.readUnsignedByte(), b.readByteArray(MAX_GRID * MAX_GRID * LAYERS),
+                b.readByteArray(MAX_CELLS * CELL_BYTES), b.readByteArray(MAX_SYSTEMS * SYSTEM_BYTES)));
+
+        public State {
+            layers = layers == null ? null : layers.clone();
+            cells = cells == null ? null : cells.clone();
+            systems = systems == null ? null : systems.clone();
+            if (dimension == null || dimension.isBlank() || weatherTick < 0 || ageTicks < 0 || span < 64 || span > MAX_SPAN
+                    || grid < MIN_GRID || grid > MAX_GRID || layers == null || layers.length != grid * grid * LAYERS
+                    || cells == null || cells.length % CELL_BYTES != 0 || cells.length > MAX_CELLS * CELL_BYTES
+                    || systems == null || systems.length % SYSTEM_BYTES != 0 || systems.length > MAX_SYSTEMS * SYSTEM_BYTES) {
+                throw new IllegalArgumentException("invalid atmosphere map state");
+            }
+        }
+
+        @Override
+        public byte[] layers() {
+            return layers.clone();
+        }
+
+        @Override
+        public byte[] cells() {
+            return cells.clone();
+        }
+
+        @Override
+        public byte[] systems() {
+            return systems.clone();
+        }
+
+        /** Low and middle cloud cover of map cell {@code (x, z)}, 0 to 255. */
+        public int lowCloud(int x, int z) {
+            return Byte.toUnsignedInt(layers[(z * grid + x) * LAYERS]);
+        }
+
+        /** High cloud cover, 0 to 255. */
+        public int highCloud(int x, int z) {
+            return Byte.toUnsignedInt(layers[(z * grid + x) * LAYERS + 1]);
+        }
+
+        /** Precipitation strength, 0 to 255 (the 6 bits of the wire, scaled). */
+        public int strength(int x, int z) {
+            return strengthOf(Byte.toUnsignedInt(layers[(z * grid + x) * LAYERS + 2]));
+        }
+
+        /** Precipitation phase: {@link #SNOW}, {@link #MIXED} or {@link #RAIN}. */
+        public int phase(int x, int z) {
+            return Byte.toUnsignedInt(layers[(z * grid + x) * LAYERS + 2]) & 3;
+        }
+
+        public int stormCount() {
+            return cells.length / CELL_BYTES;
+        }
+
+        public int pressureCount() {
+            return systems.length / SYSTEM_BYTES;
+        }
+
+        /** Storm {@code i} at the packet's own time. */
+        public Storm storm(int i) {
+            ByteBuffer b = ByteBuffer.wrap(cells, i * CELL_BYTES, CELL_BYTES);
+            int qx = b.getShort(), qz = b.getShort(), r = b.getShort() & 0xFFFF, vx = b.get(), vz = b.get();
+            int kindStage = b.get() & 0xFF, core = b.get() & 0xFF, age = b.get() & 0xFF, flash = b.get() & 0xFF;
+            return new Storm(centerX + qx * span / OFFSET_UNITS, centerZ + qz * span / OFFSET_UNITS,
+                    vx * CELL_VELOCITY_STEP, vz * CELL_VELOCITY_STEP, r, kindStage & 7, (kindStage >> 3) & 3, core, age, flash);
+        }
+
+        /** Pressure system {@code i} at the packet's own time. */
+        public Pressure pressure(int i) {
+            ByteBuffer b = ByteBuffer.wrap(systems, i * SYSTEM_BYTES, SYSTEM_BYTES);
+            int qx = b.getShort(), qz = b.getShort(), r = b.getShort() & 0xFFFF, vx = b.get(), vz = b.get(), dp = b.get(),
+                    sign = b.get() & 0xFF;
+            return new Pressure(centerX + qx * span / OFFSET_UNITS, centerZ + qz * span / OFFSET_UNITS,
+                    vx * SYSTEM_VELOCITY_STEP, vz * SYSTEM_VELOCITY_STEP, r, dp * 0.125, sign == 1);
+        }
+
+        @Override
+        public Type<State> type() {
+            return TYPE;
+        }
+    }
+
+    /** Phase codes of {@link State#phase}. */
+    public static final int SNOW = 0, MIXED = 1, RAIN = 2;
+
+    static void register() {
+        PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(State.TYPE, State.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Request.TYPE, (request, context) -> {
+            var player = context.player();
+            var level = player.level();
+            boolean planet = level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator;
+            if (!planet || !ServerPlayNetworking.canSend(player, State.TYPE)) return;
+            long game = level.getGameTime();
+            Long previous = LAST_REQUEST.get(player.getUUID());
+            if (previous != null && game >= previous && game - previous < REQUEST_GAP_TICKS) return;
+            LAST_REQUEST.put(player.getUUID(), game);
+            var snapshot = AtmosphereService.snapshot(level);
+            if (!served(planet, AtmospherePackets.atmosphereAuthority(level), snapshot)) return;
+            long target = WeatherClockService.observe(level).targetWeatherTick();
+            var state = build(request, level.dimension().identifier().toString(), target, snapshot.frameA());
+            if (state != null) ServerPlayNetworking.send(player, state);
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> LAST_REQUEST.remove(handler.player.getUUID()));
+    }
+
+    /** Whether a level gets map storms: an atmosphere-authority planet level whose engine is not faded to calm. */
+    static boolean served(boolean planetGenerator, boolean atmosphereAuthority, AtmosphereService.AtmosphereSnapshot s) {
+        return planetGenerator && atmosphereAuthority && s != null && !s.fadesEverything() && s.frameA() != null;
+    }
+
+    /** The answer to one request from the frame (null for a frame this map cannot show: a cube). */
+    static State build(Request request, String dimension, long targetWeatherTick, WeatherFrame frame) {
+        if (frame == null || frame.topology() == PlanetConfig.Topology.CUBE) return null;
+        double side = frame.globalCellsX() * frame.cellWidth();
+        int maxSpan = (int) Math.min(MAX_SPAN, Math.max(64, Math.floor(side)));
+        int span = Math.clamp(request.span(), 64, maxSpan);
+        boolean wrapped = frame.topology() == PlanetConfig.Topology.WRAPPED;
+        int half = (int) (side / 2);
+        int cx = wrapped ? (int) wrap(request.centerX(), side) : Math.clamp(request.centerX(), -half, Math.max(-half, half - 1));
+        int cz = wrapped ? (int) wrap(request.centerZ(), side) : Math.clamp(request.centerZ(), -half, Math.max(-half, half - 1));
+        int grid = Math.clamp((int) Math.ceil(span / frame.cellWidth()), MIN_GRID, MAX_GRID);
+        int age = (int) Math.clamp(targetWeatherTick - frame.tick(), 0L, 0xFFFFL);
+        return new State(request.token(), dimension, Math.max(0L, targetWeatherTick), age, cx, cz, span, grid,
+                layers(frame, cx, cz, span, grid), cells(frame.cells(), cx, cz, span, side, wrapped),
+                systems(frame.systems(), cx, cz, span, side, wrapped));
+    }
+
+    /** {@code grid * grid} map cells of three bytes: low (and middle) cloud, high cloud, strength and phase. */
+    static byte[] layers(WeatherFrame f, int cx, int cz, int span, int grid) {
+        byte[] out = new byte[grid * grid * LAYERS];
+        double side = f.globalCellsX() * f.cellWidth(), halfSide = side / 2;
+        boolean wrapped = f.topology() == PlanetConfig.Topology.WRAPPED;
+        double step = span / (double) grid;
+        for (int z = 0; z < grid; z++) {
+            for (int x = 0; x < grid; x++) {
+                double wx = cx + (x + .5 - grid * .5) * step, wz = cz + (z + .5 - grid * .5) * step;
+                if (wrapped) {
+                    wx = wrap(wx, side);
+                    wz = wrap(wz, side);
+                } else if (wx < -halfSide || wx >= halfSide || wz < -halfSide || wz >= halfSide) {
+                    continue;
+                }
+                int gx = f.globalColumnOf(wx) - f.originX(), gz = f.globalRowOf(wz) - f.originZ();
+                if (gx < 0 || gz < 0 || gx >= f.cellsX() || gz >= f.cellsZ()) continue;
+                int cell = f.index(gx, gz);
+                int o = (z * grid + x) * LAYERS;
+                out[o] = quantize(Math.max(f.value(cell, WeatherFrame.Field.CLOUD_LOW), f.value(cell, WeatherFrame.Field.CLOUD_MID)));
+                out[o + 1] = quantize(f.value(cell, WeatherFrame.Field.CLOUD_HIGH));
+                out[o + 2] = precipByte(f.value(cell, WeatherFrame.Field.PRECIP), f.value(cell, WeatherFrame.Field.RAIN_FRAC));
+            }
+        }
+        return out;
+    }
+
+    /** The cells of kind THUNDER and above near the centre, nearest first, at most {@link #MAX_CELLS}, 12 bytes each. */
+    static byte[] cells(CellRec[] records, int cx, int cz, int span, double side, boolean wrapped) {
+        List<double[]> kept = new ArrayList<>();
+        List<CellRec> list = new ArrayList<>();
+        for (CellRec c : records) {
+            if ((c.kindStage() & 7) < FIRST_STORM_KIND) continue;
+            double dx = offset(c.x(), cx, side, wrapped), dz = offset(c.z(), cz, side, wrapped);
+            if (Math.abs(dx) > span * REACH_SPANS || Math.abs(dz) > span * REACH_SPANS) continue;
+            list.add(c);
+            kept.add(new double[] {dx, dz});
+        }
+        Integer[] order = new Integer[list.size()];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, Comparator.comparingDouble(i -> kept.get(i)[0] * kept.get(i)[0] + kept.get(i)[1] * kept.get(i)[1]));
+        int n = Math.min(order.length, MAX_CELLS);
+        ByteBuffer b = ByteBuffer.allocate(n * CELL_BYTES);
+        for (int k = 0; k < n; k++) {
+            CellRec c = list.get(order[k]);
+            double[] d = kept.get(order[k]);
+            b.putShort((short) quantizeOffset(d[0], span)).putShort((short) quantizeOffset(d[1], span))
+                    .putShort((short) Math.min(c.r(), 0xFFFF)).put((byte) c.vx()).put((byte) c.vz())
+                    .put((byte) c.kindStage()).put((byte) c.coreQ()).put((byte) c.ageQ()).put((byte) c.flashQ());
+        }
+        return b.array();
+    }
+
+    /** The synoptic systems near the centre, nearest first, at most {@link #MAX_SYSTEMS}, 10 bytes each. */
+    static byte[] systems(SysRec[] records, int cx, int cz, int span, double side, boolean wrapped) {
+        List<double[]> kept = new ArrayList<>();
+        List<SysRec> list = new ArrayList<>();
+        for (SysRec s : records) {
+            double dx = offset(s.x(), cx, side, wrapped), dz = offset(s.z(), cz, side, wrapped);
+            if (Math.abs(dx) > span * REACH_SPANS || Math.abs(dz) > span * REACH_SPANS) continue;
+            list.add(s);
+            kept.add(new double[] {dx, dz});
+        }
+        Integer[] order = new Integer[list.size()];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, Comparator.comparingDouble(i -> kept.get(i)[0] * kept.get(i)[0] + kept.get(i)[1] * kept.get(i)[1]));
+        int n = Math.min(order.length, MAX_SYSTEMS);
+        ByteBuffer b = ByteBuffer.allocate(n * SYSTEM_BYTES);
+        for (int k = 0; k < n; k++) {
+            SysRec s = list.get(order[k]);
+            double[] d = kept.get(order[k]);
+            b.putShort((short) quantizeOffset(d[0], span)).putShort((short) quantizeOffset(d[1], span))
+                    .putShort((short) Math.min(s.coreR(), 0xFFFF)).put((byte) s.vx()).put((byte) s.vz())
+                    .put((byte) s.dpPeakQ()).put((byte) s.sign());
+        }
+        return b.array();
+    }
+
+    /** Signed distance from the centre to {@code v}, the minimum image on a wrapped map. */
+    static double offset(double v, double centre, double side, boolean wrapped) {
+        double d = v - centre;
+        return wrapped ? d - side * Math.rint(d / side) : d;
+    }
+
+    static int quantizeOffset(double blocks, int span) {
+        return (int) Math.clamp(Math.round(blocks / span * OFFSET_UNITS), Short.MIN_VALUE, Short.MAX_VALUE);
+    }
+
+    static byte quantize(double value) {
+        return (byte) Math.round(Math.clamp(value, 0, 1) * 255);
+    }
+
+    /** Strength in the high 6 bits (square root of the rate against {@link #FULL_RATE}), phase in the low 2. */
+    static byte precipByte(double ratePerTick, double rainFraction) {
+        int strength = ratePerTick < MIN_RATE ? 0 : (int) Math.round(Math.sqrt(Math.clamp(ratePerTick / FULL_RATE, 0, 1)) * 63);
+        int phase = rainFraction < 96 / 255.0 ? SNOW : rainFraction > 160 / 255.0 ? RAIN : MIXED;
+        return (byte) (strength << 2 | phase);
+    }
+
+    /** The strength byte (0 to 255) of a precipitation byte. */
+    static int strengthOf(int precipByte) {
+        return (int) Math.round((precipByte >> 2) * 255 / 63.0);
+    }
+
+    private static double wrap(double value, double side) {
+        double half = side / 2;
+        return value - side * Math.floor((value + half) / side);
+    }
+
+    /** One general-deck draw submission while preserving low/high strength in hue and opacity. */
+    public static int deckColour(int low, int high) {
+        low = Math.clamp(low, 0, 255);
+        high = Math.clamp(high, 0, 255);
+        int cover = Math.max(low, high), sum = low + high;
+        if (cover < 7) return 0;
+        int alpha = Math.clamp(5 + (int) Math.round(Math.sqrt(cover / 255.0) * 72), 0, 92);
+        int red = (159 * low + 201 * high) / sum, green = (173 * low + 216 * high) / sum, blue = (178 * low + 224 * high) / sum;
+        return alpha << 24 | red << 16 | green << 8 | blue;
+    }
+}

@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/sulfide"
+      },
+      {
+        "model": "realistic_worldgen:block/sulfide",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/sulfide",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/sulfide",
+        "y": 270
+      }
+    ]
+  }
+}

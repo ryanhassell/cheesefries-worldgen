@@ -1,0 +1,132 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "layers": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height1"
+      }
+    },
+    {
+      "when": {
+        "layers": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height2"
+      }
+    },
+    {
+      "when": {
+        "layers": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height3"
+      }
+    },
+    {
+      "when": {
+        "layers": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height4"
+      }
+    },
+    {
+      "when": {
+        "layers": "5"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height5"
+      }
+    },
+    {
+      "when": {
+        "layers": "6"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height6"
+      }
+    },
+    {
+      "when": {
+        "layers": "7"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height7"
+      }
+    },
+    {
+      "when": {
+        "layers": "8"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height8"
+      }
+    },
+    {
+      "when": {
+        "layers": "9"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height9"
+      }
+    },
+    {
+      "when": {
+        "layers": "10"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height10"
+      }
+    },
+    {
+      "when": {
+        "layers": "11"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height11"
+      }
+    },
+    {
+      "when": {
+        "layers": "12"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height12"
+      }
+    },
+    {
+      "when": {
+        "layers": "13"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height13"
+      }
+    },
+    {
+      "when": {
+        "layers": "14"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height14"
+      }
+    },
+    {
+      "when": {
+        "layers": "15"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height15"
+      }
+    },
+    {
+      "when": {
+        "layers": "16"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/ice_sheet_height16"
+      }
+    }
+  ]
+}

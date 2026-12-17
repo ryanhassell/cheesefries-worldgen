@@ -1,0 +1,848 @@
+package org.realisticworldgen.client.clouds.style.a;
+
+import org.joml.Matrix4f;
+import org.realisticworldgen.client.clouds.CloudDistanceFade;
+import org.realisticworldgen.client.clouds.CloudFadeStats;
+import org.realisticworldgen.client.clouds.CloudSmoothing;
+import org.realisticworldgen.client.clouds.FarStormScale;
+import org.realisticworldgen.client.clouds.PackedFace;
+import org.realisticworldgen.client.clouds.SceneSnapshot;
+import org.realisticworldgen.client.clouds.SkyTileGrid;
+import org.realisticworldgen.client.clouds.gpu.CloudMeshHash;
+import org.realisticworldgen.client.clouds.gpu.CloudPixelNoise;
+import org.realisticworldgen.client.clouds.gpu.PackedTile;
+import org.realisticworldgen.client.clouds.gpu.TileStore;
+import org.realisticworldgen.client.clouds.gpu.TileTransform;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The render-thread side of style A (CLOUD-RENDERER.md 1.4, 1.5, 1.7, 1.9 and 2.1, task CR12): which meshes are on the
+ * GPU, how each one fades, and what to draw this frame with which model matrix.
+ *
+ * <p><b>Objects and slots.</b> Every part of a built tile or storm ({@link StyleAPart}) is an object keyed by its job key
+ * and part kind. An object holds a <em>current</em> slot and, during a level-of-detail hand-over, an <em>old</em> one. A
+ * slot is one {@link TileStore} entry under a handle that is unique for the whole process (the store is shared, and a
+ * second backend during a style switch must never write over this one's meshes).
+ *
+ * <p><b>Rebuilds and the dissolve</b> (design 1.9, CLOUD-SMOOTHING.md R1). Every fade runs on game time plus partial tick, so it lasts
+ * the same wall time at 30 and at 144 fps:
+ * <ul>
+ *   <li>A rebuild at the same level is offered under the current handle: the store swaps it in at a frame boundary, with no
+ *       fade (the geometry differs by at most a layer per cloud). Only when the object's previous swap was at least
+ *       {@link CloudSmoothing#SAME_LEVEL_FADE_MIN_GAP_TICKS} ticks ago (an outer tile) and the mesh really changed does it go
+ *       to a new handle and cross-fade over {@link CloudSmoothing#FADE_IN_TICKS} ticks.</li>
+ *   <li>A rebuild at another level goes to a new handle and cross-fades over {@link CloudSmoothing#LOD_FADE_TICKS} ticks.</li>
+ *   <li>In a cross-fade the new version keeps a pixel when the screen noise there is below the level {@code t}, and the
+ *       old one keeps it when the noise is at or above {@code t} (the complementary dither, carried by
+ *       {@code ColorModulator.g = 0}), so a face present in both versions is drawn exactly once per pixel at every {@code t}
+ *       (CL-9: a fine per-pixel see-through fade, never cell-sized squares). At most two versions of an object exist.</li>
+ *   <li>A new object fades in from nothing over {@link CloudSmoothing#FADE_IN_TICKS} ticks, once it is on the GPU.</li>
+ *   <li>An object whose part comes back empty, or whose job the worker forgot, fades out over
+ *       {@link CloudSmoothing#FADE_OUT_TICKS} ticks, and a rebuild that brings it back turns the fade round from where it is.</li>
+ * </ul>
+ * The fade level also carries the end of range (1.7): a tile's cumulus over the last 15% of the field range, its decks over
+ * the last 15% of the deck range, storms from 24 to 26 km; and the first-data ramp ({@code intro}). Everything multiplies.
+ *
+ * <p><b>Placement</b> (2.1 and 1.5). A tile part lies in its group's cloud space, so its matrix adds the group's current
+ * drift. The cumulus part of each tile also rises by a tiny height that differs between all eight neighbours of a tile, so
+ * two clouds of neighbouring tiles that overlap draw their coincident faces in a fixed order instead of flickering. A storm
+ * part moves at its cell's velocity from the tick it was built, and stretches by E(d) of its current distance: heights
+ * above the drawn base by E and widths by {@code sqrt E}; the part under the base widens only.
+ *
+ * <p><b>Culling.</b> A part outside the four side planes of the view frustum is not drawn (the far rule keeps every vertex
+ * on its eye ray, so the near and far planes do not apply), and only the direction ranges that can face the camera are.
+ *
+ * <p>Render thread only. Pure apart from JOML; the GPU sits behind {@link TileStore.Gpu}, so this runs in tests.
+ *
+ * @param <B> the buffer type
+ */
+public final class StyleAObjects<B> {
+    /** Frames a style hand-over waits after the near ring is built (the fades themselves are time-based). */
+    public static final int DISSOLVE_FRAMES = 20;
+    /** The fair field and the decks dissolve over this last fraction of their range (design 1.7). */
+    public static final double RANGE_FADE_FRACTION = 0.15;
+    /** Storms dissolve between these distances (design 1.7). */
+    public static final double STORM_FADE_START = 24_000, STORM_FADE_END = 26_000;
+    /** The height step between neighbouring tiles' cumulus, at least {@link #MIN_BIAS} and this many blocks per block of
+     *  distance, so the depth buffer still separates it far away. */
+    public static final double BIAS_PER_BLOCK = 2e-5, MIN_BIAS = 0.01;
+
+    /** Handles of every style A slot in the process; never {@code Long.MIN_VALUE} (the probe's key). */
+    private static final AtomicLong HANDLES = new AtomicLong(1);
+
+    /** What the frame needs. Drift is per layer group (world = cloud space + drift). A null projection culls nothing. */
+    public record View(double camX, double camY, double camZ, double tick, long gameTick, SceneSnapshot.Drift low,
+                       SceneSnapshot.Drift mid, SceneSnapshot.Drift high, double fieldRange, double deckRange,
+                       double intro, Matrix4f viewProjection) {
+        SceneSnapshot.Drift drift(int group) {
+            SceneSnapshot.Drift d = group == 0 ? low : group == 1 ? mid : high;
+            return d == null ? SceneSnapshot.Drift.ZERO : d;
+        }
+    }
+
+    /**
+     * One draw: the buffer, the model matrix (the shader's {@code TextureMat}), the fade level (the shader's
+     * {@code ColorModulator.a}), and the runs of faces to draw as pairs {@code first, count}. {@code edgeEnd} is the end of
+     * the draw's far edge in blocks (the shader's {@code ColorModulator.b}; 0 means the frame's fade end) and {@code band}
+     * says the draw's box reaches the edge band, so it goes to the blended {@code MESH_EDGE} pipeline (CLOUD-EDGE-FADE.md).
+     */
+    public record Draw<B>(long handle, B buffer, Matrix4f model, float alpha, int[] runs, int kind, double distance,
+                          boolean complement, float upper, int cellX, int cellY, int cellZ, float edgeEnd, boolean band) {
+        /** A plain dither draw: it keeps a pixel when its noise is below {@code alpha}. */
+        public Draw(long handle, B buffer, Matrix4f model, float alpha, int[] runs, int kind, double distance) {
+            this(handle, buffer, model, alpha, runs, kind, distance, false, 1f, 0, 0, 0);
+        }
+
+        /** A draw with no edge of its own (end 0, not in the band). */
+        public Draw(long handle, B buffer, Matrix4f model, float alpha, int[] runs, int kind, double distance,
+                    boolean complement, float upper, int cellX, int cellY, int cellZ) {
+            this(handle, buffer, model, alpha, runs, kind, distance, complement, upper, cellX, cellY, cellZ, 0f, false);
+        }
+
+        /**
+         * The world-cell hash of a tile-local cell (CL-8: {@code CellOrigin} is this draw's {@code cellX, cellY, cellZ}). The
+         * shader no longer dithers by it (CL-9: a fade is per pixel, {@link CloudPixelNoise}); it stays as the identity of a
+         * cell across re-captures, which the reproducer measures.
+         */
+        public float hash(int x, int y, int z) {
+            return CloudMeshHash.cell(x + cellX, y + cellY, z + cellZ);
+        }
+
+        /** The lowest noise this draw keeps (the shader's {@code faceBand.x}): the fade level for the outgoing half of a cross-fade. */
+        public float bandLow() {
+            return complement ? alpha : 0f;
+        }
+
+        /** The noise this draw stays below (the shader's {@code faceBand.y}); above 1 means every noise value. */
+        public float bandHigh() {
+            return complement ? (upper >= 1 ? CloudPixelNoise.ALL : upper) : (alpha >= 1 ? CloudPixelNoise.ALL : alpha);
+        }
+
+        /** Faces this draw sends. */
+        public int faces() {
+            int n = 0;
+            for (int i = 1; i < runs.length; i += 2) {
+                n += runs[i];
+            }
+            return n;
+        }
+    }
+
+    /**
+     * What the shader does with a draw (CL-9): a pixel whose noise {@code n} is in {@code [bandLow, bandHigh)} is kept. A plain
+     * draw keeps {@code n < alpha} (every pixel at 1); a complementary draw keeps {@code alpha <= n < upper}. Tests and previews
+     * use this to mirror {@code rwg_cloud_mesh.fsh} with {@link CloudPixelNoise#at}.
+     */
+    public static boolean cellPresent(Draw<?> draw, double noise) {
+        return noise >= draw.bandLow() && noise < draw.bandHigh();
+    }
+
+    /** The fraction of its cells a draw keeps: its level, or for the outgoing half of a cross-fade what the level leaves. */
+    public static double presence(Draw<?> draw) {
+        return draw.complement() ? Math.max(0, draw.upper() - draw.alpha()) : draw.alpha();
+    }
+
+    private record Key(long key, int kind) {}
+
+    private static final class Slot {
+        final long handle;
+        PackedTile offeredTile, drawnTile;
+        StyleAPart offered, drawn;
+        /** CL-16: the kept, new and ghost face groups of the offered and the drawn tile (null: a plain mesh). */
+        LiveHandOver.Groups offeredGroups, drawnGroups;
+        /** The range fade it was last placed at (a field write per draw; read only by the CL-17 diagnostic). */
+        double lastRangeFade = 1;
+
+        Slot(long handle) {
+            this.handle = handle;
+        }
+    }
+
+    private static final class Obj {
+        Slot current, old;
+        int lod;
+        /** Game time the fade-in began (NaN until the current mesh is on the GPU), and its length in ticks. */
+        double fadeStart = Double.NaN, fadeTicks = CloudSmoothing.FADE_IN_TICKS;
+        boolean fadingIn;
+        /** A fade-out: the object is on its way off screen and is freed when it ends. */
+        boolean fadingOut;
+        double outStart;
+        /** Game time of the last rebuild that changed the mesh (or the object's birth). */
+        double lastSwap;
+        /** The range fade (0..1) it was last drawn at: how far from its range edge it was (CL-17 diagnostic). */
+        double lastRangeFade = 1;
+    }
+
+    private final Map<Key, Obj> objects = new LinkedHashMap<>();
+    /** The game time of the last frame: a fade that starts between frames starts then. */
+    private double clock;
+    private long handOverFaces, handOverChanged, handOverNanos, handOverNanosMax, diffs;
+    private long accepted, released, crossFades, handOvers, culled, drawn, droppedLive;
+    /** CL-17: the whole-object fades by cause, counted only while {@code /planetclouds stats} is on. */
+    private final CloudFadeStats.Tally tally = new CloudFadeStats.Tally();
+    /** True while the source is live (CR22): every same-level rebuild cross-fades and a rebuild during a fade is dropped. */
+    private boolean live;
+
+    /** Sets whether the cloud source is {@link org.realisticworldgen.client.clouds.CloudSource#live() live}; call before {@link #accept}. */
+    public void live(boolean live) {
+        this.live = live;
+    }
+
+    /** CM-3: told the tile key of a rebuild dropped because a fade was still running, so the map-driven tile is rebuilt again. */
+    private java.util.function.LongConsumer onDropped;
+
+    public void onDropped(java.util.function.LongConsumer sink) {
+        this.onDropped = sink;
+    }
+
+    /** Rebuilds a live source dropped because a fade was still running. */
+    public long droppedLive() {
+        return droppedLive;
+    }
+
+    /** Handles of the next slots, for tests. */
+    static long peekHandle() {
+        return HANDLES.get();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Builds in, objects out
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** Takes one finished build (prepare hook: no pass open, since it may free buffers). */
+    public void accept(StyleABuild build, TileStore<B> store, TileStore.Gpu<B> gpu) {
+        if (build == null) {
+            return;
+        }
+        accepted++;
+        boolean[] present = new boolean[StyleAPart.KINDS];
+        for (StyleAPart part : build.parts()) {
+            if (part == null || part.kind() < 0 || part.kind() >= StyleAPart.KINDS || part.faces() == 0) {
+                continue;
+            }
+            present[part.kind()] = true;
+            tally.add(CloudFadeStats.Cause.REBUILT);
+            Key key = new Key(build.key(), part.kind());
+            Obj obj = objects.get(key);
+            if (obj == null) {
+                obj = new Obj();
+                obj.current = new Slot(HANDLES.getAndIncrement());
+                obj.lod = part.lod();
+                obj.fadingIn = true;
+                obj.fadeTicks = CloudSmoothing.FADE_IN_TICKS;
+                obj.lastSwap = clock;
+                objects.put(key, obj);
+                tally.add(CloudFadeStats.Cause.NEW);
+                CloudFadeStats.flips(CloudFadeStats.Cause.NEW, part.faces());
+            } else if (obj.fadingOut) {
+                // The part is back while it was fading out: turn the fade round from the level it has reached.
+                double level = 1 - CloudSmoothing.progress(obj.outStart, clock, CloudSmoothing.FADE_OUT_TICKS);
+                obj.fadingOut = false;
+                obj.fadingIn = true;
+                obj.fadeTicks = CloudSmoothing.FADE_IN_TICKS;
+                obj.fadeStart = clock - level * obj.fadeTicks;
+                obj.lod = part.lod();
+                obj.lastSwap = clock;
+                tally.add(CloudFadeStats.Cause.RETURN);
+                CloudFadeStats.flips(CloudFadeStats.Cause.RETURN, part.faces());
+            } else if (live && obj.current.drawn != null && part.lod() == obj.lod && (obj.old != null || obj.fadingIn)) {
+                // A live source changes cover all the time: a rebuild that lands while the last one is still fading in
+                // would swap the half-faded mesh hard. The next rebuild is at most LIVE_NEAR_INTERVAL ticks away.
+                droppedLive++;
+                tally.add(CloudFadeStats.Cause.DROPPED_LIVE);
+                if (onDropped != null) {
+                    onDropped.accept(build.key());
+                }
+                continue;
+            } else if (obj.current.drawn != null && (part.lod() != obj.lod || crossFadesSameLevel(obj, part))) {
+                // A new version to fade to: the mesh on screen fades out as the new one fades in. A hand-over still
+                // running is cut short, so at most two versions of an object exist.
+                boolean level = part.lod() != obj.lod;
+                // CL-16: a same-level rebuild is a hand-over, in which only the faces that differ fade.
+                long diffStart = level ? 0 : System.nanoTime();
+                LiveHandOver.Result handOver = level ? null
+                        : LiveHandOver.diff(obj.current.drawnTile, obj.current.drawnGroups, part.mesh());
+                if (!level) {
+                    long took = System.nanoTime() - diffStart;
+                    handOverNanos += took;
+                    handOverNanosMax = Math.max(handOverNanosMax, took);
+                    diffs++;
+                }
+                if (obj.old != null) {
+                    release(store, gpu, obj.old);
+                }
+                obj.old = obj.current;
+                obj.current = new Slot(HANDLES.getAndIncrement());
+                obj.lod = part.lod();
+                obj.fadingIn = true;
+                obj.fadeStart = Double.NaN;
+                obj.fadeTicks = level ? CloudSmoothing.LOD_FADE_TICKS : CloudSmoothing.FADE_IN_TICKS;
+                obj.lastSwap = clock;
+                if (handOver == null) {
+                    crossFades++;
+                    tally.add(level ? CloudFadeStats.Cause.LOD : CloudFadeStats.Cause.LIVE_WHOLE);
+                    // the outgoing version fades out and the incoming one fades in: every face of both flips
+                    CloudFadeStats.flips(level ? CloudFadeStats.Cause.LOD : CloudFadeStats.Cause.LIVE_WHOLE,
+                            (obj.old.offered == null ? 0 : obj.old.offered.faces()) + part.faces());
+                } else {
+                    handOvers++;
+                    tally.handOver(handOver.kept() + handOver.changed(), handOver.changed());
+                    handOverFaces += handOver.kept() + handOver.changed();
+                    handOverChanged += handOver.changed();
+                    CloudFadeStats.flips(CloudFadeStats.Cause.HAND_OVER, handOver.changed());
+                    offer(store, obj.current, part, handOver);
+                    continue;
+                }
+            } else {
+                if (!sameMesh(obj.current.offered, part)) {
+                    obj.lastSwap = clock;
+                } else {
+                    tally.add(CloudFadeStats.Cause.UNCHANGED);
+                }
+                obj.lod = part.lod();
+            }
+            offer(store, obj.current, part);
+        }
+        for (int kind = 0; kind < StyleAPart.KINDS; kind++) {
+            if (!present[kind]) {
+                retire(new Key(build.key(), kind), store, gpu, CloudFadeStats.Cause.EMPTY);
+            }
+        }
+    }
+
+    /**
+     * Whether a same-level rebuild hands over. A deck is map-driven (CLOUD-MAP.md 2.3): every rebuild of it is a hand-over
+     * in which only the changed faces fade, whenever it lands (a running one is cut short), whether or not the source is
+     * live; the whole-tile cross-fade stays for a level change and a seam jump (the diff finds the tiles incompatible).
+     * Any other part cross-fades when the last swap is old enough, nothing is fading, and the mesh really changed.
+     */
+    private boolean crossFadesSameLevel(Obj obj, StyleAPart part) {
+        if (part.kind() == StyleAPart.DECK) {
+            return !sameMesh(obj.current.offered, part);
+        }
+        return obj.old == null && !obj.fadingIn && !sameMesh(obj.current.offered, part)
+                && (live || clock - obj.lastSwap >= CloudSmoothing.SAME_LEVEL_FADE_MIN_GAP_TICKS);
+    }
+
+    /** Whether two parts hold the same mesh bytes at the same place: a rebuild that changed nothing never fades. */
+    static boolean sameMesh(StyleAPart a, StyleAPart b) {
+        if (a == null || b == null || a.lod() != b.lod() || a.kind() != b.kind()) {
+            return false;
+        }
+        PackedTile x = a.mesh(), y = b.mesh();
+        return x.originX() == y.originX() && x.originY() == y.originY() && x.originZ() == y.originZ()
+                && x.cellX() == y.cellX() && x.cellY() == y.cellY() && x.cellZ() == y.cellZ()
+                && java.util.Arrays.equals(x.body().bytes(), y.body().bytes())
+                && java.util.Arrays.equals(x.rim().bytes(), y.rim().bytes());
+    }
+
+    private static <B> void offer(TileStore<B> store, Slot slot, StyleAPart part) {
+        offer(store, slot, part, null);
+    }
+
+    private static <B> void offer(TileStore<B> store, Slot slot, StyleAPart part, LiveHandOver.Result handOver) {
+        PackedTile m = handOver == null ? part.mesh() : handOver.tile();
+        PackedTile keyed = new PackedTile(slot.handle, m.body(), m.rim(), m.originX(), m.originY(), m.originZ(),
+                m.cellX(), m.cellY(), m.cellZ());
+        slot.offeredTile = keyed;
+        slot.offered = part;
+        slot.offeredGroups = handOver == null ? null : handOver.groups();
+        store.offer(keyed);
+    }
+
+    /** Frees every object of a job the worker forgot (it left the range). */
+    public void expire(long key, TileStore<B> store, TileStore.Gpu<B> gpu) {
+        for (int kind = 0; kind < StyleAPart.KINDS; kind++) {
+            retire(new Key(key, kind), store, gpu, null);
+        }
+    }
+
+    /** Starts the fade-out of an object (empty part, or a job the worker forgot); one that never drew is freed at once. */
+    private void retire(Key key, TileStore<B> store, TileStore.Gpu<B> gpu, CloudFadeStats.Cause why) {
+        Obj obj = objects.get(key);
+        if (obj == null || obj.fadingOut) {
+            return;
+        }
+        if (obj.current.drawn == null) {
+            objects.remove(key);
+            release(store, gpu, obj.current);
+            if (obj.old != null) {
+                release(store, gpu, obj.old);
+            }
+            return;
+        }
+        double level = obj.fadingIn ? obj.fadeStart != obj.fadeStart ? 0 : CloudSmoothing.progress(obj.fadeStart, clock, obj.fadeTicks) : 1;
+        CloudFadeStats.Cause leftCause = why != null ? why : obj.lastRangeFade >= CloudFadeStats.INSIDE_FADE
+                ? CloudFadeStats.Cause.LEFT_INSIDE : CloudFadeStats.Cause.LEFT_EDGE;
+        CloudFadeStats.flips(leftCause, obj.current.offered == null ? 0 : obj.current.offered.faces());
+        tally.add(leftCause);
+        if (obj.old != null) {
+            release(store, gpu, obj.old);
+            obj.old = null;
+        }
+        obj.fadingIn = false;
+        obj.fadingOut = true;
+        obj.outStart = clock - (1 - level) * CloudSmoothing.FADE_OUT_TICKS;
+    }
+
+    private void release(TileStore<B> store, TileStore.Gpu<B> gpu, Slot slot) {
+        if (slot != null) {
+            store.release(gpu, slot.handle);
+            released++;
+        }
+    }
+
+    /** Frees everything (source, level or detail change; render thread, no pass open). */
+    public void clear(TileStore<B> store, TileStore.Gpu<B> gpu) {
+        for (Obj obj : objects.values()) {
+            release(store, gpu, obj.current);
+            if (obj.old != null) {
+                release(store, gpu, obj.old);
+            }
+        }
+        objects.clear();
+    }
+
+    /**
+     * Forgets everything without touching the GPU, for a teardown that may run inside a render pass: the store frees the
+     * meshes {@link TileStore#UNSEEN_TICKS} ticks later, since nothing marks them seen any more.
+     */
+    public void abandon() {
+        objects.clear();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The frame
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Advances one frame (prepare hook): promotes uploaded meshes, steps the dissolves and frees finished ones, marks
+     * every held mesh seen, and returns this frame's draws, nearest first.
+     */
+    public List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu) {
+        return frame(view, store, gpu, null);
+    }
+
+    /**
+     * As {@link #frame(View, TileStore, TileStore.Gpu)}, and also appends to {@code rims} (when not null) the draws of every
+     * part's translucent rim shell (style B, CR15): the {@link TileStore.Part#RIM} mesh with the same model matrix and fade
+     * level as its body, only the direction ranges facing the camera, ordered far to near so classic blending composites
+     * back to front. Style A's parts have no rims, so for them this is the same frame.
+     */
+    public List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu, List<Draw<B>> rims) {
+        // Fades run on game time plus the partial tick. The source tick is the game time plus the partial tick; its fraction is
+        // the partial, so the clock is exact in the game and still moves in a test that holds the source tick fixed.
+        double fraction = Double.isFinite(view.tick()) ? view.tick() - Math.floor(view.tick()) : 0;
+        clock = view.gameTick() + fraction;
+        List<Draw<B>> out = new ArrayList<>();
+        List<Draw<B>> rimOut = rims == null ? null : new ArrayList<>();
+        double[] planes = view.viewProjection() == null ? null : sidePlanes(view.viewProjection());
+        double intro = clamp01(view.intro());
+        Iterator<Obj> it = objects.values().iterator();
+        while (it.hasNext()) {
+            Obj obj = it.next();
+            promote(store, obj.current);
+            if (obj.old != null) {
+                promote(store, obj.old);
+            }
+            if (obj.fadingIn && Double.isNaN(obj.fadeStart) && obj.current.drawn != null) {
+                obj.fadeStart = clock;
+            }
+            if (obj.old != null && obj.current.drawn != null && obj.current.drawnGroups != null) {
+                // CL-16: the hand-over version carries the outgoing version's vanishing faces itself.
+                release(store, gpu, obj.old);
+                obj.old = null;
+            }
+            if (obj.fadingOut) {
+                double p = CloudSmoothing.progress(obj.outStart, clock, CloudSmoothing.FADE_OUT_TICKS);
+                if (p >= 1) {
+                    it.remove();
+                    release(store, gpu, obj.current);
+                    continue;
+                }
+                store.markSeen(obj.current.handle, view.gameTick());
+                draw(view, store, obj.current, 1 - p, intro, false, planes, out, rimOut);
+                continue;
+            }
+            double t = 1;
+            if (obj.fadingIn) {
+                t = Double.isNaN(obj.fadeStart) ? 0 : CloudSmoothing.progress(obj.fadeStart, clock, obj.fadeTicks);
+                if (t >= 1) {
+                    obj.fadingIn = false;
+                    if (obj.old != null) {
+                        release(store, gpu, obj.old);
+                        obj.old = null;
+                    }
+                }
+            }
+            store.markSeen(obj.current.handle, view.gameTick());
+            draw(view, store, obj.current, t, intro, false, planes, out, rimOut);
+            obj.lastRangeFade = obj.current.lastRangeFade;
+            if (obj.old != null) {
+                store.markSeen(obj.old.handle, view.gameTick());
+                draw(view, store, obj.old, t, intro, true, planes, out, rimOut);
+            }
+        }
+        out.sort(Comparator.comparingDouble(Draw::distance));
+        drawn += out.size();
+        if (rimOut != null) {
+            rimOut.sort(Comparator.comparingDouble((Draw<B> d) -> d.distance()).reversed());
+            rims.addAll(rimOut);
+        }
+        return out;
+    }
+
+    /**
+     * The GPU bytes held by this set's meshes, bodies and rims, at their allocated capacity (current and dissolving slots
+     * alike): what style B's memory budget counts (CR15, design 2.3).
+     */
+    public long heldBytes(TileStore<B> store) {
+        long bytes = 0;
+        for (Obj obj : objects.values()) {
+            bytes += slotBytes(store, obj.current);
+            if (obj.old != null) {
+                bytes += slotBytes(store, obj.old);
+            }
+        }
+        return bytes;
+    }
+
+    private static <B> long slotBytes(TileStore<B> store, Slot slot) {
+        TileStore.Entry<B> entry = slot == null ? null : store.get(slot.handle);
+        if (entry == null) {
+            return 0;
+        }
+        return entry.mesh(TileStore.Part.BODY).capacity() + entry.mesh(TileStore.Part.RIM).capacity();
+    }
+
+    /** A slot's drawn mesh follows the store: the latest offer once it is uploaded, else what was drawn before. */
+    private static <B> void promote(TileStore<B> store, Slot slot) {
+        TileStore.Entry<B> entry = store.get(slot.handle);
+        if (entry == null) {
+            slot.drawn = null;
+            slot.drawnTile = null;
+            slot.drawnGroups = null;
+            return;
+        }
+        if (entry.placement() == slot.offeredTile && slot.drawnTile != slot.offeredTile) {
+            slot.drawnTile = slot.offeredTile;
+            slot.drawn = slot.offered;
+            slot.drawnGroups = slot.offeredGroups;
+        }
+    }
+
+    /**
+     * One slot's draw at fade progress {@code t}. The incoming (or only) version keeps a cell when its hash is below
+     * {@code t} times the combined fade {@code F} (first-data ramp and range fade); the outgoing version of a cross-fade
+     * keeps it when the hash is at or above that same snapped level and below {@code F}, so a cell in both is drawn once.
+     */
+    private void draw(View view, TileStore<B> store, Slot slot, double t, double intro, boolean complement,
+                      double[] planes, List<Draw<B>> out, List<Draw<B>> rims) {
+        StyleAPart part = slot.drawn;
+        PackedTile tile = slot.drawnTile;
+        if (part == null || tile == null) {
+            return;
+        }
+        TileStore.Entry<B> entry = store.get(slot.handle);
+        if (entry == null) {
+            return;
+        }
+        TileStore.Mesh<B> mesh = entry.mesh(TileStore.Part.BODY);
+        TileStore.Mesh<B> rim = entry.mesh(TileStore.Part.RIM);
+        boolean body = mesh.buffer() != null && mesh.faces() > 0;
+        boolean shell = rims != null && rim.buffer() != null && rim.faces() > 0;
+        if (!body && !shell) {
+            return;
+        }
+        Placement p = place(view, part, tile);
+        slot.lastRangeFade = p.rangeFade;
+        // The slider edge is no longer a per-tile dim: the per-pixel law at the draw's own end shapes it (edgeEnd, band). A
+        // tile wholly at or past its range is still not drawn; storm objects keep their level fade.
+        if (!part.object() && !(p.rangeFade > 0)) {
+            return;
+        }
+        double fade = intro * (part.object() ? p.rangeFade : 1.0);
+        float lo = CloudSmoothing.snap(t * fade), hi = CloudSmoothing.snap(fade);
+        LiveHandOver.Groups groups = slot.drawnGroups;
+        // A hand-over version (CL-16) draws its kept faces at full strength from the first frame, so it is on screen even
+        // while the level is still 0; a plain mesh needs the level.
+        if (complement ? !(hi > 0 && lo < hi) : groups != null ? !(hi > 0) : !(lo > 0)) {
+            return;
+        }
+        double minX = p.box[0] - view.camX(), minY = p.box[1] - view.camY(), minZ = p.box[2] - view.camZ();
+        double maxX = p.box[3] - view.camX(), maxY = p.box[4] - view.camY(), maxZ = p.box[5] - view.camZ();
+        // The cloud distance fade: a part wholly beyond the fade end horizontally is invisible, so it is not drawn at all.
+        if (CloudDistanceFade.beyond(minX, minZ, maxX, maxZ)) {
+            return;
+        }
+        if (planes != null && !inside(planes, minX, minY, minZ, maxX, maxY, maxZ)) {
+            culled++;
+            return;
+        }
+        int mask = TileTransform.visibleDirections(minX, minY, minZ, maxX, maxY, maxZ);
+        // Fade levels snap to 1/64, and full strength is exactly 1, so the shader keeps every cell.
+        int cx = CloudMeshHash.originCell(tile.originX(), tile.cellX()), cy = CloudMeshHash.originCell(tile.originY(), tile.cellY()),
+                cz = CloudMeshHash.originCell(tile.originZ(), tile.cellZ());
+        if (body) {
+            emit(out, slot, mesh, groups == null ? null : groups.body(), p, part, mask, complement, lo, hi, cx, cy, cz);
+        }
+        if (shell) {
+            emit(rims, slot, rim, groups == null ? null : groups.rim(), p, part, mask, complement, lo, hi, cx, cy, cz);
+        }
+    }
+
+    /** The faces of one group: kept, new, ghost, or kept and new together (everything but the ghosts). */
+    private static final int KEPT = 0, NEW = 1, GHOST = 2, LIVE = 3;
+
+    /**
+     * Adds the draws of one mesh. A plain mesh is one draw. A hand-over mesh (CL-16) is up to three: its kept faces at the
+     * full level {@code hi}, its new faces at {@code lo} and its ghosts as the complement between {@code lo} and {@code hi};
+     * once {@code lo} has reached {@code hi} it is one draw of everything but the ghosts. The outgoing slot of an older
+     * hand-over draws its own non-ghost faces as the complement.
+     */
+    private void emit(List<Draw<B>> list, Slot slot, TileStore.Mesh<B> mesh, int[] groups, Placement p, StyleAPart part,
+                      int mask, boolean complement, float lo, float hi, int cx, int cy, int cz) {
+        int[] start = starts(mesh);
+        if (groups == null) {
+            add(list, slot, mesh, TileTransform.runs(start, mask), p, part, complement, lo, hi, lo, cx, cy, cz);
+        } else if (complement) {
+            add(list, slot, mesh, groupRuns(start, groups, LIVE, mask), p, part, true, lo, hi, lo, cx, cy, cz);
+        } else if (!(lo < hi)) {
+            add(list, slot, mesh, groupRuns(start, groups, LIVE, mask), p, part, false, hi, hi, hi, cx, cy, cz);
+        } else {
+            add(list, slot, mesh, groupRuns(start, groups, KEPT, mask), p, part, false, hi, hi, hi, cx, cy, cz);
+            if (lo > 0) {
+                add(list, slot, mesh, groupRuns(start, groups, NEW, mask), p, part, false, lo, hi, lo, cx, cy, cz);
+            }
+            add(list, slot, mesh, groupRuns(start, groups, GHOST, mask), p, part, true, lo, hi, lo, cx, cy, cz);
+        }
+    }
+
+    private void add(List<Draw<B>> list, Slot slot, TileStore.Mesh<B> mesh, int[] runs, Placement p, StyleAPart part,
+                     boolean complement, float level, float hi, float lo, int cx, int cy, int cz) {
+        if (runs.length > 0) {
+            list.add(new Draw<>(slot.handle, mesh.buffer(), p.model, level, runs, part.kind(), p.distance, complement, hi,
+                    cx, cy, cz, (float) p.edgeEnd, p.band));
+        }
+    }
+
+    /** The runs of one face group over the visible directions, adjacent ranges merged. */
+    static int[] groupRuns(int[] start, int[] groups, int which, int mask) {
+        int[] out = new int[12];
+        int n = 0;
+        for (int d = 0; d < PackedFace.DIRECTIONS; d++) {
+            if ((mask >> d & 1) == 0) {
+                continue;
+            }
+            int kept = groups[d], added = groups[PackedFace.DIRECTIONS + d];
+            int total = start[d + 1] - start[d];
+            int from = which == KEPT || which == LIVE ? 0 : which == NEW ? kept : kept + added;
+            int to = which == KEPT ? kept : which == NEW || which == LIVE ? kept + added : total;
+            int count = Math.min(to, total) - from;
+            if (count <= 0) {
+                continue;
+            }
+            int first = start[d] + from;
+            if (n > 0 && out[n - 2] + out[n - 1] == first) {
+                out[n - 1] += count;
+            } else {
+                out[n++] = first;
+                out[n++] = count;
+            }
+        }
+        return Arrays.copyOf(out, n);
+    }
+
+    private static <B> int[] starts(TileStore.Mesh<B> mesh) {
+        int[] start = new int[7];
+        for (int d = 0; d <= 6; d++) {
+            start[d] = mesh.start(d);
+        }
+        return start;
+    }
+
+    /**
+     * Where a part is drawn this frame: its model matrix, its drawn box in world blocks, distance and range fade (still
+     * computed: the fade statistics read it), the end of its far edge in blocks and whether its box reaches the edge band.
+     */
+    record Placement(Matrix4f model, double[] box, double distance, double rangeFade, double edgeEnd, boolean band) {}
+
+    /** The edge end and band flag of a box (world blocks) for a part with this {@code range} (0: the part has none). */
+    private static Placement edged(View view, Matrix4f model, double[] box, double distance, double fade, double range) {
+        double end = CloudDistanceFade.edgeEnd(range, CloudDistanceFade.fadeEnd());
+        boolean band = CloudDistanceFade.reachesBand(box[0] - view.camX(), box[2] - view.camZ(), box[3] - view.camX(),
+                box[5] - view.camZ(), end);
+        return new Placement(model, box, distance, fade, end, band);
+    }
+
+    /** The placement of one part (pure; used by the backend's draws and by the preview). */
+    static Placement place(View view, StyleAPart part, PackedTile tile) {
+        double cell = tile.cellX(), layer = tile.cellY();
+        if (part.object()) {
+            double dt = view.tick() - part.builtTick();
+            if (!Double.isFinite(dt)) {
+                dt = 0;
+            }
+            double offX = part.velX() * dt, offZ = part.velZ() * dt;
+            double cx = part.pivotX() + offX, cz = part.pivotZ() + offZ;
+            double d = Math.hypot(cx - view.camX(), cz - view.camZ());
+            double e = FarStormScale.factor(d);
+            double vertical = part.stretch() ? e : 1;
+            double horizontal = part.stretch() || part.widenOnly() ? Math.sqrt(e) : 1;
+            Matrix4f model = TileTransform.model(tile.originX() + offX, tile.originY(), tile.originZ() + offZ, 0, 0,
+                    view.camX(), view.camY(), view.camZ(), tile.cellX(), tile.cellY(), tile.cellZ(), vertical, horizontal,
+                    (part.pivotX() - tile.originX()) / cell, (part.pivotZ() - tile.originZ()) / cell);
+            double[] box = {
+                    cx + (part.minX() - part.pivotX()) * horizontal,
+                    tile.originY() + (part.minY() - tile.originY()) * vertical,
+                    cz + (part.minZ() - part.pivotZ()) * horizontal,
+                    cx + (part.maxX() - part.pivotX()) * horizontal,
+                    tile.originY() + (part.maxY() - tile.originY()) * vertical,
+                    cz + (part.maxZ() - part.pivotZ()) * horizontal};
+            double fade = clamp01((STORM_FADE_END - d) / (STORM_FADE_END - STORM_FADE_START));
+            return edged(view, model, box, d, fade, 0);
+        }
+        SkyTileGrid.TileKey key = part.tile();
+        int group = key == null ? 0 : key.group();
+        SceneSnapshot.Drift drift = view.drift(group);
+        double camCloudX = view.camX() - drift.x(), camCloudZ = view.camZ() - drift.z();
+        double d = key == null ? 0 : SkyTileGrid.horizontalDistance(key, camCloudX, camCloudZ);
+        double range = part.kind() == StyleAPart.FAIR ? view.fieldRange() : view.deckRange();
+        double fade = range > 0 ? clamp01((range - d) / (RANGE_FADE_FRACTION * range)) : 0;
+        double bias = 0;
+        if (part.kind() == StyleAPart.FAIR && key != null) {
+            bias = ((key.tx() & 1) + 2 * (key.tz() & 1) + 1) * Math.max(MIN_BIAS, d * BIAS_PER_BLOCK);
+        }
+        Matrix4f model = TileTransform.model(tile.originX(), tile.originY() + bias, tile.originZ(), drift.x(), drift.z(),
+                view.camX(), view.camY(), view.camZ(), tile.cellX(), tile.cellY(), tile.cellZ());
+        double[] box = {part.minX() + drift.x(), part.minY() + bias, part.minZ() + drift.z(),
+                part.maxX() + drift.x(), part.maxY() + bias, part.maxZ() + drift.z()};
+        return edged(view, model, box, d, fade, range);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Frustum
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * The four side planes (left, right, bottom, top) of a camera-relative view-projection matrix, as {@code a, b, c, d}
+     * with the inside where {@code a·x + b·y + c·z + d >= 0}.
+     */
+    static double[] sidePlanes(Matrix4f m) {
+        return new double[] {
+                m.m03() + m.m00(), m.m13() + m.m10(), m.m23() + m.m20(), m.m33() + m.m30(),
+                m.m03() - m.m00(), m.m13() - m.m10(), m.m23() - m.m20(), m.m33() - m.m30(),
+                m.m03() + m.m01(), m.m13() + m.m11(), m.m23() + m.m21(), m.m33() + m.m31(),
+                m.m03() - m.m01(), m.m13() - m.m11(), m.m23() - m.m21(), m.m33() - m.m31()};
+    }
+
+    /** Whether a camera-relative box is not wholly outside one of the side planes (conservative). */
+    static boolean inside(double[] planes, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        for (int p = 0; p < planes.length; p += 4) {
+            double a = planes[p], b = planes[p + 1], c = planes[p + 2], d = planes[p + 3];
+            double x = a >= 0 ? maxX : minX, y = b >= 0 ? maxY : minY, z = c >= 0 ? maxZ : minZ;
+            if (a * x + b * y + c * z + d < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** Objects held. */
+    public int size() {
+        return objects.size();
+    }
+
+    /** CL-17: this set's whole-object fade counts by cause (counted only while the diagnostic is on). */
+    public CloudFadeStats.Tally fadeTally() {
+        return tally;
+    }
+
+    /** CL-17: what the set holds now, walked only when a diagnostic line is due. */
+    public CloudFadeStats.Snapshot fadeSnapshot() {
+        int in = 0, out = 0, hand = 0, cross = 0;
+        for (Obj obj : objects.values()) {
+            if (obj.fadingOut) {
+                out++;
+            } else if (obj.fadingIn || obj.old != null) {
+                if (obj.current.drawnGroups != null || obj.current.offeredGroups != null) {
+                    hand++;
+                } else if (obj.old != null) {
+                    cross++;
+                } else {
+                    in++;
+                }
+            }
+        }
+        return new CloudFadeStats.Snapshot(objects.size(), in, out, hand, cross);
+    }
+
+    /** Objects in a level-of-detail hand-over now. */
+    public int dissolving() {
+        int n = 0;
+        for (Obj obj : objects.values()) {
+            if (obj.old != null) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public long accepted() {
+        return accepted;
+    }
+
+    public long released() {
+        return released;
+    }
+
+    /** CL-16: hand-overs started (a live same-level rebuild whose changed faces alone dither). */
+    public long handOvers() {
+        return handOvers;
+    }
+
+    /** CL-16: faces of those hand-overs (kept, new and ghosts) and the changed ones among them (new and ghosts). */
+    public long handOverFaces() {
+        return handOverFaces;
+    }
+
+    public long handOverChanged() {
+        return handOverChanged;
+    }
+
+    /** CL-16: render-thread cost of the per-accept diff: mean and worst milliseconds over every same-level accept. */
+    public double handOverDiffMeanMillis() {
+        return diffs == 0 ? 0 : handOverNanos / 1e6 / diffs;
+    }
+
+    public double handOverDiffMaxMillis() {
+        return handOverNanosMax / 1e6;
+    }
+
+    public long crossFades() {
+        return crossFades;
+    }
+
+    public long culled() {
+        return culled;
+    }
+
+    /** Draws handed out since construction. */
+    public long draws() {
+        return drawn;
+    }
+
+    private static double clamp01(double v) {
+        return v > 0 ? (v < 1 ? v : 1) : 0;
+    }
+}

@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "facing=north,marks=1": {
+      "model": "realistic_worldgen:block/bear_claw_marks_1",
+      "y": 180
+    },
+    "facing=south,marks=1": {
+      "model": "realistic_worldgen:block/bear_claw_marks_1",
+      "y": 0
+    },
+    "facing=west,marks=1": {
+      "model": "realistic_worldgen:block/bear_claw_marks_1",
+      "y": 90
+    },
+    "facing=east,marks=1": {
+      "model": "realistic_worldgen:block/bear_claw_marks_1",
+      "y": 270
+    },
+    "facing=north,marks=2": {
+      "model": "realistic_worldgen:block/bear_claw_marks_2",
+      "y": 180
+    },
+    "facing=south,marks=2": {
+      "model": "realistic_worldgen:block/bear_claw_marks_2",
+      "y": 0
+    },
+    "facing=west,marks=2": {
+      "model": "realistic_worldgen:block/bear_claw_marks_2",
+      "y": 90
+    },
+    "facing=east,marks=2": {
+      "model": "realistic_worldgen:block/bear_claw_marks_2",
+      "y": 270
+    },
+    "facing=north,marks=3": {
+      "model": "realistic_worldgen:block/bear_claw_marks_3",
+      "y": 180
+    },
+    "facing=south,marks=3": {
+      "model": "realistic_worldgen:block/bear_claw_marks_3",
+      "y": 0
+    },
+    "facing=west,marks=3": {
+      "model": "realistic_worldgen:block/bear_claw_marks_3",
+      "y": 90
+    },
+    "facing=east,marks=3": {
+      "model": "realistic_worldgen:block/bear_claw_marks_3",
+      "y": 270
+    }
+  }
+}

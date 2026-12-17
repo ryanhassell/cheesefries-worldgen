@@ -1,0 +1,1044 @@
+{
+  "variants": {
+    "above=0,below=0,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=0,below=0,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=0,below=0,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=0,below=0,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=1,below=0,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v2",
+        "weight": 1
+      }
+    ],
+    "above=1,below=0,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=1,below=0,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=1,below=0,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_1_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=2,below=0,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v2",
+        "weight": 1
+      }
+    ],
+    "above=2,below=0,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=2,below=0,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=2,below=0,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_2_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=3,below=0,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v2",
+        "weight": 1
+      }
+    ],
+    "above=3,below=0,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=3,below=0,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=3,below=0,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_0_3_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=0,below=1,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=0,below=1,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=0,below=1,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=0,below=1,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=1,below=1,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v2",
+        "weight": 1
+      }
+    ],
+    "above=1,below=1,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=1,below=1,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=1,below=1,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_1_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=2,below=1,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1
+      }
+    ],
+    "above=2,below=1,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=2,below=1,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=2,below=1,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=0,below=2,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=0,below=2,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=0,below=2,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=0,below=2,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=1,below=2,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1
+      }
+    ],
+    "above=1,below=2,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=1,below=2,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=1,below=2,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=0,below=3,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=0,below=3,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=0,below=3,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=0,below=3,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=3,below=1,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1
+      }
+    ],
+    "above=3,below=1,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=3,below=1,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=3,below=1,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_1_2_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=2,below=2,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1
+      }
+    ],
+    "above=2,below=2,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=2,below=2,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=2,below=2,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=3,below=2,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1
+      }
+    ],
+    "above=3,below=2,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=3,below=2,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=3,below=2,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_2_1_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=1,below=3,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=1,below=3,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=1,below=3,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=1,below=3,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=2,below=3,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=2,below=3,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=2,below=3,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=2,below=3,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ],
+    "above=3,below=3,facing=north": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1
+      }
+    ],
+    "above=3,below=3,facing=east": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 90
+      }
+    ],
+    "above=3,below=3,facing=south": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 180
+      }
+    ],
+    "above=3,below=3,facing=west": [
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v0",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v1",
+        "weight": 1,
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/penitente_3_0_v2",
+        "weight": 1,
+        "y": 270
+      }
+    ]
+  }
+}

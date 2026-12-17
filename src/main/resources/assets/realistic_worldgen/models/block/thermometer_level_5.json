@@ -1,0 +1,42 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/thermometer_level_5",
+    "face": "realistic_worldgen:block/thermometer_level_5"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        0,
+        15.4
+      ],
+      "to": [
+        12,
+        16,
+        15.4
+      ],
+      "shade_direction_override": "up",
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            0,
+            12,
+            16
+          ],
+          "texture": "#face"
+        },
+        "south": {
+          "uv": [
+            12,
+            0,
+            4,
+            16
+          ],
+          "texture": "#face"
+        }
+      }
+    }
+  ]
+}

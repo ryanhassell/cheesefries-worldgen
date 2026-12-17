@@ -1,0 +1,19 @@
+{
+  "values": [
+    "realistic_worldgen:moss_topped_stone",
+    "realistic_worldgen:moss_topped_deepslate",
+    "realistic_worldgen:moss_topped_granite",
+    "realistic_worldgen:moss_topped_diorite",
+    "realistic_worldgen:moss_topped_andesite",
+    "realistic_worldgen:moss_topped_tuff",
+    "realistic_worldgen:moss_topped_calcite",
+    "realistic_worldgen:moss_topped_blackstone",
+    "realistic_worldgen:moss_topped_sandstone",
+    "realistic_worldgen:moss_topped_red_sandstone",
+    "realistic_worldgen:moss_topped_smooth_basalt",
+    "realistic_worldgen:moss_topped_dolerite",
+    "realistic_worldgen:moss_topped_limestone",
+    "realistic_worldgen:moss_topped_serpentinite",
+    "realistic_worldgen:moss_topped_peridotite"
+  ]
+}

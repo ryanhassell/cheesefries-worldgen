@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:surface_snow",
+    "realistic_worldgen:snowlogged_vegetation",
+    "realistic_worldgen:powder_snow_layer"
+  ]
+}

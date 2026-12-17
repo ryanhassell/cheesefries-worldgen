@@ -1,0 +1,172 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/nest_eggs",
+    "c": "realistic_worldgen:block/nest_eggs_crack_1",
+    "e": "realistic_worldgen:block/nest_eggs"
+  },
+  "elements": [
+    {
+      "from": [
+        6.5,
+        5,
+        8
+      ],
+      "to": [
+        8.5,
+        7.5,
+        10
+      ],
+      "rotation": {
+        "origin": [
+          7.5,
+          5,
+          9
+        ],
+        "axis": "y",
+        "angle": 22.5
+      },
+      "faces": {
+        "west": {
+          "texture": "#e",
+          "uv": [
+            0,
+            0,
+            2,
+            2.5
+          ],
+          "tintindex": 0
+        },
+        "east": {
+          "texture": "#e",
+          "uv": [
+            0,
+            0,
+            2,
+            2.5
+          ],
+          "tintindex": 0
+        },
+        "north": {
+          "texture": "#e",
+          "uv": [
+            3,
+            0,
+            5,
+            2.5
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#e",
+          "uv": [
+            3,
+            0,
+            5,
+            2.5
+          ],
+          "tintindex": 0
+        },
+        "up": {
+          "texture": "#e",
+          "uv": [
+            0,
+            3,
+            2,
+            5
+          ],
+          "tintindex": 0
+        },
+        "down": {
+          "texture": "#e",
+          "uv": [
+            3,
+            3,
+            5,
+            5
+          ],
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "from": [
+        6.47,
+        4.97,
+        7.97
+      ],
+      "to": [
+        8.53,
+        7.53,
+        10.03
+      ],
+      "rotation": {
+        "origin": [
+          7.5,
+          5,
+          9
+        ],
+        "axis": "y",
+        "angle": 22.5
+      },
+      "faces": {
+        "west": {
+          "texture": "#c",
+          "uv": [
+            0,
+            0,
+            2,
+            2.5
+          ]
+        },
+        "east": {
+          "texture": "#c",
+          "uv": [
+            0,
+            0,
+            2,
+            2.5
+          ]
+        },
+        "north": {
+          "texture": "#c",
+          "uv": [
+            3,
+            0,
+            5,
+            2.5
+          ]
+        },
+        "south": {
+          "texture": "#c",
+          "uv": [
+            3,
+            0,
+            5,
+            2.5
+          ]
+        },
+        "up": {
+          "texture": "#c",
+          "uv": [
+            0,
+            3,
+            2,
+            5
+          ]
+        },
+        "down": {
+          "texture": "#c",
+          "uv": [
+            3,
+            3,
+            5,
+            5
+          ]
+        }
+      }
+    }
+  ],
+  "render_type": "minecraft:cutout"
+}

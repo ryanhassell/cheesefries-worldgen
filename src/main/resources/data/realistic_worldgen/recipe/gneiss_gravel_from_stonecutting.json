@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:gneiss",
+  "result": {
+    "id": "realistic_worldgen:gneiss_gravel",
+    "count": 1
+  }
+}

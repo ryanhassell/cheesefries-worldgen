@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:quartz_sand",
+    "realistic_worldgen:quartz_pebble_sand"
+  ]
+}

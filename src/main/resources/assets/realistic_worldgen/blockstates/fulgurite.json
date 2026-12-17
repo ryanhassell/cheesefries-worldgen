@@ -1,0 +1,159 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_core"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_arm"
+      },
+      "when": {
+        "north": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_arm",
+        "y": 90
+      },
+      "when": {
+        "east": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_arm",
+        "y": 180
+      },
+      "when": {
+        "south": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_arm",
+        "y": 270
+      },
+      "when": {
+        "west": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_arm",
+        "x": 270
+      },
+      "when": {
+        "up": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_arm",
+        "x": 90
+      },
+      "when": {
+        "down": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth",
+        "y": 180
+      },
+      "when": {
+        "north": "true",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth",
+        "y": 270
+      },
+      "when": {
+        "north": "false",
+        "east": "true",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth"
+      },
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "true",
+        "west": "false",
+        "up": "false",
+        "down": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth",
+        "y": 90
+      },
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "true",
+        "up": "false",
+        "down": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth",
+        "x": 90
+      },
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "true",
+        "down": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth",
+        "x": 270
+      },
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "realistic_worldgen:block/fulgurite_mouth",
+        "x": 270
+      },
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false"
+      }
+    }
+  ]
+}

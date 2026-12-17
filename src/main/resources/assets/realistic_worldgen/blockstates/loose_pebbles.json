@@ -1,0 +1,148 @@
+{
+  "variants": {
+    "pebbles=1,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 270
+      }
+    ],
+    "pebbles=1,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_1",
+        "y": 270
+      }
+    ],
+    "pebbles=2,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 270
+      }
+    ],
+    "pebbles=2,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_2",
+        "y": 270
+      }
+    ],
+    "pebbles=3,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 270
+      }
+    ],
+    "pebbles=3,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_3",
+        "y": 270
+      }
+    ],
+    "pebbles=4,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 270
+      }
+    ],
+    "pebbles=4,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/loose_pebbles_4",
+        "y": 270
+      }
+    ]
+  }
+}

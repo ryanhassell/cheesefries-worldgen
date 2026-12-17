@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:match_tool",
+        "predicate": {
+          "items": "minecraft:shears"
+        }
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:tepui_rosette"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/tepui_rosette"
+}

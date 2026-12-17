@@ -1,0 +1,201 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:component",
+    "component": "realistic_worldgen:bird_species",
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "realistic_worldgen:item/bird_egg",
+      "tints": [
+        {
+          "type": "minecraft:constant",
+          "value": 11060916
+        }
+      ]
+    },
+    "cases": [
+      {
+        "when": "woodpecker",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 16184558
+            }
+          ]
+        }
+      },
+      {
+        "when": "duck",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 14080184
+            }
+          ]
+        }
+      },
+      {
+        "when": "heron",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 11060916
+            }
+          ]
+        }
+      },
+      {
+        "when": "robin",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 10409692
+            }
+          ]
+        }
+      },
+      {
+        "when": "hummingbird",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 16448246
+            }
+          ]
+        }
+      },
+      {
+        "when": "kingfisher",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 16316660
+            }
+          ]
+        }
+      },
+      {
+        "when": "dipper",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 16316660
+            }
+          ]
+        }
+      },
+      {
+        "when": "burrowing_owl",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 16052970
+            }
+          ]
+        }
+      },
+      {
+        "when": "canyon_wren",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 15920870
+            }
+          ]
+        }
+      },
+      {
+        "when": "ptarmigan",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 14272410
+            }
+          ]
+        }
+      },
+      {
+        "when": "cave_swiftlet",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 15790058
+            }
+          ]
+        }
+      },
+      {
+        "when": "snow_bunting",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 15263448
+            }
+          ]
+        }
+      },
+      {
+        "when": "flamingo",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 16447730
+            }
+          ]
+        }
+      },
+      {
+        "when": "penguin",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 15328466
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

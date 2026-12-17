@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:dirty_ice"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/dirty_ice"
+}

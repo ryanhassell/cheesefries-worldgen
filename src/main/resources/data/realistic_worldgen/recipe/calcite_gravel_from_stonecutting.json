@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:calcite",
+  "result": {
+    "id": "realistic_worldgen:calcite_gravel",
+    "count": 1
+  }
+}

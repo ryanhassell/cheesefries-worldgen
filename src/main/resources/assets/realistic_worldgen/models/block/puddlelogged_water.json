@@ -1,0 +1,51 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/water_still",
+    "water": {
+      "sprite": "minecraft:block/water_still",
+      "force_translucent": true
+    }
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        1,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#water",
+          "tintindex": 1,
+          "cullface": "down"
+        },
+        "up": {
+          "texture": "#water",
+          "tintindex": 1
+        },
+        "north": {
+          "texture": "#water",
+          "tintindex": 1
+        },
+        "south": {
+          "texture": "#water",
+          "tintindex": 1
+        },
+        "west": {
+          "texture": "#water",
+          "tintindex": 1
+        },
+        "east": {
+          "texture": "#water",
+          "tintindex": 1
+        }
+      }
+    }
+  ]
+}

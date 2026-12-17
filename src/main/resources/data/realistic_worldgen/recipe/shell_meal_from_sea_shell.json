@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:sea_shell"
+  ],
+  "result": {
+    "id": "realistic_worldgen:shell_meal",
+    "count": 3
+  }
+}

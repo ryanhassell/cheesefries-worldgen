@@ -1,0 +1,7 @@
+{
+  "parent": "realistic_worldgen:block/nest_scrape",
+  "textures": {
+    "particle": "realistic_worldgen:block/nest_ledge",
+    "w": "realistic_worldgen:block/nest_ledge"
+  }
+}

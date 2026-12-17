@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "#realistic_worldgen:rocks",
+    "realistic_worldgen:serpentinite",
+    "realistic_worldgen:peridotite",
+    "realistic_worldgen:greisen",
+    "realistic_worldgen:jaspilite",
+    "realistic_worldgen:laterite",
+    "realistic_worldgen:karst",
+    "realistic_worldgen:skarn"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/termite_mound"
+      },
+      {
+        "model": "realistic_worldgen:block/termite_mound",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/termite_mound",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/termite_mound",
+        "y": 270
+      }
+    ]
+  }
+}

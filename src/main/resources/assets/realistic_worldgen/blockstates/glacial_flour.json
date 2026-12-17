@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/glacial_flour"
+      },
+      {
+        "model": "realistic_worldgen:block/glacial_flour",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/glacial_flour",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/glacial_flour",
+        "y": 270
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "tip=false": {
+      "model": "realistic_worldgen:block/hanging_moss"
+    },
+    "tip=true": {
+      "model": "realistic_worldgen:block/hanging_moss_tip"
+    }
+  }
+}

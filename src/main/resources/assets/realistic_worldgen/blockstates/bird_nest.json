@@ -1,0 +1,340 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "kind": "cup",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_cup_half"
+      }
+    },
+    {
+      "when": {
+        "kind": "cup",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_cup"
+      }
+    },
+    {
+      "when": {
+        "kind": "scrape",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_scrape_half"
+      }
+    },
+    {
+      "when": {
+        "kind": "scrape",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_scrape"
+      }
+    },
+    {
+      "when": {
+        "kind": "platform",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_platform_half"
+      }
+    },
+    {
+      "when": {
+        "kind": "platform",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_platform"
+      }
+    },
+    {
+      "when": {
+        "kind": "ledge",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_ledge_half"
+      }
+    },
+    {
+      "when": {
+        "kind": "ledge",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_ledge"
+      }
+    },
+    {
+      "when": {
+        "kind": "crevice",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_cup_crevice_half"
+      }
+    },
+    {
+      "when": {
+        "kind": "crevice",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_cup_crevice"
+      }
+    },
+    {
+      "when": {
+        "kind": "mound",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_scrape_mound_half"
+      }
+    },
+    {
+      "when": {
+        "kind": "mound",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_scrape_mound"
+      }
+    },
+    {
+      "when": {
+        "eggs": "1",
+        "species": "penguin|duck|flamingo|dipper",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_1"
+      }
+    },
+    {
+      "when": {
+        "eggs": "1",
+        "species": "canyon_wren|snow_bunting",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_freckled_1"
+      }
+    },
+    {
+      "when": {
+        "eggs": "1",
+        "species": "heron|ptarmigan",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_blotched_1"
+      }
+    },
+    {
+      "when": {
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_1_1"
+      }
+    },
+    {
+      "when": {
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_2_1"
+      }
+    },
+    {
+      "when": {
+        "eggs": "1",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_nestlings_1"
+      }
+    },
+    {
+      "when": {
+        "eggs": "2",
+        "species": "penguin|duck|flamingo|dipper",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_2"
+      }
+    },
+    {
+      "when": {
+        "eggs": "2",
+        "species": "canyon_wren|snow_bunting",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_freckled_2"
+      }
+    },
+    {
+      "when": {
+        "eggs": "2",
+        "species": "heron|ptarmigan",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_blotched_2"
+      }
+    },
+    {
+      "when": {
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_1_2"
+      }
+    },
+    {
+      "when": {
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_2_2"
+      }
+    },
+    {
+      "when": {
+        "eggs": "2",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_nestlings_2"
+      }
+    },
+    {
+      "when": {
+        "eggs": "3",
+        "species": "penguin|duck|flamingo|dipper",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_3"
+      }
+    },
+    {
+      "when": {
+        "eggs": "3",
+        "species": "canyon_wren|snow_bunting",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_freckled_3"
+      }
+    },
+    {
+      "when": {
+        "eggs": "3",
+        "species": "heron|ptarmigan",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_blotched_3"
+      }
+    },
+    {
+      "when": {
+        "eggs": "3",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_1_3"
+      }
+    },
+    {
+      "when": {
+        "eggs": "3",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_2_3"
+      }
+    },
+    {
+      "when": {
+        "eggs": "3",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_nestlings_3"
+      }
+    },
+    {
+      "when": {
+        "eggs": "4",
+        "species": "penguin|duck|flamingo|dipper",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_4"
+      }
+    },
+    {
+      "when": {
+        "eggs": "4",
+        "species": "canyon_wren|snow_bunting",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_freckled_4"
+      }
+    },
+    {
+      "when": {
+        "eggs": "4",
+        "species": "heron|ptarmigan",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_blotched_4"
+      }
+    },
+    {
+      "when": {
+        "eggs": "4",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_1_4"
+      }
+    },
+    {
+      "when": {
+        "eggs": "4",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_eggs_crack_2_4"
+      }
+    },
+    {
+      "when": {
+        "eggs": "4",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/nest_nestlings_4"
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/salt_water"
+      },
+      {
+        "model": "realistic_worldgen:block/salt_water",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/salt_water",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/salt_water",
+        "y": 270
+      }
+    ]
+  }
+}

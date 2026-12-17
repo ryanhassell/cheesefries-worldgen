@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:gravel",
+    "#realistic_worldgen:gravels",
+    "minecraft:cobblestone",
+    "minecraft:mossy_cobblestone",
+    "#minecraft:base_stone_overworld",
+    "minecraft:sand",
+    "minecraft:red_sand",
+    "minecraft:mud",
+    "minecraft:clay",
+    "minecraft:coarse_dirt"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "variants": {
+    "age=0,kind=0": {
+      "model": "realistic_worldgen:block/erica_young"
+    },
+    "age=1,kind=0": {
+      "model": "realistic_worldgen:block/erica"
+    },
+    "age=2,kind=0": {
+      "model": "realistic_worldgen:block/erica_old"
+    },
+    "age=0,kind=1": {
+      "model": "realistic_worldgen:block/erica_young_red"
+    },
+    "age=1,kind=1": {
+      "model": "realistic_worldgen:block/erica_red"
+    },
+    "age=2,kind=1": {
+      "model": "realistic_worldgen:block/erica_old"
+    },
+    "age=0,kind=2": {
+      "model": "realistic_worldgen:block/erica_young_white"
+    },
+    "age=1,kind=2": {
+      "model": "realistic_worldgen:block/erica_white"
+    },
+    "age=2,kind=2": {
+      "model": "realistic_worldgen:block/erica_old"
+    },
+    "age=0,kind=3": {
+      "model": "realistic_worldgen:block/erica_young_yellow"
+    },
+    "age=1,kind=3": {
+      "model": "realistic_worldgen:block/erica_yellow"
+    },
+    "age=2,kind=3": {
+      "model": "realistic_worldgen:block/erica_old"
+    }
+  }
+}

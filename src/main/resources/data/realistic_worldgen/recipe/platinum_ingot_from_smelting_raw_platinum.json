@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "cookingtime": 200,
+  "experience": 0.7,
+  "group": "iron_ingot",
+  "ingredient": "realistic_worldgen:raw_platinum",
+  "result": {
+    "id": "realistic_worldgen:platinum_ingot"
+  }
+}

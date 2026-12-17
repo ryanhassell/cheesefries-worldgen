@@ -1,0 +1,364 @@
+{
+  "variants": {
+    "part=pit,stage=fresh,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=fresh,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=eyed,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=eyed,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=alevin,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=alevin,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=empty,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=empty,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=silted,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 270
+      }
+    ],
+    "part=pit,stage=silted,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_pit_silted",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=fresh,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=fresh,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_fresh",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=eyed,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=eyed,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_eyed",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=alevin,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=alevin,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_alevin",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=empty,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=empty,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_empty",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=silted,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 270
+      }
+    ],
+    "part=tail,stage=silted,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/redd_tail_silted",
+        "y": 270
+      }
+    ]
+  }
+}

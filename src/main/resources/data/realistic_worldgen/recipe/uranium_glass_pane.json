@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "G": "realistic_worldgen:uranium_glass"
+  },
+  "pattern": [
+    "GGG",
+    "GGG"
+  ],
+  "result": {
+    "id": "realistic_worldgen:uranium_glass_pane",
+    "count": 16
+  }
+}

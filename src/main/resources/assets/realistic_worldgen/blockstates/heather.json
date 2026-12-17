@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "stage=green": {
+      "model": "realistic_worldgen:block/heather_green"
+    },
+    "stage=flowering": {
+      "model": "realistic_worldgen:block/heather_flowering"
+    },
+    "stage=old": {
+      "model": "realistic_worldgen:block/heather_old"
+    }
+  }
+}

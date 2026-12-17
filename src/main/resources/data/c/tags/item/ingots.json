@@ -1,0 +1,11 @@
+{
+  "values": [
+    "#c:ingots/tin",
+    "#c:ingots/lead",
+    "#c:ingots/zinc",
+    "#c:ingots/silver",
+    "#c:ingots/platinum",
+    "#c:ingots/bronze",
+    "#c:ingots/brass"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "tip=false": {
+      "model": "realistic_worldgen:block/cave_roots"
+    },
+    "tip=true": {
+      "model": "realistic_worldgen:block/cave_roots_tip"
+    }
+  }
+}

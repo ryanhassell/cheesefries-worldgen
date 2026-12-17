@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=down": {"model": "realistic_worldgen:block/gypsum_flower", "x": 180},
+    "facing=east": {"model": "realistic_worldgen:block/gypsum_flower", "x": 90, "y": 90},
+    "facing=north": {"model": "realistic_worldgen:block/gypsum_flower", "x": 90},
+    "facing=south": {"model": "realistic_worldgen:block/gypsum_flower", "x": 90, "y": 180},
+    "facing=up": {"model": "realistic_worldgen:block/gypsum_flower"},
+    "facing=west": {"model": "realistic_worldgen:block/gypsum_flower", "x": 90, "y": 270}
+  }
+}

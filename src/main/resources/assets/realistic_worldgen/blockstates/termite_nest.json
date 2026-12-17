@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "realistic_worldgen:block/termite_nest"
+    },
+    "facing=east": {
+      "model": "realistic_worldgen:block/termite_nest",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "realistic_worldgen:block/termite_nest",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "realistic_worldgen:block/termite_nest",
+      "y": 270
+    }
+  }
+}

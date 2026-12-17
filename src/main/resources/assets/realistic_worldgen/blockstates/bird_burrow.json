@@ -1,0 +1,1019 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "bank": "dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_dirt"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "bank": "coarse_dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_coarse_dirt"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "bank": "sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_sand"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "bank": "red_sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_red_sand"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "bank": "clay"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_clay"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "bank": "gravel"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_gravel"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "bank": "mud"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_mud"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_dirt",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "coarse_dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_coarse_dirt",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_sand",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "red_sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_red_sand",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "clay"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_clay",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "gravel"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_gravel",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "bank": "mud"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_mud",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_dirt",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "coarse_dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_coarse_dirt",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_sand",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "red_sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_red_sand",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "clay"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_clay",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "gravel"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_gravel",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "bank": "mud"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_mud",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_dirt",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "coarse_dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_coarse_dirt",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_sand",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "red_sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_red_sand",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "clay"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_clay",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "gravel"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_gravel",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "bank": "mud"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_mud",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_dirt"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "coarse_dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_coarse_dirt"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_sand"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "red_sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_red_sand"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "clay"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_clay"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "gravel"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_gravel"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "mud"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_up_mud"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_dirt"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "coarse_dirt"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_coarse_dirt"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_sand"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "red_sand"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_red_sand"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "clay"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_clay"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "gravel"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_gravel"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "bank": "mud"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_lip_mud"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "3",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "3",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "4",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "4",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "3",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "3",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "4",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "4",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "3",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "3",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "4",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "4",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "3",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "3",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "4",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_1_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "4",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_2_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_up_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_1_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_2_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_up_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_1_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_2_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_up_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "3",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_1_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "3",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_2_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_eggs_up_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "4",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_1_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "eggs": "4",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/bird_burrow_crack_up_2_4"
+      }
+    }
+  ]
+}

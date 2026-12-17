@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "nut=acorn": {
+      "model": "realistic_worldgen:block/nut_cache_acorn"
+    },
+    "nut=cone": {
+      "model": "realistic_worldgen:block/nut_cache_cone"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_horizontal",
+  "textures": {
+    "end": "realistic_worldgen:block/date_palm_log_top",
+    "side": "realistic_worldgen:block/date_palm_log"
+  }
+}

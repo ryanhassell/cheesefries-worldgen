@@ -1,0 +1,148 @@
+{
+  "variants": {
+    "pearls=1,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 270
+      }
+    ],
+    "pearls=1,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_1",
+        "y": 270
+      }
+    ],
+    "pearls=2,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 270
+      }
+    ],
+    "pearls=2,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_2",
+        "y": 270
+      }
+    ],
+    "pearls=3,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 270
+      }
+    ],
+    "pearls=3,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_3",
+        "y": 270
+      }
+    ],
+    "pearls=4,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 270
+      }
+    ],
+    "pearls=4,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/cave_pearls_4",
+        "y": 270
+      }
+    ]
+  }
+}

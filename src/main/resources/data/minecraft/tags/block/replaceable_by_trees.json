@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:mangrove_oysters",
+    "realistic_worldgen:red_seaweed",
+    "realistic_worldgen:fireweed",
+    "realistic_worldgen:rock_lichen",
+    "realistic_worldgen:beach_wrack",
+    "realistic_worldgen:fallen_branches"
+  ]
+}

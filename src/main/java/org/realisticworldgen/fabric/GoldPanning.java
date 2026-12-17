@@ -1,0 +1,167 @@
+package org.realisticworldgen.fabric;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BrushableBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.mixin.BrushableBlockEntityAccess;
+import org.realisticworldgen.planet.PanStock;
+import org.realisticworldgen.planet.PanYield;
+import org.realisticworldgen.planet.PlacerGold;
+import org.realisticworldgen.planet.PlacerHost;
+
+import java.util.List;
+
+/** GOLD-PANNING 2.2, the server side of a finished pan: what the pan finds, what it does to the world, and what it tells the player.
+ *
+ *  <p><b>A gilded block</b> is consumed exactly as a brush would: its find is the entity's already-unpacked {@code getItem()} when a
+ *  partial brush opened it, else the first stack of the entity's OWN loot table rolled with the entity's OWN seed (read through
+ *  {@link BrushableBlockEntityAccess}), else the block's default table with the position seed. So a pan gives the find a brush would
+ *  have given and there is no reroll exploit. The block turns into its host. The column's stock is not touched (the gold was in the
+ *  block).
+ *
+ *  <p><b>A plain host</b> (sand, gravel, black sand) is never consumed: the yield is {@link PanYield} over the SAME
+ *  {@link PlacerGold.Reading} the generator laid its gilded blocks by, scaled by the column's remaining stock ({@link PanStock}), and
+ *  the pan then draws that stock down. Off a gold river's own water the reading is null and nothing is ever found.
+ *
+ *  <p>The pure seams ({@link #gildedSource}, {@link #plain}, {@link #consumesBed}) hold the rules; {@link #complete} wires them to a
+ *  level. Nothing here changes world generation. */
+public final class GoldPanning {
+    private GoldPanning() {}
+
+    /** The tag of sands other than vanilla's two (black, olivine, coral, pink, quartz, quartz pebble, gypsum). */
+    public static final TagKey<Block> SANDS=TagKey.create(Registries.BLOCK,Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"sands"));
+
+    // ------------------------------------------------------------------------------------------ pure seams
+
+    /** Where a gilded pan's find comes from. */
+    public enum Origin {
+        /** A partial brush already unpacked the entity: its {@code getItem()} is the find. */
+        HELD,
+        /** The entity's own pending table and seed. */
+        ENTITY_TABLE,
+        /** No entity or no table: the block's default table with the position seed (a gilded block never pans to nothing). */
+        DEFAULT_TABLE
+    }
+
+    /** The resolved source of a gilded find. {@code table} and {@code seed} are unused for {@link Origin#HELD}. */
+    public record GildedSource(Origin origin,ResourceKey<LootTable> table,long seed) {}
+
+    /** The rule of the gilded find, in order: the held item, then the entity's table and seed, then the default table. */
+    public static GildedSource gildedSource(boolean heldItem,ResourceKey<LootTable> entityTable,long entitySeed,
+                                            ResourceKey<LootTable> defaultTable,BlockPos pos) {
+        if(heldItem) return new GildedSource(Origin.HELD,null,0L);
+        if(entityTable!=null) return new GildedSource(Origin.ENTITY_TABLE,entityTable,entitySeed);
+        return new GildedSource(Origin.DEFAULT_TABLE,defaultTable,Mth.getSeed(pos));
+    }
+
+    /** Whether a pan consumes the bed block: only a gilded block (it turns into its host); sand, gravel and black sand stay. */
+    public static boolean consumesBed(boolean gilded) {return gilded;}
+
+    /** One pan of a plain host at column (x, z): reads the stock, takes the pan's draw from the stock and its four edge neighbours, and
+     *  returns {@link PanYield}'s verdict at the stock the pan SAW. A null reading (off a gold river's own water) finds nothing and
+     *  leaves the stock file alone, so a pan on a dead reach never grows it. Touches only {@code stock}: never a block. */
+    public static PanYield.Pan plain(PanStock stock,PlacerGold.Reading reading,PlacerHost host,int x,int z,long now,double u,double pocketRoll) {
+        if(reading==null) return PanYield.pan(null,host,1,u,pocketRoll);
+        double seen=stock.pan(x,z,now);
+        return PanYield.pan(reading,host,seen,u,pocketRoll);
+    }
+
+    /** The placer class of a plain bed block: black sand, loose sand (vanilla's two and the {@code #sands} tag) or coarse (gravel). */
+    public static PlacerHost hostOf(BlockState state) {
+        boolean black=state.is(WorldgenContent.BLACK_SAND);
+        boolean sand=state.is(Blocks.SAND)||state.is(Blocks.RED_SAND)||state.is(SANDS);
+        return PanYield.host(black,sand);
+    }
+
+    // ------------------------------------------------------------------------------------------ the server side
+
+    /** What a finished pan did. */
+    public enum Kind {GILDED,PLAIN,NONE}
+    public record Result(Kind kind,ItemStack find,PanYield.Pan pan) {
+        public boolean found() {return !find.isEmpty();}
+    }
+
+    /** The pan finishes at {@code pos} (the bed block, already passed by {@code PanAction.check}) with the player's hands on {@code tool}.
+     *  Gives the find to the player, plays the feedback and shows the action-bar colour line for a plain bed. Server only. */
+    public static Result complete(ServerLevel level,ServerPlayer player,BlockPos pos,BlockState state,ItemStack tool,Vec3 at) {
+        if(state.getBlock() instanceof GildedBlock gilded) return completeGilded(level,player,pos,gilded,tool,at);
+        if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
+            return new Result(Kind.NONE,ItemStack.EMPTY,null);
+        var model=generator.model();
+        var inputs=model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
+        var reading=PlacerGold.evaluate(inputs,pos.getX(),pos.getZ(),inputs.column(pos.getX(),pos.getZ()));
+        var host=hostOf(state);
+        long now=level.getGameTime();
+        var data=GoldPanStockService.data(level);
+        data.touch(now);
+        var random=level.getRandom();
+        var pan=plain(data.stock(),reading,host,pos.getX(),pos.getZ(),now,random.nextDouble(),random.nextDouble());
+        data.setDirty();
+        var find=ItemStack.EMPTY;
+        if(pan.find()) find=first(PlacerLoot.roll(level,pos,player,tool,GoldPanContent.panTable(pan.found()),random.nextLong()));
+        deliver(level,player,at,find);
+        player.sendOverlayMessage(colourLine(pan));
+        return new Result(Kind.PLAIN,find,pan);
+    }
+
+    private static Result completeGilded(ServerLevel level,ServerPlayer player,BlockPos pos,GildedBlock gilded,ItemStack tool,Vec3 at) {
+        ItemStack held=ItemStack.EMPTY;ResourceKey<LootTable> table=null;long seed=0L;
+        if(level.getBlockEntity(pos) instanceof BrushableBlockEntity entity) {
+            held=entity.getItem();
+            var access=(BrushableBlockEntityAccess)entity;
+            table=access.realisticWorldgen$lootTable();
+            seed=access.realisticWorldgen$lootTableSeed();
+        }
+        var source=gildedSource(!held.isEmpty(),table,seed,gilded.defaultTable(),pos);
+        var find=source.origin()==Origin.HELD?held.copy()
+                :first(PlacerLoot.roll(level,pos,player,tool,source.table(),source.seed()));
+        if(consumesBed(true)) level.setBlock(pos,gilded.getTurnsInto().defaultBlockState(),3);
+        level.playSound(null,pos,gilded.getBrushCompletedSound(),SoundSource.BLOCKS,1f,1f);
+        deliver(level,player,at,find);
+        return new Result(Kind.GILDED,find,null);
+    }
+
+    /** The first stack of a roll (the brush keeps the first stack), or empty. */
+    static ItemStack first(List<ItemStack> stacks) {
+        return stacks.isEmpty()?ItemStack.EMPTY:stacks.get(0).copy();
+    }
+
+    /** A find goes to the inventory, else drops at the player, with three amber glints and a soft chime; nothing sloshes an empty pan. */
+    private static void deliver(ServerLevel level,ServerPlayer player,Vec3 at,ItemStack find) {
+        BlockPos sound=BlockPos.containing(at);
+        if(find.isEmpty()) {
+            level.playSound(null,sound,SoundEvents.BUCKET_EMPTY,SoundSource.PLAYERS,.5f,1f);
+            return;
+        }
+        level.sendParticles(ParticleTypes.WAX_ON,at.x,at.y,at.z,3,.15,.1,.15,0);
+        level.playSound(null,sound,SoundEvents.AMETHYST_BLOCK_CHIME,SoundSource.PLAYERS,.35f,1.6f);
+        player.getInventory().add(find);
+        if(!find.isEmpty()) player.drop(find,false,Prediction.SERVER_ONLY);
+    }
+
+    /** The action-bar line of a plain pan: the colour, and "This spot is panned out" when the stock was low where fresh gold read well. */
+    static Component colourLine(PanYield.Pan pan) {
+        var key="message."+RealisticWorldgen.ID+".gold_pan.";
+        var line=Component.translatable(key+switch(pan.colour()) {
+            case NONE->"none";case TRACE->"trace";case GOOD->"good";case RICH->"rich";
+        });
+        return pan.pannedOut()?line.append(Component.literal(". ")).append(Component.translatable(key+"panned_out")):line;
+    }
+}

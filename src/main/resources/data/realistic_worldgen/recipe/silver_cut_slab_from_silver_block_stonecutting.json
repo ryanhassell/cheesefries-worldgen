@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:silver_block",
+  "result": {
+    "count": 8,
+    "id": "realistic_worldgen:silver_cut_slab"
+  }
+}

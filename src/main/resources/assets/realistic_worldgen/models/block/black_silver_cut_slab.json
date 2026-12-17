@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "bottom": "realistic_worldgen:block/black_silver_cut",
+    "side": "realistic_worldgen:block/black_silver_cut",
+    "top": "realistic_worldgen:block/black_silver_cut"
+  }
+}

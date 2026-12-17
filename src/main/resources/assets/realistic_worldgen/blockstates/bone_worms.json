@@ -1,0 +1,68 @@
+{
+  "variants": {
+    "waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/bone_worms"
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift"
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift",
+        "y": 270
+      }
+    ],
+    "waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/bone_worms"
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift"
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bone_worms_drift",
+        "y": 270
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:basalt",
+  "result": {
+    "id": "realistic_worldgen:basalt_gravel",
+    "count": 1
+  }
+}

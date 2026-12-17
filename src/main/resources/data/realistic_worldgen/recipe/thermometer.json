@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["GGG", "GQG", "GGG"],
+  "key": {
+    "G": "minecraft:glass_pane",
+    "Q": "realistic_worldgen:quicksilver_cinnabar"
+  },
+  "result": {
+    "id": "realistic_worldgen:thermometer",
+    "count": 1
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:black_sand",
+    "realistic_worldgen:olivine_sand",
+    "realistic_worldgen:coral_sand",
+    "realistic_worldgen:pink_sand",
+    "realistic_worldgen:quartz_sand",
+    "realistic_worldgen:quartz_pebble_sand",
+    "realistic_worldgen:gypsum_sand"
+  ]
+}

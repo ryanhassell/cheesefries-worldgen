@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "waxed_bronze_cut",
+  "key": {
+    "#": "realistic_worldgen:waxed_bronze_block"
+  },
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "result": {
+    "count": 4,
+    "id": "realistic_worldgen:waxed_bronze_cut"
+  }
+}

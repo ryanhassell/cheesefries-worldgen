@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:bronze_cut",
+  "result": {
+    "id": "realistic_worldgen:bronze_cut_stairs"
+  }
+}

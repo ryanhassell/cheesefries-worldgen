@@ -1,0 +1,146 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/wall_nest_nestlings",
+    "n": "realistic_worldgen:block/wall_nest_nestlings"
+  },
+  "elements": [
+    {
+      "from": [
+        7.0,
+        4.5,
+        0.6
+      ],
+      "to": [
+        9.0,
+        6.5,
+        3.6
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            3,
+            2
+          ],
+          "texture": "#n"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            3,
+            2
+          ],
+          "texture": "#n"
+        },
+        "north": {
+          "uv": [
+            3,
+            0,
+            5,
+            2
+          ],
+          "texture": "#n"
+        },
+        "south": {
+          "uv": [
+            3,
+            0,
+            5,
+            2
+          ],
+          "texture": "#n"
+        },
+        "up": {
+          "uv": [
+            0,
+            2,
+            2,
+            5
+          ],
+          "texture": "#n"
+        },
+        "down": {
+          "uv": [
+            3,
+            2,
+            5,
+            5
+          ],
+          "texture": "#n"
+        }
+      }
+    },
+    {
+      "from": [
+        7.0,
+        5.5,
+        3.6
+      ],
+      "to": [
+        9.0,
+        7.5,
+        5.6
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            5,
+            2,
+            7,
+            4
+          ],
+          "texture": "#n"
+        },
+        "north": {
+          "uv": [
+            5,
+            0,
+            7,
+            2
+          ],
+          "texture": "#n"
+        },
+        "west": {
+          "uv": [
+            5,
+            0,
+            7,
+            2
+          ],
+          "texture": "#n"
+        },
+        "east": {
+          "uv": [
+            5,
+            0,
+            7,
+            2
+          ],
+          "texture": "#n"
+        },
+        "up": {
+          "uv": [
+            5,
+            4,
+            7,
+            6
+          ],
+          "texture": "#n"
+        },
+        "down": {
+          "uv": [
+            5,
+            0,
+            7,
+            2
+          ],
+          "texture": "#n"
+        }
+      }
+    }
+  ]
+}

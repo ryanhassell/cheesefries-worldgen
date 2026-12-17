@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "realistic_worldgen:lynx", "required": false},
+    {"id": "realistic_worldgen:snowshoe_hare", "required": false}
+  ]
+}

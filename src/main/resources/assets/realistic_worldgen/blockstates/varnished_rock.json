@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/varnished_rock"
+      },
+      {
+        "model": "realistic_worldgen:block/varnished_rock",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/varnished_rock",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/varnished_rock",
+        "y": 270
+      }
+    ]
+  }
+}

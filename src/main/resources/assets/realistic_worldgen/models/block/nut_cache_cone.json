@@ -1,0 +1,93 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/nut_cache_cone",
+    "c": "realistic_worldgen:block/nut_cache_cone"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        0.2,
+        2
+      ],
+      "to": [
+        14,
+        0.2,
+        14
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ],
+          "texture": "#c"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        0,
+        6
+      ],
+      "to": [
+        10,
+        1,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
+            6,
+            10,
+            10
+          ],
+          "texture": "#c"
+        },
+        "north": {
+          "uv": [
+            6,
+            8,
+            10,
+            9
+          ],
+          "texture": "#c"
+        },
+        "south": {
+          "uv": [
+            6,
+            8,
+            10,
+            9
+          ],
+          "texture": "#c"
+        },
+        "east": {
+          "uv": [
+            6,
+            8,
+            10,
+            9
+          ],
+          "texture": "#c"
+        },
+        "west": {
+          "uv": [
+            6,
+            8,
+            10,
+            9
+          ],
+          "texture": "#c"
+        }
+      }
+    }
+  ],
+  "render_type": "minecraft:cutout"
+}

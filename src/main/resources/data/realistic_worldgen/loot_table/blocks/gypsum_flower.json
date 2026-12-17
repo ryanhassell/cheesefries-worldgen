@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {"type": "minecraft:survives_explosion"},
+      "entries": [{"type": "minecraft:item", "name": "realistic_worldgen:gypsum_flower"}],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/gypsum_flower"
+}

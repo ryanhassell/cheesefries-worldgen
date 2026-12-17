@@ -1,0 +1,33 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:date_palm_log",
+    "realistic_worldgen:bear_claw_marks",
+    "realistic_worldgen:frailejon_trunk",
+    "realistic_worldgen:fynbos_rootstock",
+    "realistic_worldgen:protea",
+    "realistic_worldgen:tree_hollow",
+    "realistic_worldgen:sap_well",
+    {
+      "id": "realistic_worldgen:beaver_dam",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:beaver_dam_cap",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:beaver_lodge",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:beaver_lodge_vent",
+      "required": false
+    },
+    {
+      "id": "realistic_worldgen:beaver_lodge_entrance",
+      "required": false
+    },
+    "realistic_worldgen:rock_lichen"
+  ]
+}

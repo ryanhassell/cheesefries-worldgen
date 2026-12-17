@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "minecraft:cinnabar",
+    "realistic_worldgen:mercury_bucket"
+  ],
+  "result": {
+    "id": "realistic_worldgen:quicksilver_cinnabar",
+    "count": 1
+  }
+}

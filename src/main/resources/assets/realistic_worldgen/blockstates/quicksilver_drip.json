@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/quicksilver_drip_a",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/quicksilver_drip_b",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/quicksilver_drip_c",
+        "weight": 3
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/spring_vent"
+      },
+      {
+        "model": "realistic_worldgen:block/spring_vent",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/spring_vent",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/spring_vent",
+        "y": 270
+      }
+    ]
+  }
+}

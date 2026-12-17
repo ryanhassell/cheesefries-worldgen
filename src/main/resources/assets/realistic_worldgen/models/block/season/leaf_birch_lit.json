@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/leaves",
+  "textures": {
+    "all": "realistic_worldgen:block/season_leaf_birch_lit"
+  }
+}

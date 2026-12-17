@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/brine"
+      },
+      {
+        "model": "realistic_worldgen:block/brine",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/brine",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/brine",
+        "y": 270
+      }
+    ]
+  }
+}

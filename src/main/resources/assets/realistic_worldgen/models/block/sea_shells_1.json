@@ -1,0 +1,212 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/sea_shells",
+    "all": "realistic_worldgen:block/sea_shells"
+  },
+  "elements": [
+    {
+      "from": [2, 0, 0],
+      "to": [6, 1, 4],
+      "faces": {
+        "up": {
+          "uv": [2, 0, 6, 4],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [6, 0, 2, 1],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [5, 0, 6, 4],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [2, 3, 6, 4],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [2, 4, 3, 0],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [1, 0, 1],
+      "to": [2, 1, 3],
+      "faces": {
+        "up": {
+          "uv": [1, 1, 2, 3],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [2, 1, 1, 2],
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [1, 2, 2, 3],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [1, 3, 2, 1],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [6, 0, 1],
+      "to": [7, 1, 4],
+      "faces": {
+        "up": {
+          "uv": [6, 1, 7, 4],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [7, 1, 6, 2],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [6, 1, 7, 4],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [6, 3, 7, 4],
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [3, 0, 4],
+      "to": [6, 1, 5],
+      "faces": {
+        "up": {
+          "uv": [3, 4, 6, 5],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [5, 4, 6, 5],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [3, 4, 6, 5],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [3, 5, 4, 4],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [4, 0, 5],
+      "to": [5, 1, 6],
+      "faces": {
+        "up": {
+          "uv": [4, 5, 5, 6],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [4, 5, 5, 6],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [4, 5, 5, 6],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [4, 6, 5, 5],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [0, 0, 6],
+      "to": [2, 1, 8],
+      "faces": {
+        "up": {
+          "uv": [0, 6, 2, 8],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [2, 6, 0, 7],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [1, 6, 2, 8],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [0, 7, 2, 8],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [0, 8, 1, 6],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [6, 0, 6],
+      "to": [8, 1, 7],
+      "faces": {
+        "up": {
+          "uv": [6, 6, 8, 7],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [8, 6, 6, 7],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [7, 6, 8, 7],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [6, 6, 8, 7],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [6, 7, 7, 6],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [7, 0, 7],
+      "to": [8, 1, 8],
+      "faces": {
+        "up": {
+          "uv": [7, 7, 8, 8],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [7, 7, 8, 8],
+          "rotation": 90,
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [7, 7, 8, 8],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [7, 8, 8, 7],
+          "rotation": 90,
+          "texture": "#all"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "minecraft:block/moss_block",
+    "side": "realistic_worldgen:block/moss_topped_calcite_side",
+    "bottom": "minecraft:block/calcite"
+  }
+}

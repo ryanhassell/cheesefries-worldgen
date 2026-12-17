@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/travertine"
+      },
+      {
+        "model": "realistic_worldgen:block/travertine",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/travertine",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/travertine",
+        "y": 270
+      }
+    ]
+  }
+}

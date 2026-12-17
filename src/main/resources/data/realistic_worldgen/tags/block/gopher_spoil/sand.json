@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:red_sandstone",
+    "minecraft:sandstone",
+    "minecraft:terracotta",
+    "realistic_worldgen:laterite",
+    "realistic_worldgen:laterite_iron_ore",
+    "realistic_worldgen:red_sandstone_copper_ore",
+    "realistic_worldgen:red_sandstone_iron_ore",
+    "realistic_worldgen:red_sandstone_opal_ore",
+    "realistic_worldgen:red_sandstone_uranium_ore",
+    "realistic_worldgen:sandstone_coal_ore",
+    "realistic_worldgen:sandstone_copper_ore",
+    "realistic_worldgen:sandstone_iron_ore",
+    "realistic_worldgen:sandstone_opal_ore",
+    "realistic_worldgen:sandstone_uranium_ore",
+    "realistic_worldgen:terracotta_coal_ore",
+    "realistic_worldgen:terracotta_iron_ore"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "root=false,tip=false": [
+      {
+        "model": "realistic_worldgen:block/glow_worms_body"
+      },
+      {
+        "model": "realistic_worldgen:block/glow_worms_body_2"
+      }
+    ],
+    "root=false,tip=true": {
+      "model": "realistic_worldgen:block/glow_worms"
+    },
+    "root=true,tip=false": {
+      "model": "realistic_worldgen:block/glow_worms_root"
+    },
+    "root=true,tip=true": {
+      "model": "realistic_worldgen:block/glow_worms_root_tip"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "ambientocclusion": false,
+  "textures": {
+    "all": {
+      "force_translucent": true,
+      "sprite": "realistic_worldgen:block/uranium_glass_fluorescing"
+    }
+  }
+}

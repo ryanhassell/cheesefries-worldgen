@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/coquina"
+      },
+      {
+        "model": "realistic_worldgen:block/coquina",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/coquina",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/coquina",
+        "y": 270
+      }
+    ]
+  }
+}

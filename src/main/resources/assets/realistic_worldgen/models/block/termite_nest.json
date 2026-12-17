@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "realistic_worldgen:block/termite_nest_plain",
+    "down": "realistic_worldgen:block/termite_nest_plain",
+    "up": "realistic_worldgen:block/termite_nest_plain",
+    "north": "realistic_worldgen:block/termite_nest",
+    "east": "realistic_worldgen:block/termite_nest_plain",
+    "south": "realistic_worldgen:block/termite_nest_plain",
+    "west": "realistic_worldgen:block/termite_nest_plain"
+  }
+}

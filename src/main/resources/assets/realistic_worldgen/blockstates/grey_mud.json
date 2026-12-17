@@ -1,0 +1,38 @@
+{
+  "variants": {
+    "bubbling=false": [
+      {
+        "model": "realistic_worldgen:block/grey_mud"
+      },
+      {
+        "model": "realistic_worldgen:block/grey_mud",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/grey_mud",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/grey_mud",
+        "y": 270
+      }
+    ],
+    "bubbling=true": [
+      {
+        "model": "realistic_worldgen:block/grey_mud"
+      },
+      {
+        "model": "realistic_worldgen:block/grey_mud",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/grey_mud",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/grey_mud",
+        "y": 270
+      }
+    ]
+  }
+}

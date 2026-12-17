@@ -1,0 +1,25 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:andesite",
+    "minecraft:coal_ore",
+    "minecraft:cobblestone",
+    "minecraft:copper_ore",
+    "minecraft:diamond_ore",
+    "minecraft:diorite",
+    "minecraft:emerald_ore",
+    "minecraft:gold_ore",
+    "minecraft:iron_ore",
+    "minecraft:lapis_ore",
+    "minecraft:mossy_cobblestone",
+    "minecraft:redstone_ore",
+    "minecraft:stone",
+    "realistic_worldgen:andesite_copper_ore",
+    "realistic_worldgen:andesite_gold_ore",
+    "realistic_worldgen:andesite_iron_ore",
+    "realistic_worldgen:diorite_copper_ore",
+    "realistic_worldgen:quartzite",
+    "realistic_worldgen:quartzite_iron_ore",
+    "realistic_worldgen:stone_garnet_ore"
+  ]
+}

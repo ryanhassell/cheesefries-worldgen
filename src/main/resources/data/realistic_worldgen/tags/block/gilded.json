@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:gilded_sand",
+    "realistic_worldgen:gilded_red_sand",
+    "realistic_worldgen:gilded_gravel",
+    "realistic_worldgen:gilded_gravel_lean",
+    "realistic_worldgen:gilded_mud",
+    "realistic_worldgen:gilded_clay",
+    "realistic_worldgen:gilded_cobblestone",
+    "realistic_worldgen:gilded_black_sand"
+  ]
+}

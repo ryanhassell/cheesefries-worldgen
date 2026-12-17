@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "layers=1": {
+      "model": "realistic_worldgen:block/cone_midden_1"
+    },
+    "layers=2": {
+      "model": "realistic_worldgen:block/cone_midden_2"
+    },
+    "layers=3": {
+      "model": "realistic_worldgen:block/cone_midden_3"
+    }
+  }
+}

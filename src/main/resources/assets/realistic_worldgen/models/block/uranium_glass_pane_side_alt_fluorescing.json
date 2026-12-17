@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:block/template_glass_pane_side_alt",
+  "textures": {
+    "pane": {
+      "force_translucent": true,
+      "sprite": "realistic_worldgen:block/uranium_glass_fluorescing"
+    },
+    "edge": {
+      "force_translucent": true,
+      "sprite": "realistic_worldgen:block/uranium_glass_pane_top_fluorescing"
+    }
+  },
+  "ambientocclusion": false
+}

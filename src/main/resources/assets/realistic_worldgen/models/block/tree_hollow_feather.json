@@ -1,0 +1,384 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/tree_hollow_feather",
+    "t": "realistic_worldgen:block/tree_hollow_feather"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        4,
+        0.25
+      ],
+      "to": [
+        11,
+        4.25,
+        11
+      ],
+      "faces": {
+        "up": {
+          "texture": "#t",
+          "uv": [
+            10,
+            5,
+            16,
+            15.75
+          ]
+        },
+        "north": {
+          "texture": "#t",
+          "uv": [
+            10,
+            15.75,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        4.27,
+        2
+      ],
+      "to": [
+        10,
+        4.27,
+        9
+      ],
+      "rotation": {
+        "origin": [
+          8.5,
+          4.27,
+          5.5
+        ],
+        "axis": "y",
+        "angle": -24
+      },
+      "faces": {
+        "up": {
+          "texture": "#t",
+          "uv": [
+            0,
+            0,
+            3,
+            7
+          ]
+        },
+        "down": {
+          "texture": "#t",
+          "uv": [
+            0,
+            0,
+            3,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        5.4,
+        4,
+        9.6
+      ],
+      "to": [
+        8.4,
+        9,
+        9.6
+      ],
+      "rotation": {
+        "origin": [
+          5.4,
+          4,
+          9.6
+        ],
+        "axis": "y",
+        "angle": -35
+      },
+      "faces": {
+        "north": {
+          "texture": "#t",
+          "uv": [
+            7,
+            0,
+            4,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#t",
+          "uv": [
+            4,
+            0,
+            7,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        9.75,
+        4.25,
+        9.5
+      ],
+      "to": [
+        10.25,
+        4.6,
+        10
+      ],
+      "faces": {
+        "up": {
+          "texture": "#t",
+          "uv": [
+            8,
+            0,
+            9,
+            1
+          ]
+        },
+        "north": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        },
+        "south": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        },
+        "east": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        },
+        "west": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.25,
+        4.25,
+        8
+      ],
+      "to": [
+        6.75,
+        4.6,
+        8.5
+      ],
+      "faces": {
+        "up": {
+          "texture": "#t",
+          "uv": [
+            10,
+            0,
+            11,
+            1
+          ]
+        },
+        "north": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        },
+        "south": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        },
+        "east": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        },
+        "west": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        9.25,
+        4.25,
+        1.5
+      ],
+      "to": [
+        9.75,
+        4.6,
+        2
+      ],
+      "faces": {
+        "up": {
+          "texture": "#t",
+          "uv": [
+            8,
+            0,
+            9,
+            1
+          ]
+        },
+        "north": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        },
+        "south": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        },
+        "east": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        },
+        "west": {
+          "texture": "#t",
+          "uv": [
+            9,
+            1,
+            10,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        8.5,
+        4.25,
+        6.25
+      ],
+      "to": [
+        9,
+        4.6,
+        6.75
+      ],
+      "faces": {
+        "up": {
+          "texture": "#t",
+          "uv": [
+            10,
+            0,
+            11,
+            1
+          ]
+        },
+        "north": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        },
+        "south": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        },
+        "east": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        },
+        "west": {
+          "texture": "#t",
+          "uv": [
+            11,
+            1,
+            12,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        0,
+        -0.2
+      ],
+      "to": [
+        11,
+        4,
+        -0.2
+      ],
+      "faces": {
+        "north": {
+          "texture": "#t",
+          "uv": [
+            0,
+            11,
+            6,
+            15
+          ]
+        }
+      }
+    }
+  ],
+  "render_type": "minecraft:cutout"
+}

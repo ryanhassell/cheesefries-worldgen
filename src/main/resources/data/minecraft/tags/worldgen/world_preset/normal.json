@@ -1,0 +1,9 @@
+{
+  "values": [
+    "realistic_worldgen:small",
+    "realistic_worldgen:medium",
+    "realistic_worldgen:large",
+    "realistic_worldgen:very_large"
+  ],
+  "replace": false
+}

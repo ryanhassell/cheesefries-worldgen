@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "heading=s": {
+      "model": "realistic_worldgen:block/wind_combed_grass_a"
+    },
+    "heading=w": {
+      "model": "realistic_worldgen:block/wind_combed_grass_a",
+      "y": 90
+    },
+    "heading=n": {
+      "model": "realistic_worldgen:block/wind_combed_grass_a",
+      "y": 180
+    },
+    "heading=e": {
+      "model": "realistic_worldgen:block/wind_combed_grass_a",
+      "y": 270
+    },
+    "heading=se": {
+      "model": "realistic_worldgen:block/wind_combed_grass_b"
+    },
+    "heading=sw": {
+      "model": "realistic_worldgen:block/wind_combed_grass_b",
+      "y": 90
+    },
+    "heading=nw": {
+      "model": "realistic_worldgen:block/wind_combed_grass_b",
+      "y": 180
+    },
+    "heading=ne": {
+      "model": "realistic_worldgen:block/wind_combed_grass_b",
+      "y": 270
+    }
+  }
+}

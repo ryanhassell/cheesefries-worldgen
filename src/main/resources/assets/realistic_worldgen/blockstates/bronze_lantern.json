@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "hanging=false": {
+      "model": "realistic_worldgen:block/bronze_lantern"
+    },
+    "hanging=true": {
+      "model": "realistic_worldgen:block/bronze_lantern_hanging"
+    }
+  }
+}

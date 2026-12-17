@@ -1,0 +1,106 @@
+{
+  "variants": {
+    "part=bottom,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom"
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom",
+        "y": 270
+      }
+    ],
+    "part=bottom,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom"
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_bottom",
+        "y": 270
+      }
+    ],
+    "part=middle,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/bulrush_middle"
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_middle",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_middle",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_middle",
+        "y": 270
+      }
+    ],
+    "part=middle,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/bulrush_middle"
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_middle",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_middle",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_middle",
+        "y": 270
+      }
+    ],
+    "part=top,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/bulrush_top"
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_top_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_top",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_top_2",
+        "y": 270
+      }
+    ],
+    "part=top,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/bulrush_top"
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_top_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_top",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/bulrush_top_2",
+        "y": 270
+      }
+    ]
+  }
+}

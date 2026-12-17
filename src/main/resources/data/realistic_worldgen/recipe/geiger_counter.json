@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "B": "realistic_worldgen:brass_ingot",
+    "G": "minecraft:glass_pane",
+    "N": "minecraft:iron_nugget",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "BGB",
+    "BRB",
+    " N "
+  ],
+  "result": {
+    "id": "realistic_worldgen:geiger_counter"
+  }
+}

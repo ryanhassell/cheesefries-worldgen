@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/calcite_silver_ore"
+      },
+      {
+        "model": "realistic_worldgen:block/calcite_silver_ore_b"
+      }
+    ]
+  }
+}

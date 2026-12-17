@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/template_seagrass",
+  "textures": {
+    "texture": "realistic_worldgen:block/red_seaweed"
+  }
+}

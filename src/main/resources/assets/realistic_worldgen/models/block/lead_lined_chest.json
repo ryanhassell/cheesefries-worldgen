@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "realistic_worldgen:block/lead_lined_chest_bottom",
+    "side": "realistic_worldgen:block/lead_lined_chest_side",
+    "top": "realistic_worldgen:block/lead_lined_chest_top"
+  }
+}

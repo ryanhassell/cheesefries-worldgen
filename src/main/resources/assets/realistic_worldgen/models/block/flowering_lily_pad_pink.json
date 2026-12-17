@@ -1,0 +1,45 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/flowering_lily_pad",
+    "pad": "realistic_worldgen:block/flowering_lily_pad",
+    "flower": "realistic_worldgen:block/water_lily_pink",
+    "side": "realistic_worldgen:block/water_lily_pink_side"
+  },
+  "elements": [
+    {
+      "from": [0, 0.25, 0],
+      "to": [16, 0.25, 16],
+      "faces": {
+        "down": {"uv": [0, 16, 16, 0], "texture": "#pad"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#pad"}
+      }
+    },
+    {
+      "from": [3, 2.5, 3],
+      "to": [13, 2.5, 13],
+      "faces": {
+        "down": {"uv": [13, 3, 3, 13], "texture": "#flower"},
+        "up": {"uv": [3, 3, 13, 13], "texture": "#flower"}
+      }
+    },
+    {
+      "from": [3, 0.25, 8],
+      "to": [13, 6.25, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45},
+      "faces": {
+        "north": {"uv": [3, 10, 13, 16], "texture": "#side"},
+        "south": {"uv": [13, 10, 3, 16], "texture": "#side"}
+      }
+    },
+    {
+      "from": [8, 0.25, 3],
+      "to": [8, 6.25, 13],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45},
+      "faces": {
+        "east": {"uv": [3, 10, 13, 16], "texture": "#side"},
+        "west": {"uv": [13, 10, 3, 16], "texture": "#side"}
+      }
+    }
+  ]
+}

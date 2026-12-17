@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "#": "realistic_worldgen:waxed_brown_bronze_cut"
+  },
+  "pattern": [
+    "###"
+  ],
+  "result": {
+    "count": 6,
+    "id": "realistic_worldgen:waxed_brown_bronze_cut_slab"
+  }
+}

@@ -1,0 +1,4 @@
+package org.realisticworldgen.mixin;
+import net.minecraft.core.BlockPos;import net.minecraft.world.level.block.state.BlockState;import net.minecraft.world.level.chunk.LevelChunk;
+import org.realisticworldgen.fabric.SeasonalCanopyWriteCapture;import org.spongepowered.asm.mixin.Mixin;import org.spongepowered.asm.mixin.injection.At;import org.spongepowered.asm.mixin.injection.Inject;import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+@Mixin(LevelChunk.class) public abstract class LevelChunkCanopyCaptureMixin {@Inject(method="setBlockState",at=@At("RETURN")) private void rwg$canopy(BlockPos pos,BlockState state,int flags,CallbackInfoReturnable<BlockState> result){var before=result.getReturnValue();if(before!=null&&!before.equals(state))SeasonalCanopyWriteCapture.changed((LevelChunk)(Object)this,pos,state);}}

@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "layers=1": {
+      "model": "realistic_worldgen:block/ash_layer_1"
+    },
+    "layers=2": {
+      "model": "realistic_worldgen:block/ash_layer_2"
+    },
+    "layers=3": {
+      "model": "realistic_worldgen:block/ash_layer_3"
+    },
+    "layers=4": {
+      "model": "realistic_worldgen:block/ash_layer_4"
+    },
+    "layers=5": {
+      "model": "realistic_worldgen:block/ash_layer_5"
+    },
+    "layers=6": {
+      "model": "realistic_worldgen:block/ash_layer_6"
+    },
+    "layers=7": {
+      "model": "realistic_worldgen:block/ash_layer_7"
+    },
+    "layers=8": {
+      "model": "realistic_worldgen:block/ash_layer_8"
+    }
+  }
+}

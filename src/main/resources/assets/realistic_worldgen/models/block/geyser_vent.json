@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "realistic_worldgen:block/siliceous_sinter_top",
+    "side": "realistic_worldgen:block/siliceous_sinter",
+    "top": "realistic_worldgen:block/geyser_vent_top"
+  }
+}

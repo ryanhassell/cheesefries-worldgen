@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "realistic_worldgen:block/flowering_lily_pad",
+    "layer1": "realistic_worldgen:block/water_lily_white"
+  }
+}

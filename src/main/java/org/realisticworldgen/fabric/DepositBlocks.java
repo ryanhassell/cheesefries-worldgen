@@ -1,0 +1,315 @@
+package org.realisticworldgen.fabric;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootTable;
+import org.realisticworldgen.planet.*;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/** THE ORE, LAID (docs/PLAN-ore.md). The blocks of every {@link Deposit} that reaches a chunk, and nothing else.
+ *
+ *  A deposit says WHAT a position in it is ({@link Deposits.Part}); this says which block that is, and whether the block
+ *  already there may be replaced. The rule is one sentence: ore replaces only the rock it belongs in, and is that rock's own ore
+ *  ({@link HostOreContent#of}: a vein type's in its vein rock, a country type's in the rock it replaces, a pair the table does
+ *  not lay is skipped, a promoted body falls back to vanilla's stone and deepslate ores). A body is laid in the
+ *  columns whose rock is one of its type's hosts, over blocks that are stone or its kin (never air, water, a cave, soil or
+ *  sand) and never in the top block of a column, so the surface a player walks on is the surface the pass left. Everything
+ *  it reads is its own chunk's blocks and the planet model, never a neighbour's, so a body that crosses a chunk border is
+ *  laid by each side from the same answer and the world comes out the same whichever chunk was made first
+ *  ({@code DepositBlockTests}).
+ *
+ *  After the placers: where a river drains a diamond province, a few blocks of its gravel are suspicious gravel; where it drains
+ *  a gold province, the traps of the river (a bend's inside, a boulder's lee, the pool below a fall) hold GILDED sediments, and
+ *  the richest bar heads show black-sand streaks (RIVER-GOLD 6.6 to 6.8). Both are brushed. */
+final class DepositBlocks {
+    private DepositBlocks() {}
+
+    /** The chunk, as this pass sees it. {@code top} is the highest block of a column: the pass keeps off it. */
+    interface Store {
+        BlockState get(int x,int y,int z);
+        void set(int x,int y,int z,BlockState state);
+        /** A brushable block (suspicious gravel or a gilded sediment) was laid: give it the loot table {@code table}. */
+        void brushable(int x,int y,int z,long seed,ResourceKey<LootTable> table);
+    }
+    @FunctionalInterface interface Top {int at(int x,int z);}
+
+    private static Block named(String path) {
+        var id=Identifier.fromNamespaceAndPath("minecraft",path);
+        var block=BuiltInRegistries.BLOCK.getValue(id);
+        return block==Blocks.AIR&&!path.equals("air")?Blocks.STONE:block;
+    }
+    private static Block mine(String path) {
+        var block=BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,path));
+        return block==Blocks.AIR?Blocks.STONE:block;
+    }
+
+    /** The rock an ore may replace: every stone the lithology can paint. Not soil, sand, gravel, ice or anything an ore or a
+     *  vein is made of that is not also a rock. */
+    private static final Set<Block> HOST=new HashSet<>();
+    /** The dark rocks, whose ore is the deepslate kind. Since ORES-EVERY-ROCK only the PROMOTED fallback and the fossil coal of a
+     *  bed with no host coal ore read this: every other ore comes from {@link HostOreContent#of}. */
+    private static final Set<Block> DARK=new HashSet<>();
+    private static final Block[] STONE_ORE=new Block[Deposits.Ore.values().length],DEEP_ORE=new Block[Deposits.Ore.values().length];
+    private static Block serpentinite,peridotite,quartzite,breccia,marble,sulfide,oxidised,suspicious;
+    private static final Set<Block> GRAVEL=new HashSet<>();
+    private static boolean ready;
+    private static synchronized void init() {
+        if(ready) return;
+        for(var b:new Block[]{Blocks.STONE,Blocks.DEEPSLATE,Blocks.GRANITE,Blocks.DIORITE,Blocks.ANDESITE,Blocks.TUFF,Blocks.CALCITE,SpeleoContent.KARST,SpeleoContent.SKARN,
+                Blocks.BASALT,Blocks.SMOOTH_BASALT,Blocks.BLACKSTONE,Blocks.SANDSTONE,Blocks.RED_SANDSTONE,Blocks.TERRACOTTA,Blocks.CINNABAR})
+            HOST.add(b);
+        for(var family:RockFamily.values()) if(family.newRock) HOST.add(RockContent.rock(family));
+        serpentinite=OphioliteContent.SERPENTINITE;peridotite=OphioliteContent.PERIDOTITE;quartzite=TepuiContent.QUARTZITE;
+        HOST.add(serpentinite);HOST.add(peridotite);HOST.add(quartzite);
+        breccia=RockContent.rock(RockFamily.BRECCIA);marble=RockContent.rock(RockFamily.MARBLE);sulfide=WorldgenContent.SULFIDE;
+        oxidised=named("oxidized_copper");suspicious=Blocks.SUSPICIOUS_GRAVEL;
+        for(var b:new Block[]{Blocks.DEEPSLATE,Blocks.BASALT,Blocks.SMOOTH_BASALT,Blocks.BLACKSTONE,peridotite,RockContent.rock(RockFamily.SLATE),RockContent.rock(RockFamily.DOLERITE)})
+            DARK.add(b);
+        for(var o:Deposits.Ore.original()) {      // NO-3: a mod ore has no vanilla block and never promotes
+            STONE_ORE[o.ordinal()]=named(o.id()+"_ore");DEEP_ORE[o.ordinal()]=named("deepslate_"+o.id()+"_ore");
+        }
+        GRAVEL.add(Blocks.GRAVEL);
+        for(var family:RockFamily.values()) GRAVEL.add(RockContent.gravel(family));
+        ready=true;
+    }
+
+    static boolean host(BlockState state) {init();return HOST.contains(state.getBlock());}
+    static boolean gravel(BlockState state) {init();return GRAVEL.contains(state.getBlock());}
+
+    /** The rock a VEIN type is made of: the block its GANGUE arm lays and the one its ore sits in (ORES-EVERY-ROCK 4.2). Null for
+     *  a COUNTRY type (coal seam, red-bed copper, iron crust, pegmatite emerald), whose ore is a selvage in the rock it replaces.
+     *  One table feeds both arms so the ore and the rock round it cannot drift apart. */
+    private static Block veinRock(Deposit d) {
+        return switch(d.type) {
+            case KIMBERLITE_PIPE->serpentinite;
+            case BANDED_IRON->d.province==Geology.Province.CRATON?JaspiliteContent.JASPILITE:quartzite;      // RK-1: banded iron on a craton is jaspilite; on metamorphic ground it is itabirite, quartzite here
+            case LATERITE_IRON->LateriteContent.LATERITE;      // RK-2
+            case SKARN_IRON,SKARN_COPPER->SpeleoContent.SKARN;
+            case PORPHYRY_COPPER->Blocks.DIORITE;
+            case GOLD_LODE,EPITHERMAL_GOLD,FLUORITE_VEIN->Blocks.CALCITE;      // NO-5a: the fluorite vein's GANGUE is calcite; its ORE sits in the country rock (see oreRock)
+            case GREISEN_TIN->GreisenContent.GREISEN;      // NO-5a: gangue and ore are both greisen (RK-3), the pair greisen_tin_ore
+            case GRANITE_URANIUM->Blocks.GRANITE;      // NO-5a: vein uranium in granite
+            case CINNABAR_STOCKWORK->Blocks.CINNABAR;
+            case MARBLE_LAPIS->marble;
+            default->null;
+        };
+    }
+
+    /** The rock a body's ORE sits in when that is its vein rock, else null (the ore is a selvage in the country rock it replaces). A fluorite vein has a calcite
+     *  gangue but its ore is in the granite or limestone round it (NEW-ORES 4.1: "gangue calcite, ore country"), so it differs from {@link #veinRock}. */
+    private static Block oreRock(Deposit d) {return d.type==Deposits.Type.FLUORITE_VEIN?null:veinRock(d);}
+
+    /** The ORE block of a body over the rock {@code block}: a vein type's ore is its vein rock's ore ({@link HostOreContent#of}), a
+     *  country type's the ore of the rock it replaces. A pair the table does not lay ({@code null}) lays nothing: the rock stays.
+     *  A PROMOTED body (the guarantee, sited where its type's host rock is absent) still lays every ore it has: a null pair there
+     *  falls back to the old rule, deepslate ore in a dark rock and stone ore in any other, so the guarantee holds.
+     *  A non-ore body has no ore. */
+    private static Block ore(Deposit d,Block block) {
+        var kind=d.type.ore;
+        if(kind==null) return block;
+        var vein=oreRock(d);
+        var laid=HostOreContent.of(kind,vein!=null?vein:block);
+        if(laid==null&&d.promoted&&kind.isOriginal()) laid=(DARK.contains(block)?DEEP_ORE:STONE_ORE)[kind.ordinal()];
+        return laid==null?block:laid;
+    }
+
+    /** The SECOND block of a body (NO-4): the second ore in the vein rock, silver in the calcite of an epithermal vein. A pair the table does not
+     *  lay falls back to the vein rock itself, as a GANGUE cell would be, so a missing row never leaves a hole in the vein. AMBER lays nothing
+     *  until NO-27 gives it a block (the default arm keeps the rock). */
+    private static Block second(Deposit d,Block block) {
+        var vein=veinRock(d);
+        var laid=d.type.second==null?null:HostOreContent.of(d.type.second,vein!=null?vein:block);
+        return laid!=null?laid:vein!=null?vein:block;
+    }
+
+    /** The block a part of a deposit is, over the rock it replaces; null where the part leaves the rock as it was. */
+    static BlockState block(Deposit d,Deposits.Part part,BlockState over,int x,int y,int z) {
+        init();
+        Block block=over.getBlock();
+        if(d.type.fossil()) return fossilBlock(d,part,over,x,y,z);
+        Block laid=switch(part) {
+            case ORE->ore(d,block);
+            case SECOND->second(d,block);
+            case GANGUE->{
+                var vein=veinRock(d);
+                yield vein!=null?vein:d.type==Deposits.Type.PEGMATITE_EMERALD?Blocks.GRANITE:block;
+            }
+            case HALO->switch(d.type) {case KIMBERLITE_PIPE->peridotite;case PORPHYRY_COPPER->sulfide;default->block;};
+            case CAP->switch(d.type) {
+                case KIMBERLITE_PIPE->((x*31+z*17+y*7)&3)<3?breccia:Blocks.TUFF;
+                case PORPHYRY_COPPER->Blocks.TERRACOTTA;
+                default->block;
+            };
+            case SUPERGENE->oxidised;
+            default->block;
+        };
+        return laid==block?over:laid.defaultBlockState();
+    }
+
+    static BlockState fossilBlock(Deposit d,Deposits.Part part,BlockState over,int x,int y,int z) {
+        Block block=over.getBlock();
+        return switch(part) {
+
+            case ORE->{
+                var coal=HostOreContent.of(Deposits.Ore.COAL,block);
+                yield (coal!=null?coal:(DARK.contains(block)?DEEP_ORE:STONE_ORE)[Deposits.Ore.COAL.ordinal()]).defaultBlockState();
+            }
+            case GANGUE->Blocks.BONE_BLOCK.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS,
+                    switch(d.boneAxis(x,y,z)) {case 0->net.minecraft.core.Direction.Axis.X;case 2->net.minecraft.core.Direction.Axis.Z;default->net.minecraft.core.Direction.Axis.Y;});
+            case CAP->Blocks.CALCITE.defaultBlockState();
+            default->over;
+        };
+    }
+
+    /** Lays every deposit reaching the chunk whose minimum corner is ({@code minX}, {@code minZ}). {@code floor} is the lowest
+     *  block it may touch. */
+    static void lay(PlanetModel model,Deposits deposits,int minX,int minZ,int floor,Top top,Store store) {
+        init();
+        layBodies(model,deposits.near(minX,minZ,minX+15,minZ+15),minX,minZ,floor,top,store);
+        placers(model,deposits,minX,minZ,top,store);
+    }
+    /** The deposits of {@code list} laid into the chunk, nothing else: the seam a test lays a fixture body through. */
+    static void layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {
+        init();
+        if(!list.isEmpty()) {
+            Geology.Province[] province=null;
+            int[] tops=new int[256];
+            for(int i=0;i<256;i++) tops[i]=Integer.MIN_VALUE;
+            // RK-2c: the first body to lay a block keeps it. HOST holds the vein rocks (quartzite, serpentinite, skarn, calcite, marble...), so a later
+            // body would otherwise read an older body's vein rock as host and overwrite it. Positions this call has set are never set again.
+            java.util.BitSet claimed=list.size()>1?new java.util.BitSet():null;
+            for(var d:list) {
+                int x0=Math.max(minX,d.minX),x1=Math.min(minX+15,d.maxX),z0=Math.max(minZ,d.minZ),z1=Math.min(minZ+15,d.maxZ);
+                for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) {
+                    int i=(z-minZ)*16+(x-minX);
+                    if(!d.promoted) {
+                        if(province==null) province=new Geology.Province[256];
+                        if(province[i]==null) province[i]=model.geology.at(x+.5,z+.5);
+                        if(!d.type.hosts.contains(province[i])) continue;
+                    }
+                    if(tops[i]==Integer.MIN_VALUE) tops[i]=top.at(x,z);
+                    int hi=Math.min(d.maxY,tops[i]-1);
+                    boolean fossil=d.type.fossil();
+                    Lithology.Profile profile=null;
+                    for(int y=Math.max(d.minY,floor);y<=hi;y++) {
+                        // A fossil is weathered by its depth under the column's ground (6.3) and stands only in the units it was buried in.
+                        var part=fossil?d.partAtDepth(x,y,z,tops[i]-y):d.part(x,y,z);
+                        if(part==Deposits.Part.NONE) continue;
+                        if(fossil) {
+                            if(profile==null) profile=model.lithology.profile(x,z);
+                            if(!d.type.units.contains(profile.at(y))) continue;
+                        }
+                        var over=store.get(x,y,z);
+                        if(!HOST.contains(over.getBlock())) continue;
+                        int claim=(y-floor)*256+i;
+                        if(claimed!=null&&claimed.get(claim)) continue;
+                        var laid=block(d,part,over,x,y,z);
+                        if(laid!=over) {store.set(x,y,z,laid);if(claimed!=null) claimed.set(claim);}
+                    }
+                }
+            }
+        }
+    }
+
+    /** The placers of a column's bed: the diamond placer's SUSPICIOUS GRAVEL, and gold's GILDED sediments (RIVER-GOLD 6.8). */
+    static void placers(PlanetModel model,Deposits deposits,int minX,int minZ,Top top,Store store) {
+        placers(model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model)),minX,minZ,top,store,true);
+    }
+    static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store) {placers(in,minX,minZ,top,store,true);}
+
+    /** The pass of RIVER-GOLD 6.8, per column in this fixed order: (1) the cell memo and the {@code P < .04} skip; (2) the DIAMOND
+     *  placer, byte for byte as it was (suspicious gravel in the gravel of a channel's bed, a few blocks down, at a rate set by how
+     *  much of the source rock the river drains), on the original blocks; (3) the gold gate ({@link PlacerGold#wet}: the river's own
+     *  water, never a lake or the sea); (4) a gold host in the window; (5) the exact prefilter; then {@link #gold}. {@code prefilter}
+     *  false runs the full rule on every wet column (the tests prove the two give the same blocks). */
+    static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store,boolean prefilter) {
+        init();
+        long seed=in.seed();int sea=in.seaLevel();
+        int lastCell=-1;double gold=0,diamond=0;int reach=0;
+        for(int z=minZ;z<minZ+16;z++) for(int x=minX;x<minX+16;x++) {
+            int cell=in.cell(x,z);
+            if(cell!=lastCell) {lastCell=cell;gold=in.gold(cell);diamond=in.diamond(cell);reach=in.reach(cell);}
+            if(gold<PlacerGold.P_MIN&&diamond<.04) continue;
+            var s=in.column(x,z);
+            if(s.channelDistance()>1.4||!(Double.isFinite(s.water())||s.riverWater()>sea)) continue;
+            int t=top.at(x,z);
+            for(int y=t;y>=t-3;y--) {
+                var over=store.get(x,y,z);
+                if(!GRAVEL.contains(over.getBlock())) continue;
+                double r=(Noise.mix(seed^0x91AC3L^(x*0x9E3779B97F4A7C15L)^(y*0x632BE59BD9B4E019L)^(z*0x85157AF5D66D8415L))>>>11)*0x1.0p-53;
+                if(!(r<diamond*.05)) continue;
+                store.set(x,y,z,suspicious.defaultBlockState());
+                store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.DIAMOND);
+            }
+            if(gold>=PlacerGold.P_MIN&&PlacerGold.wet(sea,s)) gold(in,x,z,t,s,gold,cell,reach,store,prefilter);
+        }
+    }
+
+    /** Whether the block under window layer {@code d} is solid and dry (not air, not any fluid): a host rests on something. */
+    private static boolean solidBelow(BlockState[] win,int d) {
+        var below=win[d+1];
+        return !below.isAir()&&below.getFluidState().isEmpty();
+    }
+    /** The lag factor L's condition for layer {@code d} of the ORIGINAL window: the block below is a solid non-host (rock), or clay
+     *  under sand or gravel. Not solid: false (the layer is skipped before L is read). */
+    private static boolean lagBelow(BlockState[] win,int d,PlacerHost host) {
+        if(!solidBelow(win,d)) return false;
+        var below=win[d+1];
+        if(GildedContent.forHost(below.getBlock())==null) return true;
+        return below.getBlock()==Blocks.CLAY&&(host==PlacerHost.SAND||host==PlacerHost.COARSE);
+    }
+    /** Sand and gravel (vanilla or family), the hosts a black-sand streak may turn: never cobble, mud or clay. */
+    private static boolean streakable(Block gilded) {
+        return gilded==GildedContent.SAND||gilded==GildedContent.RED_SAND||gilded==GildedContent.GRAVEL;
+    }
+
+    /** One wet column of a gold river (6.8 steps 4 to 8). {@code t} is the bed top. */
+    private static void gold(PlacerGold.Inputs in,int x,int z,int t,PlanetModel.Sample s,double p,int cell,int reach,Store store,boolean prefilter) {
+        long seed=in.seed();
+        var win=new BlockState[5];var gild=new Block[4];boolean any=false;
+        for(int d=0;d<5;d++) win[d]=store.get(x,t-d,z);
+        for(int d=0;d<4;d++) {gild[d]=GildedContent.forHost(win[d].getBlock());any|=gild[d]!=null;}
+        if(!any) return;
+        // L is read from the ORIGINAL window (a streaked block keeps the lag of the block it was), so the prefilter bound is exact.
+        var lag=new boolean[4];
+        for(int d=0;d<4;d++) if(gild[d]!=null) lag[d]=lagBelow(win,d,GildedContent.hostClass(gild[d]));
+        double k=PlacerGold.k(seed,x,z),n2=PlacerGold.n2(seed,x,z);
+        var fining=PlacerGold.fining(reach);
+        if(prefilter&&!PlacerGold.streakPossible(p,n2)) {
+            boolean live=false;
+            for(int d=0;d<4&&!live;d++) {
+                if(gild[d]==null) continue;
+                double pm=PlacerGold.pmax(p,k,d,PlacerGold.lagFactor(lag[d]),GildedContent.hostClass(gild[d]),fining,false);
+                live=PlacerGold.u(seed,PlacerGold.SALT_LOTTERY,x,t-d,z)<pm;
+            }
+            if(!live) return;
+        }
+        if(in.boulder(x,z,s)) return;
+        var site=in.traps(x,z,s);
+        if(site==null) return;
+        var read=PlacerGold.read(seed,x,z,p,reach,site,in.confluence(cell));
+        if(PlacerGold.streak(read)) {
+            for(int d=0;d<=(PlacerGold.streakSecondLayer(read.ss())?1:0);d++) {
+                if(gild[d]==null||!streakable(gild[d])||!solidBelow(win,d)) continue;
+                var black=WorldgenContent.BLACK_SAND.defaultBlockState();
+                store.set(x,t-d,z,black);win[d]=black;gild[d]=GildedContent.BLACK_SAND;
+            }
+        }
+        for(int d=0;d<4;d++) {
+            if(gild[d]==null||!solidBelow(win,d)) continue;
+            var host=GildedContent.hostClass(gild[d]);
+            double chance=PlacerGold.chance(read.richness(host),read.k(),d,PlacerGold.lagFactor(lag[d]),host,read.fining());
+            int y=t-d;
+            if(!(PlacerGold.u(seed,PlacerGold.SALT_LOTTERY,x,y,z)<chance)) continue;
+            var tier=PlacerGold.tier(read,host,PlacerGold.u(seed,PlacerGold.SALT_POCKET,x,y,z));
+            store.set(x,y,z,gild[d].defaultBlockState());
+            store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.of(tier));
+        }
+    }
+}

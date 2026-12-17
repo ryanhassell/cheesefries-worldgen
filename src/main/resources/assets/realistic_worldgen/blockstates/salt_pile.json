@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "layers=1": {
+      "model": "realistic_worldgen:block/salt_pile_1"
+    },
+    "layers=2": {
+      "model": "realistic_worldgen:block/salt_pile_2"
+    },
+    "layers=3": {
+      "model": "realistic_worldgen:block/salt_pile_3"
+    },
+    "layers=4": {
+      "model": "realistic_worldgen:block/salt_pile_4"
+    },
+    "layers=5": {
+      "model": "realistic_worldgen:block/salt_pile_5"
+    },
+    "layers=6": {
+      "model": "realistic_worldgen:block/salt_pile_6"
+    },
+    "layers=7": {
+      "model": "realistic_worldgen:block/salt_pile_7"
+    },
+    "layers=8": {
+      "model": "realistic_worldgen:block/salt_pile_8"
+    }
+  }
+}

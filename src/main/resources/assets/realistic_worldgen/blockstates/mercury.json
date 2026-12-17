@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "realistic_worldgen:block/mercury" }
+  }
+}

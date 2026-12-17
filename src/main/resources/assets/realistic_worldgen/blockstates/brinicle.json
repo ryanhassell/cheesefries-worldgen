@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "part=root": {
+      "model": "realistic_worldgen:block/brinicle_root"
+    },
+    "part=shaft": {
+      "model": "realistic_worldgen:block/brinicle_shaft"
+    },
+    "part=tip": {
+      "model": "realistic_worldgen:block/brinicle_tip"
+    },
+    "part=foot": {
+      "model": "realistic_worldgen:block/brinicle_foot"
+    }
+  }
+}

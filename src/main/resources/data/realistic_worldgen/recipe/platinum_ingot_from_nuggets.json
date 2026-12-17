@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget",
+    "realistic_worldgen:platinum_nugget"
+  ],
+  "result": {
+    "id": "realistic_worldgen:platinum_ingot",
+    "count": 1
+  }
+}

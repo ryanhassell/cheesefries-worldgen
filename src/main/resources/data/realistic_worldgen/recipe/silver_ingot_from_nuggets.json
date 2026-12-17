@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget",
+    "realistic_worldgen:silver_nugget"
+  ],
+  "result": {
+    "id": "realistic_worldgen:silver_ingot",
+    "count": 1
+  }
+}

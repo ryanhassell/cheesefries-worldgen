@@ -1,0 +1,1002 @@
+package org.realisticworldgen.fabric;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.PotentSulfurState;
+import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.material.Fluids;
+import org.realisticworldgen.planet.*;
+import java.util.List;
+
+/** Chunk-local accents after vanilla features. All writes stay inside the owning chunk. */
+final class SubBiomeDecoration {
+    static final net.minecraft.resources.ResourceKey<net.minecraft.world.level.biome.Biome> SALT_FLATS=
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME,
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"salt_flats"));
+    static final net.minecraft.resources.ResourceKey<net.minecraft.world.level.biome.Biome> SODA_LAKES=WorldgenContent.SODA_LAKES_BIOME;
+    /** R229. The hot soda lakes' biome: the same lake and shore as {@link #SODA_LAKES}, split by SodaLakes.hot. */
+    static final net.minecraft.resources.ResourceKey<net.minecraft.world.level.biome.Biome> NATRON_LAKES=WorldgenContent.NATRON_LAKES_BIOME;
+    static final net.minecraft.resources.ResourceKey<net.minecraft.world.level.biome.Biome> SABKHA=
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME,
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"sabkha"));
+    private SubBiomeDecoration() {}
+
+    static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
+        // ChunkStatusTasks already supplies a manager bound to this generation region.
+        var protectedBoxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
+                .filter(start->start.isValid()).map(start->start.getBoundingBox()).toList();
+        int sea=model.config.seaLevel();
+        var terraces=TravertineTerraces.of(model);
+        var springs=HotSprings.of(model);
+        var basins=GeyserBasins.of(model);
+        TufaTowers bedTowers=null;
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=chunk.getPos().getMinBlockX()+x,bz=chunk.getPos().getMinBlockZ()+z;
+            var s=model.column(bx,bz);
+            // R206. A travertine apron's column is built whole by its own pass below, from the model's ground up.
+            var apron=terraces.nearest(bx,bz);
+            if(apron!=null&&terraces.claims(apron,s,bx,bz)) continue;
+            // R231. A hot spring cluster's column is built whole by its own pass below, from the model's ground up.
+            var cluster=springs.nearest(bx,bz);
+            if(cluster!=null&&springs.claims(cluster,bx,bz)) continue;
+            // R222. A geyser basin's floor is built whole by its own pass below, for the same reason.
+            var basin=basins.nearest(bx,bz);
+            if(basin!=null&&basins.claims(basin,bx,bz)) continue;
+            int y=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
+            if(y<=level.getMinY()+6||y>=level.getMaxY()-6) continue;
+            var base=new BlockPos(bx,y,bz);
+            if(protectedBoxes.stream().anyMatch(box->box.intersects(new BoundingBox(bx,y-3,bz,bx,y+5,bz)))) continue;
+            // Heightmaps can include trees and features. Only explicit natural substrates may be repainted.
+            if(!natural(level.getBlockState(base))) {
+                // R230. A lake's own fine sediment is not repainted, but salt settles on it as on any bed.
+                if(Double.isFinite(s.water())&&lakeSediment(level.getBlockState(base))) drift(level,base,SodaDressing.drift(model,s,bx,bz));
+                continue;
+            }
+            double roll=SubBiomes.roll(model.seed,bx,bz,0x624DB913L);
+            // R229. A soda lake's own ground first: its cone islands, then its shore. The salt flat gives way to both,
+            // by the same rule the biome source applies (SubBiomes.saltFlat with a position). Each is painted where its
+            // rule holds OR the zoomed biome says soda lake, for the reason the salt flat's comment below gives; where
+            // only the biome holds, the ground gets the shore's floor, since that is the band the biome was placed on.
+            var soda=SodaLakes.of(model);var sulfurFlats=SulfurFlats.of(model);
+            double onCone=soda.cone(bx,bz);
+            SodaShore.Place shore=onCone<=SodaLakes.CONE_ROCK?null:soda.shore().at(s,bx,bz);
+            boolean flat=shore==null&&onCone>SodaLakes.CONE_ROCK&&SubBiomes.saltFlat(s,sea);
+            // R205. A sulfur field takes the salt flat's ground inside its outline, by the rule the biome source applies.
+            var field=flat?sulfurFlats.nearest(bx,bz):null;
+            double fieldT=field==null?Double.POSITIVE_INFINITY:SulfurFlats.t(field,bx,bz);
+            boolean sulfur=fieldT<=1;
+            if(sulfur) flat=false;
+            // Read only where no rule has claimed the column, which is where the salt flat test always read it.
+            var biome=shore==null&&!flat&&!sulfur&&onCone>SodaLakes.CONE_ROCK?level.getBiome(base):null;
+            if(roll<.31&&SubBiomes.sulfurRiver(s,sea)&&SubBiomes.patch(model.seed,bx,bz,0x91EE37L,64)>.05
+                    &&hasSulfurCave(level,base)) {
+                river(level,base,roll,model.seed);
+            } else if(onCone<=SodaLakes.CONE_ROCK) {
+                cone(level,base,onCone,model.seed,bx,bz);
+            } else if(shore!=null||biome!=null&&!Double.isFinite(s.water())&&WorldgenContent.sodaLakeBiome(biome)) {
+                var floor=shore==null?SodaDressing.Floor.LAKEBED:SodaDressing.floor(model,shore,bx,bz);
+                shore(level,base,shore,floor,shore==null?SodaDressing.Plant.NONE:SodaDressing.plant(model,shore,floor,bx,bz),
+                        s.sediment(),model.seed,bx,bz);
+            } else if(sulfur||biome!=null&&!Double.isFinite(s.water())&&biome.is(WorldgenContent.SULFUR_FLATS_BIOME)) {
+                // Painted where the rule or the zoomed biome holds, for the salt flat's reason; where only the biome holds the
+                // column is the zoom's edge and takes the field's margin floor, with no pool, terrace or chimney.
+                if(!sulfur) {field=sulfurFlats.nearest(bx,bz);fieldT=field==null?1:Math.max(1,SulfurFlats.t(field,bx,bz));}
+                sulfur(level,base,model,field,fieldT,sulfur,bx,bz);
+            } else if(flat||biome!=null&&biome.is(SALT_FLATS)) {
+                // Either test alone left grass: the biome is zoomed between quarts, so its edge and the rule's edge
+                // never coincide, and every column where one held and the other did not kept a grassland's soil.
+                crust(level,base,model.seed,bx,bz);
+                double patch=SubBiomes.patch(model.seed,bx,bz,0x5A17L,19);
+                if(flat&&patch>-.2&&roll<.65&&level.getBlockState(base.above()).isAir()) {
+                    int layers=Math.clamp(1+(int)((patch+.2)*4+roll*2),1,5);
+                    var salt=WorldgenContent.SALT_PILE.defaultBlockState().setValue(SnowLayerBlock.LAYERS,layers);
+                    if(salt.canSurvive(level,base.above())) set(level,base.above(),salt);
+                }
+            } else if(SubBiomes.sabkha(model,s,bx,bz)||biome!=null&&biome.is(SABKHA)) {
+                // R204. Either, for the reason the salt flat gives: the zoomed biome and the rule never share an edge. Ahead
+                // of the volcanic shore, as the biome source puts the sabkha ahead of the shore it takes.
+                sabkha(level,base,Sabkhas.of(model).ground(s,bx,bz),WorldgenContent.sand(GroundCover.sand(Sands.of(model),sea,bx,bz,s)).defaultBlockState(),model.seed,bx,bz);
+            } else if(biome!=null&&!Double.isFinite(s.water())&&biome.is(WorldgenContent.HOT_SPRINGS_BIOME)) {
+                // R231. Where only the zoomed biome holds, the rule's own columns being built by the pass below: the zoom's
+                // edge, whose plants are cleared so the warm ground does not end in a line of grass against bare earth.
+                springSkin(level,base,model.seed,bx,bz);
+            } else if(biome!=null&&!Double.isFinite(s.water())&&biome.is(WorldgenContent.TRAVERTINE_TERRACES_BIOME)) {
+                // R206. Where only the zoomed biome holds, the rule's own columns being built by the pass below: the zoom's
+                // edge, a skin of old deposit on the ground rather than the hillside's grass.
+                travertineSkin(level,base,model.seed,bx,bz);
+            } else if(biome!=null&&!Double.isFinite(s.water())&&biome.is(GeyserContent.GEYSER_BASINS_BIOME)) {
+                // R222. Where only the zoomed biome holds, the rule's own columns being built by the pass below: the zoom's
+                // edge, the same ragged skin of old sinter the outline gives out in rather than the country's grass.
+                GeyserBasinDecoration.skin(level,model,bx,y,bz);
+            } else if(SubBiomes.volcanicShore(s,Shores.sediment(model,bx,bz,s),sea)
+                    &&(Double.isFinite(s.water())||GroundCover.shore(biome))) {
+                // R227. On dry ground only where the zoomed biome IS the stony shore the surface pass laid that basalt
+                // for: the height band alone reaches every low plain behind a volcanic coast, and repainted black rock
+                // into the grass-less gaps of a snowy plain a hundred blocks from the sea.
+                double patch=SubBiomes.patch(model.seed,bx,bz,0xB1AC5L,90);
+                // VO-16b. Two rocks in wide patches, not three in speckle.
+                set(level,base,(patch>0?Blocks.BLACKSTONE:Blocks.BASALT).defaultBlockState());
+            }
+            // The abyssal vent patches used to be painted here: sulfur, cinnabar and magma crusts and two-to-four-block basalt
+            // chimneys under a noise field over every ridge column deeper than 35 blocks. R216 replaced them with the vent fields
+            // sited on the spreading axis (HydrothermalVents, built by the generator after the surface pass): one vent system.
+            // The ashen barrens used to be painted here: tuff, basalt, sulfur and bare magma over every column of a
+            // 37-block noise pocket on VOLCANIC or CINNABAR provinces. Reported from play as random patches on the
+            // surface, and rightly: the province covers most crust with continental < .3, the pockets are noise with no
+            // vent in them, and they only became visible when natural() began to accept #grass_blocks, before which the
+            // pass skipped every grassy column of a pocket. Withdrawn until hot ground is tied to the vents that heat it;
+            // the fumarole springs below and the crust over real voids (PlanetChunkGenerator.placeSulfurCrust) remain.
+            // R230. Salt drifts on a hot soda lake's deep bed, after the bed's own rock (a cone's drowned skirt included).
+            if(Double.isFinite(s.water())) {
+                drift(level,base,SodaDressing.drift(model,s,bx,bz));
+                // R229 and R230. Springs through the bare bed, and a few bones lying on it.
+                if(bedTowers==null) bedTowers=new TufaTowers(model);
+                switch(SodaDressing.bed(model,bedTowers,s,bx,bz)) {
+                    case VENT -> {
+                        // A running spring keeps its throat open through a drift, as at a tower's foot.
+                        for(var up=base.above();level.getBlockState(up).is(WorldgenContent.SALT_PILE);up=up.above())
+                            set(level,up,Blocks.WATER.defaultBlockState());
+                        if(level.getFluidState(base.above()).isSourceOfType(Fluids.WATER)) set(level,base,WorldgenContent.TUFA_VENT.defaultBlockState());
+                    }
+                    case BONE -> {
+                        var above=base.above();
+                        if(level.getFluidState(above).isSourceOfType(Fluids.WATER)&&!level.getBlockState(above).is(WorldgenContent.SALT_PILE)) {
+                            var axis=Direction.Axis.values()[(int)(SubBiomes.roll(model.seed,bx,bz,0xA715L)*3)];
+                            set(level,above,Blocks.BONE_BLOCK.defaultBlockState().setValue(RotatedPillarBlock.AXIS,axis));
+                        }
+                    }
+                    case NONE -> {}
+                }
+            }
+        }
+        // R297. The white a seabird cliff is caked in. Its own pass rather than a branch of the chain above, because
+        // it is the only thing here that paints a FACE rather than a ground: every other rule decides what the top
+        // block of a column is, and this one runs down the side of one.
+        seabirdCliffs(level,chunk,model,protectedBoxes);
+        quicksand(level,chunk,model,protectedBoxes);
+        riverPlants(level,chunk,model);
+        spring(level,chunk,model,protectedBoxes);
+        tufa(level,chunk,model,protectedBoxes);
+        travertine(level,chunk,model,structures,protectedBoxes);
+        hotSprings(level,chunk,model,structures,protectedBoxes);
+        // R222. And the geyser basins' sinter floor, its cones, vents, pools and bands.
+        GeyserBasinDecoration.place(level,chunk,model,structures,protectedBoxes);
+    }
+
+    /** R297. GUANO ON A SEABIRD CLIFF: the white below the ledges, and the fertiliser a player comes to gather.
+     *
+     *  R297 asks for a cliff that is "white with guano" below crowded ledges, and the two things that make it read
+     *  are both refusals:
+     *  <ul>
+     *  <li>ONLY ON AN EXPOSED FACE. Guano is on the OUTSIDE of a cliff. A column is painted only where the rock has
+     *      air beside it, so the inside of the hill is untouched and a player who tunnels in finds stone.</li>
+     *  <li>IN STREAKS, NOT A COAT. {@link SeabirdCliffs#guano} is a vertical streak field -- narrow runs under where
+     *      birds actually sit, fading with every block they fall and stopping at the waterline where the sea washes
+     *      the foot clean. A cliff painted evenly white reads as a cliff somebody painted.</li>
+     *  </ul>
+     *
+     *  Chunk-local like everything else in this pass: only the column at (bx, bz) is written, and only downward from
+     *  its own top, so two chunks either side of a seam build the same face from the same model without seeing each
+     *  other. */
+    static void seabirdCliffs(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
+        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        int sea=model.config.seaLevel();
+        var cursor=new BlockPos.MutableBlockPos();
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=minX+x,bz=minZ+z;
+            // The cheap gate first and by a long way: the colony rule is a handful of column reads and everything
+            // below it is a walk down a face, so a chunk with no cliff in it costs two hundred and fifty-six of those
+            // and nothing else at all.
+            if(!SeabirdCliffs.colony(model,bx,bz)) continue;
+            int ledge=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
+            if(ledge<=sea+SeabirdCliffs.LEAST) continue;
+            for(int y=ledge;y>Math.max(sea,ledge-SeabirdCliffs.RUN-SeabirdCliffs.UNDER);y--) {
+                double white=SeabirdCliffs.guano(model,bx,bz,ledge,y);
+                if(white<=0) continue;
+                cursor.set(bx,y,bz);
+                if(protectedBoxes.stream().anyMatch(box->box.isInside(cursor))) continue;
+                if(!rock(level.getBlockState(cursor))) continue;
+                // ON THE OUTSIDE ONLY. Guano is weather, and weather does not reach into a hill.
+                if(!exposed(level,cursor)) continue;
+                // The streak's own strength is the CHANCE this block is caked rather than a shade of paint on it:
+                // the block is one thing or the other, so the fade has to be in how many of them there are.
+                if(SubBiomes.roll(model.seed,bx*31+y,bz,0x9A7E017AL)>white) continue;
+                set(level,cursor.immutable(),WorldgenContent.GUANO.defaultBlockState());
+            }
+        }
+    }
+    /** Whether a block has open air beside it: the test for being on the outside of a cliff rather than inside it. */
+    private static boolean exposed(WorldGenLevel level,BlockPos at) {
+        for(var side:Direction.Plane.HORIZONTAL)
+            if(level.getBlockState(at.relative(side)).isAir()) return true;
+        return false;
+    }
+    /** Bare rock a cliff is actually made of. Soil, sand and ore are left alone: guano cakes a rock face. */
+    private static boolean rock(BlockState state) {
+        return state.is(BlockTags.BASE_STONE_OVERWORLD)||state.is(Blocks.GRANITE)||state.is(Blocks.DIORITE)
+                ||state.is(Blocks.ANDESITE)||state.is(Blocks.CALCITE)||state.is(Blocks.TUFF)
+                ||state.is(Blocks.BASALT)||state.is(Blocks.SMOOTH_BASALT)||state.is(Blocks.COBBLESTONE);
+    }
+
+    /** R231. A hot spring cluster over this chunk's share of it. Every block is decided by {@link HotSprings} from the model,
+     *  so a column across a chunk seam is built to the same plan whichever chunk decorates first, and a pool laid in one chunk
+     *  is held by a rim its neighbour raises. Nothing is written inside a structure or over a hole a carver opened. */
+    static void hotSprings(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures,List<BoundingBox> protectedBoxes) {
+        var springs=HotSprings.of(model);
+        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        boolean touches=false;
+        for(var g:springs.groups()) if(g.maxX()>=minX-1&&g.minX()<=minX+16&&g.maxZ()>=minZ-1&&g.minZ()<=minZ+16) touches=true;
+        if(!touches) return;
+        // A structure's PIECES, not its start's box. A village's start box is the rectangle round every house and street
+        // it has, and a cluster beside one lay inside it and was built only where the box happened to end: on SMALL at
+        // seed 847 the cluster at [580, 170] had 83 of its 161 pool columns left as grass and dirt, its pools cut off
+        // square at the box's edge. The pieces are the houses and the streets themselves, and the pools lie round them.
+        // Read through StructureReach: a neighbour's reference may name a start the region cannot hand out.
+        var boxes=StructureReach.boxesAround(level,chunk,structures,true,true);
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=minX+x,bz=minZ+z;
+            var g=springs.nearest(bx,bz);
+            if(g==null||!springs.claims(g,bx,bz)) continue;
+            springColumn(level,springs,g,bx,bz,boxes);
+        }
+    }
+    /** One cluster column. A pool is cut from its bed up to its surface and filled with still water, its bed lined with the
+     *  spring's own deposit or the mat that grows on it; a rim is raised from the ground to its lip in deposit; the sinter
+     *  apron and the warm ground take their top block; and plants and snow are cleared off all of it, which is what keeps a
+     *  spring's ground bare in cold country. A pool's water is held by construction: the rule raises every column round it
+     *  that stands under its surface, so a neighbour is either water of the same pool, ground already at that surface, or a
+     *  rim its own chunk raises to it. */
+    static void springColumn(WorldGenLevel level,HotSprings springs,HotSprings.Group g,int x,int z,List<BoundingBox> boxes) {
+        int ground=springs.ground(g,x,z),top=springs.top(g,x,z),bed=springs.bed(g,x,z);
+        var kind=springs.kind(g,x,z);
+        int low=Math.min(ground,Math.min(bed,top));
+        if(low<=level.getMinY()+6||top>=level.getMaxY()-3||!buildable(level,boxes,x,low,top,z)) return;
+        var floor=block(springs.floor(g,x,z));
+        var deposit=WorldgenContent.TRAVERTINE.defaultBlockState();
+        switch(kind) {
+            case WATER,VENT->{
+                // Under the bed: the basin's lining, so a pool cut into soil stands on the spring's deposit and never on
+                // loose dirt that would slump into it.
+                for(int d=1;d<=2;d++) {
+                    var below=new BlockPos(x,bed-d,z);
+                    if(!soil(level.getBlockState(below))) break;
+                    set(level,below,deposit);
+                }
+                // Water only where this column's four sides will really hold it. The rule guarantees every one of them is
+                // water of the same pool or stands at the surface, but a structure or a carver's hole can stop a neighbour
+                // being built; where that happens the column is filled with deposit to the water's own level instead, so it
+                // is an island in the pool and never a hole in its side.
+                boolean held=springHeld(level,springs,g,boxes,x,z,top,bed);
+                for(int y=Math.min(ground,bed);y<=top;y++)
+                    set(level,new BlockPos(x,y,z),!held?deposit:y>bed?Blocks.WATER.defaultBlockState():y==bed?floor:deposit);
+                for(int y=top+1;y<=Math.max(top,ground);y++) set(level,new BlockPos(x,y,z),Blocks.AIR.defaultBlockState());
+                // The model's ground is the density's top block on all but a few columns, where the four-block interpolation
+                // leaves the real surface a block or two higher: that ground would roof the pool. Open it, up to air.
+                if(held) for(int y=Math.max(top,ground)+1;y<=Math.max(top,ground)+2;y++) {
+                    var lid=new BlockPos(x,y,z);var state=level.getBlockState(lid);
+                    if(state.isAir()||!natural(state)) break;
+                    set(level,lid,Blocks.AIR.defaultBlockState());
+                }
+            }
+            case RIM->{
+                for(int d=1;d<=2;d++) {
+                    var below=new BlockPos(x,ground-d,z);
+                    if(!soil(level.getBlockState(below))) break;
+                    set(level,below,deposit);
+                }
+                for(int y=ground;y<=top;y++) set(level,new BlockPos(x,y,z),y==top?floor:deposit);
+            }
+            case SINTER,SCALD->{
+                // A null floor is the ground's own cover, left alone: the warm ground is bare in patches, not a painted disc.
+                if(floor==null) break;
+                var base=new BlockPos(x,ground,z);
+                if(!natural(level.getBlockState(base))||!level.getFluidState(base.above()).isEmpty()) break;
+                set(level,base,floor);
+            }
+            case NONE->{}
+        }
+        var above=new BlockPos(x,Math.max(top,ground)+1,z);
+        var cover=level.getBlockState(above);
+        if(!cover.getFluidState().isEmpty()) return;
+        clearPlants(level,above,cover);
+        if(level.getBlockState(above).is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
+        // R231, R222. THE RARE GEYSER: in about one cluster in fourteen, one column of the dry deposit carries a small
+        // geyserite cone with R222's own orifice in its crest, four blocks clear of any water a player could bathe in.
+        // One block and a mound of sinter under it; nothing else about the cluster changes.
+        var spout=springs.spout(g);
+        if(spout.isPresent()&&spout.get().x()==x&&spout.get().z()==z&&(kind==HotSprings.Kind.SINTER||kind==HotSprings.Kind.SCALD)) {
+            int crest=Math.max(top,ground)+spout.get().cone();
+            if(crest<level.getMaxY()-4&&buildable(level,boxes,x,ground,crest,z)) {
+                for(int y=ground;y<crest;y++) set(level,new BlockPos(x,y,z),GeyserContent.SILICEOUS_SINTER.defaultBlockState());
+                set(level,new BlockPos(x,crest,z),GeyserContent.GEYSER_VENT.defaultBlockState());
+                for(int y=crest+1;y<=crest+2;y++) {
+                    var open=new BlockPos(x,y,z);
+                    if(!level.getBlockState(open).isAir()&&level.getBlockState(open).getFluidState().isEmpty())
+                        set(level,open,Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+    }
+    /** R231. Whether a pool column's water is really held on all four sides here. The rule already says it is — every
+     *  neighbour is the same pool's water or is raised to the surface — so this only asks whether the WORLD will let each
+     *  neighbour be built: a neighbour the rule raises must be one its own chunk can build (no structure in this chunk or the
+     *  eight round it, ground under it), and one it does not raise must already be solid from the bed up to the surface. The
+     *  travertine terraces' {@code held} in a different shape, and for its reason: the answer must not depend on which chunk
+     *  decorates first. */
+    static boolean springHeld(WorldGenLevel level,HotSprings springs,HotSprings.Group g,List<BoundingBox> boxes,int x,int z,int top,int bed) {
+        for(var side:Direction.Plane.HORIZONTAL) {
+            int nx=x+side.getStepX(),nz=z+side.getStepZ();
+            var kind=springs.kind(g,nx,nz);
+            int ground=springs.ground(g,nx,nz),raised=springs.top(g,nx,nz);
+            // The same pool's water: water holds water, and the rule keeps two pools two blocks apart, so it can be no other --
+            // provided that column will really be built. One a structure's piece stops is not water, and the world's own
+            // blocks there must hold this column's water as any other neighbour's do.
+            if((kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT)
+                    &&buildable(level,boxes,nx,Math.min(ground,springs.bed(g,nx,nz)),raised,nz)) continue;
+            if(kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT) {
+                for(int y=bed+1;y<=top;y++) if(!WorldgenContent.blocksMotion(level.getBlockState(new BlockPos(nx,y,nz)))) return false;
+                continue;
+            }
+            if(raised<top) return false;
+            if(raised>ground) {
+                if(!buildable(level,boxes,nx,ground,raised,nz)) return false;
+                continue;
+            }
+            for(int y=bed+1;y<=top;y++) {
+                var state=level.getBlockState(new BlockPos(nx,y,nz));
+                if(state.getFluidState().isSourceOfType(Fluids.WATER)) continue;
+                if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
+            }
+        }
+        return true;
+    }
+    /** The block a {@link HotSprings.Floor} is, or null where the ground keeps its own cover. */
+    static BlockState block(HotSprings.Floor floor) {
+        return switch(floor) {
+            case TRAVERTINE->WorldgenContent.TRAVERTINE.defaultBlockState();
+            case CALCITE->Blocks.CALCITE.defaultBlockState();
+            case CINNABAR->Blocks.CINNABAR.defaultBlockState();
+            case SULFUR->Blocks.SULFUR.defaultBlockState();
+            case GRAVEL->Blocks.GRAVEL.defaultBlockState();
+            case DIRT->Blocks.COARSE_DIRT.defaultBlockState();
+            case NATIVE->null;
+        };
+    }
+    /** R231. The zoom's edge of the hot springs biome: bare warm ground in patches, plants and snow cleared off it, so the
+     *  biome's edge is not a line of grass against the cluster's own bare earth. Nothing under water. */
+    static void springSkin(WorldGenLevel level,BlockPos base,long seed,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        if(!cover.getFluidState().isEmpty()) return;
+        if(SubBiomes.patch(seed,x,z,0x57E4L,9)>.2&&natural(level.getBlockState(base)))
+            set(level,base,Blocks.COARSE_DIRT.defaultBlockState());
+        clearPlants(level,above,cover);
+        if(level.getBlockState(above).is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
+    }
+
+    /** R206. Travertine terraces over this chunk's share of an apron. Every block is decided by {@link TravertineTerraces}
+     *  from the model, so the column across a chunk seam is built to the same plan whichever chunk decorates first. A
+     *  column is built from the model's ground up to its tread, whatever stood there (grass, soil, plants, a tree's foot),
+     *  except inside a structure or over a hole a carver opened, and a pool is laid only where each neighbour will hold it:
+     *  a neighbour the rule raises must be one its own chunk can build (no structure in this chunk or the eight round it,
+     *  ground under it), and one it does not raise must already be solid at the water's height in the world. */
+    static void travertine(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures,List<BoundingBox> protectedBoxes) {
+        var terraces=TravertineTerraces.of(model);
+        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        boolean touches=false;
+        for(var f:terraces.fields()) if(f.maxX()>=minX-1&&f.minX()<=minX+16&&f.maxZ()>=minZ-1&&f.minZ()<=minZ+16) touches=true;
+        if(!touches) return;
+        // Read through StructureReach: a neighbour's reference may name a start the region cannot hand out.
+        var boxes=new java.util.ArrayList<>(protectedBoxes);
+        boxes.addAll(StructureReach.boxesAround(level,chunk,structures,false,false));
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=minX+x,bz=minZ+z;
+            var f=terraces.nearest(bx,bz);
+            if(f==null||!terraces.claims(f,model.column(bx,bz),bx,bz)) continue;
+            terraceColumn(level,terraces,f,bx,bz,boxes);
+        }
+    }
+    /** One apron column: soil under the deposit turned to travertine, the deposit from the ground to the tread, a calcite
+     *  tread or rim on top or, on a held pool, calcite under one block of water (two at the spring), and plants, snow and
+     *  fallen leaves cleared off it. The tread's top is fresh calcite or old travertine as {@link TravertineTerraces#floor}
+     *  says. */
+    static void terraceColumn(WorldGenLevel level,TravertineTerraces terraces,TravertineTerraces.Field f,int x,int z,List<BoundingBox> boxes) {
+        int ground=terraces.ground(x,z),top=terraces.top(f,x,z);
+        if(ground<=level.getMinY()+6||top>=level.getMaxY()-3||!buildable(level,boxes,x,ground,top,z)) return;
+        boolean pool=terraces.pool(f,x,z)&&held(level,terraces,f,boxes,x,top,z,1);
+        boolean deep=pool&&terraces.deep(f,x,z)&&held(level,terraces,f,boxes,x,top,z,2);
+        var travertine=WorldgenContent.TRAVERTINE.defaultBlockState();
+        for(int d=1;d<=4;d++) {
+            var below=new BlockPos(x,ground-d,z);
+            if(!soil(level.getBlockState(below))) break;
+            set(level,below,travertine);
+        }
+        int bed=pool?top-(deep?2:1):top;
+        var tread=pool?Blocks.CALCITE.defaultBlockState():(terraces.floor(f,x,z)==TravertineTerraces.Floor.CALCITE?Blocks.CALCITE:WorldgenContent.TRAVERTINE).defaultBlockState();
+        // From the bed where a pool sits in the ground's own top block, so its floor is calcite and not the soil turned below.
+        for(int y=Math.min(ground,bed);y<=top;y++) set(level,new BlockPos(x,y,z),y>bed?Blocks.WATER.defaultBlockState():y==bed?tread:travertine);
+        var above=new BlockPos(x,top+1,z);
+        clearPlants(level,above,level.getBlockState(above));
+        var cover=level.getBlockState(above);
+        if(cover.is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
+    }
+    /** Whether a column can be built: outside every structure near by, over ground a carver has not opened. */
+    static boolean buildable(WorldGenLevel level,List<BoundingBox> boxes,int x,int ground,int top,int z) {
+        for(var box:boxes) if(box.intersects(new BoundingBox(x,ground-4,z,x,top+4,z))) return false;
+        var under=level.getBlockState(new BlockPos(x,ground-1,z));
+        return WorldgenContent.blocksMotion(under)&&under.getFluidState().isEmpty();
+    }
+    /** Whether water {@code depth} blocks deep with its surface at {@code top} is held on all four sides: by a neighbour the
+     *  rule raises to at least that height and that its own chunk can build, or by ground or still water already there. */
+    static boolean held(WorldGenLevel level,TravertineTerraces terraces,TravertineTerraces.Field f,List<BoundingBox> boxes,int x,int top,int z,int depth) {
+        for(var side:Direction.Plane.HORIZONTAL) {
+            int nx=x+side.getStepX(),nz=z+side.getStepZ();
+            int ground=terraces.ground(nx,nz),raised=terraces.top(f,nx,nz);
+            if(raised<top) return false;
+            if(raised>ground) {
+                if(!buildable(level,boxes,nx,ground,raised,nz)) return false;
+                continue;
+            }
+            for(int d=0;d<depth;d++) {
+                var state=level.getBlockState(new BlockPos(nx,top-d,nz));
+                if(state.getFluidState().isSourceOfType(Fluids.WATER)) continue;
+                if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
+            }
+        }
+        return true;
+    }
+    /** R206. The zoom's edge of the travertine biome: the top turned to old travertine, fresh calcite in patches, soil under it
+     *  travertine, plants cleared. Nothing under water. */
+    static void travertineSkin(WorldGenLevel level,BlockPos base,long seed,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        if(!cover.getFluidState().isEmpty()) return;
+        var travertine=WorldgenContent.TRAVERTINE.defaultBlockState();
+        set(level,base,SubBiomes.patch(seed,x,z,0x7EA7L,7)>.45?Blocks.CALCITE.defaultBlockState():travertine);
+        for(int d=1;d<=3;d++) {
+            var below=base.below(d);
+            if(!soil(level.getBlockState(below))) break;
+            set(level,below,travertine);
+        }
+        clearPlants(level,above,cover);
+    }
+
+    /** R205. A sulfur flat's column: its crust, and where the rule holds ({@code rule}) the pools, terraces, fumaroles and
+     *  spikes {@link SulfurDressing} decides. {@code t} is how far out in {@code field} the column stands (1 or more where
+     *  only the biome holds, which is the margin). Soil beneath the crust becomes the basin's calcite and plants are
+     *  cleared, so no grass is ever left on the flat. Nothing is written under standing water. */
+    static void sulfur(WorldGenLevel level,BlockPos base,PlanetModel model,SulfurFlats.Field field,double t,boolean rule,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        if(!cover.getFluidState().isEmpty()) return;
+        long seed=field==null?model.seed:field.seed();
+        int depth=rule&&field!=null?SulfurDressing.pool(seed,t,x,z):0;
+        var vent=rule&&field!=null?SulfurDressing.vent(field,x,z):null;
+        if(vent!=null) depth=0;
+        boolean rim=rule&&field!=null&&vent==null&&depth==0&&SulfurDressing.poolRim(seed,t,x,z);
+        var top=crust(rim?SulfurDressing.rimFloor(seed,x,z):SulfurDressing.floor(seed,Math.min(t,1.2),x,z));
+        set(level,base,top);
+        for(int d=1;d<=4;d++) {
+            var below=base.below(d);var state=level.getBlockState(below);
+            if(!soil(state)) break;
+            set(level,below,Blocks.CALCITE.defaultBlockState());
+        }
+        if(!cover.isAir()&&cover.canBeReplaced()) {
+            set(level,above,Blocks.AIR.defaultBlockState());
+            if(level.getBlockState(above.above()).is(cover.getBlock())) set(level,above.above(),Blocks.AIR.defaultBlockState());
+        }
+        if(!rule||field==null) return;
+        if(vent!=null&&vent.kind()==SulfurDressing.Kind.TERRACE) {terrace(level,base,model,vent,x,z);return;}
+        if(vent!=null) {chimney(level,base,vent,x,z);return;}
+        if(depth>0) {acidPool(level,base,depth,seed,x,z);return;}
+        boolean nearChimney=false;
+        for(var v:field.vents()) if(v.kind()==SulfurDressing.Kind.CHIMNEY&&Math.hypot(x+.5-v.x(),z+.5-v.z())<v.radius()+3) nearChimney=true;
+        int spike=SulfurDressing.spike(seed,nearChimney,x,z);
+        if(spike>0&&top.is(Blocks.SULFUR)) spike(level,base,spike);
+    }
+    static BlockState crust(SulfurDressing.Floor floor) {
+        return (switch(floor) {
+            case SULFUR -> Blocks.SULFUR;
+            case GYPSUM -> WorldgenContent.GYPSUM;
+            case HALITE -> WorldgenContent.HALITE;
+        }).defaultBlockState();
+    }
+    /** An acid pool on the field's open ground: water in the column's own top block, and a block under it where the pool
+     *  is deep, each level only where all four neighbours hold the water at that level (solid ground, or the same pool's
+     *  water), read from the world, so a pool never spills where the ground beside it falls away. The bed is pale gypsum,
+     *  which the green water shows through, or vanilla's potent sulfur where the pool bubbles. */
+    static void acidPool(WorldGenLevel level,BlockPos base,int depth,long seed,int x,int z) {
+        int held=0;
+        for(int d=0;d<depth;d++) {
+            if(!holds(level,base.below(d))) break;
+            held++;
+        }
+        if(held==0) return;
+        for(int d=0;d<held;d++) set(level,base.below(d),Blocks.WATER.defaultBlockState());
+        var bed=base.below(held);
+        set(level,bed,SulfurDressing.bubbling(seed,x,z)
+                ?Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,PotentSulfurState.WET)
+                :WorldgenContent.GYPSUM.defaultBlockState());
+    }
+    /** Whether water at {@code pos} is held on all four sides: by ground, or by standing water at the same level. */
+    static boolean holds(WorldGenLevel level,BlockPos pos) {
+        for(var side:Direction.Plane.HORIZONTAL) {
+            var state=level.getBlockState(pos.relative(side));
+            if(state.getFluidState().isSourceOfType(Fluids.WATER)) continue;
+            if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
+        }
+        return true;
+    }
+    /** A salt terrace column: the basin floor built up to its tread in halite, the tread's top stained by the spring's
+     *  water, and on a tread's pool, water behind the rim. A terrace pool is held by construction
+     *  ({@link SulfurDressing#terracePool}) wherever the neighbours are built; a neighbour not yet built must be terrace
+     *  ground the rule decorates, and one already built must hold the water. The spring's bed is potent sulfur, erupting
+     *  where lava lies sealed beneath it, which is vanilla's own cause of a periodic geyser. */
+    static void terrace(WorldGenLevel level,BlockPos base,PlanetModel model,SulfurDressing.Vent vent,int x,int z) {
+        int top=SulfurDressing.terraceTop(model,vent,x,z),ground=base.getY();
+        if(ground>top||top>=level.getMaxY()-2) return;
+        for(int y=ground+1;y<=top;y++) if(!level.getBlockState(new BlockPos(x,y,z)).isAir()) return;
+        var salt=WorldgenContent.HALITE.defaultBlockState();
+        for(int y=ground+1;y<top;y++) set(level,new BlockPos(x,y,z),salt);
+        if(ground<top) set(level,base,salt);
+        var at=new BlockPos(x,top,z);
+        set(level,at,crust(SulfurDressing.treadFloor(vent,x,z)));
+        if(!SulfurDressing.terracePool(model,vent,x,z)) return;
+        for(var side:Direction.Plane.HORIZONTAL) {
+            var n=at.relative(side);var state=level.getBlockState(n);
+            if(state.getFluidState().isSourceOfType(Fluids.WATER)||WorldgenContent.blocksMotion(state)&&state.getFluidState().isEmpty()) continue;
+            if(!state.isAir()||SulfurDressing.terraceTop(model,vent,n.getX(),n.getZ())<top) return;
+            var column=model.column(n.getX(),n.getZ());
+            if(!SulfurFlats.of(model).claims(column,n.getX(),n.getZ())) return;
+        }
+        set(level,at,Blocks.WATER.defaultBlockState());
+        var bed=at.below();
+        if(SulfurDressing.spring(vent,x,z)) {
+            boolean lava=vent.geyser()&&sealed(level,bed.below());
+            if(lava) set(level,bed.below(),Blocks.LAVA.defaultBlockState());
+            set(level,bed,Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,lava?PotentSulfurState.DORMANT:PotentSulfurState.WET));
+        } else set(level,bed,crust(SulfurDressing.treadBed(vent,x,z)));
+    }
+    /** Solid on four sides and below: lava put there stays sealed under the spring. */
+    private static boolean sealed(WorldGenLevel level,BlockPos pos) {
+        if(!WorldgenContent.blocksMotion(level.getBlockState(pos.below()))) return false;
+        for(var side:Direction.Plane.HORIZONTAL) {
+            var state=level.getBlockState(pos.relative(side));
+            if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
+        }
+        return true;
+    }
+    /** A fumarole chimney: sulfur stacked on the ground, a dry potent sulfur orifice at the top, into open air only. */
+    static void chimney(WorldGenLevel level,BlockPos base,SulfurDressing.Vent vent,int x,int z) {
+        int h=SulfurDressing.chimney(vent,x,z);
+        if(base.getY()+h>=level.getMaxY()-2) return;
+        for(int i=1;i<=h;i++) {
+            var pos=base.above(i);
+            if(!level.getBlockState(pos).isAir()) return;
+            boolean orifice=i==h&&SulfurDressing.orifice(vent,x,z);
+            set(level,pos,(orifice?Blocks.POTENT_SULFUR:SubBiomes.roll(vent.seed(),x,z+i,0xC41L)<.18?WorldgenContent.GYPSUM:Blocks.SULFUR).defaultBlockState());
+        }
+    }
+
+    /** R203. Tufa towers in and around a soda lake. {@link TufaTowers} decides every block from the spire's own
+     *  centre, so this only writes them: from each column's ground up, through lake water and air, never into
+     *  anything else. After the salt pass, because the exposed shore IS the salt flat and a pile of salt at the
+     *  foot of a spire is under it rather than beside it. */
+    static void tufa(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
+        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        var spires=new TufaTowers(model).near(minX,minZ,minX+15,minZ+15);
+        if(spires.isEmpty()) return;
+        var tufa=WorldgenContent.TUFA.defaultBlockState();var sandTufa=WorldgenContent.SAND_TUFA.defaultBlockState();
+        var here=new java.util.ArrayList<TufaTowers.Spire>();
+        // R229. The vents first, read off the bed as it stands before any tower is written, so a vent is laid only where
+        // its column really is open water over the bed; one that a neighbouring spire then builds over is dropped.
+        var towers=new TufaTowers(model);var vents=new java.util.ArrayList<BlockPos>();
+        for(var s:spires) {
+            int[] v=towers.vent(s);
+            if(v==null||v[0]<minX||v[0]>minX+15||v[1]<minZ||v[1]>minZ+15) continue;
+            int ground=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,v[0]-minX,v[1]-minZ);
+            // R230. A running spring keeps its throat open through a salt drift: its fresher water dissolves the salt that
+            // would settle there. So the drift over a vent is taken back to the water it lay in.
+            int bed=ground;
+            while(bed>level.getMinY()+6&&level.getBlockState(new BlockPos(v[0],bed,v[1])).is(WorldgenContent.SALT_PILE)) bed--;
+            var pos=new BlockPos(v[0],bed,v[1]);
+            if(bed<=level.getMinY()+6||!natural(level.getBlockState(pos))||!level.getFluidState(pos.above()).isSourceOfType(Fluids.WATER)) continue;
+            if(protectedBoxes.stream().anyMatch(box->box.isInside(pos))) continue;
+            // Up from the bed, since a one-layer pile does not block motion and so is under the heightmap, not in it.
+            for(var up=pos.above();level.getBlockState(up).is(WorldgenContent.SALT_PILE);up=up.above()) set(level,up,Blocks.WATER.defaultBlockState());
+            vents.add(pos);
+        }
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=minX+x,bz=minZ+z,top=Integer.MIN_VALUE;here.clear();
+            for(var s:spires) {
+                double e=TufaTowers.extent(s);
+                if(Math.abs(bx+.5-s.x())<=e&&Math.abs(bz+.5-s.z())<=e) {here.add(s);top=Math.max(top,s.top());}
+            }
+            if(here.isEmpty()) continue;
+            int ground=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
+            // A salt flat's pile, or the one or two piles of a drift (R230), lie over the ground the tower stands on.
+            while(ground>level.getMinY()+6&&level.getBlockState(new BlockPos(bx,ground,bz)).is(WorldgenContent.SALT_PILE)) ground--;
+            if(ground<=level.getMinY()+6||top>=level.getMaxY()-2||top<=ground) continue;
+            if(!natural(level.getBlockState(new BlockPos(bx,ground,bz)))) continue;
+            int floor=ground,ceiling=top;
+            if(protectedBoxes.stream().anyMatch(box->box.intersects(new BoundingBox(bx,floor,bz,bx,ceiling,bz)))) continue;
+            for(int y=ground+1;y<=top;y++) {
+                TufaTowers.Spire hit=null;
+                for(var s:here) if(TufaTowers.solid(s,bx,y,bz)) {hit=s;break;}
+                if(hit==null) continue;
+                var pos=new BlockPos(bx,y,bz);var old=level.getBlockState(pos);
+                if(old.isAir()||old.is(Blocks.WATER)||old.is(WorldgenContent.SALT_PILE)||smallPlant(old)) set(level,pos,hit.sand()?sandTufa:tufa);
+            }
+        }
+        var vent=WorldgenContent.TUFA_VENT.defaultBlockState();
+        for(var pos:vents) if(level.getBlockState(pos.above()).is(Blocks.WATER)) set(level,pos,vent);
+    }
+
+    /** A real void in the native sulfur-cave biome, not simply any cave beneath volcanic rock. */
+    static boolean hasSulfurCave(WorldGenLevel level,BlockPos surface) {
+        var probe=surface.mutable();
+        int bottom=Math.max(level.getMinY()+1,surface.getY()-Fumaroles.VENT_REACH);
+        for(int y=surface.getY()-4;y>=bottom;y--) {
+            probe.setY(y);var state=level.getBlockState(probe);
+            if((state.isAir()||state.is(Blocks.WATER))&&level.getBiome(probe).is(Biomes.SULFUR_CAVES)) return true;
+        }
+        return false;
+    }
+
+    static void river(WorldGenLevel level,BlockPos base,double roll,long seed) {
+        if(!level.getFluidState(base.above()).isSourceOfType(Fluids.WATER)) return;
+        if(roll<.008&&geyserWaterDepth(level,base)>0&&natural(level.getBlockState(base.below()))) {
+            // Worldgen bypasses placement callbacks: initialise DORMANT so the native block-entity ticker
+            // can start the periodic eruption. The magma is buried, so it cannot consume the source above.
+            set(level,base.below(),Blocks.MAGMA_BLOCK.defaultBlockState());
+            set(level,base,Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,PotentSulfurState.DORMANT));
+        } else if(roll<.25) {
+            set(level,base,Blocks.SULFUR.defaultBlockState());
+            if(roll<.065) spike(level,base,1+(int)(SubBiomes.roll(seed,base.getX(),base.getZ(),0x5F1CEL)*3));
+        } else if(roll<.31) set(level,base,Blocks.CINNABAR.defaultBlockState());
+    }
+
+    /** Vanilla eruptions require one to four source-water blocks with open air above. */
+    static int geyserWaterDepth(WorldGenLevel level,BlockPos base) {
+        for(int depth=1;depth<=PotentSulfurBlock.ALLOWED_WATER_BLOCKS_ABOVE+1;depth++) {
+            var state=level.getBlockState(base.above(depth));
+            if(state.isAir()) return depth>1?depth-1:0;
+            if(!state.is(Blocks.WATER)||!state.getFluidState().isSource()) return 0;
+        }
+        return 0;
+    }
+
+    private static void spike(WorldGenLevel level,BlockPos base,int wanted) {
+        int height=0;
+        for(int i=1;i<=wanted;i++) {
+            var state=level.getBlockState(base.above(i));
+            if(!state.isAir()&&!state.is(Blocks.WATER)) break;
+            height++;
+        }
+        for(int i=1;i<=height;i++) {
+            var pos=base.above(i);
+            var thickness=i==height?SpeleothemThickness.TIP:i==height-1?SpeleothemThickness.FRUSTUM:
+                    i==1?SpeleothemThickness.BASE:SpeleothemThickness.MIDDLE;
+            set(level,pos,Blocks.SULFUR_SPIKE.defaultBlockState().setValue(SpeleothemBlock.TIP_DIRECTION,Direction.UP)
+                    .setValue(SpeleothemBlock.THICKNESS,thickness)
+                    .setValue(SpeleothemBlock.WATERLOGGED,level.getBlockState(pos).is(Blocks.WATER)));
+        }
+    }
+
+    /** R473, R474. THE RIVER'S MARGINS: the reed beds, the lily pads and the flowering ones among them, the duckweed and
+     *  the frogs on the bank, all of it laid by {@link RiverMarginDecoration} from what the river is doing at the column.
+     *
+     *  What was here before was the lily pads and the duckweed alone, on a per-column roll over a patch field wherever a
+     *  channel's water was calm and not frozen. That put pads down the whole length of every river in mild country,
+     *  including the fast reaches where a pad would be torn out by the first spate, and it had nothing to say about which
+     *  side of a bend it was on. The rule is now the reach's own speed, shelter and pool-riffle rhythm (RiverMargins), and
+     *  the pads keep the clusters they had because a lily grows in rafts off one rootstock.
+     *
+     *  Kept as this method so the pass reads in the order it runs and the in-memory heightmap test keeps its entry. */
+    static void riverPlants(WorldGenLevel level,ChunkAccess chunk,PlanetModel model) {
+        RiverMarginDecoration.place(level,chunk,model);
+    }
+
+    private static void spring(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
+        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        int localX=6+(int)(SubBiomes.roll(model.seed,minX,minZ,0x61A2L)*4);
+        int localZ=6+(int)(SubBiomes.roll(model.seed,minX,minZ,0x61A3L)*4);
+        int x=minX+localX,z=minZ+localZ;
+        var s=model.column(x,z);
+        if(TravertineTerraces.of(model).nearest(x,z)!=null) return;// R206: an apron's own spring, not a second one
+        if(HotSprings.of(model).nearest(x,z)!=null) return;// R231: a cluster's own pools, not a concentric one cut among them
+        if(!Fumaroles.dryGround(model.config.seaLevel(),s.height(),s.water())||s.channelDistance()<2
+                ||!model.fumaroles.hydrothermalSurface(x,z,s.temperature())
+                ||SubBiomes.roll(model.seed,x,z,0x5F21A6L)>.18) return;
+        int base=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,localX,localZ);
+        if(base<level.getMinY()+8||base>level.getMaxY()-8) return;
+        var footprint=new BoundingBox(x-5,base-3,z-5,x+5,base+3,z+5);
+        if(protectedBoxes.stream().anyMatch(box->box.intersects(footprint))) return;
+        // Validate the entire footprint before writing. Two solid layers seal both tiers against caves.
+        for(int dz=-5;dz<=5;dz++) for(int dx=-5;dx<=5;dx++) {
+            if(dx*dx+dz*dz>25) continue;
+            var column=model.column(x+dx,z+dz);
+            if(Double.isFinite(column.water())||column.channelDistance()<1.5) return;
+            int ground=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,localX+dx,localZ+dz);
+            if(Math.abs(ground-base)>2) return;
+            for(int y=base-3;y<=base+3;y++) {
+                var state=level.getBlockState(new BlockPos(x+dx,y,z+dz));
+                if(y<=base-2?!natural(state):!natural(state)&&!state.isAir()&&!smallPlant(state)) return;
+            }
+        }
+        springBlocks(level,x,base,z);
+    }
+
+    static void springBlocks(WorldGenLevel level,int x,int base,int z) {
+        for(int dz=-5;dz<=5;dz++) for(int dx=-5;dx<=5;dx++) {
+            if(dx*dx+dz*dz>25) continue;
+            int top=SubBiomes.springTop(base,dx,dz);
+            for(int y=base-2;y<=base+3;y++) {
+                var state=y>top?Blocks.AIR.defaultBlockState():y==top&&SubBiomes.springWater(dx,dz)?
+                        Blocks.WATER.defaultBlockState():Blocks.CALCITE.defaultBlockState();
+                set(level,new BlockPos(x+dx,y,z+dz),state);
+            }
+        }
+        var vent=new BlockPos(x,base,z);
+        set(level,vent.below(),Blocks.MAGMA_BLOCK.defaultBlockState());
+        set(level,vent,Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,PotentSulfurState.DORMANT));
+    }
+
+    private static boolean smallPlant(BlockState state) {
+        return state.is(Blocks.SHORT_GRASS)||state.is(Blocks.FERN)||state.is(Blocks.DEAD_BUSH)||state.is(Blocks.SHORT_DRY_GRASS);
+    }
+    /** R229. A soda lake's shore floor, on dry ground only: the lakebed the water has left, never a grassland's soil.
+     *
+     *  {@code floor} is {@link SodaDressing#floor}, which reads the bathtub rings off the lake's old stands. Sandy shore
+     *  stays sand, with halite drying out of it by the water, its strandlines drawn in halite and its benches in halite
+     *  and gypsum patches. The rest is the basin's carbonate mud, laid as calcite: at the wet margin mud and the salts the
+     *  water only just left, then halite strandlines with halite and gypsum on the benches below them, and between
+     *  them pale lakebed with scattered halite, gravel and volcanic sediment showing through in patches where the
+     *  transport model left them. {@code place} is null where only the zoomed biome holds, which is the edge of the
+     *  band, and gets the plain lakebed and no plant. Soil beneath is replaced with the same material; plants are
+     *  cleared, and {@code plant} ({@link SodaDressing#plant}) stands in their place: a dead bush or dry grass, on
+     *  sand, which on the carbonate shore is the little mound of blown sand a desert shrub gathers round its stem, since
+     *  a plant roots in sand and not in a mineral crust. */
+    static void shore(WorldGenLevel level,BlockPos base,SodaShore.Place place,SodaDressing.Floor floor,SodaDressing.Plant plant,
+                      Sediment sediment,long seed,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        if(!cover.getFluidState().isEmpty()) return;
+        var ground=level.getBlockState(base);
+        boolean sandy=place!=null?place.sandy():sediment==Sediment.SAND;
+        double patch=SubBiomes.patch(seed,x,z,0x50DA5L,6),mottle=SubBiomes.patch(seed,x,z,0x50DA6L,19);
+        var sand=ground.is(BlockTags.SAND)?ground:Blocks.SAND.defaultBlockState();
+        BlockState top,under;
+        if(sandy) {
+            top=switch(floor) {
+                case STRANDLINE -> WorldgenContent.HALITE.defaultBlockState();
+                case BENCH -> (mottle>.1?WorldgenContent.GYPSUM:WorldgenContent.HALITE).defaultBlockState();
+                default -> place!=null&&place.above()<2.5&&patch>.4?WorldgenContent.HALITE.defaultBlockState():sand;
+            };
+            under=sand;
+        } else {
+            top=(switch(floor) {
+                case WET_MARGIN -> patch>.3?WorldgenContent.HALITE:patch>-.3?Blocks.MUD:mottle>0?WorldgenContent.GYPSUM:Blocks.CALCITE;
+                case STRANDLINE -> WorldgenContent.HALITE;
+                case BENCH -> mottle>.1?WorldgenContent.GYPSUM:WorldgenContent.HALITE;
+                case LAKEBED -> patch>.55?WorldgenContent.HALITE:sediment==Sediment.GRAVEL&&mottle>.15?Blocks.GRAVEL
+                        :sediment==Sediment.VOLCANIC&&mottle>.1?Blocks.TUFF:Blocks.CALCITE;
+            }).defaultBlockState();
+            under=Blocks.CALCITE.defaultBlockState();
+        }
+        if(plant!=SodaDressing.Plant.NONE&&!top.is(BlockTags.SAND)) top=sand;
+        set(level,base,top);
+        for(int d=1;d<=4;d++) {
+            var below=base.below(d);var state=level.getBlockState(below);
+            if(!soil(state)||state.is(under.getBlock())) break;
+            set(level,below,under);
+        }
+        clearPlants(level,above,cover);
+        if(plant!=SodaDressing.Plant.NONE&&level.getBlockState(above).isAir()) {
+            var stem=(plant==SodaDressing.Plant.DEAD_BUSH?Blocks.DEAD_BUSH:Blocks.SHORT_DRY_GRASS).defaultBlockState();
+            if(stem.canSurvive(level,above)) set(level,above,stem);
+        }
+    }
+    /** R229. A volcanic cone island's ground, and the drowned skirt around it: basalt flows, blackstone cinders and
+     *  tuff ash in patches of their own sizes, reworked ash and rubble toward and below the waterline. {@code t} is
+     *  how far out on the cone the column stands as a share of its waterline radius. */
+    static void cone(WorldGenLevel level,BlockPos base,double t,long seed,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        // VO-16b. Wide patches (a flow unit's size), two rocks at most per zone, never gravel speckle.
+        double patch=SubBiomes.patch(seed,x,z,0xC0DEL,48),flow=SubBiomes.patch(seed,x,z,0xC0DFL,64);
+        BlockState rock;
+        if(t>1.05) rock=(patch>0?Blocks.TUFF:Blocks.BLACKSTONE).defaultBlockState();
+        else if(flow>.2) rock=Blocks.BASALT.defaultBlockState();
+        else rock=(patch>.1?Blocks.TUFF:Blocks.BLACKSTONE).defaultBlockState();
+        set(level,base,rock);
+        for(int d=1;d<=3;d++) {
+            var below=base.below(d);var state=level.getBlockState(below);
+            if(!natural(state)) break;
+            set(level,below,(d==1&&!rock.is(Blocks.GRAVEL)?rock:Blocks.TUFF.defaultBlockState()));
+        }
+        if(cover.getFluidState().isEmpty()) clearPlants(level,above,cover);
+    }
+    /** Clears a plant standing on the ground, both halves of a tall one, and leaves a dead bush. */
+    private static void clearPlants(WorldGenLevel level,BlockPos above,BlockState cover) {
+        if(cover.isAir()||!cover.canBeReplaced()||cover.is(Blocks.DEAD_BUSH)||!cover.getFluidState().isEmpty()) return;
+        set(level,above,Blocks.AIR.defaultBlockState());
+        var upper=level.getBlockState(above.above());
+        if(upper.is(cover.getBlock())) set(level,above.above(),Blocks.AIR.defaultBlockState());
+    }
+    /** R230. A salt drift of {@code layers} ({@link SodaDressing#drift}) laid on the bed at {@code base} as waterlogged salt
+     *  piles: one pile of up to eight layers, and the rest of the drift in a second pile on a full one. Only into still lake
+     *  water, source blocks, and only on a bed the pile can stand on; the second pile only where the water goes on above. */
+    static void drift(WorldGenLevel level,BlockPos base,int layers) {
+        if(layers<=0) return;
+        var above=base.above();
+        if(!still(level.getBlockState(above))) return;
+        var pile=WorldgenContent.SALT_PILE.defaultBlockState().setValue(SaltPileBlock.WATERLOGGED,true);
+        var first=pile.setValue(SnowLayerBlock.LAYERS,Math.min(8,layers));
+        if(!first.canSurvive(level,above)) return;
+        set(level,above,first);
+        if(layers>8&&still(level.getBlockState(above.above()))) set(level,above.above(),pile.setValue(SnowLayerBlock.LAYERS,layers-8));
+    }
+    private static boolean still(BlockState state) {return state.is(Blocks.WATER)&&state.getFluidState().isSource();}
+    /** The fine sediment a lake lays that the decoration does not repaint: clay and silt. */
+    private static boolean lakeSediment(BlockState state) {
+        return state.is(Blocks.CLAY)||state.is(Blocks.PACKED_MUD)||state.is(WorldgenContent.DRIED_MUD)||state.is(Blocks.MUD)||state.is(Blocks.MUDDY_MANGROVE_ROOTS);
+    }
+    /** A salt flat's floor: halite, with calcite in patches ({@link SubBiomes#saltFlatCalcite}), over evaporite rather than
+     *  soil. Surface rules lay grass and dirt by climate before this runs, so the soil beneath is replaced down to the first
+     *  thing that is not soil, and a plant left on top is cleared. A bed under standing water is left alone. */
+    static void crust(WorldGenLevel level,BlockPos base,long seed,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        if(!cover.getFluidState().isEmpty()) return;
+        set(level,base,(SubBiomes.saltFlatCalcite(seed,x,z)?Blocks.CALCITE:WorldgenContent.HALITE).defaultBlockState());
+        for(int d=1;d<=4;d++) {
+            var below=base.below(d);var state=level.getBlockState(below);
+            if(!soil(state)) break;
+            set(level,below,Blocks.CALCITE.defaultBlockState());
+        }
+        if(!cover.isAir()&&cover.canBeReplaced()) set(level,above,Blocks.AIR.defaultBlockState());
+    }
+    /** R204. A sabkha's column, as {@link Sabkhas#ground} describes it: up the grade from the sea, wet mud, packed sediment, the dried mud of the supratidal flat and blown sand ({@code sand}, the shore's own grain, R228), with calcite
+     *  where a stranded shell line crosses; every one over mud, because a sabkha's surface is a skin over the wet mud the sea
+     *  keeps soaked from below. The dried flat is this mod's cracked dried mud, {@link Sabkhas#DRIED_DEPTH} blocks of
+     *  it, over that wet mud. Soil and sand the surface rules laid by climate are replaced down to the first thing that is
+     *  neither, and a plant on top is cleared. Then what the floor carries: a desiccation crack cut into it (see
+     *  {@link #crack}), or sand heaped into a ripple or a dune. Under water the bed is mud whatever the grade says, since
+     *  that ground IS the flooded edge or a creek. No salt: see {@link Sabkhas.Floor}. */
+    static void sabkha(WorldGenLevel level,BlockPos base,Sabkhas.Ground ground,BlockState sand,long seed,int x,int z) {
+        var above=base.above();var cover=level.getBlockState(above);
+        boolean flooded=!cover.getFluidState().isEmpty();
+        var floor=ground.floor();var feature=ground.feature();
+        boolean dried=!flooded&&floor==Sabkhas.Floor.DRIED;
+        BlockState top=flooded?Blocks.MUD.defaultBlockState():switch(floor) {
+            case MUD->Blocks.MUD.defaultBlockState();
+            case PACKED->(feature==Sabkhas.Feature.SHELLS?Blocks.CALCITE:Blocks.PACKED_MUD).defaultBlockState();
+            case DRIED->(feature==Sabkhas.Feature.SHELLS?Blocks.CALCITE:WorldgenContent.DRIED_MUD).defaultBlockState();
+            case SAND->sand;
+        };
+        set(level,base,top);
+        for(int d=1;d<=3;d++) {
+            var below=base.below(d);
+            var state=level.getBlockState(below);
+            // On the dried flat the dried layer and the wet mud under it are laid whole even where the flat is a thin skin
+            // over the country's rock (a coast planed down to its mudstone), so a crack always splits dried mud and a crack
+            // two deep reaches mud; deeper, and under every other band, only soil is turned to mud.
+            boolean skin=dried&&d<=Sabkhas.DRIED_DEPTH&&state.getFluidState().isEmpty()&&!state.hasBlockEntity()
+                    &&WorldgenContent.blocksMotion(state);
+            if(!soil(state)&&!skin) break;
+            set(level,below,(dried&&d<Sabkhas.DRIED_DEPTH?WorldgenContent.DRIED_MUD:Blocks.MUD).defaultBlockState());
+        }
+        if(flooded) return;
+        clearPlants(level,above,cover);
+        if(!level.getBlockState(above).isAir()) return;
+        switch(feature) {
+            case CRACK -> crack(level,base,ground.layers());
+            case DUNE -> {
+                for(int i=1;i<=ground.layers();i++) {
+                    if(!level.getBlockState(base.above(i)).isAir()) break;
+                    set(level,base.above(i),sand);
+                }
+            }
+            default -> {}
+        }
+    }
+    /** A desiccation crack, {@code depth} blocks deep (one or two), cut down from the dried flat's top at {@code base}: open
+     *  air, a block wide, its floor the dried mud a one-block crack stops in or the wet mud a two-block crack reaches. Cut
+     *  only where it stays dry: never where water stands beside any block it would open, or over it, so the sea's edge, a
+     *  creek or a neighbour's standing water never runs into a crack; and only down through the flat's own mud, so a crack
+     *  never opens onto a cave or a hollow under it. A crack cut shallower than the rule asks is still a crack. */
+    static void crack(WorldGenLevel level,BlockPos base,int depth) {
+        int cut=0;
+        for(int d=0;d<Math.clamp(depth,1,2);d++) {
+            var at=base.below(d);
+            var state=level.getBlockState(at);
+            if(!state.is(WorldgenContent.DRIED_MUD)&&!state.is(Blocks.PACKED_MUD)&&!state.is(Blocks.MUD)) break;
+            // The floor under the deepest cut must hold: mud or ground, never air or water.
+            var under=level.getBlockState(at.below());
+            if(!under.getFluidState().isEmpty()||!WorldgenContent.blocksMotion(under)) break;
+            boolean wet=false;
+            for(var side:Direction.Plane.HORIZONTAL) if(!level.getFluidState(at.relative(side)).isEmpty()) {wet=true;break;}
+            if(wet) break;
+            cut++;
+        }
+        for(int d=0;d<cut;d++) set(level,base.below(d),Blocks.AIR.defaultBlockState());
+    }
+    private static boolean soil(BlockState state) {
+        return state.is(BlockTags.DIRT)||state.is(BlockTags.GRASS_BLOCKS)||state.is(BlockTags.SAND)||state.is(Blocks.GRASS_BLOCK)||state.is(Blocks.MYCELIUM)||state.is(Blocks.DIRT)
+                ||state.is(Blocks.COARSE_DIRT)||state.is(Blocks.PODZOL)||state.is(Blocks.ROOTED_DIRT)||state.is(Blocks.MUD)
+                ||state.is(Blocks.SAND)||state.is(Blocks.RED_SAND);
+    }
+    static boolean natural(BlockState state) {
+        return !state.hasBlockEntity()&&(state.is(BlockTags.BASE_STONE_OVERWORLD)||state.is(BlockTags.DIRT)||state.is(BlockTags.GRASS_BLOCKS)
+                ||state.is(BlockTags.SAND)||state.is(BlockTags.TERRACOTTA)||state.is(Blocks.GRAVEL)
+                ||state.is(RockContent.GRAVELS_TAG)||state.is(WorldgenContent.HALITE)||state.is(WorldgenContent.GYPSUM)||state.is(WorldgenContent.TRAVERTINE)
+                ||state.is(Blocks.CALCITE)||state.is(Blocks.SMOOTH_QUARTZ)||state.is(Blocks.BASALT)
+                ||state.is(Blocks.SMOOTH_BASALT)||state.is(Blocks.BLACKSTONE)||state.is(Blocks.SULFUR)
+                ||state.is(Blocks.CINNABAR)||state.is(Blocks.MAGMA_BLOCK));
+    }
+    /** R273. Quicksand, over this chunk's share of every patch {@link Quicksand} puts here. It runs LAST of the surface
+     *  accents and after every vanilla feature, for two reasons. It is the last word on a column: a patch may lie on a
+     *  river bar, a delta, a seep, a tidal flat, a sabkha, a playa floor or a dune hollow, and whichever of those
+     *  dressed the ground first, the ground that is quicksand is quicksand. And a patch carries NO PLANT -- that is half
+     *  of what makes it readable from a distance -- which can only be true of a pass that runs after the features have
+     *  put their plants down.
+     *
+     *  Every write is inside its own column and inside its own chunk. The loose ground is replaced from the top down for
+     *  as many blocks as the patch is deep there, one at the ragged rim and up to {@link Quicksand#MAX_DEPTH} in the
+     *  middle, and the replacement STOPS at the first thing under it that is not loose ground -- rock, a carver's hole,
+     *  a structure, a bog's peat, an obsidian flow's glass -- so a patch can never open a hole in anything or hang over
+     *  one. Nothing is written inside a structure, under water deeper than {@link Quicksand#DROWN} blocks, or on a
+     *  column whose top block is not the loose ground the rule says is there. */
+    static void quicksand(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
+        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=minX+x,bz=minZ+z;
+            var s=model.column(bx,bz);
+            var patch=Quicksand.at(model,s,bx,bz);
+            if(patch==null) continue;
+            int y=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
+            if(y<=level.getMinY()+6||y>=level.getMaxY()-6) continue;
+            var base=new BlockPos(bx,y,bz);
+            if(protectedBoxes.stream().anyMatch(box->box.intersects(new BoundingBox(bx,y-Quicksand.MAX_DEPTH,bz,bx,y+2,bz)))) continue;
+            if(!loose(level.getBlockState(base))) continue;
+            // Never a drowning trap: a patch under more than a couple of blocks of water is not laid at all, which the
+            // rule says too, but the WORLD's water is what a player would swim in and so the world's is what is asked.
+            int water=0;
+            for(var up=base.above();water<=Quicksand.DROWN&&!level.getFluidState(up).isEmpty();up=up.above()) water++;
+            if(water>Quicksand.DROWN) continue;
+            // How deep the patch may really go here: down through loose ground only, and NEVER over a hole. A carver
+            // opens its passages before this pass runs, so the soil under a patch can have nothing beneath it, and
+            // quicksand laid over that would be the hidden fall the requirement forbids -- a body would sink through
+            // the patch and out of the bottom of the world's ground. So the block under the deepest quicksand must be
+            // one that stops a body; where it is not, the patch is laid a block shallower, standing on the ground that
+            // does.
+            int deep=0;
+            while(deep<patch.depth()&&loose(level.getBlockState(base.below(deep)))) deep++;
+            while(deep>0&&!WorldgenContent.blocksMotion(level.getBlockState(base.below(deep)))) deep--;
+            if(deep==0) continue;
+            var sand=WorldgenContent.QUICKSAND.defaultBlockState();
+            for(int d=0;d<deep;d++) set(level,base.below(d),sand);
+            // Nothing grows on it, and no snow lies on it: a patch is wet, moving ground.
+            var above=base.above();var cover=level.getBlockState(above);
+            if(!cover.getFluidState().isEmpty()) continue;
+            clearPlants(level,above,cover);
+            if(level.getBlockState(above).is(Blocks.SNOW)||level.getBlockState(above).is(WorldgenContent.SALT_PILE))
+                set(level,above,Blocks.AIR.defaultBlockState());
+        }
+    }
+    /** The loose ground quicksand may take, and the ground it may stand on: soil, sand, gravel, clay and the crusts a
+     *  salt flat, a playa and a sabkha carry. Never rock and never anything another landform built, which is what stops
+     *  a patch eating a bog's peat, a flow's glass or a terrace's travertine, and what stops it hanging over a hole a
+     *  carver opened. */
+    static boolean loose(BlockState state) {
+        return !state.hasBlockEntity()&&(state.is(BlockTags.DIRT)||state.is(BlockTags.GRASS_BLOCKS)||state.is(BlockTags.SAND)
+                ||state.is(Blocks.GRAVEL)||state.is(RockContent.GRAVELS_TAG)||state.is(Blocks.MUD)||state.is(Blocks.CLAY)
+                ||state.is(WorldgenContent.HALITE)||state.is(WorldgenContent.GYPSUM)||state.is(Blocks.PACKED_MUD)
+                ||state.is(Blocks.CALCITE));
+    }
+    private static void set(WorldGenLevel level,BlockPos pos,BlockState state) {level.setBlock(pos,state,2);}
+}

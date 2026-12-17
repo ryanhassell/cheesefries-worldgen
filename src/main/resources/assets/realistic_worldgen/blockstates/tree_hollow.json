@@ -1,0 +1,3171 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak"
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak"
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_oak_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "oak",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_oak_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce"
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce"
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_spruce_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "spruce",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_spruce_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch"
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch"
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_birch_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "birch",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_birch_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle"
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle"
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_jungle_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "jungle",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_jungle_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia"
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia"
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_acacia_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "acacia",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_acacia_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry"
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry"
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_cherry_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "cherry",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_cherry_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak"
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak"
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_dark_oak_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "dark_oak",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_dark_oak_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak"
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak"
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_pale_oak_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "pale_oak",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_pale_oak_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove"
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove"
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_mangrove_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "mangrove",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_mangrove_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar"
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar"
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "false",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "north",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "east",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "south",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "west",
+        "held": "empty|chips|eggs_1|eggs_2|eggs_3|eggs_4|nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching|nuts|cones|berries|catkins|moss|fungus|petals|pods|propagules|resin|leaves|seeds|feather|bones|tool|cache|hoard|scraps|gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_open_poplar_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "north",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar_bare"
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "east",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar_bare",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "south",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar_bare",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "wood": "poplar",
+        "bare": "true",
+        "facing": "west",
+        "held": "bore"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bore_poplar_bare",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "chips|eggs_1|eggs_2|eggs_3|eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_chips"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nest"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_1|nest_eggs_1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_1_cracked|nest_eggs_1_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_1_hatching|nest_eggs_1_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_2|nest_eggs_2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_2_cracked|nest_eggs_2_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_2_hatching|nest_eggs_2_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_3|nest_eggs_3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_3_cracked|nest_eggs_3_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_3_hatching|nest_eggs_3_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_4|nest_eggs_4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_4_cracked|nest_eggs_4_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "eggs_4_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "nuts"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nuts"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "cones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cones"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "berries"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_berries"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "catkins"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_catkins"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "moss"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_moss"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "fungus"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_fungus"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "petals"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_petals"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "pods"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_pods"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "propagules"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_propagules"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "resin"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_resin"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "leaves"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_leaves"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "seeds"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_seeds"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "feather"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_feather"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "bones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bones"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "tool"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_tool"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "cache"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cache"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "hoard"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_hoard"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "scraps"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_scraps"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "held": "gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_gem"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "chips|eggs_1|eggs_2|eggs_3|eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_chips",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nest",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_1|nest_eggs_1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_1_cracked|nest_eggs_1_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_1_hatching|nest_eggs_1_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_2|nest_eggs_2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_2_cracked|nest_eggs_2_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_2_hatching|nest_eggs_2_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_3|nest_eggs_3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_3_cracked|nest_eggs_3_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_3_hatching|nest_eggs_3_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_4|nest_eggs_4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_4_cracked|nest_eggs_4_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "eggs_4_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "nuts"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nuts",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "cones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cones",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "berries"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_berries",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "catkins"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_catkins",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "moss"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_moss",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "fungus"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_fungus",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "petals"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_petals",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "pods"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_pods",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "propagules"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_propagules",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "resin"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_resin",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "leaves"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_leaves",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "seeds"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_seeds",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "feather"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_feather",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "bones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bones",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "tool"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_tool",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "cache"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cache",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "hoard"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_hoard",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "scraps"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_scraps",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "held": "gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_gem",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "chips|eggs_1|eggs_2|eggs_3|eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_chips",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nest",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_1|nest_eggs_1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_1_cracked|nest_eggs_1_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_1_hatching|nest_eggs_1_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_2|nest_eggs_2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_2_cracked|nest_eggs_2_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_2_hatching|nest_eggs_2_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_3|nest_eggs_3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_3_cracked|nest_eggs_3_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_3_hatching|nest_eggs_3_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_4|nest_eggs_4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_4_cracked|nest_eggs_4_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "eggs_4_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "nuts"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nuts",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "cones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cones",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "berries"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_berries",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "catkins"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_catkins",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "moss"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_moss",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "fungus"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_fungus",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "petals"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_petals",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "pods"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_pods",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "propagules"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_propagules",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "resin"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_resin",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "leaves"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_leaves",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "seeds"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_seeds",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "feather"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_feather",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "bones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bones",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "tool"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_tool",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "cache"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cache",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "hoard"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_hoard",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "scraps"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_scraps",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "held": "gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_gem",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "chips|eggs_1|eggs_2|eggs_3|eggs_4|eggs_1_cracked|eggs_2_cracked|eggs_3_cracked|eggs_4_cracked|eggs_1_hatching|eggs_2_hatching|eggs_3_hatching|eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_chips",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "nest|nest_eggs_1|nest_eggs_2|nest_eggs_3|nest_eggs_4|nest_eggs_1_cracked|nest_eggs_2_cracked|nest_eggs_3_cracked|nest_eggs_4_cracked|nest_eggs_1_hatching|nest_eggs_2_hatching|nest_eggs_3_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nest",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_1|nest_eggs_1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_1_cracked|nest_eggs_1_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_1_hatching|nest_eggs_1_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_2|nest_eggs_2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_2_cracked|nest_eggs_2_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_2_hatching|nest_eggs_2_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_3|nest_eggs_3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_3_cracked|nest_eggs_3_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_3_hatching|nest_eggs_3_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_4|nest_eggs_4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_4_cracked|nest_eggs_4_cracked"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_1_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "eggs_4_hatching|nest_eggs_4_hatching"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_eggs_crack_2_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "nuts"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_nuts",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "cones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cones",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "berries"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_berries",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "catkins"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_catkins",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "moss"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_moss",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "fungus"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_fungus",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "petals"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_petals",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "pods"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_pods",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "propagules"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_propagules",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "resin"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_resin",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "leaves"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_leaves",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "seeds"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_seeds",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "feather"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_feather",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "bones"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_bones",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "tool"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_tool",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "cache"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_cache",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "hoard"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_hoard",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "scraps"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_scraps",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "held": "gem"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/tree_hollow_gem",
+        "y": 270
+      }
+    }
+  ]
+}

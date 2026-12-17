@@ -1,0 +1,11 @@
+{
+  "variants": {
+    "vertical_direction=up": {
+      "model": "realistic_worldgen:block/stibnite_spray"
+    },
+    "vertical_direction=down": {
+      "model": "realistic_worldgen:block/stibnite_spray",
+      "x": 180
+    }
+  }
+}

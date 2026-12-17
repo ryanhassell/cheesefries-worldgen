@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:bronze_block",
+    "realistic_worldgen:bronze_cut",
+    "realistic_worldgen:bronze_cut_slab",
+    "realistic_worldgen:bronze_cut_stairs",
+    "realistic_worldgen:waxed_bronze_block",
+    "realistic_worldgen:waxed_bronze_cut",
+    "realistic_worldgen:waxed_bronze_cut_slab",
+    "realistic_worldgen:waxed_bronze_cut_stairs",
+    "realistic_worldgen:brown_bronze_block",
+    "realistic_worldgen:brown_bronze_cut",
+    "realistic_worldgen:brown_bronze_cut_slab",
+    "realistic_worldgen:brown_bronze_cut_stairs",
+    "realistic_worldgen:waxed_brown_bronze_block",
+    "realistic_worldgen:waxed_brown_bronze_cut",
+    "realistic_worldgen:waxed_brown_bronze_cut_slab",
+    "realistic_worldgen:waxed_brown_bronze_cut_stairs",
+    "realistic_worldgen:green_bronze_block",
+    "realistic_worldgen:green_bronze_cut",
+    "realistic_worldgen:green_bronze_cut_slab",
+    "realistic_worldgen:green_bronze_cut_stairs",
+    "realistic_worldgen:waxed_green_bronze_block",
+    "realistic_worldgen:waxed_green_bronze_cut",
+    "realistic_worldgen:waxed_green_bronze_cut_slab",
+    "realistic_worldgen:waxed_green_bronze_cut_stairs"
+  ]
+}

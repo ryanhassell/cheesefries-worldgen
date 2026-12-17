@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:diorite",
+  "result": {
+    "id": "realistic_worldgen:diorite_gravel",
+    "count": 1
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "waxed_brown_bronze_cut_stairs",
+  "ingredients": [
+    "realistic_worldgen:brown_bronze_cut_stairs",
+    "minecraft:honeycomb"
+  ],
+  "result": {
+    "id": "realistic_worldgen:waxed_brown_bronze_cut_stairs"
+  }
+}

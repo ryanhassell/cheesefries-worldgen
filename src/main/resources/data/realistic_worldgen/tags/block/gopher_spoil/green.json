@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:peridotite",
+    "realistic_worldgen:peridotite_iron_ore",
+    "realistic_worldgen:peridotite_platinum_ore",
+    "realistic_worldgen:serpentinite",
+    "realistic_worldgen:serpentinite_diamond_ore",
+    "realistic_worldgen:serpentinite_emerald_ore",
+    "realistic_worldgen:serpentinite_iron_ore",
+    "realistic_worldgen:serpentinite_jade_ore",
+    "realistic_worldgen:serpentinite_platinum_ore"
+  ]
+}

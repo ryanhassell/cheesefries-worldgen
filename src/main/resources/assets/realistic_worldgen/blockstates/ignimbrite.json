@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/ignimbrite"
+      },
+      {
+        "model": "realistic_worldgen:block/ignimbrite",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/ignimbrite",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/ignimbrite",
+        "y": 270
+      }
+    ]
+  }
+}

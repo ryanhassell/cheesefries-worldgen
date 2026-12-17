@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/desert_pavement"
+      },
+      {
+        "model": "realistic_worldgen:block/desert_pavement",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/desert_pavement",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/desert_pavement",
+        "y": 270
+      }
+    ]
+  }
+}

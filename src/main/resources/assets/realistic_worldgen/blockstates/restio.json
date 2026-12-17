@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "age=0": {
+      "model": "realistic_worldgen:block/restio_young"
+    },
+    "age=1": {
+      "model": "realistic_worldgen:block/restio"
+    },
+    "age=2": {
+      "model": "realistic_worldgen:block/restio_old"
+    }
+  }
+}

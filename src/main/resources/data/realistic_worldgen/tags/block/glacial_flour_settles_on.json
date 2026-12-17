@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#realistic_worldgen:rocks",
+    "realistic_worldgen:gypsum",
+    "realistic_worldgen:halite",
+    { "id": "realistic_worldgen:karst", "required": false },
+    { "id": "realistic_worldgen:skarn", "required": false }
+  ]
+}

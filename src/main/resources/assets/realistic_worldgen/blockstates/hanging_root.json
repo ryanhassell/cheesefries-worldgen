@@ -1,0 +1,38 @@
+{
+  "variants": {
+    "part=base,waterlogged=false": {
+      "model": "realistic_worldgen:block/hanging_root_base"
+    },
+    "part=base,waterlogged=true": {
+      "model": "realistic_worldgen:block/hanging_root_base"
+    },
+    "part=middle,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/hanging_root_middle"
+      },
+      {
+        "model": "realistic_worldgen:block/hanging_root_middle_b"
+      },
+      {
+        "model": "realistic_worldgen:block/hanging_root_middle_c"
+      }
+    ],
+    "part=middle,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/hanging_root_middle"
+      },
+      {
+        "model": "realistic_worldgen:block/hanging_root_middle_b"
+      },
+      {
+        "model": "realistic_worldgen:block/hanging_root_middle_c"
+      }
+    ],
+    "part=tip,waterlogged=false": {
+      "model": "realistic_worldgen:block/hanging_root_tip"
+    },
+    "part=tip,waterlogged=true": {
+      "model": "realistic_worldgen:block/hanging_root_tip"
+    }
+  }
+}

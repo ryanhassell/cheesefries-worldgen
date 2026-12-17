@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:breccia",
+  "result": {
+    "id": "realistic_worldgen:breccia_gravel",
+    "count": 1
+  }
+}

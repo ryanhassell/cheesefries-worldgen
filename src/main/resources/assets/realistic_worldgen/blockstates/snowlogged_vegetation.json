@@ -1,0 +1,1427 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "original": "short_grass",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/short_grass"
+      }
+    },
+    {
+      "when": {
+        "original": "short_dry_grass",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/short_dry_grass"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_dry_grass",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/tall_dry_grass"
+      }
+    },
+    {
+      "when": {
+        "original": "fern",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/fern"
+      }
+    },
+    {
+      "when": {
+        "original": "dandelion",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/dandelion"
+      }
+    },
+    {
+      "when": {
+        "original": "golden_dandelion",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/golden_dandelion"
+      }
+    },
+    {
+      "when": {
+        "original": "open_eyeblossom",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/open_eyeblossom"
+      }
+    },
+    {
+      "when": {
+        "original": "closed_eyeblossom",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/closed_eyeblossom"
+      }
+    },
+    {
+      "when": {
+        "original": "poppy",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/poppy"
+      }
+    },
+    {
+      "when": {
+        "original": "blue_orchid",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/blue_orchid"
+      }
+    },
+    {
+      "when": {
+        "original": "allium",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/allium"
+      }
+    },
+    {
+      "when": {
+        "original": "azure_bluet",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/azure_bluet"
+      }
+    },
+    {
+      "when": {
+        "original": "red_tulip",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/red_tulip"
+      }
+    },
+    {
+      "when": {
+        "original": "orange_tulip",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/orange_tulip"
+      }
+    },
+    {
+      "when": {
+        "original": "white_tulip",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/white_tulip"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_tulip",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_tulip"
+      }
+    },
+    {
+      "when": {
+        "original": "oxeye_daisy",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/oxeye_daisy"
+      }
+    },
+    {
+      "when": {
+        "original": "cornflower",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/cornflower"
+      }
+    },
+    {
+      "when": {
+        "original": "lily_of_the_valley",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/lily_of_the_valley"
+      }
+    },
+    {
+      "when": {
+        "original": "wither_rose",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wither_rose"
+      }
+    },
+    {
+      "when": {
+        "original": "torchflower",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/torchflower"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/tall_grass_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/tall_grass_top"
+      }
+    },
+    {
+      "when": {
+        "original": "large_fern",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/large_fern_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "large_fern",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/large_fern_top"
+      }
+    },
+    {
+      "when": {
+        "original": "sunflower",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/sunflower_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "sunflower",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/sunflower_top"
+      }
+    },
+    {
+      "when": {
+        "original": "lilac",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/lilac_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "lilac",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/lilac_top"
+      }
+    },
+    {
+      "when": {
+        "original": "rose_bush",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/rose_bush_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "rose_bush",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/rose_bush_top"
+      }
+    },
+    {
+      "when": {
+        "original": "peony",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/peony_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "peony",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/peony_top"
+      }
+    },
+    {
+      "when": {
+        "original": "pitcher_plant",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pitcher_plant_bottom"
+      }
+    },
+    {
+      "when": {
+        "original": "pitcher_plant",
+        "half": "upper"
+      },
+      "apply": {
+        "model": "minecraft:block/pitcher_plant_top"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_1_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_1_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_1_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_1_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_2_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_3_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_4"
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "pink_petals_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/pink_petals_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_1_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_1_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_1_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_1_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_2_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_3_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_north",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_4"
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_east",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_south",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "original": "wildflowers_4_west",
+        "half": "lower"
+      },
+      "apply": {
+        "model": "minecraft:block/wildflowers_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "1"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height2"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "2"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height4"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "3"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height6"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "4"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height8"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "5"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height10"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "6"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height12"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "7"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_height14"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "snow",
+        "layers": "8"
+      },
+      "apply": {
+        "model": "minecraft:block/snow_block"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height2"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height4"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height6"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "4"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height8"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "5"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height10"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "6"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height12"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "7"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height14"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "8"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "9"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "10"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "11"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "12"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "13"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "14"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "15"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "half": "lower",
+        "kind": "powder",
+        "layers": "16"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "9"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height2"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "10"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height4"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "11"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height6"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "12"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height8"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "13"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height10"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "14"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height12"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "15"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height14"
+      }
+    },
+    {
+      "when": {
+        "original": "tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant",
+        "half": "upper",
+        "kind": "powder",
+        "layers": "16"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/powder_snow_height16"
+      }
+    }
+  ]
+}

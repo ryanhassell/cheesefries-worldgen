@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "waxed_black_silver_cut_slab",
+  "ingredients": [
+    "realistic_worldgen:black_silver_cut_slab",
+    "minecraft:honeycomb"
+  ],
+  "result": {
+    "id": "realistic_worldgen:waxed_black_silver_cut_slab"
+  }
+}

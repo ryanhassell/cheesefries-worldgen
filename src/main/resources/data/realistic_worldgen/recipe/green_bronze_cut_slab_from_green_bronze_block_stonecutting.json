@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:green_bronze_block",
+  "result": {
+    "count": 8,
+    "id": "realistic_worldgen:green_bronze_cut_slab"
+  }
+}

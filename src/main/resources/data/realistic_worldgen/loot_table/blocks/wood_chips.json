@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:wood_chips"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/wood_chips"
+}

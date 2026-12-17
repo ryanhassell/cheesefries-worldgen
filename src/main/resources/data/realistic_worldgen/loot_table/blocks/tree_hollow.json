@@ -1,0 +1,490 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:oak_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "oak"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_oak_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "oak"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:spruce_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "spruce"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_spruce_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "spruce"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:birch_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "birch"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_birch_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "birch"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:jungle_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "jungle"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_jungle_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "jungle"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:acacia_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "acacia"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_acacia_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "acacia"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:cherry_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "cherry"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_cherry_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "cherry"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:dark_oak_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "dark_oak"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_dark_oak_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "dark_oak"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:pale_oak_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "pale_oak"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_pale_oak_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "pale_oak"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:mangrove_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "mangrove"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_mangrove_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "mangrove"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:poplar_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "false",
+                  "wood": "poplar"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:stripped_poplar_log",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "bare": "true",
+                  "wood": "poplar"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "name": "realistic_worldgen:wood_chips",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "chips"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "realistic_worldgen:bird_nest",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "nest"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "realistic_worldgen:acorn",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "nuts"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 3
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "realistic_worldgen:spruce_cone",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "cones"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 3
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:sweet_berries",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "berries"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 3
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:moss_carpet",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "moss"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:brown_mushroom",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "fungus"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:pink_petals",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "petals"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:mangrove_propagule",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "propagules"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:resin_clump",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "resin"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:leaf_litter",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "leaves"
+                }
+              }
+            },
+            {
+              "type": "minecraft:loot_table",
+              "value": "realistic_worldgen:hollow/seeds",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "seeds"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:feather",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "feather"
+                }
+              }
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:bone",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "bones"
+                }
+              }
+            },
+            {
+              "type": "minecraft:loot_table",
+              "value": "realistic_worldgen:hollow/tool",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "tool"
+                }
+              }
+            },
+            {
+              "type": "minecraft:loot_table",
+              "value": "realistic_worldgen:hollow/cache",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "cache"
+                }
+              }
+            },
+            {
+              "type": "minecraft:loot_table",
+              "value": "realistic_worldgen:hollow/hoard",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "hoard"
+                }
+              }
+            },
+            {
+              "type": "minecraft:loot_table",
+              "value": "realistic_worldgen:hollow/scraps",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "scraps"
+                }
+              }
+            },
+            {
+              "type": "minecraft:loot_table",
+              "value": "realistic_worldgen:hollow/gem",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:tree_hollow",
+                "state": {
+                  "held": "gem"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/tree_hollow"
+}

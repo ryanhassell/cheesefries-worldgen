@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "thickness=base,vertical_direction=down": {
+      "model": "realistic_worldgen:block/pointed_halite_base"
+    },
+    "thickness=tip,vertical_direction=down": {
+      "model": "realistic_worldgen:block/pointed_halite_tip"
+    },
+    "thickness=base,vertical_direction=up": {
+      "model": "realistic_worldgen:block/pointed_halite_base",
+      "x": 180
+    },
+    "thickness=tip,vertical_direction=up": {
+      "model": "realistic_worldgen:block/pointed_halite_tip",
+      "x": 180
+    }
+  }
+}

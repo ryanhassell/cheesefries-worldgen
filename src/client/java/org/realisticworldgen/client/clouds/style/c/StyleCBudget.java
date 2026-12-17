@@ -1,0 +1,163 @@
+package org.realisticworldgen.client.clouds.style.c;
+
+import org.realisticworldgen.client.clouds.CloudOptionValues.CloudDetail;
+
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.Locale;
+
+public final class StyleCBudget {
+    /** The march budget in milliseconds (design 2.4). */
+    public static final double BUDGET_MS = 4.0;
+    /** A timestamp pair every this many frames. */
+    public static final int SAMPLE_EVERY_FRAMES = 30;
+    /** The median is taken over this much wall time. */
+    public static final long WINDOW_MS = 2_000;
+    /** At least this many samples before a judgement (2 s at 60 fps and every 30 frames is 4). */
+    public static final int MIN_SAMPLES = 3;
+    /** After a step, samples start again after this long (the new targets and pipelines settle). */
+    public static final long SETTLE_MS = 500;
+    /** Step caps of the tiers. */
+    public static final int CAP_LOW = 128, CAP_MEDIUM = 192, CAP_HIGH = 256;
+
+    /** The march resolution: a divisor of the screen size. */
+    public enum Resolution {
+        HALF(2), QUARTER(4);
+
+        public final int divisor;
+
+        Resolution(int divisor) {
+            this.divisor = divisor;
+        }
+    }
+
+    /** One frame's march settings. */
+    public record Tier(Resolution resolution, int stepCap, boolean airLight, boolean rain, int noiseMode) {}
+
+    private final boolean weakDevice;
+    private final Deque<long[]> samples = new ArrayDeque<>();
+    private CloudDetail detail = CloudDetail.MEDIUM;
+    private boolean quarterForced;
+    private int noiseMode = SoftMarchReference.NOISE_ANALYTIC;
+    private double analyticMs = Double.NaN, atlasMs = Double.NaN, lastMedianMs = Double.NaN;
+    private String fallback;
+    private long settleUntil = Long.MIN_VALUE;
+    private boolean unsupported;
+    private int steps;
+
+    public StyleCBudget(boolean weakDevice) {
+        this.weakDevice = weakDevice;
+    }
+
+    /** Sets the chosen Cloud Detail (null is Medium). A change resets the resolution step, not the noise decision. */
+    public void detail(CloudDetail d) {
+        CloudDetail next = d == null ? CloudDetail.MEDIUM : d;
+        if (next != detail) {
+            detail = next;
+            quarterForced = false;
+            samples.clear();
+        }
+    }
+
+    /** The tier to march at now. */
+    public Tier tier() {
+        boolean quarter = weakDevice || quarterForced || detail == CloudDetail.LOW;
+        int cap = quarter ? CAP_LOW : (detail == CloudDetail.HIGH ? CAP_HIGH : CAP_MEDIUM);
+        boolean air = detail == CloudDetail.HIGH && !quarter;
+        return new Tier(quarter ? Resolution.QUARTER : Resolution.HALF, cap, air, true, noiseMode);
+    }
+
+    /** Whether frame {@code frame} takes a timestamp pair. */
+    public boolean sampleFrame(long frame) {
+        return fallback == null && !unsupported && Math.floorMod(frame, SAMPLE_EVERY_FRAMES) == 0;
+    }
+
+    /** The device cannot time the march: nothing is judged any more. */
+    public void timestampsUnsupported() {
+        unsupported = true;
+        samples.clear();
+    }
+
+    /** Whether the device could not time the march. */
+    public boolean unsupported() {
+        return unsupported;
+    }
+
+    /**
+     * One march timing in milliseconds, read back at wall time {@code nowMs}. Returns true when it caused a step down.
+     * A non-finite or negative timing is ignored.
+     */
+    public boolean sample(double marchMs, long nowMs) {
+        if (fallback != null || unsupported || !(marchMs >= 0) || !Double.isFinite(marchMs) || nowMs < settleUntil) {
+            return false;
+        }
+        samples.addLast(new long[]{nowMs, Double.doubleToLongBits(marchMs)});
+        long span = nowMs - samples.peekFirst()[0];
+        if (span < WINDOW_MS || samples.size() < MIN_SAMPLES) {
+            return false;
+        }
+        double median = median();
+        lastMedianMs = median;
+        while (!samples.isEmpty() && nowMs - samples.peekFirst()[0] > WINDOW_MS) {
+            samples.removeFirst();
+        }
+        if (noiseMode == SoftMarchReference.NOISE_ANALYTIC) {
+            analyticMs = median;
+        } else {
+            atlasMs = median;
+        }
+        if (median <= BUDGET_MS) {
+            return false;
+        }
+        samples.clear();
+        settleUntil = nowMs + SETTLE_MS;
+        steps++;
+        if (noiseMode == SoftMarchReference.NOISE_ANALYTIC) {
+            noiseMode = SoftMarchReference.NOISE_ATLAS;
+            return true;
+        }
+        if (tier().resolution() == Resolution.HALF) {
+            quarterForced = true;
+            return true;
+        }
+        fallback = String.format(Locale.ROOT, "this graphics card took %.1f ms per frame", median);
+        return true;
+    }
+
+    private double median() {
+        double[] v = new double[samples.size()];
+        int i = 0;
+        for (long[] s : samples) {
+            v[i++] = Double.longBitsToDouble(s[1]);
+        }
+        Arrays.sort(v);
+        int n = v.length;
+        return n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+    }
+
+    /** Non-null once style C gives up for the session. */
+    public String fallbackReason() {
+        return fallback;
+    }
+
+    /** The median of the reference noise's march, or NaN before one was judged. */
+    public double analyticMs() {
+        return analyticMs;
+    }
+
+    /** The median of the atlas noise's march, or NaN before one was judged. */
+    public double atlasMs() {
+        return atlasMs;
+    }
+
+    /** The last median judged, or NaN. */
+    public double lastMedianMs() {
+        return lastMedianMs;
+    }
+
+    /** Steps taken down the ladder. */
+    public int steps() {
+        return steps;
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "realistic_worldgen:block/pahoehoe_top_1",
+    "bottom": "minecraft:block/smooth_basalt",
+    "side": "minecraft:block/smooth_basalt"
+  }
+}

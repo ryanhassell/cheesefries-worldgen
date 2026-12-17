@@ -1,0 +1,22 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/frailejon_trunk",
+    "all": "realistic_worldgen:block/frailejon_trunk"
+  },
+  "elements": [
+    {
+      "from": [4, 0, 4],
+      "to": [12, 16, 12],
+      "faces": {
+        "down": { "uv": [4, 4, 12, 12], "texture": "#all", "cullface": "down" },
+        "up": { "uv": [4, 4, 12, 12], "texture": "#all", "cullface": "up" },
+        "north": { "uv": [4, 0, 12, 16], "texture": "#all" },
+        "south": { "uv": [4, 0, 12, 16], "texture": "#all" },
+        "west": { "uv": [4, 0, 12, 16], "texture": "#all" },
+        "east": { "uv": [4, 0, 12, 16], "texture": "#all" }
+      }
+    }
+  ]
+}

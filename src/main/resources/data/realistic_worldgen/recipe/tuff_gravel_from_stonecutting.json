@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:tuff",
+  "result": {
+    "id": "realistic_worldgen:tuff_gravel",
+    "count": 1
+  }
+}

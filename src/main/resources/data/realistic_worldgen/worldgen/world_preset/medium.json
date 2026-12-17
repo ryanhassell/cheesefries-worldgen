@@ -1,0 +1,49 @@
+{
+  "dimensions": {
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "minecraft:nether",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        }
+      }
+    },
+    "minecraft:overworld": {
+      "type": "realistic_worldgen:planet",
+      "generator": {
+        "settings": "minecraft:overworld",
+        "type": "realistic_worldgen:planet",
+        "sub_biomes": true,
+        "rock_strata": true,
+        "glow_cave_details": true,
+        "planet": {
+          "side": 65536,
+          "sea_level": 63,
+          "relief": 1.0,
+          "topology": "BOUNDED",
+          "erosion": 0.45,
+          "resolution": 512,
+          "ocean_fraction": 0.7,
+          "latitude": true,
+          "plates": 48
+        },
+        "biome_source": {
+          "preset": "minecraft:overworld"
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "minecraft:end",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        }
+      }
+    }
+  }
+}

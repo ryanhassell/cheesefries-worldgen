@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "realistic_worldgen:block/silver_cut_slab"
+    },
+    "type=double": {
+      "model": "realistic_worldgen:block/silver_cut"
+    },
+    "type=top": {
+      "model": "realistic_worldgen:block/silver_cut_slab_top"
+    }
+  }
+}

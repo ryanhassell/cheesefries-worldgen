@@ -1,0 +1,11 @@
+{
+  "ambientocclusion": false,
+  "render_type": "minecraft:cutout",
+  "textures": {"fiber": "realistic_worldgen:block/gypsum_flower", "particle": "realistic_worldgen:block/gypsum_flower"},
+  "elements": [
+    {"from": [7.5, 0, 1], "to": [8.5, 15, 15], "faces": {"east": {"texture": "#fiber"}, "west": {"texture": "#fiber"}}},
+    {"from": [7.5, 0, 1], "to": [8.5, 14, 15], "rotation": {"origin": [8, 1, 8], "axis": "y", "angle": 45, "rescale": true}, "faces": {"east": {"texture": "#fiber"}, "west": {"texture": "#fiber"}}},
+    {"from": [7.5, 0, 1], "to": [8.5, 12, 15], "rotation": {"origin": [8, 1, 8], "axis": "y", "angle": -45, "rescale": true}, "faces": {"east": {"texture": "#fiber"}, "west": {"texture": "#fiber"}}},
+    {"from": [1, 0, 7.5], "to": [15, 13, 8.5], "faces": {"north": {"texture": "#fiber"}, "south": {"texture": "#fiber"}}}
+  ]
+}

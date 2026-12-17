@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "realistic_worldgen:block/stromatolite",
+    "end": "realistic_worldgen:block/stromatolite_top"
+  }
+}

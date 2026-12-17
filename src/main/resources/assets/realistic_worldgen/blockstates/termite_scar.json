@@ -1,0 +1,42 @@
+{
+  "variants": {
+    "repair=0": [
+      {
+        "model": "realistic_worldgen:block/termite_scar"
+      },
+      {
+        "model": "realistic_worldgen:block/termite_scar",
+        "y": 180
+      }
+    ],
+    "repair=1": [
+      {
+        "model": "realistic_worldgen:block/termite_scar",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/termite_scar",
+        "y": 270
+      }
+    ],
+    "repair=2": [
+      {
+        "model": "realistic_worldgen:block/termite_scar_cured"
+      },
+      {
+        "model": "realistic_worldgen:block/termite_scar_cured",
+        "y": 180
+      }
+    ],
+    "repair=3": [
+      {
+        "model": "realistic_worldgen:block/termite_scar_cured",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/termite_scar_cured",
+        "y": 270
+      }
+    ]
+  }
+}

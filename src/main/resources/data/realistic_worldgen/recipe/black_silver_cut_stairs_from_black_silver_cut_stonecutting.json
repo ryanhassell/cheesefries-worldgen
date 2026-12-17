@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:black_silver_cut",
+  "result": {
+    "id": "realistic_worldgen:black_silver_cut_stairs"
+  }
+}

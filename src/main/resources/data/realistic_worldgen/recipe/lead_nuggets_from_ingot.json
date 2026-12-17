@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:lead_ingot"
+  ],
+  "result": {
+    "id": "realistic_worldgen:lead_nugget",
+    "count": 9
+  }
+}

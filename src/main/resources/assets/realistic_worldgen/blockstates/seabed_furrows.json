@@ -1,0 +1,112 @@
+{
+  "variants": {
+    "furrows=1,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 270
+      }
+    ],
+    "furrows=1,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_1",
+        "y": 270
+      }
+    ],
+    "furrows=2,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 270
+      }
+    ],
+    "furrows=2,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_2",
+        "y": 270
+      }
+    ],
+    "furrows=3,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 270
+      }
+    ],
+    "furrows=3,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seabed_furrows_3",
+        "y": 270
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:gravel"
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:any_of",
+        "terms": [
+          {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:redd",
+            "state": {
+              "part": "tail",
+              "stage": "fresh"
+            }
+          },
+          {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:redd",
+            "state": {
+              "part": "tail",
+              "stage": "eyed"
+            }
+          },
+          {
+            "type": "minecraft:match_block",
+            "blocks": "realistic_worldgen:redd",
+            "state": {
+              "part": "tail",
+              "stage": "alevin"
+            }
+          }
+        ]
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:salmon_roe",
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": {
+              "type": "minecraft:uniform",
+              "min": 1.0,
+              "max": 3.0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/redd"
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "ms",
+    "sm"
+  ],
+  "key": {
+    "m": "realistic_worldgen:shell_meal",
+    "s": "#minecraft:sand"
+  },
+  "result": {
+    "id": "realistic_worldgen:shell_sand_path",
+    "count": 4
+  }
+}

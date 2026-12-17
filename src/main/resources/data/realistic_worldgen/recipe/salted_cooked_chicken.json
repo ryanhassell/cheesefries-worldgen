@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:cooked_chicken",
+    "realistic_worldgen:salt"
+  ],
+  "result": {
+    "id": "realistic_worldgen:salted_cooked_chicken",
+    "count": 1
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "half=lower": {
+      "model": "realistic_worldgen:block/fireweed_bottom"
+    },
+    "half=upper": {
+      "model": "realistic_worldgen:block/fireweed_top"
+    }
+  }
+}

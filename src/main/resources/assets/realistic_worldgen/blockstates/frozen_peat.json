@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/frozen_peat"
+      },
+      {
+        "model": "realistic_worldgen:block/frozen_peat",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/frozen_peat",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/frozen_peat",
+        "y": 270
+      }
+    ]
+  }
+}

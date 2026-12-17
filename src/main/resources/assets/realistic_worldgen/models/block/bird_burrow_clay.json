@@ -1,0 +1,7 @@
+{
+  "parent": "realistic_worldgen:block/bird_burrow_hole",
+  "textures": {
+    "b": "minecraft:block/clay",
+    "particle": "minecraft:block/clay"
+  }
+}

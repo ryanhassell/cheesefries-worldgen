@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "fluorescing=false": {
+      "model": "realistic_worldgen:block/uranium_glass"
+    },
+    "fluorescing=true": {
+      "model": "realistic_worldgen:block/uranium_glass_fluorescing"
+    }
+  }
+}

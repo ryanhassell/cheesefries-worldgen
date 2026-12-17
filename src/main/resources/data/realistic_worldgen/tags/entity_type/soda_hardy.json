@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "realistic_worldgen:flamingo", "required": false},
+    {"id": "realistic_worldgen:brine_shrimp_swarm", "required": false}
+  ]
+}

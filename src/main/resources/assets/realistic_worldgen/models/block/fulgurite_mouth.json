@@ -1,0 +1,33 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "crust": "realistic_worldgen:block/fulgurite",
+    "mouth": "realistic_worldgen:block/fulgurite_mouth",
+    "particle": "realistic_worldgen:block/fulgurite"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        5,
+        4.99
+      ],
+      "to": [
+        11,
+        11,
+        4.99
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ],
+          "texture": "#mouth"
+        }
+      }
+    }
+  ]
+}

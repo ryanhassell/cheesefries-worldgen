@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:ice",
+  "result": {
+    "id": "realistic_worldgen:ice_sheet",
+    "count": 16
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "realistic_worldgen:block/siliceous_sinter_top",
+    "side": "realistic_worldgen:block/siliceous_sinter"
+  }
+}

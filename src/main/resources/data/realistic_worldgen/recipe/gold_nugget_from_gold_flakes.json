@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake",
+    "realistic_worldgen:gold_flake"
+  ],
+  "result": {
+    "id": "minecraft:gold_nugget",
+    "count": 1
+  }
+}

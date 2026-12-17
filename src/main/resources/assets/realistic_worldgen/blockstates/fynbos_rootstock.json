@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "kind=0": {
+      "model": "realistic_worldgen:block/fynbos_rootstock"
+    },
+    "kind=1": {
+      "model": "realistic_worldgen:block/fynbos_rootstock"
+    },
+    "kind=2": {
+      "model": "realistic_worldgen:block/fynbos_rootstock"
+    },
+    "kind=3": {
+      "model": "realistic_worldgen:block/fynbos_rootstock"
+    }
+  }
+}

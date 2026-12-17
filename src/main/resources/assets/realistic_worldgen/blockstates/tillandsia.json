@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/tillandsia"
+      },
+      {
+        "model": "realistic_worldgen:block/tillandsia",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/tillandsia",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/tillandsia",
+        "y": 270
+      }
+    ]
+  }
+}

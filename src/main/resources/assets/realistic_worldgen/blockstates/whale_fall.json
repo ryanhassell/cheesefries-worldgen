@@ -1,0 +1,140 @@
+{
+  "variants": {
+    "age=0": [
+      {
+        "model": "realistic_worldgen:block/whale_fall"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 270
+      }
+    ],
+    "age=1": [
+      {
+        "model": "realistic_worldgen:block/whale_fall"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 270
+      }
+    ],
+    "age=2": [
+      {
+        "model": "realistic_worldgen:block/whale_fall"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 270
+      }
+    ],
+    "age=3": [
+      {
+        "model": "realistic_worldgen:block/whale_fall"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall",
+        "y": 270
+      }
+    ],
+    "age=4": [
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 270
+      }
+    ],
+    "age=5": [
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 270
+      }
+    ],
+    "age=6": [
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 270
+      }
+    ],
+    "age=7": [
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped"
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/whale_fall_stripped",
+        "y": 270
+      }
+    ]
+  }
+}

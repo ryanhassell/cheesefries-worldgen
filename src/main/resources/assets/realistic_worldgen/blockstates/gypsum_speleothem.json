@@ -1,0 +1,110 @@
+{
+  "variants": {
+    "thickness=base,vertical_direction=down,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_base"
+    },
+    "thickness=base,vertical_direction=down,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_base"
+    },
+    "thickness=base,vertical_direction=up,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_base",
+      "x": 180
+    },
+    "thickness=base,vertical_direction=up,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_base",
+      "x": 180
+    },
+    "thickness=middle,vertical_direction=down,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle"
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_b"
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_c"
+      }
+    ],
+    "thickness=middle,vertical_direction=down,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle"
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_b"
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_c"
+      }
+    ],
+    "thickness=middle,vertical_direction=up,waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle",
+        "x": 180
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_b",
+        "x": 180
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_c",
+        "x": 180
+      }
+    ],
+    "thickness=middle,vertical_direction=up,waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle",
+        "x": 180
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_b",
+        "x": 180
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum_speleothem_middle_c",
+        "x": 180
+      }
+    ],
+    "thickness=frustum,vertical_direction=down,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_frustum"
+    },
+    "thickness=frustum,vertical_direction=down,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_frustum"
+    },
+    "thickness=frustum,vertical_direction=up,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_frustum",
+      "x": 180
+    },
+    "thickness=frustum,vertical_direction=up,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_frustum",
+      "x": 180
+    },
+    "thickness=tip,vertical_direction=down,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip"
+    },
+    "thickness=tip,vertical_direction=down,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip"
+    },
+    "thickness=tip,vertical_direction=up,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip",
+      "x": 180
+    },
+    "thickness=tip,vertical_direction=up,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip",
+      "x": 180
+    },
+    "thickness=tip_merge,vertical_direction=down,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip_merge"
+    },
+    "thickness=tip_merge,vertical_direction=down,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip_merge"
+    },
+    "thickness=tip_merge,vertical_direction=up,waterlogged=false": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip_merge",
+      "x": 180
+    },
+    "thickness=tip_merge,vertical_direction=up,waterlogged=true": {
+      "model": "realistic_worldgen:block/gypsum_speleothem_tip_merge",
+      "x": 180
+    }
+  }
+}

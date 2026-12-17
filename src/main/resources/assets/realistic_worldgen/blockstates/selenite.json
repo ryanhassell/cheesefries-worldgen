@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "realistic_worldgen:block/selenite",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "realistic_worldgen:block/selenite"
+    },
+    "axis=z": {
+      "model": "realistic_worldgen:block/selenite",
+      "x": 90
+    }
+  }
+}

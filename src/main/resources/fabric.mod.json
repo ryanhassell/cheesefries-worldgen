@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "cheesefries_worldgen",
+  "version": "${version}",
+  "name": "Cheesefries' World Generator",
+  "description": "Planet presets, terrain generation, materials, rivers, seasons, weather, and the planet map.",
+  "authors": [
+    "Realistic Worldgen contributors"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "org.realisticworldgen.fabric.RealisticWorldgen"
+    ],
+    "client": [
+      "org.realisticworldgen.client.PlanetClient"
+    ]
+  },
+  "mixins": [
+    "realistic_worldgen.mixins.json",
+    "realistic_worldgen.river.mixins.json",
+    "realistic_worldgen.season.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": ">=0.160.5+26.3",
+    "cheesefries_core": "=${version}"
+  },
+  "contact": {
+    "homepage": "https://github.com/ryanhassell/cheesefries-worldgen",
+    "sources": "https://github.com/ryanhassell/cheesefries-worldgen",
+    "issues": "https://github.com/ryanhassell/cheesefries-worldgen/issues"
+  }
+}

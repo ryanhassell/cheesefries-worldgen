@@ -1,0 +1,426 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_half"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "1",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "eggs": "2",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_half",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "1",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "eggs": "2",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_half",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "1",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "eggs": "2",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "built": "0|1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_half",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "built": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "1",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2",
+        "hatch": "0|1|2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_eggs_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2",
+        "hatch": "1"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_1_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2",
+        "hatch": "2"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_crack_2_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "eggs": "2",
+        "hatch": "3"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/wall_nest_nestlings_2",
+        "y": 270
+      }
+    }
+  ]
+}

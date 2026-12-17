@@ -1,0 +1,12 @@
+{
+  "values": [
+    "#realistic_worldgen:silver_ladder",
+    "#realistic_worldgen:bronze_ladder",
+    "#realistic_worldgen:host_ores/iron",
+    "#realistic_worldgen:host_ores/copper",
+    "#realistic_worldgen:host_ores/lapis",
+    "#realistic_worldgen:host_ores/tin",
+    "#realistic_worldgen:host_ores/lead",
+    "#realistic_worldgen:host_ores/zinc"
+  ]
+}

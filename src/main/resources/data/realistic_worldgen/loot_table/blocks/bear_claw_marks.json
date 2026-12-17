@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:block",
+  "pools": [],
+  "random_sequence": "realistic_worldgen:blocks/bear_claw_marks"
+}

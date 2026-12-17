@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/halite"
+      },
+      {
+        "model": "realistic_worldgen:block/halite",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/halite",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/halite",
+        "y": 270
+      }
+    ]
+  }
+}

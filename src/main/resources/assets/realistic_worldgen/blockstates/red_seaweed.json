@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/red_seaweed"
+      },
+      {
+        "model": "realistic_worldgen:block/red_seaweed_drift"
+      }
+    ]
+  }
+}

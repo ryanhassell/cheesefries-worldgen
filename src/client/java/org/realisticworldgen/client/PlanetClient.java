@@ -1,0 +1,273 @@
+package org.realisticworldgen.client;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
+import net.fabricmc.fabric.api.client.screen.v1.*;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import org.realisticworldgen.fabric.AtlasPackets;
+import org.realisticworldgen.fabric.AtmosphereContent;
+import org.realisticworldgen.fabric.BioBayContent;
+import org.realisticworldgen.fabric.AtmosphereMapPackets;
+import org.realisticworldgen.fabric.RealisticWorldgen;
+import org.realisticworldgen.fabric.WorldgenContent;
+
+public final class PlanetClient implements ClientModInitializer {
+    /** Rebindable under Controls, in the mod's own "Realistic Worldgen" category. */
+    public static final KeyMapping.Category CATEGORY=KeyMapping.Category.register(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"map"));
+    public static KeyMapping mapKey;
+    @Override public void onInitializeClient() {
+        RiverCurrentView.install();
+        // ORE-NAMES 3 (ON-1): the small grey <Host> <Metal> Ore line under an ore's name, vanilla's ores too; NO-17: the gray "Salted" line under a salted food's.
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack,context,flag,lines)->{org.realisticworldgen.fabric.OreTooltips.insert(stack,lines);org.realisticworldgen.fabric.SaltedFoods.insert(stack,lines);});
+        BuildHandshakeClient.register();
+        WeatherSurfaceTints.register();
+        MercuryFluidRender.register();
+        LavaLookRender.register();
+        RiverWaterRender.register();
+        VolcanoStates.setChangeListener(LavaLookRender::markDirty);
+        // RIVER-LIFE (RL-4): receivers and ticks, then the particle providers, in one hub each.
+        RiverLifeClient.register();
+        // NO-19: the blast furnace screen for the mod's own five-slot menu.
+        net.minecraft.client.gui.screens.MenuScreens.register(org.realisticworldgen.fabric.FluxBlastFurnaceMenu.TYPE,FluxBlastFurnaceScreen::new);
+
+        net.minecraft.client.gui.screens.MenuScreens.register(org.realisticworldgen.fabric.LeadLinedChestMenu.TYPE,net.minecraft.client.gui.screens.inventory.ContainerScreen::new);
+        // The weather_speed game rule: the server's value, and the next world must not inherit it.
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+                org.realisticworldgen.fabric.WeatherSpeedRules.Payload.TYPE,
+                (packet,context)->org.realisticworldgen.fabric.WeatherSpeedRules.acceptClient(packet));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler,client)->org.realisticworldgen.fabric.WeatherSpeedRules.forgetClient());
+        var particles=ParticleProviderRegistry.getInstance();
+        RiverLifeClient.particles(particles);
+        particles.register(WorldgenContent.GLOW_WORM_DRIP_HANG,sprites->GlowWormDripParticle.provider(GlowWormDripParticle.Stage.HANG,sprites));
+        particles.register(WorldgenContent.GLOW_WORM_DRIP_FALL,sprites->GlowWormDripParticle.provider(GlowWormDripParticle.Stage.FALL,sprites));
+        particles.register(WorldgenContent.GLOW_WORM_DRIP_LAND,sprites->GlowWormDripParticle.provider(GlowWormDripParticle.Stage.LAND,sprites));
+        particles.register(org.realisticworldgen.fabric.MercuryContent.QUICKSILVER_DROP,sprites->QuicksilverDropParticle.provider(QuicksilverDropParticle.Stage.FALL,sprites));
+        particles.register(org.realisticworldgen.fabric.MercuryContent.QUICKSILVER_SPLASH,sprites->QuicksilverDropParticle.provider(QuicksilverDropParticle.Stage.SPLASH,sprites));
+        particles.register(WorldgenContent.ALKALI_FLY,AlkaliFlyParticle::provider);
+        ClientTickEvents.END_LEVEL_TICK.register(AlkaliFlies::tick);
+        particles.register(WorldgenContent.SULFUR_STEAM,SulfurSteamParticle::provider);
+        ClientTickEvents.END_LEVEL_TICK.register(SulfurSteam::tick);
+        ClientTickEvents.END_LEVEL_TICK.register(VolcanicDepthsAmbience::tick);
+        particles.register(WorldgenContent.SPRING_STEAM,SpringSteamParticle::provider);
+        ClientTickEvents.END_LEVEL_TICK.register(SpringSteam::tick);
+        // R222. The water an eruption throws. Its steam is R231's own, and its quiet steaming is SpringSteam's, which
+        // covers the geyser basins' biome too: vapour off hot water is vapour off hot water.
+        particles.register(org.realisticworldgen.fabric.GeyserContent.GEYSER_SPRAY,GeyserSprayParticle::provider);
+        ClientTickEvents.END_LEVEL_TICK.register(GeyserJet::tick);
+        particles.register(WorldgenContent.VENT_SMOKE,VentSmokeParticle::provider);
+        particles.register(WorldgenContent.VENT_SHIMMER,VentShimmerParticle::provider);
+        ClientTickEvents.END_LEVEL_TICK.register(WaterfallSpray::tick);
+        particles.register(WorldgenContent.BIOLUMINESCENCE,BioluminescenceParticle::provider);
+        ClientTickEvents.END_LEVEL_TICK.register(BayGlow::tick);
+        EntityRendererRegistry.register(BioBayContent.THROWN_BIOLUMINESCENCE,net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+        EntityRendererRegistry.register(org.realisticworldgen.fabric.SilverContent.ARROW_TYPE,SilverArrowRenderer::new);
+        // VO-11. The volcanic bomb: a tumbling magma block.
+        EntityRendererRegistry.register(org.realisticworldgen.fabric.VolcanicBombEntity.TYPE,VolcanicBombRenderer::new);
+        particles.register(BioBayContent.BIOLUMINESCENT_SPARK,BioluminescenceParticle::spark);
+        ClientTickEvents.END_LEVEL_TICK.register(BottleGlow::tick);
+        // R367-R378. The atmosphere: one framework, one budget, one tick, and every effect plugged into it.
+        particles.register(AtmosphereContent.SUN_HAZE,SunHazeParticle::provider);
+        particles.register(AtmosphereContent.BREATH,AirPuffParticle::provider);
+        particles.register(AtmosphereContent.STEP_PUFF,GroundParticle::puff);
+        particles.register(AtmosphereContent.STEP_GRAIN,GroundParticle::grain);
+        particles.register(AtmosphereContent.RAINBOW,RainbowParticle::provider);
+        particles.register(AtmosphereContent.RAIN_STREAK,RainStreakParticle::provider);
+        particles.register(AtmosphereContent.WISP,WispParticle::provider);
+        particles.register(AtmosphereContent.POLLEN,DriftParticle::pollen);
+        particles.register(AtmosphereContent.SEED_FLUFF,DriftParticle::fluff);
+        particles.register(AtmosphereContent.MIDGE,SwarmParticle::midge);
+        particles.register(AtmosphereContent.EMBER,EmberParticle::provider);
+        particles.register(AtmosphereContent.SHIMMER,HazeParticle::shimmer);
+        particles.register(AtmosphereContent.FOG,HazeParticle::fog);
+        particles.register(AtmosphereContent.VOLCANIC_HAZE,VolcanicHazeParticle::provider);
+        particles.register(AtmosphereContent.STORM_CLOUD,StormCloudParticle::provider);
+        particles.register(AtmosphereContent.TORNADO_DEBRIS,TornadoDebrisParticle::provider);
+        particles.register(AtmosphereContent.GLINT,GlintParticle::provider);
+        particles.register(AtmosphereContent.SEA_FOAM,AirPuffParticle::provider);
+        particles.register(AtmosphereContent.RIPPLE,RippleParticle::provider);
+        particles.register(AtmosphereContent.AURORA,AuroraParticle::provider);
+        particles.register(AtmosphereContent.BIRD,SkeinParticle::provider);
+        particles.register(AtmosphereContent.FRAGMENT,GroundParticle::grain);
+        // R371, R375. The ash a venting dome throws downwind, the bed of it on the ground, and the flicker inside the
+        // plume that a player remembers.
+        particles.register(AtmosphereContent.ASH,AshParticle::falling);
+        particles.register(AtmosphereContent.ASH_BED,AshParticle::bed);
+        particles.register(AtmosphereContent.BOLT,BoltParticle::provider);
+        // VO-10. The eruption sky show: the ash column's billows (cold and glowing) and the lava a fountain throws.
+        particles.register(AtmosphereContent.ASH_BILLOW,AshBillowParticle::cold);
+        particles.register(AtmosphereContent.ASH_BILLOW_LIT,AshBillowParticle::lit);
+        particles.register(AtmosphereContent.LAVA_SPATTER,LavaSpatterParticle::provider);
+        // R368. Light coming down through a break in the clouds the game is drawing.
+        particles.register(AtmosphereContent.SUNBEAM,SunbeamParticle::provider);
+        // R378. What the animals throw that nothing else did: a whale's and an orca's blow, the silt a hen salmon lifts
+        // off her redd, and a chip off a beaver's teeth that floats away downstream.
+        particles.register(AtmosphereContent.BLOW,BlowParticle::provider);
+        particles.register(AtmosphereContent.SILT,SiltParticle::provider);
+        particles.register(AtmosphereContent.WOOD_CHIP,ChipParticle::provider);
+        // Every effect in the lane is installed here, ONCE, and `gradlew atmosphereCheck` fails the build if one is not
+        // or if one is twice: R376's haze was written, reviewed and merged without ever being added to this line, so it
+        // had never once been drawn in a world; and a merge later put five effects on this line twice, which drew every
+        // one of them twice over. An effect that is not in this call does not exist.
+        Air.install(new PlumeWind(),new SunShafts(),new Breath(),new Footfalls(),new Rainbows(),new RainCurtain(),new DistantStorms(),new LowFogBillboards(),new LocalRain(),new LocalSnow(),new LocalHail(),new Thunder(),
+                new MarshGas(),new LivingAir(),new AutumnLeaves(),new HeatAir(),new WaterAir(),new ColdAir(),new WindAir(),new WindBed(),new StormRoar(),new StormAudio(),new Shoreline(),new AfterRain(),new Aurora(),new Skeins(),
+                new GasHaze(),new VolcanicHaze(),new Glitter(),new FallingDust(),new AshFall(),new LavaFountain(),new Catchment(),new IceHalo(),new CloudRays(),
+                new VeldFire(),
+                new SalmonThrows(),new ReddThrows(),
+                new BreathingCaves(),new CaveDrips(),
+                new BiomeVoices(),new WaterVoices(),new VentVoices(),
+                // RL-13. Spray off the rocks, lips and holes of every rapid, from the surf field's emitters.
+                new RapidSpray(),
+                new RiverLeafDrift());
+        ClientTickEvents.END_LEVEL_TICK.register(Air::tick);
+        mapKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.realistic_worldgen.map",InputConstants.KEY_M,CATEGORY));
+        org.realisticworldgen.client.season.SeasonClient.register();
+        ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.View.TYPE,(packet,context)->{
+            if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receive(packet);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(AtmosphereMapPackets.State.TYPE,(packet,context)->{
+            if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receiveStorms(packet);
+        });
+        // R378. A hen salmon beating her redd, said by the server on the tick it happens (AirActs).
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AirActs.Act.TYPE,
+                (packet,context)->ReddThrows.heard(packet));
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.BreathingCavePackets.State.TYPE,(packet,context)->{
+            var level=context.client().level;
+            if(level!=null) BreathingCaves.receive(packet,level);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.VolcanoStatesPayload.States.TYPE,(packet,context)->
+                VolcanoStates.receive(packet));
+        // VO-12. A restless volcano's small earthquake: the camera shakes, nothing else.
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.VolcanoQuakePayload.Quake.TYPE,(packet,context)->
+                context.client().execute(()->QuakeShake.start(packet)));
+        ClientTickEvents.END_CLIENT_TICK.register(QuakeShake::tick);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->QuakeShake.forget());
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.CaveDripPackets.State.TYPE,(packet,context)->{
+            var level=context.client().level;
+            if(level!=null) CaveDrips.receive(packet,level);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.BlueGrottoPackets.State.TYPE,(packet,context)->{
+            var level=context.client().level;
+            if(level!=null) BlueGrottoLight.receive(packet,level);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.RiverCurrentPackets.State.TYPE,(packet,context)->
+                RiverCurrentView.receive(packet));
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.LocalWeatherPackets.State.TYPE,(packet,context)->{
+            var level=context.client().level;if(level!=null)LocalWeatherView.receive(packet,level);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.WeatherEventPackets.State.TYPE,(packet,context)->{
+            var level=context.client().level;if(level!=null)LocalWeatherView.receiveEvent(packet,level);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.WeatherWindPackets.State.TYPE,
+                (packet,context)->LocalWeatherWind.receive(packet,context.client()));
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AeolianDustPackets.State.TYPE,(packet,context)->{
+            var level=context.client().level;if(level!=null)AeolianDustView.receive(packet,level);
+        });
+        // P2-3. The live atmosphere: window and point packets are held whatever the authority mode currently is.
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AtmospherePackets.Window.TYPE,(packet,context)->{
+            var level=context.client().level;if(level!=null)ClientAtmosphereGuard.run("AtmosphereView.receiveWindow",()->AtmosphereView.receiveWindow(packet,level));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AtmospherePackets.Point.TYPE,(packet,context)->{
+            var level=context.client().level;if(level!=null)ClientAtmosphereGuard.run("AtmosphereView.receivePoint",()->AtmosphereView.receivePoint(packet,level));
+        });
+        // Each is wrapped by the crash guard (ClientAtmosphereGuard): the first exception switches the atmosphere off for the session.
+        ClientAtmosphereGuard.setNotifier(message->{
+            var minecraft=net.minecraft.client.Minecraft.getInstance();
+            minecraft.execute(()->{if(minecraft.player!=null)minecraft.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(message));});
+        });
+        // The dust wall's own guard (DustWallGuard): the first draw failure latches its post-cloud route off and posts one chat line.
+        DustWallGuard.setNotifier(message->{
+            var minecraft=net.minecraft.client.Minecraft.getInstance();
+            minecraft.execute(()->{if(minecraft.player!=null)minecraft.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(message));});
+        });
+        ClientTickEvents.END_LEVEL_TICK.register(level->ClientAtmosphereGuard.run("AtmosphereView.tick",()->AtmosphereView.tick(level)));
+        // P2-9: sky flashes and client bolts from the atmosphere's flashes (after the view's tick, atmosphere mode only).
+        ClientTickEvents.END_LEVEL_TICK.register(level->ClientAtmosphereGuard.run("AtmosphereFlashes.tick",()->AtmosphereFlashes.tick(level)));
+        ClientTickEvents.END_LEVEL_TICK.register(level->ClientAtmosphereGuard.run("TornadoParticles.tick",()->TornadoParticles.tick(level)));
+        // P2-6: sky darkness, thunder level and fog end from the live sample (atmosphere mode only).
+        ClientTickEvents.END_LEVEL_TICK.register(level->ClientAtmosphereGuard.run("AtmosphereSky.tick",()->AtmosphereSky.tick(level)));
+        // Views of one world must never be shown in another, nor survive a change of permissions across a reconnect.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
+            WeatherLoggedCoverRenderer.forget();
+            WeatherSurfaceCoatingRenderer.forget();
+            PlanetMapScreen.VIEWS.clear();Surf.forget();BreathingCaves.forget();VolcanicDepthsAmbience.forget();CaveDrips.forget();BlueGrottoLight.forget();RiverCurrentView.forget();LocalWeatherView.forget();ClientAtmosphereGuard.reset();AtmosphereView.forget();AtmosphereFacade.forget();AtmosphereFlashes.forget();AtmosphereSky.forget();DistantStormView.forget();AeolianDustView.forget();VolcanoStates.forget();
+            // R367, R377. A storm's light and a fog bank are the only things in this lane held outside the tick, so
+            // they are the only ones that could follow a player out of one world and into the next.
+            AirSky.forget();
+            LocalWeatherWind.forget();
+            ReddThrows.forget();
+            // CR9. The cloud renderer's GPU state (tile meshes, frame ring, probe) belongs to one world.
+            org.realisticworldgen.client.clouds.CloudStyleRouter.forget();
+        });
+        // CR9. The spike probe of the cloud renderer (CLOUD-RENDERER.md 2.7): /planetclouds probe on|off.
+        org.realisticworldgen.client.clouds.CloudProbeCommand.register();
+        // CL-17. The cloud fade diagnostic: /planetclouds stats on|off writes one [cloudstats] line per style every 5 s.
+        org.realisticworldgen.client.clouds.CloudFadeStats.wire(CloudSources::statsEnvironment,
+                line -> com.mojang.logging.LogUtils.getLogger().info(line));
+        // CR20. The cloud style router: style A ("Vanilla, Evolved", the default) draws the planet's clouds from the
+        // atmosphere frames; style B ("Puffy voxel", CR15) and style C ("Soft volumetric", CR18) register beside it. A new cloud source
+        // id tears the backends down.
+        org.realisticworldgen.client.clouds.CloudStyleRouter.register(
+                org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle.VANILLA_EVOLVED,
+                org.realisticworldgen.client.clouds.CloudStyleRouter.factory(
+                        java.util.List.of(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_OPAQUE,
+                                org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_EDGE),
+                        ()->new org.realisticworldgen.client.clouds.style.a.StyleABackend(new StyleACloudEnvironment())));
+        // Style B draws opaque voxel faces, and its rim shell either plainly (Fancy) or through the three wavelet OIT
+        // stages (improved transparency), so every one of those pipelines must compile before it is created.
+        var styleBPipelines=new java.util.ArrayList<com.mojang.renderpearl.api.pipeline.RenderPipeline>();
+        styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_OPAQUE);
+        styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_EDGE);
+        styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_RIM);
+        for(var stage:net.minecraft.client.renderer.oit.OitStage.values())
+            styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_RIM_OIT.getPipeline(stage));
+        org.realisticworldgen.client.clouds.CloudStyleRouter.register(
+                org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle.PUFFY_VOXEL,
+                org.realisticworldgen.client.clouds.CloudStyleRouter.factory(styleBPipelines,
+                        ()->new org.realisticworldgen.client.clouds.style.b.StyleBBackend(new StyleACloudEnvironment())));
+        // CR18. Style C ("Soft volumetric") ray-marches in prepare and composites in the cloud slot (or at the OIT depth
+        // bounds stage), so the march and the composite must both compile; a failure falls back down the chain.
+        org.realisticworldgen.client.clouds.CloudStyleRouter.register(
+                org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle.SOFT_VOLUMETRIC,
+                org.realisticworldgen.client.clouds.CloudStyleRouter.factory(
+                        java.util.List.of(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MARCH,
+                                org.realisticworldgen.client.clouds.gpu.CloudPipelines.COMPOSITE),
+                        ()->new org.realisticworldgen.client.clouds.style.c.StyleCBackend(new StyleACloudEnvironment())));
+        org.realisticworldgen.client.clouds.CloudStyleRouter.init(CloudSources::activeSourceId);
+        ClientTickEvents.END_CLIENT_TICK.register(client->{
+            LocalWeatherWind.tick(client);
+            while(mapKey.consumeClick()) if(client.player!=null&&client.gui.screen()==null)
+                client.gui.setScreen(new PlanetMapScreen(null));
+            // R472. A newly created planet asks the player where they would rather start. It is asked HERE, on the first
+            // tick the player is actually in the world, and not on the loading screen: see SpawnChoiceService for the
+            // three ways that was tried and why none of them could take a click.
+            if(client.player!=null&&client.gui.screen()==null&&PlanetSpawnScreen.offered()) {
+                var progress=org.realisticworldgen.planet.PlanetProgress.current();
+                if(progress!=null) client.gui.setScreen(new PlanetSpawnScreen(null,progress));
+            }
+        });
+        ScreenEvents.AFTER_INIT.register((client,screen,width,height)->{
+            if(!(screen instanceof PauseScreen)||client.player==null) return;
+            var widgets=Screens.getWidgets(screen);
+            // Use a vacant margin slot; never replace or reposition another mod's widgets.
+            int x=Math.max(4,width-124);
+            for(int y=6;y<=height-26;y+=24) {
+                final int top=y;
+                if(widgets.stream().anyMatch(w->x<w.getX()+w.getWidth()&&x+118>w.getX()&&top<w.getY()+w.getHeight()&&top+20>w.getY())) continue;
+                widgets.add(Button.builder(Component.translatable("gui.realistic_worldgen.map"),b->client.gui.setScreen(new PlanetMapScreen(screen)))
+                        .bounds(x,y,118,20).tooltip(Tooltip.create(Component.translatable("gui.realistic_worldgen.map.tooltip.open"))).build());break;
+            }
+        });
+    }
+}

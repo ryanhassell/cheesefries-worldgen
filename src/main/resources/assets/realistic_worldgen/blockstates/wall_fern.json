@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "realistic_worldgen:block/wall_fern",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "realistic_worldgen:block/wall_fern",
+      "y": 270
+    },
+    "facing=south": {
+      "model": "realistic_worldgen:block/wall_fern"
+    },
+    "facing=west": {
+      "model": "realistic_worldgen:block/wall_fern",
+      "y": 90
+    }
+  }
+}

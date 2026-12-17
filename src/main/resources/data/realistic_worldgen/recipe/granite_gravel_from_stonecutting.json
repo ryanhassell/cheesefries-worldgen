@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:granite",
+  "result": {
+    "id": "realistic_worldgen:granite_gravel",
+    "count": 1
+  }
+}

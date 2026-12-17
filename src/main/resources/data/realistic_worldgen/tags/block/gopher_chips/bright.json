@@ -1,0 +1,32 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:deepslate_diamond_ore",
+    "minecraft:deepslate_gold_ore",
+    "minecraft:deepslate_lapis_ore",
+    "minecraft:diamond_ore",
+    "minecraft:gold_ore",
+    "minecraft:lapis_ore",
+    "realistic_worldgen:andesite_gold_ore",
+    "realistic_worldgen:basalt_diamond_ore",
+    "realistic_worldgen:basalt_sapphire_ore",
+    "realistic_worldgen:blackstone_gold_ore",
+    "realistic_worldgen:calcite_fluorite_ore",
+    "realistic_worldgen:calcite_gold_ore",
+    "realistic_worldgen:calcite_lead_ore",
+    "realistic_worldgen:calcite_silver_ore",
+    "realistic_worldgen:granite_fluorite_ore",
+    "realistic_worldgen:karst_lead_ore",
+    "realistic_worldgen:limestone_fluorite_ore",
+    "realistic_worldgen:limestone_lead_ore",
+    "realistic_worldgen:marble_lapis_ore",
+    "realistic_worldgen:peridotite_platinum_ore",
+    "realistic_worldgen:red_sandstone_opal_ore",
+    "realistic_worldgen:sandstone_opal_ore",
+    "realistic_worldgen:serpentinite_diamond_ore",
+    "realistic_worldgen:serpentinite_platinum_ore",
+    "realistic_worldgen:skarn_lead_ore",
+    "realistic_worldgen:smooth_basalt_sapphire_ore",
+    "realistic_worldgen:tuff_gold_ore"
+  ]
+}

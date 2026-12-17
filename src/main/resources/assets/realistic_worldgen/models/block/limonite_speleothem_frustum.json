@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/pointed_dripstone",
+  "textures": {
+    "cross": "realistic_worldgen:block/limonite_speleothem_frustum"
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "variants": {
+    "waterlogged=false": [
+      {
+        "model": "realistic_worldgen:block/seep_clams"
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2"
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2",
+        "y": 270
+      }
+    ],
+    "waterlogged=true": [
+      {
+        "model": "realistic_worldgen:block/seep_clams"
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2"
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/seep_clams_2",
+        "y": 270
+      }
+    ]
+  }
+}

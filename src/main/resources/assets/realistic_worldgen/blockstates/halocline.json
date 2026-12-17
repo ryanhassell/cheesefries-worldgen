@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/halocline"
+      },
+      {
+        "model": "realistic_worldgen:block/halocline",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/halocline",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/halocline",
+        "y": 270
+      }
+    ]
+  }
+}

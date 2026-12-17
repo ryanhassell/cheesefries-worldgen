@@ -1,0 +1,58 @@
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+// CLOUD-RENDERER.md CR9, from the compiled spike (checked offline with GlslCompiler and SPIRV-Cross; not yet run in game).
+// Flat face colour, flat quantised haze, per-pixel dissolve (CL-9), far edge as real alpha (CLOUD-EDGE-FADE.md). Same file
+// serves the opaque pipeline, the blended edge pipeline, the translucent rim pipeline (classic transparency) and the three
+// OIT stages (improved transparency), exactly as vanilla clouds.fsh does with the OIT_* defines.
+
+#include <minecraft:fog.glsl>
+#include <minecraft:oit.glsl>
+#include <realistic_worldgen:cloud_frame.glsl>
+
+layout(location = 0) flat in vec4 faceColor;
+layout(location = 1) flat in float faceHaze;
+layout(location = 2) flat in vec2 faceBand;
+layout(location = 3) in vec2 horizontalOffset;
+layout(location = 4) flat in float edgeEnd;
+
+#ifndef OIT_ALPHA_ONLY
+layout(location = 0) out vec4 fragColor;
+#endif
+
+// Interleaved gradient noise (Jimenez 2014) of the integer pixel: a fixed, fine, blue-ish screen pattern in [0, 1). It does
+// not depend on the frame, so a fading face is a stable see-through screen door that thins out pixel by pixel.
+float pixelNoise(vec2 fragCoord) {
+    return fract(52.9829189 * fract(dot(floor(fragCoord), vec2(0.06711056, 0.00583715))));
+}
+
+void main() {
+    // The far edge (CloudDistanceFade.java): the same law at the draw's own end, as a real opacity below, never a dither.
+    // Past the end nothing is left to show: a clip (no colour, no depth).
+    float edge = cloud_edge_fade(length(horizontalOffset), edgeEnd);
+    if (edge < 1.0 / 255.0) {
+        discard;
+    }
+    // CL-9: the fade. A pixel outside the face's keep band [lo, hi) is dropped (per pixel, never per cell).
+    float n = pixelNoise(gl_FragCoord.xy);
+    if (n < faceBand.x || n >= faceBand.y) {
+        discard;
+    }
+    vec4 color = faceColor;
+    color.rgb = mix(color.rgb, HazeColorWhite.rgb, faceHaze);
+
+    #ifdef RWG_OPAQUE
+    color.a = 1.0;                                 // MESH_OPAQUE draws lie wholly inside 0.75 of their end
+    #else
+    color.a *= edge;                               // MESH_EDGE bodies and the rims
+    #endif
+
+    #ifdef OIT_ALPHA_ONLY
+    executeAlphaOnlyPhase(gl_FragCoord.z, color.a);
+    #else
+    #ifdef OIT_ACCUMULATE
+    color = sampleColorForAccumulation(color);
+    #endif
+    fragColor = color;
+    #endif
+}

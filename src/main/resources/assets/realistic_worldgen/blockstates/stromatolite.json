@@ -1,0 +1,24 @@
+{
+  "variants": {
+    "top=false": {
+      "model": "realistic_worldgen:block/stromatolite"
+    },
+    "top=true": [
+      {
+        "model": "realistic_worldgen:block/stromatolite_dome"
+      },
+      {
+        "model": "realistic_worldgen:block/stromatolite_dome",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/stromatolite_dome",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/stromatolite_dome",
+        "y": 270
+      }
+    ]
+  }
+}

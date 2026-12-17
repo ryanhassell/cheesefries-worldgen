@@ -1,0 +1,150 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/nest_eggs_crack_1",
+    "c": "realistic_worldgen:block/nest_eggs_crack_1"
+  },
+  "elements": [
+    {
+      "from": [
+        6.67,
+        8.97,
+        5.97
+      ],
+      "to": [
+        9.33,
+        11.23,
+        7.83
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            0.0,
+            3.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "south": {
+          "uv": [
+            0.0,
+            0.0,
+            3.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "west": {
+          "uv": [
+            3.0,
+            0.0,
+            5.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "east": {
+          "uv": [
+            3.0,
+            0.0,
+            5.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "up": {
+          "uv": [
+            0.0,
+            3.0,
+            2.0,
+            6.0
+          ],
+          "texture": "#c",
+          "rotation": 90
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            5.0,
+            6.0
+          ],
+          "texture": "#c",
+          "rotation": 90
+        }
+      }
+    },
+    {
+      "from": [
+        6.67,
+        8.97,
+        8.17
+      ],
+      "to": [
+        9.33,
+        11.23,
+        10.03
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            0.0,
+            0.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "south": {
+          "uv": [
+            3.0,
+            0.0,
+            0.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "west": {
+          "uv": [
+            5.0,
+            0.0,
+            3.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "east": {
+          "uv": [
+            5.0,
+            0.0,
+            3.0,
+            2.2
+          ],
+          "texture": "#c"
+        },
+        "up": {
+          "uv": [
+            2.0,
+            3.0,
+            0.0,
+            6.0
+          ],
+          "texture": "#c",
+          "rotation": 90
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            5.0,
+            6.0
+          ],
+          "texture": "#c",
+          "rotation": 90
+        }
+      }
+    }
+  ]
+}

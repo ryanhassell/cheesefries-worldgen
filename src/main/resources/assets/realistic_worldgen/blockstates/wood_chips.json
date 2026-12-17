@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "chips=1,waterlogged=true": {
+      "model": "realistic_worldgen:block/wood_chips_1"
+    },
+    "chips=1,waterlogged=false": {
+      "model": "realistic_worldgen:block/wood_chips_1"
+    },
+    "chips=2,waterlogged=true": {
+      "model": "realistic_worldgen:block/wood_chips_2"
+    },
+    "chips=2,waterlogged=false": {
+      "model": "realistic_worldgen:block/wood_chips_2"
+    },
+    "chips=3,waterlogged=true": {
+      "model": "realistic_worldgen:block/wood_chips_3"
+    },
+    "chips=3,waterlogged=false": {
+      "model": "realistic_worldgen:block/wood_chips_3"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "part=base": {
+      "model": "realistic_worldgen:block/protea_base"
+    },
+    "part=stem": {
+      "model": "realistic_worldgen:block/protea_stem"
+    },
+    "part=head": {
+      "model": "realistic_worldgen:block/protea_head"
+    }
+  }
+}

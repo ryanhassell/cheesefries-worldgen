@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "waxed_green_bronze_cut",
+  "ingredients": [
+    "realistic_worldgen:green_bronze_cut",
+    "minecraft:honeycomb"
+  ],
+  "result": {
+    "id": "realistic_worldgen:waxed_green_bronze_cut"
+  }
+}

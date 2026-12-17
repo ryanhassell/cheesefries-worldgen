@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/gypsum"
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/gypsum",
+        "y": 270
+      }
+    ]
+  }
+}

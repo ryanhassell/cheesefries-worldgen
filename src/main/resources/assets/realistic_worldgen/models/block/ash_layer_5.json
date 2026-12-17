@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/snow_height10",
+  "textures": {
+    "particle": "realistic_worldgen:block/ash_layer",
+    "texture": "realistic_worldgen:block/ash_layer"
+  }
+}

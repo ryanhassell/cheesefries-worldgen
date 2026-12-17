@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": "minecraft:stick",
+    "X": "realistic_worldgen:bronze_ingot"
+  },
+  "pattern": [
+    " # ",
+    "XXX",
+    "XXX"
+  ],
+  "result": {
+    "id": "minecraft:bell"
+  }
+}

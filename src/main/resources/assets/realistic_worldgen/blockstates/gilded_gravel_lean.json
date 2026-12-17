@@ -1,0 +1,76 @@
+{
+  "variants": {
+    "dusted=0": [
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_a_0",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_b_0",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_c_0",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_d_0",
+        "weight": 2
+      }
+    ],
+    "dusted=1": [
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_a_1",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_b_1",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_c_1",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_d_1",
+        "weight": 2
+      }
+    ],
+    "dusted=2": [
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_a_2",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_b_2",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_c_2",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_d_2",
+        "weight": 2
+      }
+    ],
+    "dusted=3": [
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_a_3",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_b_3",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_c_3",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/gilded_gravel_d_3",
+        "weight": 2
+      }
+    ]
+  }
+}

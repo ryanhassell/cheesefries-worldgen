@@ -1,0 +1,257 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": "minecraft:tool/can_silk_touch",
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "1"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 1
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "2"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 2
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "3"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 3
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "4"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 4
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "5"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 5
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "6"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 6
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "7"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 7
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "8"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 8
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "9"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 9
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "10"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 10
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "11"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 11
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "12"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 12
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "13"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 13
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "14"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 14
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "15"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 15
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            },
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:ice_sheet",
+                "state": {
+                  "layers": "16"
+                }
+              },
+              "modifier": {
+                "type": "minecraft:set_count",
+                "count": 16
+              },
+              "name": "realistic_worldgen:ice_sheet"
+            }
+          ]
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/ice_sheet"
+}

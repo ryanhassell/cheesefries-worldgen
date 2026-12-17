@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:blasting",
+  "cookingtime": 200,
+  "experience": 0.1,
+  "group": "coal",
+  "ingredient": "#realistic_worldgen:host_ores/coal",
+  "result": {
+    "id": "minecraft:coal"
+  }
+}

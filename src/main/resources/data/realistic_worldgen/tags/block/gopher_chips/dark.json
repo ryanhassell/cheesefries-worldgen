@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:coal_ore",
+    "minecraft:deepslate_coal_ore",
+    "realistic_worldgen:granite_uranium_ore",
+    "realistic_worldgen:greisen_tin_ore",
+    "realistic_worldgen:red_sandstone_uranium_ore",
+    "realistic_worldgen:sandstone_coal_ore",
+    "realistic_worldgen:sandstone_uranium_ore",
+    "realistic_worldgen:shale_coal_ore",
+    "realistic_worldgen:slate_coal_ore",
+    "realistic_worldgen:terracotta_coal_ore"
+  ]
+}

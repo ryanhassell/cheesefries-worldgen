@@ -8,19 +8,25 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
+## Planet generation 238 in 0.2.0
+
+World Generator 0.2.0 targets Core 0.2.0. This pairs the generator with the new save version for hollow fallen trees. Install Mobs 0.7.0 to generate these trees and enable sables. World Generator still works with just Core.
+
+**Start a new planet with this release.** It uses generation algorithm 238. Keep the original mods in a separate installation to play an existing algorithm 237 planet. This release refuses to load older planets to protect their terrain.
+
 ## Snow and chunk loading in 0.1.1
 
 Snow updates prioritize areas waiting to appear on screen. Empty, dry periods can advance together. Existing snow still advances one weather step at a time. Chunks waiting for snow data have a bounded retry period.
 
 This patch keeps the terrain generator and biome selection unchanged.
 
-## Install 0.1.1
+## Install 0.2.0
 
-Download [`cheesefries-worldgen-0.1.1.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.1.1/cheesefries-worldgen-0.1.1.jar) and place it in the instance’s `mods` folder. Install [Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.1.0).
+Download [`cheesefries-worldgen-0.2.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.2.0/cheesefries-worldgen-0.2.0.jar) and place it in the instance’s `mods` folder. Install [Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.0).
 
-Requires Core 0.1.0. If you play with Biomes or Mobs, update those mods to Biomes 0.1.1 and Mobs 0.5.0. Older releases require World Generator 0.1.0. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
+Requires Core 0.2.0. Biomes 0.2.0 and Mobs 0.7.0 are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
-Use the same versions and mod selection on the client and dedicated server. Remove the old combined Realistic Worldgen jar. Start a new world and keep its mod selection fixed. Back up any old saves before testing. Migration from development builds is unverified.
+Use the same versions and mod selection on the client and dedicated server. Remove the old combined Realistic Worldgen jar. Keep the mod selection fixed for each world.
 
 Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
 
@@ -36,6 +42,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.1.0) · [Biomes](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.1.1) · [Mobs](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.5.0)
+[Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.0) · [Biomes](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.0) · [Mobs](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.7.0)
 
 Released under the [MIT license](LICENSE).

@@ -171,6 +171,7 @@ public final class AtmosphereContent {
             // R-AUDIO. The storm's own voices: the wind bed under every open sky, the two roars of a blizzard and a
             // sandstorm, and the grains they throw against the player.
             "weather.wind.bed","weather.wind.gust","weather.rain.heavy","weather.rain.roof","weather.rain.roar",
+            "weather.tornado.roar","weather.hurricane.howl",
             "weather.hail.patter","weather.thunder.crack","weather.blizzard.roar","weather.blizzard.grain","weather.sandstorm.roar",
             "weather.sandstorm.grain",
             // R-AUDIO. The hail's own voices: the stones on each surface they land on, and the strike and the helmet's

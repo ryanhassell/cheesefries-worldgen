@@ -2444,6 +2444,24 @@
     ],
     "subtitle": "subtitles.realistic_worldgen.mob.duck.death"
   },
+  "weather.tornado.roar": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/weather_tornado_roar",
+        "stream": true
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.weather.tornado.roar"
+  },
+  "weather.hurricane.howl": {
+    "sounds": [
+      {
+        "name": "realistic_worldgen:ambient/weather_hurricane_howl",
+        "stream": true
+      }
+    ],
+    "subtitle": "subtitles.realistic_worldgen.weather.hurricane.howl"
+  },
   "weather.blizzard.roar": {
     "sounds": [
       {

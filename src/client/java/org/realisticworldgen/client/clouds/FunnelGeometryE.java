@@ -311,6 +311,12 @@ public final class FunnelGeometryE {
             boolean rope = p.kind == FunnelGeometry.KIND_LANDSPOUT || p.stage == FunnelGeometry.ROPE_STAGE;
             if (reach >= 0.02) {
                 if (rope) {
+                    // The rope texture is mostly transparent. Keep a narrow column of condensation
+                    // inside a live landspout, then leave only wisps when it starts to dissipate.
+                    if (p.kind == FunnelGeometry.KIND_LANDSPOUT && p.stage != FunnelGeometry.ROPE_STAGE) {
+                        shell(p, s, CORE, tier, 0.72, 8, 14, 0.06, 1.2, 0.16, 0.72, fade * 0.80,
+                                0, 0.08, 1, 3, FunnelGeometry.BAND_TILE, 0);
+                    }
                     shell(p, s, FunnelGeometry.ROPE, tier, 1.0, 8, 14, 0.10, 1.0, 0.1, 0.8, fade, 0, 0.3, 1, 2, FunnelGeometry.ROPE_TILE, 0);
                 } else {
                     int n = BODY_N[tier], sg = BODY_S[tier];

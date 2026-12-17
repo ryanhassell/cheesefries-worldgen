@@ -21,13 +21,16 @@ final class BuildHandshakeTests {
         assertNotNull(BuildHandshake.refusal(SERVER,new BuildHandshake.Info("0.2.0",30000,BuildHandshake.PROTOCOL)));
     }
 
-    /** The mod version is the constant 0.1.0 and the state count can stay equal: only the hand-bumped protocol sees a wire change. */
+    /** The protocol must still match when the version and block-state count are identical. */
     @Test void aDifferentProtocolAloneIsRefused() {
         var message=BuildHandshake.refusal(SERVER,new BuildHandshake.Info("0.1.0",30000,BuildHandshake.PROTOCOL+1));
         assertNotNull(message);assertTrue(message.contains("protocol"),message);
     }
 
-    @Test void protocolIsAPositiveHandBumpedNumber() {assertTrue(BuildHandshake.PROTOCOL>=1);}
+    @Test void preLandspoutClientsAreRefused() {
+        assertEquals(3, BuildHandshake.PROTOCOL);
+        assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 2)));
+    }
 
     @Test void bothSidesGiveTheSameVerdict() {
         var client=new BuildHandshake.Info("0.1.0",1,BuildHandshake.PROTOCOL);

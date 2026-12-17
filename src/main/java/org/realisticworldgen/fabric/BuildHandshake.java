@@ -22,9 +22,7 @@ import java.util.function.Consumer;
  * same goes for any other change to the weather wire format (the landspout kind 4 of SV-19).
  *
  * <p>The comparison covers the mod version and installed add-ons, {@code Block.BLOCK_STATE_REGISTRY.size()}, and {@link #PROTOCOL}.
- * <b>The mod version is the constant {@code 0.1.0-dev} ({@code gradle.properties}), so it never changes between builds: {@link #PROTOCOL}
- * is bumped BY HAND</b> in any commit that changes the wire format or the block state list in a way the state count does not show
- * (for example, replacing one property by another with the same number of values). SV-19 bumps it with the landspout kind.
+ * Increment the protocol for wire or block-state changes even if the registry size stays the same.
  *
  * <p>Limit, stated: a build from before this class has no receiver for the handshake, so the server cannot tell it from a vanilla
  * client and does not refuse it. The handshake protects every pair of builds that both contain it.
@@ -34,8 +32,8 @@ import java.util.function.Consumer;
  * disconnects. The join waits for the answer.
  */
 public final class BuildHandshake {
-    /** Hand-bumped wire and state-list generation. 2 = separate mods with reordered block state registration. */
-    public static final int PROTOCOL=2;
+    /** Hand-bumped wire and state-list generation. 3 adds the landspout vortex record. */
+    public static final int PROTOCOL=3;
     public static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"build_handshake");
     private BuildHandshake() {}
 

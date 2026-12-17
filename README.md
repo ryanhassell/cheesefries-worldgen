@@ -8,6 +8,14 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
+## Volcanic terrain in 0.8.0
+
+**Start a new planet for generation 239.** Back up your saves. To keep playing a generation 238 planet, keep its original mods in a separate installation. The last generation 238 releases were [Core 0.6.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.6.0), [World Generator 0.7.0](https://github.com/ryanhassell/cheesefries-worldgen/releases/tag/v0.7.0), [Biomes 0.2.13](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.13) and [Mobs 0.21.3](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.21.3). Use the same optional mods that were installed when you created the planet.
+
+Volcanoes now form clusters and leave longer gaps along ridgelines. On the lower slopes, snow builds from one to seven layers over the original rock. Those layers follow the seasons. Higher up, snow settles in larger patches on the ice. Steam vents keep a clear ring around them.
+
+Compare the synthetic views of the [snowline](https://github.com/ryanhassell/cheesefries-worldgen/blob/v0.8.0/art/0.8.0/snowline.png) and [volcanic chains](https://github.com/ryanhassell/cheesefries-worldgen/blob/v0.8.0/art/0.8.0/arcs.png).
+
 ## Storm sounds in 0.7.0
 
 Listen for which way the funnel is moving. The roar comes from its direction, with a softer landspout and a higher waterspout. Close to a land funnel, you can hear wood and gravel break. Hurricane wind builds into a howl above 25 m/s and dies down as the local wind falls.
@@ -88,13 +96,13 @@ Snow updates prioritize areas waiting to appear on screen. Empty, dry periods ca
 
 This patch keeps the terrain generator and biome selection unchanged.
 
-## Install 0.7.0
+## Install 0.8.0
 
-Generation 238 worlds can continue with the same selection of mods. Replace all installed Cheesefries jars together on the client and server. Keep a separate installation with the original versions for generation 237 worlds.
+Use a new generation 239 planet. Install matching versions on the client and server. Keep your previous installation for older saves.
 
-Download [`cheesefries-worldgen-0.7.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.7.0/cheesefries-worldgen-0.7.0.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
+Download [`cheesefries-worldgen-0.8.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.8.0/cheesefries-worldgen-0.8.0.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
 
-Requires [Core 0.6.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.6.0). [Biomes 0.2.13](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.13) and [Mobs 0.21.3](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.21.3) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
+Requires [Core 0.7.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.7.0). [Biomes 0.3.0](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.3.0) and [Mobs 0.22.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.22.0) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
 Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
 
@@ -110,6 +118,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core 0.6.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.6.0) · [Biomes 0.2.13](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.13) · [Mobs 0.21.3](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.21.3)
+[Core 0.7.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.7.0) · [Biomes 0.3.0](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.3.0) · [Mobs 0.22.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.22.0)
 
 Released under the [MIT license](LICENSE).

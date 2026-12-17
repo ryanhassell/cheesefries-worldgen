@@ -105,13 +105,40 @@ public final class VolcanoColumn {
         };
     }
 
-    /** VO-23 (design 2.13). The block of a snow or ice cap at a depth: snow is snow_block all the way; ice is a top of patches of snow_block
-     *  and packed ice (patches 17 blocks across, never a grid), packed ice under it, and blue ice for the deepest two blocks of a cap four or
-     *  more thick. */
+    /** A soft cover rests on the original volcanic block. Put the first solid block at the same
+     *  elevation so seven layers meet a full block with only a one-layer step. Ice stays at its
+     *  model elevation because the cave planner uses its full depth for the roof. */
+    public static Volcanoes.Ground beneathCover(Volcanoes.Ground g) {
+        var cap=g.snow();
+        if(cap==null||cap.ice())return g;
+        var rest=cap.thickness()>1?new Volcanoes.Cap(false,cap.thickness()-1,cap.seed(),cap.rise()):null;
+        return new Volcanoes.Ground(g.top(),g.under(),g.depth(),g.chimney(),g.age(),g.unit(),g.dry(),g.strata(),rest,g.sea());
+    }
+
+    /** The top of a snow mantle or a block within the permanent ice cap. */
     public static BlockState capBlock(Volcanoes.Cap cap,int depth,int x,int z) {
-        if(!cap.ice()) return Blocks.SNOW_BLOCK.defaultBlockState();
-        if(depth==0) return (Noise.value(cap.seed()^0x1CEL,x/17.0,.2,z/17.0)>.25?Blocks.PACKED_ICE:Blocks.SNOW_BLOCK).defaultBlockState();
+        if(depth==0&&cap.layers()>0)
+            return Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,cap.layers());
+        if(!cap.ice())return Blocks.SNOW_BLOCK.defaultBlockState();
+        if(depth==0)return (snowPatch(cap.seed(),x,z)?Blocks.SNOW_BLOCK:Blocks.PACKED_ICE).defaultBlockState();
         return (cap.thickness()>=4&&depth>=cap.thickness()-2?Blocks.BLUE_ICE:Blocks.PACKED_ICE).defaultBlockState();
+    }
+
+    /** A white patch is the union of all complete 3 by 3 footprints in the original noise field.
+     *  Each column checks only the nine footprints containing it, including across chunk edges. */
+    static boolean snowPatch(long seed,int x,int z) {
+        if(!white(seed,x,z))return false;
+        for(int dz=-2;dz<=0;dz++)for(int dx=-2;dx<=0;dx++) {
+            boolean full=true;
+            for(int j=0;j<3&&full;j++)for(int i=0;i<3;i++)
+                if(!white(seed,x+dx+i,z+dz+j)){full=false;break;}
+            if(full)return true;
+        }
+        return false;
+    }
+
+    private static boolean white(long seed,int x,int z) {
+        return Noise.value(seed^0x1CEL,x/17.0,.2,z/17.0)<=.25;
     }
 
     /** VO-17a (design 2.3). The block the beds of a cut, or a gully floor's reworked ash, lay at a depth, or null where the column

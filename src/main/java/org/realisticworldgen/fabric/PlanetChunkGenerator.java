@@ -1461,12 +1461,14 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             // A kipuka, the hill a lava plain flowed round, keeps its soil.
             if(volcanic!=null) volcanic=volcanic.withDry(s.moisture()<VolcanoColumn.DRY_MOISTURE);
             // VX-10 (the hook VO-23 left unwired, so the ice caps the fumarole ice caves hang under exist): the snow and ice a high cone keeps.
-            if(volcanic!=null) volcanic=volcanoes.snowCover(volcanic,bx,bz,s.temperature());
+            if(volcanic!=null) volcanic=volcanoes.snowCoverAt(r.model,volcanic,bx,bz,s);
             if(volcanic!=null&&(volcanic.top()==Volcanoes.Cover.AA||volcanic.top()==Volcanoes.Cover.PAHOEHOE)&&r.model.kipuka(bx,bz)) volcanic=null;
             // VO-18 (2.4). The dry shore of an acid crater lake is crusted with vanilla sulfur.
             if(volcanic!=null&&volcanic.chimney()==0&&volcanoes.acidShore(r.model.grid.cellAt(bx,bz),bx,bz,s.top(sea),r.model::craterFreeHeight))
                 volcanic=new Volcanoes.Ground(Volcanoes.Cover.SULFUR,Volcanoes.Cover.ASH,2,0);
             if(volcanic!=null) {soiled=0;stonyGround=false;}
+            var volcanicGround=volcanic==null?null:VolcanoColumn.beneathCover(volcanic);
+            boolean laidVolcanicSurface=false;
             // R392. A fynbos keeps what soil it has, but that soil is leached grey podzol and bleached quartz sand over
             // coarse grit, and never a grass block.
             boolean shrubland=fynbos!=null&&!wet&&soiled>0&&fynbos.fynbos(s,bx,bz);
@@ -1639,7 +1641,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                         ||old.is(Blocks.GRAVEL)||old.is(Blocks.CLAY))) {
                     soilAbove=false;
                     // VO-16b. One function says which block (VolcanoColumn); loose cinder over a cave's air is welded there.
-                    var laid=VolcanoColumn.lay(volcanic,depth,r.model.seed,bx,y-depth,bz,chunk.getBlockState(pos.set(bx,y-depth-1,bz)));
+                    if(depth==0)laidVolcanicSurface=true;
+                    var laid=VolcanoColumn.lay(volcanicGround,depth,r.model.seed,bx,y-depth,bz,chunk.getBlockState(pos.set(bx,y-depth-1,bz)));
                     pos.set(bx,y-depth,bz);
                     if(laid!=old) chunk.setBlockState(pos,laid);
                 }
@@ -1856,6 +1859,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             } else if(volcanic!=null&&!molten&&VolcanoColumn.rimSpike(volcanic,r.model.seed,bx,bz)) {
                 // VO-18. A pointed sulfur spike standing on the crust about a mouth (never on the orifice, which the steam is read from).
                 chunk.setBlockState(pos.set(bx,y+1,bz),VolcanoColumn.spike());
+            } else if(laidVolcanicSurface&&!molten&&volcanic.snow()!=null&&!volcanic.snow().ice()&&y+1<topY()
+                    &&chunk.getBlockState(pos.set(bx,y+1,bz)).isAir()) {
+                var host=chunk.getBlockState(pos.set(bx,y,bz));
+                if(!SurfaceSnowBlock.refusesSnow(host)&&host.isFaceSturdy(chunk,pos,Direction.UP))
+                    chunk.setBlockState(pos.set(bx,y+1,bz),VolcanoColumn.capBlock(volcanic.snow(),0,bx,bz));
             }
             if(white!=null) {
                 int stand=gypsum.pedestal(bx,bz);

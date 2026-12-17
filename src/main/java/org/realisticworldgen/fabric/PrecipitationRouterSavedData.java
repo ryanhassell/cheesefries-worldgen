@@ -32,21 +32,22 @@ import java.util.concurrent.ThreadLocalRandom;
  * {@link #discarded()} and the service logs it once at start.
  *
  * <p>Wire form (same byte-array mapping as {@code AtmosphereSavedData}, confirmed with {@code javap} on the 26.3 jars):
- * {@code {schema: int, router?: byte[], closedThrough?: long, ledgerTick?: long, flashFloods?: bool}}.
+ * {@code {schema: int, router?: byte[], closedThrough?: long, ledgerTick?: long, flashFloods?: bool, ledgerOriginTick?: long}}.
  */
 public final class PrecipitationRouterSavedData extends SavedData {
     /** The wrapper's own schema (the router bytes carry {@link PrecipitationRouter#SCHEMA} separately). */
     public static final int SCHEMA = 1;
 
     private record Raw(int schema, Optional<ByteBuffer> router, Optional<Long> closedThrough, Optional<Long> ledgerTick,
-                       Optional<Boolean> flashFloods) {}
+                       Optional<Boolean> flashFloods, Optional<Long> ledgerOriginTick) {}
 
     private static final Codec<Raw> RAW_CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.INT.optionalFieldOf("schema", 0).forGetter(Raw::schema),
             Codec.BYTE_BUFFER.optionalFieldOf("router").forGetter(Raw::router),
             Codec.LONG.optionalFieldOf("closedThrough").forGetter(Raw::closedThrough),
             Codec.LONG.optionalFieldOf("ledgerTick").forGetter(Raw::ledgerTick),
-            Codec.BOOL.optionalFieldOf("flashFloods").forGetter(Raw::flashFloods)
+            Codec.BOOL.optionalFieldOf("flashFloods").forGetter(Raw::flashFloods),
+            Codec.LONG.optionalFieldOf("ledgerOriginTick").forGetter(Raw::ledgerOriginTick)
     ).apply(i, Raw::new));
 
     public static final Codec<PrecipitationRouterSavedData> CODEC =
@@ -60,6 +61,8 @@ public final class PrecipitationRouterSavedData extends SavedData {
     /** True once the held router came from disk or was marked changed: only then does it have to be written. */
     private boolean persisted;
     private long closedThrough = -1, ledgerTick = -1;
+    /** The canonical weather tick at which a new planet's LEDGER-from-0 router was created (CL-2 step 3), or -1 when never recorded. */
+    private long ledgerOriginTick = -1;
     private boolean flashFloods = true;
     private String discarded = "";
 
@@ -113,6 +116,22 @@ public final class PrecipitationRouterSavedData extends SavedData {
         setDirty();
     }
 
+    /**
+     * The canonical weather tick at which this level's LEDGER-from-0 router was created at game time 0, or 0 when the field was
+     * never recorded (a world from before it, or one whose router did not start new): nothing then changes, the ledger is taken
+     * to have begun at tick 0 as it always was. Nothing before the origin can ever have fallen.
+     */
+    public long ledgerOriginTick() {
+        return Math.max(0, ledgerOriginTick);
+    }
+
+    /** Records the origin once, when the new level's router is created; written with the next save. */
+    public void setLedgerOriginTick(long tick) {
+        if (tick < 0 || ledgerOriginTick == tick) return;
+        ledgerOriginTick = tick;
+        setDirty();
+    }
+
     /** The live toggle of {@code rwgFlashFloods}: written only when an operator turns floods off (the game rule is opt-in). */
     public boolean flashFloods() {
         return flashFloods;
@@ -133,7 +152,8 @@ public final class PrecipitationRouterSavedData extends SavedData {
         Optional<ByteBuffer> bytes = persisted && router != null ? Optional.of(ByteBuffer.wrap(router.encode())) : Optional.empty();
         return new Raw(SCHEMA, bytes, closedThrough >= 0 ? Optional.of(closedThrough) : Optional.empty(),
                 ledgerTick >= 0 ? Optional.of(ledgerTick) : Optional.empty(),
-                flashFloods ? Optional.empty() : Optional.of(false));
+                flashFloods ? Optional.empty() : Optional.of(false),
+                ledgerOriginTick >= 0 ? Optional.of(ledgerOriginTick) : Optional.empty());
     }
 
     private static PrecipitationRouterSavedData fromRaw(Raw raw) {
@@ -143,6 +163,7 @@ public final class PrecipitationRouterSavedData extends SavedData {
             return data;
         }
         data.flashFloods = raw.flashFloods().orElse(true);
+        data.ledgerOriginTick = raw.ledgerOriginTick().orElse(-1L);
         raw.router().ifPresent(buffer -> {
             ByteBuffer b = buffer.duplicate();
             byte[] bytes = new byte[b.remaining()];

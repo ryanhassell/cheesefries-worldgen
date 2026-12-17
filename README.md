@@ -8,9 +8,17 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
-## Install 0.1.0
+## Snow and chunk loading in 0.1.1
 
-Download [`cheesefries-worldgen-0.1.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.1.0/cheesefries-worldgen-0.1.0.jar) and place it in the instance’s `mods` folder. Install [Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.1.0) at the same version. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
+Snow updates prioritize areas waiting to appear on screen. Empty, dry periods can advance together. Existing snow still advances one weather step at a time. Chunks waiting for snow data have a bounded retry period.
+
+This patch keeps the terrain generator and biome selection unchanged.
+
+## Install 0.1.1
+
+Download [`cheesefries-worldgen-0.1.1.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.1.1/cheesefries-worldgen-0.1.1.jar) and place it in the instance’s `mods` folder. Install [Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.1.0).
+
+Requires Core 0.1.0. If you play with Biomes or Mobs, update those mods to Biomes 0.1.1 and Mobs 0.5.0. Older releases require World Generator 0.1.0. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
 Use the same versions and mod selection on the client and dedicated server. Remove the old combined Realistic Worldgen jar. Start a new world and keep its mod selection fixed. Back up any old saves before testing. Migration from development builds is unverified.
 
@@ -28,6 +36,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.1.0) · [Biomes](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.1.0) · [Mobs](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.1.0)
+[Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.1.0) · [Biomes](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.1.1) · [Mobs](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.5.0)
 
 Released under the [MIT license](LICENSE).

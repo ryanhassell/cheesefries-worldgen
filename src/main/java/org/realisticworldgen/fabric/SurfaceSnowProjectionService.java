@@ -216,6 +216,8 @@ public final class SurfaceSnowProjectionService {
         final WeakHashMap<LevelChunk,Long> retrySince=new WeakHashMap<>();
         final WeakHashMap<LevelChunk,ChunkCells> chunkCells=new WeakHashMap<>();
         long lastWarningTick=Long.MIN_VALUE;
+        /** The sparse physical field the last full preflight read (null in FULL mode): a held chunk re-checks against it alone. */
+        PhysicalSnow heldProbe;
         void reset(long now){if(tick!=now){tick=now;normalUsed=0;sendUsed=0;preflights=0;}}
         boolean beginSendPreflight() {
             lastSendRequestTick=tick;
@@ -317,10 +319,23 @@ public final class SurfaceSnowProjectionService {
         // Bounds authority/storage/cell readiness work even when thousands of chunks enter the sender queue together.
         // Clear chunks do not consume the narrower four-chunk mutation allowance after this preflight proves them safe.
         var admission=SEND_ADMISSIONS.computeIfAbsent(level,ignored->new SnowChunkSendAdmission());
-        if(!admission.claimPreflight(sender,level.getGameTime(),MAX_SEND_PREFLIGHTS_PER_TICK)
-                ||!budget.beginSendPreflight())return false;
         var model=generator.model();long fingerprint=model.fingerprint();
         var clock=WeatherClockService.observe(level);
+        // CL-2 step 2: a chunk already held is re-checked with the cheap physicalReady probe alone, before it can take one of the
+        // 64 preflight slots a tick, so held chunks no longer starve the queue behind them.
+        if(budget.heldProbe!=null&&budget.retrySince.containsKey(chunk)) {
+            long heldBoundary=clock.canonicalProcessedTick()-Math.floorMod(clock.canonicalProcessedTick(),
+                    org.realisticworldgen.planet.Year.TICKS_A_DAY);
+            int[] heldCells=chunkCells(level,model,chunk);
+            if(!physicalReady(budget.heldProbe,heldCells,heldBoundary)) {
+                SurfaceSnowService.demand(level,heldCells);
+                return retryOrFailOpen(level,chunk,"represented snow cells have not reached the current day");
+            }
+        }
+        if(!admission.claimPreflight(sender,level.getGameTime(),MAX_SEND_PREFLIGHTS_PER_TICK)
+                ||!budget.beginSendPreflight())
+            // CL-2 step 2: the retry timer starts at the first admission refusal too, so the cap bounds every pending chunk.
+            return refusedAdmission(level,chunk);
         var storage=level.getDataStorage();
         var mode=SurfaceSnowMigrationRuntimeGate.mode(storage.computeIfAbsent(SurfaceSnowMigrationJournalSavedData.TYPE));
         if(mode==SurfaceSnowMigrationRuntimeGate.Mode.FROZEN)
@@ -331,10 +346,10 @@ public final class SurfaceSnowProjectionService {
             if(bridge==null)return retryOrFailOpen(level,chunk,"full snow owner is still hydrating");
             if(bridge.snow().source().modelFingerprint()!=fingerprint||bridge.snow().cells()!=model.grid.count)
                 return sendUnmodified(level,chunk);
-            physical=fullField(bridge.snow());
+            physical=fullField(bridge.snow());budget.heldProbe=null;
         } else {
             var sparse=storage.computeIfAbsent(SurfaceSnowSavedData.TYPE);
-            physical=cell->sparse.cells().get(cell);
+            physical=cell->sparse.cells().get(cell);budget.heldProbe=physical;
         }
         var markers=storage.computeIfAbsent(SurfaceSnowMarkerSavedData.TYPE);
         var storm=storage.computeIfAbsent(SurfaceStormSnowSavedData.TYPE);
@@ -344,8 +359,10 @@ public final class SurfaceSnowProjectionService {
         long boundary=clock.canonicalProcessedTick()-Math.floorMod(clock.canonicalProcessedTick(),
                 org.realisticworldgen.planet.Year.TICKS_A_DAY);
         int[] representedCells=chunkCells(level,model,chunk);
-        if(!physicalReady(physical,representedCells,boundary))
+        if(!physicalReady(physical,representedCells,boundary)) {
+            SurfaceSnowService.demand(level,representedCells);
             return retryOrFailOpen(level,chunk,"represented snow cells have not reached the current day");
+        }
         var live=new LiveSnow(level,model,fingerprint,physical);
         if(!chunkNeedsProjection(physical,live,markers,storm,powder,chunk,representedCells)) {
             markPrepared(level,chunk);return true;
@@ -404,9 +421,23 @@ public final class SurfaceSnowProjectionService {
         var budget=projectionBudget(level);budget.prepared.put(chunk,Boolean.TRUE);budget.retrySince.remove(chunk);return true;
     }
 
+    /** A chunk the preflight admission refused this tick: it waits, and its fail-open timer is running from now. */
+    private static boolean refusedAdmission(ServerLevel level,LevelChunk chunk) {
+        return retryOrFailOpen(level,chunk,"the send preflight admission stayed saturated");
+    }
+
+    /**
+     * Starts the chunk's retry timer at its first refusal (a not-ready cell or an admission refusal alike) and says whether the
+     * cap has run out. The timer is never restarted by a later refusal.
+     */
+    static <K> boolean refusalExpired(Map<K,Long> retrySince,K chunk,long now) {
+        long first=retrySince.computeIfAbsent(chunk,key->now);
+        return retryExpired(first,now);
+    }
+
     private static boolean retryOrFailOpen(ServerLevel level,LevelChunk chunk,String reason) {
-        var budget=projectionBudget(level);long now=level.getGameTime();long first=budget.retrySince.computeIfAbsent(chunk,key->now);
-        if(!retryExpired(first,now))return false;
+        var budget=projectionBudget(level);long now=level.getGameTime();
+        if(!refusalExpired(budget.retrySince,chunk,now))return false;
         budget.prepared.put(chunk,Boolean.TRUE);budget.retrySince.remove(chunk);
         if(warningDue(budget.lastWarningTick,now)) {
             budget.lastWarningTick=now;

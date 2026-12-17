@@ -447,6 +447,11 @@ public final class PrecipitationRouterService {
         ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> afterSave());
     }
 
+    /** The canonical weather tick at which the level's LEDGER-from-0 router was created, or 0 when none was recorded. */
+    public static long ledgerOriginTick(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(PrecipitationRouterSavedData.TYPE).ledgerOriginTick();
+    }
+
     /**
      * The router a brand-new planet level starts with, or null to keep what the saved data holds (a saved router, or the
      * dry GAP one of an existing world with no usable router: it writes no byte until the ledger resumes). New means no
@@ -474,6 +479,8 @@ public final class PrecipitationRouterService {
                         ThreadLocalRandom.current().nextLong());
                 if (starting != null) {
                     data.setRouter(starting);
+                    // Nothing before this tick can ever have fallen: the snow send gate needs no ledger view to know it (CL-2).
+                    if (!cube) data.setLedgerOriginTick(WeatherClockService.observe(level).canonicalProcessedTick());
                     RealisticWorldgen.LOGGER.info("[hydrology] {}: a new {} starts {}",
                             level.dimension().identifier(), cube ? "cube planet" : "planet",
                             cube ? "dry (one GAP from tick 0, no atmosphere runs on a cube)" : "on the live ledger (LEDGER from tick 0)");

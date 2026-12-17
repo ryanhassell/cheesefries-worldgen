@@ -71,6 +71,12 @@ public final class SurfaceSnowService {
     private static final Map<ServerLevel,ConsumerView> CONSUMERS=new WeakHashMap<>();
     private static final Map<ServerLevel,Ledger> LEDGERS=new WeakHashMap<>();
     private static final Map<ServerLevel,DryTally> DRY=new WeakHashMap<>();
+    /** Cells of chunks the send gate is holding (CL-2 step 2): visited before the round robin, bounded, newest never starves. */
+    private static final Map<ServerLevel,LinkedHashSet<Integer>> DEMAND=new WeakHashMap<>();
+    static final int MAX_DEMANDED_CELLS=4_096;
+    /** The wall-clock budget of one snow tick; the visits stop after the group that crosses it. */
+    static final long TICK_BUDGET_NANOS=2_000_000L;
+    static final int VISIT_GROUP=4;
     /** Minimum wall-clock gap between two dry-credit log lines of one level. */
     static final long DRY_LOG_INTERVAL_NANOS=60_000_000_000L;
     /**
@@ -124,6 +130,30 @@ public final class SurfaceSnowService {
 
     private SurfaceSnowService() {}
 
+    /** The send gate asks for these cells to be caught up first (a held chunk's represented cells). */
+    static void demand(ServerLevel level,int[] cells) {
+        var wanted=DEMAND.computeIfAbsent(level,ignored->new LinkedHashSet<>());
+        addDemand(wanted,cells,MAX_DEMANDED_CELLS);
+    }
+
+    /** Adds cells to a demand set that never grows past {@code cap}; already demanded cells keep their place. */
+    static void addDemand(LinkedHashSet<Integer> wanted,int[] cells,int cap) {
+        for(int cell:cells) {if(wanted.size()>=cap)return;wanted.add(cell);}
+    }
+
+    /**
+     * The cells one tick visits (CL-2 step 2): the held chunks' demanded cells first, then the round-robin cells, no duplicates,
+     * at most {@code max}. The round-robin cells keep their room, so the demand cannot starve the rotation.
+     */
+    static List<Integer> selectCells(Collection<Integer> demanded,List<Integer> roundRobin,int max) {
+        if(demanded==null||roundRobin==null||max<1)throw new IllegalArgumentException("invalid snow cell selection");
+        var picked=new LinkedHashSet<Integer>();
+        int demandRoom=Math.max(0,max-Math.min(roundRobin.size(),max));
+        for(int cell:demanded) {if(picked.size()>=demandRoom)break;picked.add(cell);}
+        for(int cell:roundRobin) {if(picked.size()>=max)break;picked.add(cell);}
+        return List.copyOf(picked);
+    }
+
     public static void register() {
         ServerTickEvents.END_LEVEL_TICK.register(level->WeatherTickGuard.run(level,"SurfaceSnowService",level.getGameTime(),()->{
             if(level.players().isEmpty())return;
@@ -147,17 +177,24 @@ public final class SurfaceSnowService {
         registerConsumer(level,data,now);
         // The one-visit-a-tick catch-up goes to the cells that are behind: a cell already at the current slice needs no visit,
         // and rotating through thousands of ready cells would leave a new chunk's cells waiting past the send gate.
-        var cells=catchupSlice(behind(active,data,now),level.getGameTime(),MAX_CATCHUP_CELLS_PER_TICK);
+        var cells=selectCells(takeDemanded(level,active,data,now),
+                catchupSlice(behind(active,data,now),level.getGameTime(),MAX_CATCHUP_CELLS_PER_TICK),MAX_CELLS);
         if(cells.isEmpty())return;
         // One authority per tick: the ledger slices come from the router, a GAP or a dropped slice is credited dry.
         var routedSource=routedSource(level,model,router,(cell,dayStart)->dryDay(model,cell,dayStart,dayStart+Year.TICKS_A_DAY));
         if(routedSource==null)return;
-        var result=advance(data,source,now,cells,routedSource);
-        if(result.drySubstitutedTicks()>0) {
+        // The visits go in small groups and stop after the group that crosses the tick budget (the demand set refills them).
+        long started=System.nanoTime(),dry=0;int visited=0;
+        for(int from=0;from<cells.size();from+=VISIT_GROUP) {
+            if(from>0&&System.nanoTime()-started>TICK_BUDGET_NANOS)break;
+            var group=cells.subList(from,Math.min(cells.size(),from+VISIT_GROUP));
+            dry+=advance(data,source,now,group,routedSource).drySubstitutedTicks();visited+=group.size();
+        }
+        if(dry>0) {
             var tally=DRY.computeIfAbsent(level,ignored->new DryTally());
-            if(tally.record(result.drySubstitutedTicks(),System.nanoTime(),DRY_LOG_INTERVAL_NANOS))
+            if(tally.record(dry,System.nanoTime(),DRY_LOG_INTERVAL_NANOS))
                 RealisticWorldgen.LOGGER.info("Surface snow credited {} cell-ticks dry in this pass ({} cells, canonical tick {}, router GAP ticks {}); running total {} for this level (dropped ledger slices or a GAP segment)",
-                        result.drySubstitutedTicks(),cells.size(),now,router.gapTicksCredited(),tally.total());
+                        dry,visited,now,router.gapTicksCredited(),tally.total());
         }
     }
 
@@ -175,10 +212,22 @@ public final class SurfaceSnowService {
         var ledger=ledger(level,model);
         if(ledger==null&&hasLedgerSegment(router))return null;
         var view=AtmosphereService.ledgerView(level);
+        long origin=PrecipitationRouterService.ledgerOriginTick(level);
         return new Routed(router,catalog,
                 (cell,slice)->{var day=ledger.lookup(slice).day(cell);return new Day(day.precipitation(),day.meanSurfaceCelsius());},
-                (cell,from,to)->dryDay(model,cell,from,to),()->view==null?0:view.firstRetainedTick(),
+                (cell,from,to)->dryDay(model,cell,from,to),()->dryHorizon(view==null?-1:view.firstRetainedTick(),origin),
                 (cell,empty)->climatologicalStart(model,cell,empty));
+    }
+
+    /**
+     * The first tick the ledger can ever show (CL-2 step 3): before the atmosphere's ledger view exists (its spin-up) the level's
+     * recorded ledger origin stands in, because nothing before it can have fallen; with the view it is the later of the view's
+     * oldest retained tick and the origin. An origin of 0 (a world saved before the field existed) is today's behaviour.
+     * {@code viewFirstRetained} is negative while there is no view.
+     */
+    static long dryHorizon(long viewFirstRetained,long ledgerOriginTick) {
+        long origin=Math.max(0,ledgerOriginTick);
+        return viewFirstRetained<0?origin:Math.max(viewFirstRetained,origin);
     }
 
     /** The cell's snowpack at {@code empty}'s tick from its climate and the point of the year (zero for warm cells). */
@@ -234,6 +283,22 @@ public final class SurfaceSnowService {
     static Day dryDay(PlanetModel model,int cell,long from,long to) {
         double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));long mid=from+(to-from)/2;
         return new Day(new CellPrecipitation(0,0),SurfaceMicroclimate.sample(model,p[0],p[1],mid,0,0).surfaceCelsius());
+    }
+
+    /**
+     * Takes (and removes) the demanded cells that are still in the loaded view and still behind, at most {@link #MAX_CELLS};
+     * demanded cells that left the view or are already caught up are dropped.
+     */
+    private static List<Integer> takeDemanded(ServerLevel level,List<Integer> active,SurfaceSnowSavedData data,long now) {
+        var wanted=DEMAND.get(level);if(wanted==null||wanted.isEmpty())return List.of();
+        var inView=new java.util.HashSet<>(active);var taken=new ArrayList<Integer>();
+        long limit=now-Math.floorMod(now,SLICE_TICKS);var states=data.cells();
+        for(var it=wanted.iterator();it.hasNext()&&taken.size()<MAX_CELLS;) {
+            int cell=it.next();it.remove();
+            var state=states.get(cell);
+            if(inView.contains(cell)&&(state==null||state.nextWeatherTick()<limit))taken.add(cell);
+        }
+        return taken;
     }
 
     /** The cells with no state yet, or whose cursor is before the last closed slice boundary. */
@@ -397,7 +462,8 @@ public final class SurfaceSnowService {
                                 day=routed.slices().day(cell,slice);
                                 state=SurfaceSnowBudget.advance(POLICY,state,to,day.precipitation(),day.meanSurfaceCelsius()).state();}
                         } else if(from+SLICE_TICKS<=limit&&routed.firstRetainedTick().getAsLong()>from) {
-                            to=from+SLICE_TICKS;dry+=SLICE_TICKS;stretch+=SLICE_TICKS;day=routed.dry().day(cell,from,to);
+                            to=from+SLICE_TICKS*dropSlices(state,from,routed.firstRetainedTick().getAsLong(),limit,router.segmentEnd(from));
+                            dry+=to-from;stretch+=to-from;day=routed.dry().day(cell,from,to);
                             state=SurfaceSnowBudget.advance(POLICY,state,to,day.precipitation(),day.meanSurfaceCelsius()).state();
                         } else to=-1;
                     }
@@ -417,6 +483,19 @@ public final class SurfaceSnowService {
         }
         if(next!=null)data.set(next);
         return new Advance(initialized,advanced,remaining,next!=null,dry);
+    }
+
+    /**
+     * How many dropped ledger slices one dry step covers (CL-2 step 1). A pack with water or cold content replays slice by slice
+     * (1), because the dry days melt it. A zero pack is only moved: {@code SurfaceSnowBudget.advance} with no snowfall on no snow
+     * resets density and cold content and adds nothing to a total, so the whole span to the first retained slice is one step,
+     * bounded by the current slice limit and the segment end, and at least one slice.
+     */
+    static long dropSlices(SurfaceSnowBudget.State state,long from,long firstRetained,long limit,long segmentEnd) {
+        if(state.storedSweMm()!=0||state.coldContentMJPerM2()!=0)return 1;
+        long n=Math.min(Math.floorDiv(firstRetained-from+SLICE_TICKS-1,SLICE_TICKS),Math.floorDiv(limit-from,SLICE_TICKS));
+        if(segmentEnd>from)n=Math.min(n,Math.floorDiv(segmentEnd-from,SLICE_TICKS));
+        return Math.max(1,n);
     }
 
     /** A dry stretch at least this long carries no weather worth keeping: the pack is lifted to the season's climatology. */

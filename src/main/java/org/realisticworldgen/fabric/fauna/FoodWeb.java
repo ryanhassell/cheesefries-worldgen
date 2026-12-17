@@ -164,8 +164,9 @@ public final class FoodWeb {
         // LF2-B1: the giraffe. Worth .60 (worth 0 would mean never hunted). The gate width stays 1.40 although the box is 1.2 (`fits` is the gate width times
         // the scale against the mouth), so the lion's 1.2 mouth refuses every adult (1.40 x 1.08 bull / 1.40 cow) and takes the calf (1.40 x .42 = .59).
         prey(GIRAFFE,1.40F,.60F);
-        // The lion's 1.2 mouth (giraffe.md 6; LF2-B4 states the rest of its row, and hunter() adds to what is there). GIRAFFE is in its list.
-        hunter(LION,1.2F,GIRAFFE);
+        // The lion takes calves, but adult giraffes exceed the mouth limit.
+        prey(LION,.90F,0F);
+        hunter(LION,1.2F,GIRAFFE,WILDEBEEST,OSTRICH);
         // SF2-2. A newt's gate width is its GIRTH (.30), as the eel's is, so the garter snake's .3 mouth can swallow it.
         WIDTH.put(NEWT,.30F);
         // The new prey, widths from 2.1 (a swarm's or a worm's is a member's / its girth); crab and hermit crab by the carapace

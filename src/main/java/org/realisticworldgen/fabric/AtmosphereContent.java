@@ -117,7 +117,7 @@ public final class AtmosphereContent {
             "mob.lynx.call","mob.lynx.hiss","mob.lynx.growl",
             "mob.lynx.kitten.mew",
             "mob.bear.roar","mob.bear.step","mob.bear.swipe","mob.crab.bury","mob.crab.click","mob.crab.death","mob.crab.hurt",
-            "mob.crab.step","mob.crab.threat","mob.dung_beetle.death","mob.dung_beetle.hurt","mob.dung_beetle.shove",
+            "mob.crab.step","mob.crab.threat","mob.dung_beetle.death","mob.dung_beetle.hurt",
             "mob.dung_beetle.stridulate","mob.flyingfish.break","mob.flyingfish.death","mob.flyingfish.flop",
             "mob.flyingfish.hurt","mob.hermitcrab.death","mob.hermitcrab.hurt",
             "mob.hermitcrab.scrape","mob.hermitcrab.seal","mob.hermitcrab.step","mob.heron.bill","mob.heron.croak",

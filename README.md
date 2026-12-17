@@ -8,6 +8,10 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
+## Sound registry cleanup in 0.3.1
+
+This patch removes the unused sound and subtitle for an old dung beetle contest. Beetles still roll their own balls and rasp. The storm, volcano and penguin recordings are unchanged. New build checks cover the full sound registry, subtitles and the range of quiet wildlife effects.
+
 ## Storms and volcanic unrest in 0.3.0
 
 Blizzards have a high whistle over rushing air. Sandstorms have a lower roar with sharp, scattered gusts. Hail sounds different on stone, wood, leaves, snow, soft ground and water. A direct hit sounds different when you wear a helmet. Listen for a low rumble near a restless volcano.
@@ -30,13 +34,13 @@ Snow updates prioritize areas waiting to appear on screen. Empty, dry periods ca
 
 This patch keeps the terrain generator and biome selection unchanged.
 
-## Install 0.3.0
+## Install 0.3.1
 
 Generation 238 worlds can continue with the same selection of mods. Replace all installed Cheesefries jars together on the client and server. Keep a separate installation with the original versions for generation 237 worlds.
 
-Download [`cheesefries-worldgen-0.3.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.3.0/cheesefries-worldgen-0.3.0.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
+Download [`cheesefries-worldgen-0.3.1.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.3.1/cheesefries-worldgen-0.3.1.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
 
-Requires [Core 0.2.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.1). [Biomes 0.2.3](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.3) and [Mobs 0.14.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.14.0) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
+Requires [Core 0.2.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.1). [Biomes 0.2.4](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.4) and [Mobs 0.14.1](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.14.1) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
 Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
 
@@ -52,6 +56,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core 0.2.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.1) · [Biomes 0.2.3](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.3) · [Mobs 0.14.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.14.0)
+[Core 0.2.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.1) · [Biomes 0.2.4](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.4) · [Mobs 0.14.1](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.14.1)
 
 Released under the [MIT license](LICENSE).

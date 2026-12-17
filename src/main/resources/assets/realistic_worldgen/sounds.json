@@ -1913,15 +1913,6 @@
     ],
     "subtitle": "subtitles.realistic_worldgen.mob.dung_beetle.stridulate"
   },
-  "mob.dung_beetle.shove": {
-    "sounds": [
-      {
-        "name": "realistic_worldgen:ambient/mob_dung_beetle_shove",
-        "stream": false
-      }
-    ],
-    "subtitle": "subtitles.realistic_worldgen.mob.dung_beetle.shove"
-  },
   "mob.dung_beetle.hurt": {
     "sounds": [
       {

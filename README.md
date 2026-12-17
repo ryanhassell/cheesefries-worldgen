@@ -8,9 +8,13 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
+## Planet loading in 0.2.2
+
+This build uses Core 0.2.1 so that a slow oasis calculation no longer blocks other ponds during terrain preparation. Planet sizes, terrain rules and the food web are unchanged.
+
 ## Savanna food web in 0.2.1
 
-World Generator supplies the food web shared with Mobs. Lions can take wildebeest, ostriches and giraffe calves. Adult giraffes are too large. Install Mobs 0.9.0 to see lion prides. World Generator still works with Core alone.
+World Generator supplies the food web shared with Mobs. Lions can take wildebeest, ostriches and giraffe calves. Adult giraffes are too large. Add Mobs to see lion prides. World Generator still works with Core alone.
 
 ## Snow and chunk loading in 0.1.1
 
@@ -18,15 +22,13 @@ Snow updates prioritize areas waiting to appear on screen. Empty, dry periods ca
 
 This patch keeps the terrain generator and biome selection unchanged.
 
-## Install 0.2.1
+## Install 0.2.2
 
-Generation 238 worlds can continue with the same selection of mods. Update World Generator and any installed Biomes and Mobs jars together on the client and server. Keep Core at 0.2.0. Use a separate installation for generation 237 worlds.
+Generation 238 worlds can continue with the same selection of mods. Replace all installed Cheesefries jars together on the client and server. Keep a separate installation with the original versions for generation 237 worlds.
 
-Download [`cheesefries-worldgen-0.2.1.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.2.1/cheesefries-worldgen-0.2.1.jar) and place it in the instance’s `mods` folder. Install [Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.0).
+Download [`cheesefries-worldgen-0.2.2.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.2.2/cheesefries-worldgen-0.2.2.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
 
-Requires Core 0.2.0. Biomes 0.2.1 and Mobs 0.9.0 are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
-
-Use the same versions and mod selection on the client and dedicated server. Remove the old combined Realistic Worldgen jar. Keep the mod selection fixed for each world.
+Requires [Core 0.2.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.1). [Biomes 0.2.2](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.2) and [Mobs 0.12.2](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.12.2) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
 Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
 
@@ -42,6 +44,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.0) · [Biomes](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.1) · [Mobs](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.9.0)
+[Core 0.2.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.2.1) · [Biomes 0.2.2](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.2.2) · [Mobs 0.12.2](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.12.2)
 
 Released under the [MIT license](LICENSE).

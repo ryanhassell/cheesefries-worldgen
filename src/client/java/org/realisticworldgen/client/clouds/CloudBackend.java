@@ -28,6 +28,9 @@ public interface CloudBackend extends AutoCloseable {
     /** The endFrame hook: rotate ring buffers. */
     void endFrame();
 
+    /** The current meshed low deck. A backend without a voxel deck returns no face. */
+    default LowDeck lowDeck(boolean merged) { return LowDeck.CLEAR; }
+
     /**
      * Whether this backend has every tile within 2.2 km on the GPU, so a style switch can hand over to it (design 3.4).
      * The router asks while the backend is being warmed up behind the old one; after 2 s it takes over regardless.

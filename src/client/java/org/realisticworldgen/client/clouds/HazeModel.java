@@ -44,6 +44,10 @@ public final class HazeModel {
         return lerp(CLEAR_LENGTH_BLOCKS, RAIN_LENGTH_BLOCKS, unit(rain));
     }
 
+    public static double lengthBlocks(double rain, double underDeck) {
+        return lerp(lengthBlocks(rain), 160, unit(underDeck));
+    }
+
     /** The height scale H in blocks at a rain fraction (clamped to [0, 1]): 150 clear, 400 steady rain. */
     public static double heightBlocks(double rain) {
         return lerp(CLEAR_HEIGHT_BLOCKS, RAIN_HEIGHT_BLOCKS, unit(rain));

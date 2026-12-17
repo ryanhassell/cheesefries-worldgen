@@ -6,6 +6,9 @@ import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.client.clouds.CloudPalette;
+import org.realisticworldgen.client.clouds.LowDeck;
+import org.realisticworldgen.client.clouds.CloudStyleRouter;
 import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
@@ -79,13 +82,25 @@ public final class AtmosphereSky {
         AtmosphereView.sampleAt(eye.x, eye.y, eye.z, 0, SCRATCH);
         var c = now.camera();
         boolean flash = AtmosphereSkyMapping.flashNearby(now.cells(), eye.x, eye.z);
+        var deck = CloudStyleRouter.lowDeck(LowDeck.merged(SCRATCH.cloudMid, SCRATCH.midBaseY, SCRATCH.lowBaseY));
+        var frame = CloudStyleRouter.frameValues();
+        int tint = 0;
+        if (Double.isFinite(deck.baseY()) && frame != null) {
+            double[] bottom = frame.lit(deck.lightWord(), 0, 1, 0);
+            tint = CloudPalette.tint(bottom[0], bottom[1], bottom[2], CloudStyleRouter.lastCloudColor());
+        }
         SMOOTHER.step(new AtmosphereSkyMapping.Input(true, c.skyDarkness(), c.sunOcclusion(), flash, SCRATCH.visibilityBlocks,
-                SCRATCH.inCloud, c.fogDensity(), SCRATCH.fogTopY, eye.y, renderEnd));
+                SCRATCH.inCloud, c.fogDensity(), SCRATCH.fogTopY, eye.y, renderEnd),
+                frame == null ? Double.NaN : deck.baseY(), SCRATCH.cloudLow, tint);
     }
 
     /** Called from {@code AirSky.apply} when weather fog is allowed: the fog may only get thicker, never clearer. */
     static void applyFog(FogData fog) {
         if (!running || ClientAtmosphereGuard.disabled()) return;
+        if (SMOOTHER.underWeight() > 0) {
+            fog.color.set(SMOOTHER.tint(fog.color.x(), 0), SMOOTHER.tint(fog.color.y(), 1),
+                    SMOOTHER.tint(fog.color.z(), 2), fog.color.w());
+        }
         double end = SMOOTHER.fogEnd(), render = SMOOTHER.renderEnd();
         if (!(end < render - .5)) return;
         float e = (float) end;
@@ -97,6 +112,12 @@ public final class AtmosphereSky {
 
     /** How deep in a cloud deck the camera is (0 clear, 1 inside), for {@link FogDensity}'s nearest-end floor. */
     static double cloudShare() {return running ? SMOOTHER.cloudShare() : 0;}
+
+    /** The same eased weight as terrain fog, with the player's fog setting applied once. */
+    public static double underDeckHaze() {
+        if (!running || ClientAtmosphereGuard.disabled()) return 0;
+        return Math.min(1, SMOOTHER.underWeight() * FogDensityOption.density());
+    }
 
     static void forget() {
         COLUMNS.clear();

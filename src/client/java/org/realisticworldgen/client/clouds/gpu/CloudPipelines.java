@@ -3,6 +3,8 @@ package org.realisticworldgen.client.clouds.gpu;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
@@ -14,6 +16,8 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.resources.Identifier;
@@ -36,6 +40,18 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class CloudPipelines {
     private CloudPipelines() {}
+
+    private static final Identifier NOISE = id("textures/environment/cloud_noise.png");
+    private static AbstractTexture noise;
+
+    /** Resolve outside the render pass, including on the first frame after a resource reload. */
+    public static void prepareNoise() {
+        noise = Minecraft.getInstance().getTextureManager().getTexture(NOISE);
+    }
+
+    public static void bindNoise(RenderPass pass) {
+        pass.setUniform("Sampler0", noise.getTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+    }
 
     static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath("realistic_worldgen", path);
@@ -83,6 +99,8 @@ public final class CloudPipelines {
      * lying wholly inside 0.75 of their edge end use it (CloudDistanceFade.reachesBand false), so every pixel has opacity 1.
      */
     public static final RenderPipeline MESH_OPAQUE = RenderPipeline.builder(MESH)
+            .withShaderDefine("RWG_MOTTLE")
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withLocation(id("pipeline/cloud_mesh_opaque"))
             .withShaderDefine("RWG_OPAQUE")
             .withColorTargetState(ColorTargetState.DEFAULT)
@@ -96,6 +114,8 @@ public final class CloudPipelines {
      * depth-written and drawn nearest first, so each pixel keeps the nearest cloud face.
      */
     public static final RenderPipeline MESH_EDGE = RenderPipeline.builder(MESH)
+            .withShaderDefine("RWG_MOTTLE")
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withLocation(id("pipeline/cloud_mesh_edge"))
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
             .withDepthStencilState(DepthStencilState.DEFAULT)

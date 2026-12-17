@@ -15,6 +15,11 @@ layout(location = 1) flat in float faceHaze;
 layout(location = 2) flat in vec2 faceBand;
 layout(location = 3) in vec2 horizontalOffset;
 layout(location = 4) flat in float edgeEnd;
+#ifdef RWG_MOTTLE
+uniform sampler2D Sampler0;
+layout(location = 5) in vec4 noiseUv;
+layout(location = 6) flat in int underside;
+#endif
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -39,6 +44,12 @@ void main() {
         discard;
     }
     vec4 color = faceColor;
+    #ifdef RWG_MOTTLE
+    if (underside != 0) {
+        vec2 values = vec2(textureLod(Sampler0, noiseUv.xy, 0.0).r, textureLod(Sampler0, noiseUv.zw, 0.0).r);
+        color.rgb = min(vec3(1.0), color.rgb * (0.88 + 0.24 * dot(values, vec2(0.66, 0.34))));
+    }
+    #endif
     color.rgb = mix(color.rgb, HazeColorWhite.rgb, faceHaze);
 
     #ifdef RWG_OPAQUE

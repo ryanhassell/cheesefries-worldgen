@@ -106,6 +106,36 @@ public final class FaceLightTerms {
         return out;
     }
 
+    /** The repeating 256-square lattice stored in cloud_noise.png. */
+    static int texel(int x, int z) {
+        int v = ((x & 255) | ((z & 255) << 8)) + 0x9e3779b9;
+        v = (v ^ v >>> 16) * 0x7feb352d;
+        v = (v ^ v >>> 15) * 0x846ca68b;
+        return (v ^ v >>> 16) & 255;
+    }
+
+    private static double value(double x, double z) {
+        int i = (int) Math.floor(x), j = (int) Math.floor(z);
+        double u = x - i, v = z - j;
+        return ((texel(i, j) * (1 - u) + texel(i + 1, j) * u) * (1 - v)
+                + (texel(i, j + 1) * (1 - u) + texel(i + 1, j + 1) * u) * v) / 255;
+    }
+
+    public static double mottle(double x, double z) {
+        return .88 + .24 * (.66 * value(x / 24, z / 24) + .34 * value(x / 7, z / 7));
+    }
+
+    /** Style A body fragment, in blocks before wind drift, with no flash or haze. */
+    public static double[] lit(int rgb, int direction, int thin, Env env, double[] light, double cosView,
+                               double cloudX, double cloudZ) {
+        double[] color = lit(rgb, direction, thin, env, light, cosView);
+        if (direction == CloudPalette.FACE_DOWN && !env.styleB()) {
+            double gain = mottle(cloudX, cloudZ);
+            for (int i = 0; i < 3; i++) color[i] = Math.min(1, color[i] * gain);
+        }
+        return color;
+    }
+
     /** {@link #lit} as 0xRRGGBB, for the CPU previews (flash 0). */
     public static int litRgb(int rgb, int direction, int thin, Env env, double[] light, double cosView) {
         double[] c = lit(rgb, direction, thin, env, light, cosView);

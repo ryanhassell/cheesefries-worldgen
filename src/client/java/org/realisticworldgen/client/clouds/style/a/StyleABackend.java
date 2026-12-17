@@ -22,6 +22,7 @@ import org.realisticworldgen.client.clouds.CloudSmoothing;
 import org.realisticworldgen.client.clouds.CloudOptionValues.CloudDetail;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
+import org.realisticworldgen.client.clouds.LowDeck;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.PackedFace;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
@@ -113,8 +114,13 @@ public final class StyleABackend implements CloudBackend {
         this.worker = new CloudWorker<>(mesher);
     }
 
+    private StyleAObjects.View lastView;
+
+    @Override public LowDeck lowDeck(boolean merged) { return objects.lowDeck(lastView, merged); }
+
     @Override
     public void prepare(CloudStyleRouter.Frame frame) {
+        lastView = null;
         draws = List.of();
         if (closed || frame == null) {
             return;
@@ -175,6 +181,7 @@ public final class StyleABackend implements CloudBackend {
                 Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial, frame.gameTime(), low, mid,
                 high, fieldRange, deckRange, environment.intro(), frame.viewRotationProjection());
         draws = objects.frame(frameView, store, gpu);
+        lastView = frameView;
         if (CloudFadeStats.enabled()) {
             CloudFadeStats.maybeLog("A (vanilla_evolved)", System.nanoTime(), objects.fadeTally(), objects::fadeSnapshot);
             CloudFadeStats.maybeLogNote("A map", System.nanoTime(), this::mapLine);
@@ -318,6 +325,7 @@ public final class StyleABackend implements CloudBackend {
         for (int group = 0; group < 2; group++) {
             boolean band = group == 1;
             pass.setPipeline(band ? edgePipeline : pipeline);
+            CloudPipelines.bindNoise(pass);
             for (StyleAObjects.Draw<GpuBuffer> draw : list) {
                 if (draw.band() != band) {
                     continue;

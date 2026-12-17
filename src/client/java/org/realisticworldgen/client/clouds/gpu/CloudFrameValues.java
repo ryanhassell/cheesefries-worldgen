@@ -69,6 +69,10 @@ public final class CloudFrameValues {
 
     /** Builds a frame from its inputs. */
     public static CloudFrameValues of(Inputs in) {
+        return of(in, 0);
+    }
+
+    public static CloudFrameValues of(Inputs in, double underDeck) {
         CloudFrameValues v = new CloudFrameValues();
         double rain = unit(in.rain());
         double overcast = unit(in.overcast());
@@ -101,7 +105,7 @@ public final class CloudFrameValues {
         v.hazeG = (in.fogRgb() >> 8 & 255) / 255f;
         v.hazeB = (in.fogRgb() & 255) / 255f;
         v.whiteout = (float) HazeModel.whiteout(in.environmentalFogEnd());
-        v.inverseVisibility = (float) (1 / HazeModel.lengthBlocks(rain));
+        v.inverseVisibility = (float) (1 / HazeModel.lengthBlocks(rain, underDeck));
         v.hazeScaleHeight = (float) HazeModel.heightBlocks(rain);
         v.cameraY = (float) clamp(finite(in.cameraY(), HazeModel.SEA_LEVEL_Y), -1e6, 1e6);
         v.groundY = (float) clamp(finite(in.groundY(), HazeModel.SEA_LEVEL_Y), -1e6, 1e6);

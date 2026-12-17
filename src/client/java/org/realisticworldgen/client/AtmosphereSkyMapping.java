@@ -78,7 +78,7 @@ public final class AtmosphereSkyMapping {
         return Math.clamp(visibilityBlocks, MIN_END, cap);
     }
 
-    /** Inside a deck ({@code inCloud} 1) the end is 16 blocks; between 0 and 1 it blends from the render end. */
+    /** Inside a deck ({@code inCloud} 1) the end is 20 blocks. */
     public static double deckEnd(double inCloud, double renderEnd) {
         double w = clamp01(inCloud);
         double cap = Math.max(renderEnd, MIN_END);
@@ -90,6 +90,24 @@ public final class AtmosphereSkyMapping {
         double cap = Math.max(renderEnd, MIN_END);
         if (!(fogDensity > 0) || !(cameraY < fogTopY)) return cap;
         return Math.min(cap, LAYER_NEAR + LAYER_SPAN * (1 - clamp01(fogDensity)));
+    }
+
+    private static double smooth(double a, double b, double value) {
+        double t = clamp01((value - a) / (b - a));
+        return t * t * (3 - 2 * t);
+    }
+
+    /** How much the underside obscures the air between the cloud and the observer. */
+    public static double underDeckWeight(double gap, double lowCover, double darkness) {
+        if (!(gap >= 0 && gap < 260)) return 0;
+        return smooth(.5, .9, lowCover) * smooth(.25, .7, darkness) * (1 - smooth(20, 260, gap));
+    }
+
+    public static double underDeckEnd(double gap, double weight, double cap) {
+        if (!(weight > 0)) return cap; // No mesh has a NaN gap.
+        // Join the base band to the wider bank before the height falloff starts.
+        double near = 44 + 66 * smooth(16, 20, gap);
+        return cap - Math.max(0, cap - near) * clamp01(weight);
     }
 
     /** Moves {@code current} toward {@code target} by at most {@code SLEW * range}; a NaN target holds. */
@@ -112,21 +130,28 @@ public final class AtmosphereSkyMapping {
     /** The displayed sky and fog values, each slewed at 2% of its range per tick. Client thread. */
     public static final class Smoother {
         private double rain, thunder, visEnd, deckEnd, layerEnd, renderEnd = Double.NaN;
+        private double underEnd, underWeight;
+        private final double[] tint = new double[3];
 
         public void reset() {
-            rain = thunder = 0;
+            rain = thunder = underWeight = 0;
             renderEnd = Double.NaN;
         }
 
         public void step(Input in) {
+            step(in, Double.NaN, 0, 0);
+        }
+
+        public void step(Input in, double baseY, double lowCover, int underside) {
             double cap = Math.max(in.renderEnd(), MIN_END);
             if (renderEnd != renderEnd) {
-                visEnd = deckEnd = layerEnd = cap;
+                visEnd = deckEnd = layerEnd = underEnd = cap;
             } else {
                 // A held end never exceeds a shortened render distance.
                 visEnd = Math.min(visEnd, cap);
                 deckEnd = Math.min(deckEnd, cap);
                 layerEnd = Math.min(layerEnd, cap);
+                underEnd = Math.min(underEnd, cap);
             }
             renderEnd = cap;
             double tRain = 0, tThunder = 0, tVis = cap, tDeck = cap, tLayer = cap;
@@ -142,16 +167,32 @@ public final class AtmosphereSkyMapping {
             visEnd = slew(visEnd, tVis, cap - MIN_END);
             deckEnd = slew(deckEnd, tDeck, cap - DECK_END);
             layerEnd = slew(layerEnd, tLayer, cap - LAYER_NEAR);
+            double gap = baseY - in.cameraY();
+            double weight = in.ready() ? underDeckWeight(gap, lowCover, in.skyDarkness()) : 0;
+            underEnd = slew(underEnd, underDeckEnd(gap, weight, cap), cap - MIN_END);
+            if (weight > 0) {
+                for (int i = 0; i < 3; i++) {
+                    double target = (underside >> (16 - 8 * i) & 255) / 255.0;
+                    tint[i] = underWeight == 0 ? target : slew(tint[i], target, 1);
+                }
+            }
+            underWeight = slew(underWeight, weight, 1);
+        }
+
+        public double underWeight() { return underWeight; }
+
+        public float tint(float original, int channel) {
+            return (float) (original + (tint[channel] - original) * (.65 * underWeight));
         }
 
         public float rain() {return (float) rain;}
 
         public float thunder() {return (float) thunder;}
 
-        /** The displayed fog end: the thickest of the three rules, or the render end when none applies. */
+        /** The thickest active rule wins. */
         public double fogEnd() {
             return renderEnd != renderEnd ? Double.POSITIVE_INFINITY
-                    : Math.min(renderEnd, Math.min(visEnd, Math.min(deckEnd, layerEnd)));
+                    : Math.min(underEnd, Math.min(visEnd, Math.min(deckEnd, layerEnd)));
         }
 
         /** How far into a cloud deck the camera is, 0 (clear) to 1 (the deck's own end), from the displayed deck end. */

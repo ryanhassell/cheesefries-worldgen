@@ -206,6 +206,11 @@ public final class CloudStyleRouter {
         return lastCloudColor;
     }
 
+    public static LowDeck lowDeck(boolean merged) {
+        var backend = SWITCH.active();
+        return backend != null && owns() ? backend.lowDeck(merged) : LowDeck.CLEAR;
+    }
+
     /** CloudRenderer.prepare HEAD (no render pass open). Returns true when vanilla's prepare must be skipped. */
     public static boolean prepare(int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks) {
         diagPrepareCalls++;
@@ -229,6 +234,7 @@ public final class CloudStyleRouter {
         boolean drawing = probe != null || owns();
         if (drawing && camera != null) {
             try {
+                CloudPipelines.prepareNoise();
                 frame = buildFrame(color, status, range, camera, gameTime, partialTicks);
                 CloudFrameValues values = frameValues(frame);
                 lastValues = values;
@@ -561,7 +567,8 @@ public final class CloudStyleRouter {
         double ground = level == null ? 63 : level.getSeaLevel();
         double seconds = (f.gameTime() + (double) f.partialTicks()) / 20.0;
         CloudFrameValues values = CloudFrameValues.of(new CloudFrameValues.Inputs(dayTime, rain, 0, CloudFog.color(),
-                CloudFog.environmentalEnd(), f.cameraY(), ground, f.depthFar(), seconds, styleId(SWITCH.activeStyle()), 8, overcast));
+                CloudFog.environmentalEnd(), f.cameraY(), ground, f.depthFar(), seconds, styleId(SWITCH.activeStyle()), 8, overcast),
+                sampled ? org.realisticworldgen.client.AtmosphereSky.underDeckHaze() : 0);
         values.fadeEnd = (float) CloudDistanceFade.fadeEnd();
         return values;
     }

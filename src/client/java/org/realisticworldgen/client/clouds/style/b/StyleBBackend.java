@@ -24,6 +24,7 @@ import org.realisticworldgen.client.clouds.CloudFadeStats;
 import org.realisticworldgen.client.clouds.CloudOptionValues.CloudDetail;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
+import org.realisticworldgen.client.clouds.LowDeck;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.PackedFace;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
@@ -108,8 +109,13 @@ public final class StyleBBackend implements CloudBackend {
         this.worker = new CloudWorker<>(mesher, executor);
     }
 
+    private StyleAObjects.View lastView;
+
+    @Override public LowDeck lowDeck(boolean merged) { return objects.lowDeck(lastView, merged); }
+
     @Override
     public void prepare(CloudStyleRouter.Frame frame) {
+        lastView = null;
         draws = List.of();
         rims = List.of();
         if (closed || frame == null) {
@@ -187,6 +193,7 @@ public final class StyleBBackend implements CloudBackend {
                 high, fieldRange, deckRange, environment.intro(), frame.viewRotationProjection());
         List<StyleAObjects.Draw<GpuBuffer>> shells = new ArrayList<>();
         draws = objects.frame(frameView, store, gpu, shells);
+        lastView = frameView;
         if (CloudFadeStats.enabled()) {
             CloudFadeStats.maybeLog("B (puffy_voxel)", System.nanoTime(), objects.fadeTally(), objects::fadeSnapshot);
         }
@@ -284,6 +291,7 @@ public final class StyleBBackend implements CloudBackend {
         Matrix4f view = RenderSystem.getModelViewMatrixCopy();
         RenderSystem.bindDefaultUniforms(pass);
         pass.setPipeline(pipeline);
+        if (band != null) CloudPipelines.bindNoise(pass);
         pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
         pass.setIndexBuffer(indexBuffer, indices.type());
         long sent = 0;

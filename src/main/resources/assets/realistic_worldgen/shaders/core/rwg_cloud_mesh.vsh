@@ -31,6 +31,10 @@ layout(location = 3) out vec2 horizontalOffset;
 // The end of this draw's far edge in blocks (CLOUD-EDGE-FADE.md section 4), from ColorModulator.b; 1 or less (the probe's
 // (1, 1, 1, 1), a draw with no end of its own) means the frame's fade end.
 layout(location = 4) flat out float edgeEnd;
+#ifdef RWG_MOTTLE
+layout(location = 5) out vec4 noiseUv;
+layout(location = 6) flat out int underside;
+#endif
 
 const int packedX = 0xF03CC3;
 const int packedY = 0x6666F0;
@@ -73,6 +77,12 @@ void main() {
     //   + the silver lining. Style A: 0.62 * (n.L + 0.4) / 1.4 and a continuous lobe; style B (id 1): 0.4 + 0.6 n.L and a
     //   lobe quantised to 4 hard steps.
     bool styleB = TimeStyle.y > 0.5 && TimeStyle.y < 1.5;
+    #ifdef RWG_MOTTLE
+    // Absolute cell origin before drift and camera translation, shared across tile edges.
+    vec2 cloud = (ModelOffset.xz + local.xz) * TextureMat[0].x;
+    noiseUv = (cloud.xyxy / vec4(24.0, 24.0, 7.0, 7.0) + 0.5) / 256.0;
+    underside = direction == 0 && !styleB ? 1 : 0;
+    #endif
     vec3 ambientColour = direction == 1 ? AmbientTop.rgb : (direction == 0 ? AmbientBottom.rgb : AmbientSide.rgb);
     float slope = styleB ? 0.6 : 0.442857142857;
     float offset = styleB ? 0.4 : 0.177142857143;

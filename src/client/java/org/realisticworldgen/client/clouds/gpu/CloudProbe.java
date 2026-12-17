@@ -190,6 +190,7 @@ public final class CloudProbe {
             return;
         }
         pass.setPipeline(pipeline);
+        if (!rim) CloudPipelines.bindNoise(pass);
         pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
         pass.setIndexBuffer(indexBuffer, indices.type());
         for (CloudProbeScene.ProbeObject object : scene.objects()) {

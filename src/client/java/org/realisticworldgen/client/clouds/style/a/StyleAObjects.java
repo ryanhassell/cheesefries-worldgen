@@ -5,6 +5,8 @@ import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.CloudFadeStats;
 import org.realisticworldgen.client.clouds.CloudSmoothing;
 import org.realisticworldgen.client.clouds.FarStormScale;
+import org.realisticworldgen.client.clouds.LowDeck;
+import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.PackedFace;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
 import org.realisticworldgen.client.clouds.SkyTileGrid;
@@ -182,6 +184,20 @@ public final class StyleAObjects<B> {
     }
 
     private final Map<Key, Obj> objects = new LinkedHashMap<>();
+    private final LowDeck.Probe deckProbe = new LowDeck.Probe();
+
+    /** Read the GPU-resident version, without consulting the worker's mutable map or the view frustum. */
+    public LowDeck lowDeck(View view, boolean merged) {
+        if (view == null) return deckProbe.read(null, 0, 0);
+        int group = merged ? CloudSource.GROUP_MID : CloudSource.GROUP_LOW;
+        var drift = view.drift(group);
+        double x = view.camX() - drift.x(), z = view.camZ() - drift.z();
+        var tile = SkyTileGrid.tileOf(group, x, z);
+        Obj obj = objects.get(new Key(SkyTileGrid.id(tile), StyleAPart.DECK));
+        StyleAPart part = obj == null || obj.current == null ? null : obj.current.drawn;
+        if (part == null && obj != null && obj.old != null) part = obj.old.drawn;
+        return deckProbe.read(part == null ? null : part.mesh(), x, z);
+    }
     /** The game time of the last frame: a fade that starts between frames starts then. */
     private double clock;
     private long handOverFaces, handOverChanged, handOverNanos, handOverNanosMax, diffs;

@@ -5,13 +5,44 @@ import net.minecraft.server.level.ServerLevel;
 import org.realisticworldgen.planet.CaveRiverBackwaterMutationIndex;
 import org.realisticworldgen.planet.CaveRiverStages;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
-/** Per-level exact-cell registry fed by the final server LevelChunk mutation seam. */
+/** Copy on first/last registration per level. Most game block changes need only the volatile read. */
 public final class CaveRiverBackwaterMutationRegistry {
-    private static final Map<ServerLevel,CaveRiverBackwaterMutationIndex> LEVELS=Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile Map<ServerLevel,CaveRiverBackwaterMutationIndex> levels=Map.of();
     private CaveRiverBackwaterMutationRegistry() {}
-    public static CaveRiverBackwaterMutationIndex.Registration watch(ServerLevel level,Collection<CaveRiverStages.Cell> cells,Consumer<CaveRiverStages.Cell> listener){Objects.requireNonNull(level);CaveRiverBackwaterMutationIndex index;synchronized(LEVELS){index=LEVELS.computeIfAbsent(level,k->new CaveRiverBackwaterMutationIndex());}var held=index.watch(cells,listener);return ()->{held.close();synchronized(LEVELS){if(index.watchedCells()==0)LEVELS.remove(level,index);}};}
-    public static void changed(ServerLevel level,BlockPos pos){CaveRiverBackwaterMutationIndex index;synchronized(LEVELS){index=LEVELS.get(level);}if(index!=null)index.changed(new CaveRiverStages.Cell(pos.getX(),pos.getY(),pos.getZ()));}
+
+    public static boolean active(){return !levels.isEmpty();}
+
+    public static synchronized CaveRiverBackwaterMutationIndex.Registration watch(ServerLevel level,
+            Collection<CaveRiverStages.Cell> cells,Consumer<CaveRiverStages.Cell> listener) {
+        Objects.requireNonNull(level);
+        var prior=levels.get(level);
+        var index=prior==null?new CaveRiverBackwaterMutationIndex():prior;
+        var held=index.watch(cells,listener);
+        if(prior==null) {
+            var copy=new IdentityHashMap<>(levels);
+            copy.put(level,index);
+            levels=copy;
+        }
+        return ()->{
+            synchronized(CaveRiverBackwaterMutationRegistry.class) {
+                held.close();
+                if(index.watchedCells()==0&&levels.get(level)==index) {
+                    var copy=new IdentityHashMap<>(levels);
+                    copy.remove(level);
+                    levels=copy;
+                }
+            }
+        };
+    }
+
+    public static void changed(ServerLevel level,BlockPos pos) {
+        var index=levels.get(level);
+        if(index!=null)index.changed(new CaveRiverStages.Cell(pos.getX(),pos.getY(),pos.getZ()));
+    }
 }

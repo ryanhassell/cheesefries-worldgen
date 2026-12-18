@@ -16,7 +16,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CaveRiverBackwaterMutationMixin {
     @Inject(method="setBlockState",at=@At("RETURN"))
     private void realisticWorldgen$backwaterMutation(BlockPos pos,BlockState state,int flags,CallbackInfoReturnable<BlockState> result){
-        var before=result.getReturnValue();if(before==null||before==state||before.equals(state)||CaveRiverBackwaterLevelAccess.internalWriteInProgress())return;
-        var chunk=(LevelChunk)(Object)this;if(chunk.getLevel() instanceof ServerLevel level&&level.hasChunk(Math.floorDiv(pos.getX(),16),Math.floorDiv(pos.getZ(),16)))CaveRiverBackwaterMutationRegistry.changed(level,pos);
+        if(!CaveRiverBackwaterMutationRegistry.active())return;
+        var before=result.getReturnValue();
+        if(before==null||before.equals(state))return;
+        var chunk=(LevelChunk)(Object)this;
+        if(chunk.getLevel() instanceof ServerLevel level
+                &&!CaveRiverBackwaterLevelAccess.consumeWrite(level,pos,state))
+            CaveRiverBackwaterMutationRegistry.changed(level,pos);
     }
 }

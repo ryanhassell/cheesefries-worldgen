@@ -122,6 +122,7 @@ public final class RealisticWorldgen implements ModInitializer {
         SlotCanyonFlood.register();
         DryWashFlood.register();
         CaveRiverFloodService.register();
+        CaveRiverBackwaterCoordinator.register();
         IceCaveChill.register();
         // R269. The air over a limnic lake's gas ground, which takes a player's breath and nothing else.
         LimnicGas.register();

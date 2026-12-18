@@ -178,11 +178,6 @@ public final class DryWashFlood {
         return isWash(model,desert,bx,bz);
     }
 
-    /** A wash follows its heightmap gradient; river reaches no longer supply a separate dry-bed flood route. */
-    static double[] flowOver(PlanetModel model,int bx,int bz,java.util.function.Supplier<double[]> gradient) {
-        return gradient.get();
-    }
-
     /** The cheap gate of a pass: stony desert within two cells. */
     static boolean mayFlood(PlanetModel model,StonyDesert desert,double bx,double bz) {
         return desert.reaches(bx,bz);
@@ -198,7 +193,7 @@ public final class DryWashFlood {
                 if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) continue;
                 var model=generator.model();
                 var desert=StonyDesert.of(model);
-                // The gate: stony desert within two cells, or a dry river within one. A planet's other million columns cost nothing.
+                // The gate: stony desert within two cells. A planet's other million columns cost nothing.
                 if(!mayFlood(model,desert,player.getBlockX(),player.getBlockZ())) continue;
                 pass(level,model,desert,player,tick);
             }
@@ -245,7 +240,7 @@ public final class DryWashFlood {
             if(lv<DryWashSurge.SHALLOWEST||!level.hasChunk(bx>>4,bz>>4)) continue;
             boolean exempt=living.isSpectator()||living instanceof ServerPlayer p&&(p.getAbilities().flying||p.isCreative());
             double floor=floorY(level,bx,bz);
-            double[] flow=flowOver(model,bx,bz,()->DryWashSurge.downhill((x,z)->heightAt(level,(int)x,(int)z),bx,bz));
+            double[] flow=DryWashSurge.downhill((x,z)->heightAt(level,(int)x,(int)z),bx,bz);
             var push=DryWashSurge.carry(floods(model,desert,bx,bz),exempt,floor+lv,living.getY(),lv,flow);
             if(push==null) continue;
             FloodEffects.carry(living,FloodEffects.along(push[0],push[1],1,0),false);

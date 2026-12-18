@@ -10,7 +10,8 @@ import java.util.function.Predicate;
  *  so nothing changes until a binding is installed; P3-3 binds it to the per-level saved toggle behind
  *  {@code /planet hydrology set rwgFlashFloods} (the game rule is opt-in, -Drwg.hydrology.gamerule=true, because registering
  *  it writes a key into every world's game_rules). Off keeps the roar
- *  and the spray and removes the push and the drowning: both slot canyons and dry washes ask here. */
+ *  and the spray and removes the push and the drowning: slot canyons, dry washes and cave rivers ask here.
+ *  A sealed cave basin withdraws its own water when the level rule is off. */
 public final class FloodToggles {
     private FloodToggles() {}
 

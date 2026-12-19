@@ -121,7 +121,8 @@ public final class BirdEggs {
         /** The Adelie penguin: white going to cream, on a scrape of stolen pebbles. The entity is the Adelie's id
          *  ({@code PenguinContent.ADELIE_PENGUIN}: "adelie_penguin"); the emperor's carried egg is on no block. */
         PENGUIN("penguin",0xE9E4D2,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,24,1.0F,"adelie_penguin"),
-        ROCK_DOVE("rock_dove",0xF4F2EC,Marking.PLAIN,BirdNestBlock.Kind.LEDGE,Young.NESTLINGS,40,1.0F,null);
+        ROCK_DOVE("rock_dove",0xF4F2EC,Marking.PLAIN,BirdNestBlock.Kind.LEDGE,Young.NESTLINGS,40,1.0F,null),
+        MALEO("maleo",0xE3A879,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,8,1.05F,null);
 
         private final String name,entity;
         private final int shell,localCap;
@@ -180,6 +181,10 @@ public final class BirdEggs {
     public static ItemStack egg(Species species) {
         var stack=new ItemStack(BirdContent.BIRD_EGG);
         stack.set(SPECIES,species);
+        if(species==Species.MALEO) {
+            stack.set(DataComponents.FOOD,new net.minecraft.world.food.FoodProperties.Builder().nutrition(6).saturationModifier(.5F).build());
+            stack.set(DataComponents.CONSUMABLE,net.minecraft.world.item.component.Consumables.DEFAULT_FOOD);
+        }
         stack.set(DataComponents.ITEM_NAME,Component.translatable(species.translationKey()));
         return stack;
     }

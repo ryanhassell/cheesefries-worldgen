@@ -1184,5 +1184,6 @@
   "subtitles.realistic_worldgen.mob.emperor_penguin.alarm": "Emperor penguin warns",
   "subtitles.realistic_worldgen.mob.emperor_penguin.chick.peep": "Emperor chick whistles",
   "subtitles.realistic_worldgen.mob.emperor_penguin.hurt": "Emperor penguin cries out",
-  "subtitles.realistic_worldgen.mob.emperor_penguin.death": "Emperor penguin dies"
+  "subtitles.realistic_worldgen.mob.emperor_penguin.death": "Emperor penguin dies",
+  "item.realistic_worldgen.bird_egg.maleo": "Maleo Egg"
 }

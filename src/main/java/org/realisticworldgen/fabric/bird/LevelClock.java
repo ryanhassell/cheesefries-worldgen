@@ -55,6 +55,11 @@ public final class LevelClock {
         return BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
     }
 
+    /** A buried clutch supplies its own soil state and exit point. */
+    public static EggClock.Result tickBuried(ServerLevel level,BlockPos pos,RandomSource random,EggClock.Site site) {
+        return EggClock.tick(new LevelEnv(level,pos,random,site.species()),site);
+    }
+
     /** One random tick of a nest block. Other nest blocks (hollow, burrow, wall cup) add their own site here. */
     public static void tick(ServerLevel level,BlockPos pos,BlockState state,RandomSource random) {
         if(!state.is(BirdContent.BIRD_NEST)) return;

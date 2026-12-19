@@ -1,0 +1,91 @@
+@art 1
+@name spring_boils
+@kind tile
+@size 32x32
+@palette-limit 6-8
+@style Warm wet sand with small gravel spring vents
+
+[palette base]
+h = ece9c8 sand.flash
+l = e4dcb3 sand.lit
+s = dbd0a5 sand.body
+w = d5c496 sand.mid
+g = cdb787 sand.low
+t = 98908f stone.lit
+p = 7a7370 stone.edge
+d = 695f5e stone.deep
+
+[palette shore : base]
+g = d1bb8d sand.low
+
+[plain 16x16 @ 0,0]
+swslsswwsssllsws
+wssllsswsllhswww
+ssswslssswllswws
+llswgwslswssslsl
+lhlswwsltswwssll
+slsssslssswgwsss
+sswwsllsslswwsws
+swwgssswslhsllss
+swwllswwsllsssww
+llsslhswswwtswgs
+ssswslsswgswlwws
+sgwwsslsssllsssl
+swssllswwslhslsw
+ssltslswgwswslls
+wslsswwwssslssws
+wswwsslssllsswgs
+
+[left 16x16 @ 16,0]
+llswwssslsswwssl
+slssgwwllswsllss
+swwsswslhssslssw
+wwsllssslwwsswgs
+ssswwsswsswslwws
+slwdpswgwsllhssl
+sssptlwwssllssws
+wsslhlwsllssswgs
+swsswsslhswwswws
+llsswssllswgssll
+slsswllsslswslls
+wwsllhswwsltwwss
+gwsslswwgswslsww
+sswswwslwsssllsw
+llswwssllwwsssls
+shlslswwssgwslls
+
+[right 16x16 @ 0,16]
+ssllsswswwsllswg
+wssswllssllhswss
+swwsllsswsllssll
+lsswshswgsswwslh
+llsswwsswslwwssl
+wsltslssllsssgws
+gwwssllsswwllsws
+wssllswsgwslhlls
+ssslhswwslllswss
+llswswssslswwsss
+sswwggslsswddwss
+wsslswwslssptpls
+ssllssgwwsslhlss
+slhsswwslsswgsll
+sslwsllshlswwssl
+wwssslswssllswsw
+
+[pinholes 16x16 @ 16,16]
+slssgwsllsswwsll
+swwssllswswgwwsl
+gwsllhsswsswslss
+sswslssgwslllhss
+llsswwssllhppslw
+slhslwswwslgwsss
+ssllssgwssswllsw
+wsswswwssllsswwg
+sslssllswshlswws
+llhllsswgswslsls
+slpwsssllswwsgws
+stgwsllhsswswwss
+wwwslssslwwsllsh
+sgwswwsllsgwssll
+sllswswhlssllsww
+llsswslswswwssgs

@@ -759,7 +759,7 @@ public final class SurfaceSnowProjectionService {
     private static BlockPos surfaceCandidate(ServerLevel level,PowderSnowLayerSavedData powder,long fingerprint,int x,int z) {
         if(DEBUG_CHUNK_SOURCE&&!net.minecraft.server.level.ServerChunkCache.class.isInstance(level.getChunkSource()))
             throw new IllegalStateException("Unexpected snow height source "+level.getChunkSource().getClass());
-        int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+        int y=Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
         // Heightmaps point above full blocks but may point at replaceable plants or the top of generated snow.
         var candidate=new BlockPos(x,y,z);var owner=powder.ownerBase(fingerprint,candidate.asLong());
         if(owner.isEmpty())owner=powder.ownerBase(fingerprint,candidate.below().asLong());

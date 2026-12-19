@@ -346,7 +346,7 @@ public final class AtmosphereWeatherAdapter {
     private static double ground(ServerLevel level, double x, double z) {
         int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
         if (!level.hasChunk(bx >> 4, bz >> 4)) return Double.NaN;
-        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+        return Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
     }
 
     // ---- per block ------------------------------------------------------------------------------------------------------

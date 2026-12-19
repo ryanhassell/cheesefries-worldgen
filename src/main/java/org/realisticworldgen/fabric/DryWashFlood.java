@@ -264,7 +264,7 @@ public final class DryWashFlood {
      *  gradient rule). */
     static double heightAt(ServerLevel level,int x,int z) {
         if(!level.hasChunk(x>>4,z>>4)) return Double.NaN;
-        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+        return Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
     }
     private static double floorY(ServerLevel level,int x,int z) {
         double h=heightAt(level,x,z);

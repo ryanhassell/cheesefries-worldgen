@@ -59,7 +59,7 @@ public final class SandSupply {
             var biome = level.getUncachedNoiseBiome(bx >> 2, y >> 2, bz >> 2);
             if (biome.unwrapKey().map(k -> biomeSupplies(k.identifier().toString())).orElse(false)) return true;
             if (level.hasChunkAt(new BlockPos(bx, y, bz))) {
-                int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, bx, bz) - 1;
+                int top = Heights.top(level,Heightmap.Types.WORLD_SURFACE, bx, bz);
                 return blockSupplies(level.getBlockState(new BlockPos(bx, top, bz)));
             }
             return false;

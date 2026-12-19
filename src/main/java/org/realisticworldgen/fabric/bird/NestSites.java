@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.bird;
 
+import org.realisticworldgen.fabric.Heights;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -352,7 +354,7 @@ public final class NestSites {
             for(int dx=-15;dx<=15;dx+=5) for(int dz=-15;dz<=15;dz+=5) {
                 int x=p.getX()+dx,z=p.getZ()+dz;
                 if(!level.hasChunkAt(m.set(x,p.getY(),z))) continue;
-                int top=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,x,z);
+                int top=Heights.free(level,net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,x,z);
                 for(int y=top;y>=top-1;y--) {
                     m.set(x,y,z);
                     if(source.bloom(level.getBlockState(m),m)) return true;

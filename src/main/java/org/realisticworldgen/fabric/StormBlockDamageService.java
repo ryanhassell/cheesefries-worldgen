@@ -225,7 +225,7 @@ public final class StormBlockDamageService {
         final StormDamageEngine.DamageColumn col = new StormDamageEngine.DamageColumn() {
             @Override
             public int topY() {
-                return cur[0].getHeight(Heightmap.Types.WORLD_SURFACE, cx[0], cx[1]) - 1;
+                return Heights.top(cur[0],Heightmap.Types.WORLD_SURFACE, cx[0], cx[1]);
             }
 
             @Override
@@ -336,7 +336,7 @@ public final class StormBlockDamageService {
 
     private static void tryBreak(ServerLevel level, State st, LevelChunk c, int x, int z, StormDamageEngine.Shot shot,
                                  double wind, int dmg) {
-        int top = c.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+        int top = Heights.top(c,Heightmap.Types.WORLD_SURFACE, x, z);
         for (int y = top; y >= Math.max(level.getMinY(), top - StormDamagePolicy.BREAK_DEPTH); y--) {
             BlockPos pos = st.pos.set(x, y, z);
             BlockState s = c.getBlockState(pos);

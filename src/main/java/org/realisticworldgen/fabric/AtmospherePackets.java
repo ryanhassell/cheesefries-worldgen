@@ -236,7 +236,7 @@ public final class AtmospherePackets {
     private static WindowCodec.Point point(ServerLevel level, AtmosphereService.AtmosphereSnapshot s,
                                            WeatherSampler.Surface surface, ServerPlayer player, WindowCodec.Clock clock) {
         double x = player.getX(), y = player.getY(), z = player.getZ();
-        double ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
+        double ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
         WeatherSample sample = WeatherSampler.sample(s.frameA(), s.frameB(), x, y, z, ground, clock.targetWeatherTick(),
                 surface, null);
         double heading = Math.atan2(sample.windZ, sample.windX);

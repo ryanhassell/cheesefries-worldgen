@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.mob;
 
+import org.realisticworldgen.fabric.Heights;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -2298,7 +2300,7 @@ public final class MobSpawns {
         var distance=new int[heights.length];
         int i=0;
         for(int d:DUNE_PROBES) for(int[] o:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
-            heights[i]=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,pos.getX()+o[0]*d,pos.getZ()+o[1]*d);
+            heights[i]=Heights.free(level,net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,pos.getX()+o[0]*d,pos.getZ()+o[1]*d);
             distance[i++]=d;
         }
         return dune(true,true,steepest(pos.getY(),heights,distance));

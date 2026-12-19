@@ -191,7 +191,7 @@ public final class PlanetCommands {
         var model=generator.model();var clock=WeatherClockService.observe(level);
         var at=source.getPosition();int cell=model.grid.cellAt(at.x,at.z);
         var snapshot=AtmosphereService.snapshot(level);
-        double ground=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+        double ground=Heights.free(level,net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 (int)Math.floor(at.x),(int)Math.floor(at.z));
         var sample=AtmosphereWeatherAdapter.sampleAt(snapshot,at.x,at.y,at.z,ground,clock.targetWeatherTick(),
                 AtmosphereWeatherAdapter.surface(model));

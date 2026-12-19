@@ -32,7 +32,7 @@ final class SurfaceDewEffects {
             int x=(int)Math.floor(player.getX())+(int)Math.floor(Noise.unit(key)*17)-8;
             int z=(int)Math.floor(player.getZ())+(int)Math.floor(Noise.unit(key^0x632be59bd9b4e019L)*17)-8;
             if(!level.hasChunk(x>>4,z>>4))continue;
-            int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z)-1;
+            int y=Heights.top(level,Heightmap.Types.MOTION_BLOCKING,x,z);
             var pos=new BlockPos(x,y,z);var surface=level.getBlockState(pos);
             if(!suitable(surface))continue;
             level.sendParticles(ParticleTypes.FALLING_WATER,x+.5,y+1.06,z+.5,1,.08,.02,.08,.005);
@@ -63,7 +63,7 @@ final class SurfaceDewEffects {
         int z=(int)Math.floor(player.getZ())+(int)Math.floor(Noise.unit(key^0x85157af5d66d8415L)*17)-8;
         boolean loaded=level.hasChunk(x>>4,z>>4);
         if(!loaded||SurfaceFrostLifecycle.decide(false,frostPotential)!=SurfaceFrostLifecycle.Action.GROW)return;
-        int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
+        int y=Heights.free(level,Heightmap.Types.MOTION_BLOCKING,x,z);
         var pos=new BlockPos(x,y,z);var existing=level.getBlockState(pos);
         var support=level.getBlockState(pos.below());
         boolean supported=suitable(support)&&support.isFaceSturdy(level,pos.below(),Direction.UP);

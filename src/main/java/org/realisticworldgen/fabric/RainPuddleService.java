@@ -75,7 +75,7 @@ public final class RainPuddleService {
     private static void tryWet(ServerLevel level,PlanetChunkGenerator generator,RainPuddleSavedData data,
                                WeatherClockService.Advance clock,int x,int z,long now) {
         if(!level.hasChunk(x>>4,z>>4))return;
-        int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);var pos=new BlockPos(x,y,z);
+        int y=Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);var pos=new BlockPos(x,y,z);
         if(!level.hasChunkAt(pos))return;
         var observed=level.getBlockState(pos);boolean open=observed.isAir();
         var vegetation=open?null:PuddleloggedVegetationBlock.capture(level,pos);

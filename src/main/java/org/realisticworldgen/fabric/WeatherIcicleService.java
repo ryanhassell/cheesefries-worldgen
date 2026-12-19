@@ -147,7 +147,7 @@ public final class WeatherIcicleService {
     static BlockPos topLipPosition(LevelChunk chunk,int sequence) {
         if(chunk==null||sequence<0||sequence>255)throw new IllegalArgumentException("invalid top-lip scan");
         int local=LoadedSnowChunkScheduler.permutedLocalIndex(chunk.getPos().pack(),0,sequence);
-        int x=local&15,z=local>>>4,y=topOccupiedY(chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z));
+        int x=local&15,z=local>>>4,y=topOccupiedY(Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,x,z));
         if(y<=chunk.getMinY()+1||y>chunk.getMaxY())return null;
         return new BlockPos(chunk.getPos().getMinBlockX()+x,y,chunk.getPos().getMinBlockZ()+z);
     }
@@ -157,7 +157,7 @@ public final class WeatherIcicleService {
         if(chunk==null||scan<0)throw new IllegalArgumentException("invalid icicle scan");
         long pass=scan>>>8;int sequence=(int)scan&255;
         int local=LoadedSnowChunkScheduler.permutedLocalIndex(chunk.getPos().pack(),0,sequence);
-        int x=local&15,z=local>>>4,top=topOccupiedY(chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z));
+        int x=local&15,z=local>>>4,top=topOccupiedY(Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,x,z));
         int depth=depthFor(chunk.getPos().pack(),local,pass);
         int y=top-depth;if(y<=chunk.getMinY()+1||y>chunk.getMaxY())return null;
         return new BlockPos(chunk.getPos().getMinBlockX()+x,y,chunk.getPos().getMinBlockZ()+z);

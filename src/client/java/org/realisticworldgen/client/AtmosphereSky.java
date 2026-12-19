@@ -1,5 +1,7 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.fabric.Heights;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
@@ -36,7 +38,7 @@ public final class AtmosphereSky {
     /** Exposure belongs to the individual block, even for two neighbours in the same weather column. */
     public static Biome.Precipitation precipitationAt(ClientLevel level, BlockPos pos) {
         if (!AtmosphereView.ready() || !level.canHaveWeather() || !level.canSeeSky(pos)
-                || level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getY() > pos.getY()) {
+                || Heights.free(level,Heightmap.Types.MOTION_BLOCKING,pos.getX(),pos.getZ()) > pos.getY()) {
             return Biome.Precipitation.NONE;
         }
         AtmosphereNow now = AtmosphereView.player();
@@ -49,7 +51,7 @@ public final class AtmosphereSky {
                     now.introRamp() * now.staleFactor()));
         }
         return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, (x, z) -> {
-            int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            int ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             return AtmosphereView.sampleAt(x, ground + 1, z, ground, 0, SCRATCH);
         });
     }

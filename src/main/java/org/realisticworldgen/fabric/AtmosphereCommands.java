@@ -242,7 +242,7 @@ public final class AtmosphereCommands {
                     || !(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator gen)) return null;
             int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
             double ground = groundOrUnknown(level.getChunkSource().getChunkNow(bx >> 4, bz >> 4) != null,
-                    () -> level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz));
+                    () -> Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz));
             return WeatherSampler.sample(snap.frameA(), snap.frameB(), x, y, z, ground, snap.targetWeatherTick(),
                     WeatherSampler.surfaceOf(gen.model()), null);
         } catch (RuntimeException e) {

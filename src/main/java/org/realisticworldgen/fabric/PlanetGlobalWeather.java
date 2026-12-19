@@ -59,7 +59,7 @@ public final class PlanetGlobalWeather {
     /** Whether the sky reaches a column: sky light and the motion-blocking heightmap agree with vanilla's own
      *  precipitationAt. Glass and bars let light through but still block motion, so a greenhouse is roofed. */
     static boolean open(ServerLevel level,BlockPos pos) {
-        return level.canSeeSky(pos)&&level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING,pos).getY()<=pos.getY();
+        return level.canSeeSky(pos)&&Heights.free(level,Heightmap.Types.MOTION_BLOCKING,pos.getX(),pos.getZ())<=pos.getY();
     }
 
     static Biome.Precipitation exposed(boolean canSeeSky,Supplier<Biome.Precipitation> local) {

@@ -308,8 +308,8 @@ final class SurfaceWeatherThawService {
             }
         for(int dz=0;dz<16;dz++)for(int dx=0;dx<16;dx++) {
             int x=(cx<<4)+dx,z=(cz<<4)+dz;
-            int floor=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
-            int exposed=level.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
+            int floor=Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+            int exposed=Heights.free(level,Heightmap.Types.WORLD_SURFACE,x,z);
             int cell=model.grid.cellAt(x,z);
             for(int at:coverHeights(floor,exposed)) {
                 var pos=new BlockPos(x,at,z);var state=level.getBlockState(pos);

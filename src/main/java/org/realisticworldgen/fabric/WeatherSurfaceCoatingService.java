@@ -104,12 +104,12 @@ public final class WeatherSurfaceCoatingService {
             while(probes<TOP_PROBES_PER_PASS) {
                 int local=Math.floorMod(cursor.topColumn++,256);
                 int x=chunk.getPos().getMinBlockX()+(local&15),z=chunk.getPos().getMinBlockZ()+(local>>>4);
-                int y=topOccupiedY(chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,local&15,local>>>4));
+                int y=topOccupiedY(Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING,local&15,local>>>4));
                 visit(level,chunk,new BlockPos(x,y,z),batch,history,source,cell,now,sample,surfaceC);probes++;
             }
             for(int local=0;local<256&&probes<TOP_PROBES_PER_PASS+ENVELOPE_PROBES_PER_PASS;local++,probes++) {
                 int x=chunk.getPos().getMinBlockX()+(local&15),z=chunk.getPos().getMinBlockZ()+(local>>>4);
-                int top=topOccupiedY(chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,local&15,local>>>4));
+                int top=topOccupiedY(Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING,local&15,local>>>4));
                 int lower=lowestLoadedNeighborHeight(level,x,z,top);
                 int y=terrainEnvelopeY(top,lower,cursor.envelopePass);
                 visit(level,chunk,new BlockPos(x,y,z),batch,history,source,cell,now,sample,surfaceC);
@@ -213,7 +213,7 @@ public final class WeatherSurfaceCoatingService {
         for(var direction:Direction.Plane.HORIZONTAL) {
             int sampleX=x+direction.getStepX(),sampleZ=z+direction.getStepZ();
             var neighbor=level.getChunkSource().getChunkNow(sampleX>>4,sampleZ>>4);if(neighbor==null)continue;
-            lowest=Math.min(lowest,topOccupiedY(neighbor.getHeight(Heightmap.Types.MOTION_BLOCKING,sampleX&15,sampleZ&15)));
+            lowest=Math.min(lowest,topOccupiedY(Heights.top(neighbor,Heightmap.Types.MOTION_BLOCKING,sampleX&15,sampleZ&15)));
         }
         return lowest;
     }

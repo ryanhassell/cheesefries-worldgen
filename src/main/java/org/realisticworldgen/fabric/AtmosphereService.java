@@ -344,7 +344,7 @@ public final class AtmosphereService {
             AtmosphereSnapshot s = snapshot(level);
             if (s == null || s.frameA() == null || s.frameB() == null) return AtmosphereReadout.notRunning(status(level));
             long tick = s.targetWeatherTick();
-            double ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+            double ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                     (int) Math.floor(x), (int) Math.floor(z));
             WeatherSample sample = WeatherSampler.sample(s.frameA(), s.frameB(), x, y, z, ground, tick,
                     WeatherSampler.surfaceOf(model), null);

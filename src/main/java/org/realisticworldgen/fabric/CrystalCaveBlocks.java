@@ -40,7 +40,16 @@ final class CrystalCaveBlocks {
                     case SHELL -> !old.getFluidState().isEmpty()||old.is(BlockTags.BASE_STONE_OVERWORLD)?host(chamber,rock,x,y,z):null;
                     case ROCK -> host(chamber,rock,x,y,z);
                     case SELENITE_X,SELENITE_Y,SELENITE_Z -> selenite(code);
-                    default -> cluster(code);
+                    default -> {
+                        var bloom=cluster(code);
+                        // A few wall clusters grow as fibrous flowers. Reuse the chamber's
+                        // reserved rock supports, keeping the passage and crystal axes intact.
+                        var facing=bloom.getValue(SeleniteClusterBlock.FACING);
+                        if(facing.getAxis().isHorizontal()&&org.realisticworldgen.planet.Noise.unit(
+                                chamber.seed^x*0x9E3779B97F4A7C15L^y*0xC2B2AE3D27D4EB4FL^z*0x165667B19E3779F9L)<.125)
+                            yield WorldgenContent.GYPSUM_FLOWER.defaultBlockState().setValue(GypsumFlowerBlock.FACING,facing);
+                        yield bloom;
+                    }
                 };
                 if(laid!=null&&laid!=old) {store.set(x,y,z,laid);written++;}
             }

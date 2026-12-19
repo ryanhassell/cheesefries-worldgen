@@ -104,7 +104,6 @@ public final class RealisticWorldgen implements ModInitializer {
         IceSheetService.register(WorldgenContent.ICE_SHEET);
         WeatherLoggedCoverService.register();
         WeatherSurfaceCoatingService.register();
-        WeatherIcicleService.register();
         WeatherLoggedCoverItems.register();
         WeatherLoggedCoverBreaks.register();
         AeolianDustLiveService.register();
@@ -123,7 +122,6 @@ public final class RealisticWorldgen implements ModInitializer {
         DryWashFlood.register();
         CaveRiverFloodService.register();
         CaveRiverBackwaterCoordinator.register();
-        IceCaveChill.register();
         // R269. The air over a limnic lake's gas ground, which takes a player's breath and nothing else.
         LimnicGas.register();
         // VOLCANOES-V2 2.16. Volcanic gas takes the same breath, through the same rule.

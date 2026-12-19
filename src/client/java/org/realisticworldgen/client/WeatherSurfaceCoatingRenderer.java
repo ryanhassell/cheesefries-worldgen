@@ -33,7 +33,7 @@ public final class WeatherSurfaceCoatingRenderer {
     private static final int MAX_FACES=32_768,MAX_ENTRY_BUILDS_PER_FRAME=64,MAX_ENTRY_BUILDS_PER_CHUNK=64,
             MAX_FAR_ENTRY_BUILDS_PER_FRAME=64,MAX_FAR_NEIGHBOR_CHECKS_PER_FRAME=256,
             MAX_CHUNK_DISCOVERIES_PER_FRAME=256,EXACT_RADIUS_BLOCKS=96;
-    private static final Identifier FROST=Identifier.fromNamespaceAndPath("realistic_worldgen","block/hoar_frost");
+    private static final Identifier FROST=Identifier.fromNamespaceAndPath("realistic_worldgen","block/surface_frost");
     private static final Identifier GLAZE=Identifier.withDefaultNamespace("block/ice");
     private static final Map<Long,CachedChunk> CACHE=new HashMap<>();
     private static final Map<Long,FarBuild> FAR_CACHE=new HashMap<>();

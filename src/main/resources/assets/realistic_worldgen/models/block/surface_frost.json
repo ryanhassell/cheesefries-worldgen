@@ -2,8 +2,8 @@
   "render_type": "minecraft:cutout",
   "ambientocclusion": false,
   "textures": {
-    "particle": "realistic_worldgen:block/hoar_frost",
-    "frost": "realistic_worldgen:block/hoar_frost"
+    "particle": "realistic_worldgen:block/surface_frost",
+    "frost": "realistic_worldgen:block/surface_frost"
   },
   "elements": [
     {

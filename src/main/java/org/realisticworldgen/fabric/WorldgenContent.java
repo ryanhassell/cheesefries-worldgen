@@ -218,19 +218,7 @@ public final class WorldgenContent {
     /** R384. The salar's biome, for the client's own mirror over its film. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> SALAR_BIOME=ResourceKey.create(Registries.BIOME,id("salar"));
 
-    /** R210. An icicle segment ({@link IcicleBlock}, a speleothem): clear ice, hanging from a roof, an overhang or a frozen
-     *  fall's lip, or standing under one. Offset in the column as pointed dripstone is, so a fringe is never a row, and
-     *  forced solid as pointed dripstone is, since its shape moves with the offset and no fluid should wash it away. */
-    public static final IcicleBlock ICICLE=new IcicleBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("icicle")))
-            .mapColor(MapColor.ICE).sound(SoundType.GLASS).strength(.3F).friction(.98F).noOcclusion().randomTicks()
-            .dynamicShape().offsetType(BlockBehaviour.OffsetType.XZ).forceSolidOn()
-            .isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never).isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false)
-            .pushReaction(PushReaction.POPPED));
-    /** R210. Hoar frost ({@link HoarFrostBlock}): a skin of ice crystals on cold rock, face by face. */
-    public static final HoarFrostBlock HOAR_FROST=new HoarFrostBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("hoar_frost")))
-            .mapColor(MapColor.SNOW).sound(SoundType.POWDER_SNOW).replaceable().noCollision().strength(.1F).noOcclusion().randomTicks()
-            .pushReaction(PushReaction.POPPED));
-    /** Weather-owned surface frost, deliberately distinct from cave-authored {@link #HOAR_FROST}. */
+    /** Weather-owned surface frost. */
     public static final SurfaceFrostBlock SURFACE_FROST=new SurfaceFrostBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("surface_frost")))
             .mapColor(MapColor.SNOW).sound(SoundType.POWDER_SNOW).replaceable().noCollision().strength(.05F).noOcclusion().randomTicks()
@@ -286,8 +274,6 @@ public final class WorldgenContent {
     public static final SurfaceFloodWaterBlock SURFACE_FLOOD_WATER=new SurfaceFloodWaterBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("surface_flood_water"))).mapColor(MapColor.WATER)
             .noCollision().noOcclusion().strength(100F,3_600_000F).pushReaction(PushReaction.IMMOVEABLE));
-    /** R210. The ice caves' biome, for what has to know an ice cave from its biome rather than from the model. */
-    public static final ResourceKey<net.minecraft.world.level.biome.Biome> ICE_CAVES_BIOME=ResourceKey.create(Registries.BIOME,id("ice_caves"));
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> MERCURY_CAVES_BIOME=ResourceKey.create(Registries.BIOME,id("mercury_caves"));
     /** R211. A lavacicle ({@link LavacicleBlock}): a drip of remelted basaltic glaze hanging from a lava tube's roof, or the drip
      *  cone standing under one. Brittle glass, so it breaks fast, but a pickaxe keeps it. */
@@ -677,8 +663,6 @@ public final class WorldgenContent {
         var anthoditeTuft=registerBlockItem("anthodite_tuft",ANTHODITE_TUFT);
         var gypsumBlade=registerBlockItem("gypsum_blade",GYPSUM_BLADE);
         var helictite=registerBlockItem("helictite",HELICTITE);
-        var icicle=registerBlockItem("icicle",ICICLE);
-        var hoarFrost=registerBlockItem("hoar_frost",HOAR_FROST);
         Registry.register(BuiltInRegistries.BLOCK,id("surface_frost"),SURFACE_FROST);
         Registry.register(BuiltInRegistries.BLOCK,id("surface_snow"),SURFACE_SNOW);
         Registry.register(BuiltInRegistries.BLOCK,id("powder_snow_layer"),POWDER_SNOW_LAYER);
@@ -827,9 +811,9 @@ public final class WorldgenContent {
                 registerBlockItem("gypsum_sand",GYPSUM_SAND));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(PEAT_BRICK));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
-            entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(frozenPeat);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(gypsumFlower);entries.accept(icicle);entries.accept(hoarFrost);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
-            entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(icicle);entries.accept(hoarFrost);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
-            entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(greyMud);entries.accept(driedMud);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(icicle);entries.accept(hoarFrost);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
+            entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(frozenPeat);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(gypsumFlower);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
+            entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
+            entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(greyMud);entries.accept(driedMud);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
             entries.accept(sulfide);entries.accept(sulfideVent);entries.accept(tubeWorms);entries.accept(musselBed);entries.accept(mussels);
             entries.accept(bandedObsidian);entries.accept(pumice);
             entries.accept(peat);entries.accept(sphagnum);entries.accept(redSphagnum);entries.accept(cottonGrass);entries.accept(suspiciousPeat);

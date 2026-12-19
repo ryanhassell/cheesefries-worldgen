@@ -97,7 +97,7 @@ final class BearDenDressing {
         }
         return true;
     }
-    /** The walk guard of every COLLIDING piece hung from the roof (a stalactite, an icicle): at least four open cells under it, so the three the bear needs stay clear. */
+    /** The walk guard of every COLLIDING piece hung from the roof (a stalactite): at least four open cells under it, so the three the bear needs stay clear. */
     private boolean tallUnder(int x,int y,int z) {
         for(int k=1;k<=4;k++) if(!open(den.code(x,y-k,z))) return false;
         return true;
@@ -685,10 +685,10 @@ final class BearDenDressing {
 
     private static BlockState snow(int layers) {return Blocks.SNOW.defaultBlockState().setValue(BlockStateProperties.LAYERS,Math.max(1,Math.min(8,layers)));}
     private static BlockState stalagmite() {
-        return Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(IcicleBlock.TIP_DIRECTION,Direction.UP).setValue(IcicleBlock.THICKNESS,SpeleothemThickness.TIP);
+        return Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(net.minecraft.world.level.block.SpeleothemBlock.TIP_DIRECTION,Direction.UP).setValue(net.minecraft.world.level.block.SpeleothemBlock.THICKNESS,SpeleothemThickness.TIP);
     }
     private static BlockState stalactite() {
-        return Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(IcicleBlock.TIP_DIRECTION,Direction.DOWN).setValue(IcicleBlock.THICKNESS,SpeleothemThickness.TIP);
+        return Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(net.minecraft.world.level.block.SpeleothemBlock.TIP_DIRECTION,Direction.DOWN).setValue(net.minecraft.world.level.block.SpeleothemBlock.THICKNESS,SpeleothemThickness.TIP);
     }
 
     private void ceiling(int x,int y,int z,Part part,Zone zone,int ground,Code[] codes,int idx) {
@@ -696,7 +696,7 @@ final class BearDenDressing {
         double r=u(5,x,y,z);
         switch(zone) {
             case ROOT -> {if(roof<=8&&r<.30) {decal(x,y,z,Blocks.HANGING_ROOTS.defaultBlockState(),Deco.ROOT_HALL);return;}}
-            case FROST -> {if(r<.14&&tallUnder(x,y,z)) {decal(x,y,z,IceCaveBlocks.icicle(Direction.DOWN,SpeleothemThickness.TIP),Deco.FROST);return;}}
+            case FROST -> {}
             case STILL -> {if(r<.05&&tallUnder(x,y,z)) {decal(x,y,z,stalactite(),Deco.STILL);return;}}
             case DRIPSTONE -> {if(r<.12&&tallUnder(x,y,z)) {decal(x,y,z,stalactite(),Deco.DRIPSTONE);return;}}
             default -> {}

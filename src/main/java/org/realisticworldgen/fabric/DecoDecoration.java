@@ -94,7 +94,7 @@ final class DecoDecoration {
     /** Snow, powder snow, ice, and the mod's own sheets of snow, frost and ice: a litter is never laid on or under one. */
     static boolean snowLike(BlockState state) {
         return state.is(BlockTags.SNOW)||state.is(BlockTags.ICE)||state.is(WorldgenContent.SURFACE_SNOW)||state.is(WorldgenContent.SURFACE_FROST)
-                ||state.is(WorldgenContent.HOAR_FROST)||state.is(WorldgenContent.ICE_SHEET)||state.is(WorldgenContent.SEASONAL_ICE)
+                ||state.is(WorldgenContent.ICE_SHEET)||state.is(WorldgenContent.SEASONAL_ICE)
                 ||state.is(WorldgenContent.POWDER_SNOW_LAYER)||state.is(WorldgenContent.SNOWLOGGED_VEGETATION)||state.is(WorldgenContent.DIRTY_ICE);
     }
 

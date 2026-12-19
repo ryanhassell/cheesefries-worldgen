@@ -68,7 +68,7 @@ public final class Air {
     static final List<ResourceKey<Biome>> WATCHED=List.of(
             WorldgenContent.BIOLUMINESCENT_BAY_BIOME,WorldgenContent.HOT_SPRINGS_BIOME,WorldgenContent.SULFUR_FLATS_BIOME,
             WorldgenContent.MUD_VOLCANOES_BIOME,WorldgenContent.SALT_CAVES_BIOME,WorldgenContent.CRYSTAL_CAVES_BIOME,
-            WorldgenContent.ICE_CAVES_BIOME,WorldgenContent.LAVA_TUBES_BIOME,WorldgenContent.SODA_LAKES_BIOME,
+            WorldgenContent.LAVA_TUBES_BIOME,WorldgenContent.SODA_LAKES_BIOME,
             WorldgenContent.NATRON_LAKES_BIOME,WorldgenContent.PATTERNED_GROUND_BIOME,WorldgenContent.FAIRY_CHIMNEYS_BIOME,
             WorldgenContent.TRAVERTINE_TERRACES_BIOME,WorldgenContent.HYDROTHERMAL_VENTS_BIOME,WorldgenContent.BRINE_POOL_BIOME,
             TiankengContent.TIANKENG_BIOME,PEAT_BOG,

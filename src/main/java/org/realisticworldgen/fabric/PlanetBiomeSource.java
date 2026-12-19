@@ -25,7 +25,7 @@ public final class PlanetBiomeSource extends BiomeSource {
     public enum Named {
         GLOW_CAVES("glow_caves"),SALT_FLATS("salt_flats"),SUBTERRANEAN_RIVER("subterranean_river"),SODA_LAKES("soda_lakes"),
         NATRON_LAKES("natron_lakes"),SULFUR_FLATS("sulfur_flats"),SABKHA("sabkha"),BLUE_HOLES("blue_holes"),
-        TRAVERTINE_TERRACES("travertine_terraces"),STONE_FORESTS("stone_forests"),CRYSTAL_CAVES("crystal_caves"),MERCURY_CAVES("mercury_caves"),ICE_CAVES("ice_caves"),
+        TRAVERTINE_TERRACES("travertine_terraces"),STONE_FORESTS("stone_forests"),CRYSTAL_CAVES("crystal_caves"),MERCURY_CAVES("mercury_caves"),
         LAVA_TUBES("lava_tubes"),BIOLUMINESCENT_BAYS("bioluminescent_bays"),HYDROTHERMAL_VENTS("hydrothermal_vents"),
         KELP_FORESTS("kelp_forests"),BRINE_POOLS("brine_pools"),SALT_CAVES("salt_caves"),RAINBOW_MOUNTAINS("rainbow_mountains"),FAIRY_CHIMNEYS("fairy_chimneys"),OBSIDIAN_FLOWS("obsidian_flows"),PATTERNED_GROUND("patterned_ground"),HOT_SPRINGS("hot_springs"),MUD_VOLCANOES("mud_volcanoes"),PEAT_BOGS("peat_bogs"),TIANKENG("tiankeng"),GEYSER_BASINS("geyser_basins"),ANCHIALINE_CAVES("anchialine_caves"),GLACIERS("glaciers"),LIMNIC_GAS("limnic_gas"),YARDANGS("yardangs"),GYPSUM_DUNES("gypsum_dunes"),TEPUI_SUMMIT("tepui_summit"),TEPUI_WALL("tepui_wall"),TEPUI_TALUS("tepui_talus"),SLOT_CANYON("slot_canyon"),SALAR("salar"),PARAMO("paramo"),TOWER_KARST("tower_karst"),DROWNED_TOWER_KARST("drowned_tower_karst"),
         HYPERARID_DESERT("hyperarid_desert"),LOMAS("lomas"),
@@ -104,9 +104,6 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final Optional<Holder<Biome>> crystalCaves;
     /** Enclosed mercury-bearing fault galleries under the existing cinnabar provinces. */
     private final Optional<Holder<Biome>> mercuryCaves;
-    /** R210. The ice caves, cold traps behind descending entrances in cold carbonate country. A source without them names no ice
-     *  cave: the generator cuts one only where its source can name it. */
-    private final Optional<Holder<Biome>> iceCaves;
     /** R211. The lava tubes of young basaltic shields. A source without them names no tube: the generator cuts one only where
      *  its source can name it. */
     private final Optional<Holder<Biome>> lavaTubes;
@@ -273,7 +270,6 @@ public final class PlanetBiomeSource extends BiomeSource {
         stoneForests=named(Named.STONE_FORESTS);
         crystalCaves=named(Named.CRYSTAL_CAVES);
         mercuryCaves=named(Named.MERCURY_CAVES);
-        iceCaves=named(Named.ICE_CAVES);
         lavaTubes=named(Named.LAVA_TUBES);
         volcanicDepths=named(Named.VOLCANIC_DEPTHS);
         bioluminescentBays=named(Named.BIOLUMINESCENT_BAYS);
@@ -342,7 +338,6 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean hasStoneForests() {return stoneForests.isPresent();}
     public boolean hasCrystalCaves() {return crystalCaves.isPresent();}
     public boolean hasMercuryCaves() {return mercuryCaves.isPresent();}
-    public boolean hasIceCaves() {return iceCaves.isPresent();}
     public boolean hasLavaTubes() {return lavaTubes.isPresent();}
     public boolean hasVolcanicDepths() {return volcanicDepths.isPresent();}
     public boolean hasBioluminescentBays() {return bioluminescentBays.isPresent();}
@@ -576,10 +571,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         //                     that water, both only under a roof. Neither is a region, so neither can reach the
         //                     ground zoning claims except where a passage is actually cut into it. Crystal Caves (R209)
         //                     only inside a selenite chamber, its air, crystals and clusters, whose roof lies at least
-        //                     CrystalCaves.ROOF_MIN under the ground and which is sited off every cave river. Ice Caves (R210) only
-        //                     inside an ice cave's trap and fringe, in columns whose winter freezes moving water, and only
-        //                     IceCaves.CLAIM_DEPTH or more under the quart's own ground, so never at the surface or in the open cut
-        //                     of the entrance; sited off every cave river and crystal chamber, so disjoint from both. Lava Tubes
+        //                     CrystalCaves.ROOF_MIN under the ground and which is sited off every cave river. Lava Tubes
         //                     (R211) only in a tube's air over its rubble, LavaTubes.CLAIM_DEPTH under the column's own
         //                     ground, so the surface over a tube keeps its biome and a skylight's shaft stays the surface's. Salt
         //                     Caves (R213) only in a salt cave's air and brine under a salt flat or sabkha, SaltCaves.CLAIM_DEPTH
@@ -1161,10 +1153,6 @@ public final class PlanetBiomeSource extends BiomeSource {
         // surface: the claim holds only ROOF_MIN under the lowest ground over the chamber, and here only as far under this
         // column's own ground, so it can never name a quart the surface bands above could.
         if(crystalCaves.isPresent()&&y+2<=s.height()-CrystalCaves.ROOF_MIN&&CrystalCaves.of(p).claims(x+2,y+2,z+2)) return crystalCaves.get();
-        // R210. Inside an ice cave's cold reach, read at the quart's centre block as the others are, and bounded under the surface by
-        // this column's own ground: the entrance's open cut and the ground over a thin roof stay the surface's. After the crystal
-        // chambers, which lie forty blocks down in hot rock and which the siting keeps every ice cave's box clear of.
-        if(iceCaves.isPresent()&&y+2<=s.height()-IceCaves.CLAIM_DEPTH&&IceCaves.of(p).claims(x+2,y+2,z+2)) return iceCaves.get();
         // R211. In a lava tube, read at the quart's centre block. Bounded under the surface twice, as the crystal chamber is: here
         // against this quart's corner column, and in the claim against the centre column's own ground, both CLAIM_DEPTH down,
         // so the quart holding the ground over a tube, or the open shaft of a skylight, is never named a cave. Sited off every
@@ -1183,14 +1171,14 @@ public final class PlanetBiomeSource extends BiomeSource {
         // Built after every other authored cave and selected after their named biomes for the same reason: an overlap keeps
         // the established cave's identity, while the final block preflight preserves its cells.
         if(mercuryCaves.isPresent()&&y+2<=s.height()-MercuryCaves.ROOF_MIN&&MercuryCaves.of(p).claims(x+2,y+2,z+2)) return mercuryCaves.get();
-        // BD-12 (BEAR-DENS 3.3). The deep zones of a great den, after mercury (the terminal system defers to every one): the frost reach is the ice caves'
-        // biome, the still hall the deep cave lake's. Behind the CHEAP depth gate -- the quart must lie CLAIM_DEPTH under its corner column -- so a surface
+        // BD-12. The still hall takes the deep lake biome. Cold reaches keep the local biome.
+        // Behind the CHEAP depth gate -- the quart must lie CLAIM_DEPTH under its corner column -- so a surface
         // query, the world-creation spawn search included, never builds the den model (bearDens() can take minutes). Only a quart whose centre lies in a
         // zone's own volume is claimed.
         // BD-12 fix (advisor): the den claim belongs to worldgen workers ALONE (the BIOMES step that stores the chunk biomes, and the carvers). Every other
         // caller -- structure starts, /locate biome, the server thread's own getNoiseBiome -- gets the base biome whether or not the dens are built, so an
         // answer never depends on whether the siting has finished. Structure starts are deliberately NOT marked as workers.
-        var bear=bearDenBiome(base,bearDenSource(()->p.bearDens()),x,y,z,s.height(),iceCaves,named(Named.DEEP_CAVE_LAKE));
+        var bear=bearDenBiome(base,bearDenSource(()->p.bearDens()),x,y,z,s.height(),named(Named.DEEP_CAVE_LAKE));
         if(bear!=base) return bear;
         return base;
     }
@@ -1210,15 +1198,14 @@ public final class PlanetBiomeSource extends BiomeSource {
         return (x,y,z)->{var depth=WORKER.get();depth[0]++;try {return inner.getNoiseBiome(x,y,z);} finally {depth[0]--;}};
     }
     /** The bear den claim of {@link #selectCaveBiome}, taking the den model as a supplier so a test can prove a surface query never asks for it: behind the
-     *  cheap depth gate, the zone at the quart's centre -- the frost reach is the ice caves' biome, the still hall the deep cave lake's. Returns {@code base} (the
+     *  cheap depth gate, the zone at the quart's centre -- the still hall takes the deep cave lake biome. Returns {@code base} (the
      *  same object) when nothing claims the quart. */
-    static <T> T bearDenBiome(T base,java.util.function.Supplier<BearDens> dens,int x,int y,int z,double groundHeight,java.util.Optional<T> frost,java.util.Optional<T> still) {
-        if(!bearDenClaimDepth(y,groundHeight)||!frost.isPresent()&&!still.isPresent()) return base;
+    static <T> T bearDenBiome(T base,java.util.function.Supplier<BearDens> dens,int x,int y,int z,double groundHeight,java.util.Optional<T> still) {
+        if(!bearDenClaimDepth(y,groundHeight)||still.isEmpty()) return base;
         var built=dens.get();
         if(built==null) return base;
         var zone=bearDenZone(built,x+2,y+2,z+2);
-        if(zone==BearDens.Zone.FROST&&frost.isPresent()) return frost.get();
-        if(zone==BearDens.Zone.STILL&&still.isPresent()) return still.get();
+        if(zone==BearDens.Zone.STILL) return still.get();
         return base;
     }
     /** The cheap gate of the bear den claim: the quart's top block (y + 3) lies at least {@link BearDens#CLAIM_DEPTH} under its corner column's ground, so no

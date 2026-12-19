@@ -295,8 +295,6 @@ public final class PlanetSites {
                 PlanetSites::crystalSite,0,
                 m->funnel(m.crystalCaves().census(),m.crystalCaves().chambers().size(),new int[]{3,4,5},
                         "it has no gypsum-bearing land","none of its gypsum-bearing ground lies over geothermal heat","none of its heated gypsum districts vents"))));
-        register(new Kind("ice_caves","ice caves","realistic_worldgen:ice_caves",Ground.CAVE,sites(m->m.iceCaves().caves(),(m,c)->new double[]{c.x,c.z},
-                PlanetSites::iceSite,0,PlanetSites::iceAbsence)));
         register(new Kind("mercury_caves","mercury caves","realistic_worldgen:mercury_caves",Ground.CAVE,sites(m->m.mercuryCaves().chambers(),(m,c)->new double[]{c.x,c.z},
                 PlanetSites::mercurySite,0,
                 m->"it has no cinnabar province with a fault gallery buried deep enough ("+m.mercuryCaves().census()+")")));
@@ -543,18 +541,6 @@ public final class PlanetSites {
         if(arcs==0) return "no ocean floor goes down under a plate fast enough to feed an arc volcano to collapse";
         return "none of its "+arcs+" arc stratovolcano"+(arcs==1?"":"es")+" is the largest silicic edifice on its arc that collapsed"
                 +(PlateSystem.areaShare(m.config)<1?" (a planet this small holds only its land's budget of arc volcanoes)":"");
-    }
-    /** R210's absence in the words play asked for: when the portals the cold districts offered were refused mostly for warmth,
-     *  the carbonate is never cold enough where a cave could open. */
-    private static String iceAbsence(PlanetModel m) {
-        var caves=m.iceCaves();
-        String reason=funnel(caves.census(),caves.caves().size(),new int[]{2,3,5},
-                "it has no carbonate country above the sea","its carbonate is never cold enough","its cold carbonate lies in districts too small to hold a cave");
-        var refused=refusals(caves.census());
-        if(reason.startsWith("every site")&&!refused.isEmpty()&&refused.getFirst().text().startsWith("warmer"))
-            return "its carbonate is never cold enough where a cave could open ("+refused.getFirst().count()+" portal sites "+refused.getFirst().text()+
-                    (refused.size()>1?", "+refused.get(1).count()+" "+refused.get(1).text():"")+")";
-        return reason;
     }
 
     // ---- River-head springs (RR-8a/8b/8c/9/10). ----
@@ -1543,14 +1529,6 @@ public final class PlanetSites {
         var cell=c.locateCell();   // planet side since MC-13: the dress keeps this cell and the one above clear
         if(cell==null)return List.of();
         return List.of(new Site(cell.x(),cell.y(),cell.z(),String.format(Locale.ROOT,"%.0f m fault gallery with %d mercury pool(s)",cell.fractureLength(),c.basins().size())));
-    }
-    private static List<Site> iceSite(PlanetModel m,IceCaves.Cave c) {
-        var caves=m.iceCaves();var points=new ArrayList<double[]>();
-        for(double f:new double[]{.5,.3,.7,.1,.9}) points.add(c.spine(c.ramp+c.hall*f));
-        var site=stand(points,c.minY,c.maxY,(x,y,z)->caves.code(x,y,z)==IceCaves.Block.AIR,
-                (x,y,z)->y<=m.column(x,z).height()-IceCaves.CLAIM_DEPTH&&caves.claims(x,y,z),
-                String.format(Locale.ROOT,"hall %.0f m in, %.0f m down",c.ramp,c.drop));
-        return site==null?List.of():List.of(site);
     }
     private static List<Site> saltSite(PlanetModel m,SaltCaves.Cave c) {
         var caves=m.saltCaves();var points=new ArrayList<double[]>();

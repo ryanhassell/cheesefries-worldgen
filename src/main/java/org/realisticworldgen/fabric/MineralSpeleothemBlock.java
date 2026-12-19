@@ -22,7 +22,7 @@ import org.realisticworldgen.planet.Speleothems;
  *  column, so it is hit, walked round and broken exactly as pointed dripstone is. A segment needs the rock it hangs from or the segment above it (below it, pointing
  *  up), and what hangs from a segment that goes comes down with it. It is in {@code minecraft:speleothems}, which is how a segment knows its own kind.
  *
- *  It is drawn as vanilla draws pointed dripstone and as the mod draws its icicle and its pointed halite: a flat cut-out cross of two textured planes, the
+ *  It is drawn as vanilla draws pointed dripstone and as the mod draws its pointed halite: a flat cut-out cross of two textured planes, the
  *  silhouette and the taper drawn in the texture (see {@code art/_tools/speleo_assets.py}); a formation that points up is the same model turned over.
  *
  *  What it is NOT is a dripstone: a different mineral, so a different tile, a different hardness and sound; it does not grow (nothing here knows how long the water

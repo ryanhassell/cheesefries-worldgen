@@ -253,10 +253,9 @@ public final class StormBlockDamageService {
         };
     }
 
-    /** True when the block hosts a weather cover, a surface coating or an icicle root: tearing it would drop that entry (V2 section 10 d). */
+    /** True when the block hosts a weather cover or a surface coating: tearing it would drop that entry (V2 section 10 d). */
     static boolean hosts(ServerLevel level, BlockPos pos) {
-        return WeatherLoggedCoverAccess.get(level, pos) != null || WeatherSurfaceCoatingAccess.get(level, pos) != null
-                || level.getBlockState(pos.below()).is(WorldgenContent.ICICLE);
+        return WeatherLoggedCoverAccess.get(level, pos) != null || WeatherSurfaceCoatingAccess.get(level, pos) != null;
     }
 
     private static boolean spawnProtected(ServerLevel level, int x, int z) {

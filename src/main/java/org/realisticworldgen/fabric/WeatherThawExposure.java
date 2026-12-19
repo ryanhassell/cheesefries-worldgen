@@ -76,7 +76,7 @@ public final class WeatherThawExposure {
     }
 
     // LW-17 shims: the first argument was the legacy override provenance, which never changed the answer except by fencing the
-    // cache. The callers in WeatherSurfaceCoatingService, IceSheetService, WeatherLoggedCoverService and WeatherIcicleService
+    // cache. The callers in WeatherSurfaceCoatingService, IceSheetService and WeatherLoggedCoverService
     // (LW-28) still pass it; LW-28 moves them to the overloads above and LW-20 deletes these two.
     /** @deprecated pass no provenance: the first argument is ignored. */
     @Deprecated public static Exposure between(Object ignoredProvenance,PlanetModel model,int cell,

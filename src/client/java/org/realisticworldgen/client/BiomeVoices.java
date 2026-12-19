@@ -49,7 +49,6 @@ final class BiomeVoices implements AirEffect {
         /** R232. A bird somewhere out over the bog, at dusk, in the half of the year it is here for. */
         BOG_BIRD("ambient.peat_bog.bird",Air.PEAT_BOG,Cause.OPEN_AIR,520,1700,.85F),
         /** R270. Ice letting go of itself, hardest in the deep cold of the night. */
-        ICE_CRACK("ambient.ice_caves.crack",WorldgenContent.ICE_CAVES_BIOME,Cause.NEAR_ROCK,300,980,.8F),
         /** R209. A holdfast working against its rock, which the surge does, so a storm is when it happens. */
         KELP_CREAK("ambient.kelp_forest.creak",org.realisticworldgen.fabric.KelpForestContent.KELP_FOREST_BIOME,
                 Cause.UNDER_WATER,240,820,.8F),
@@ -124,7 +123,6 @@ final class BiomeVoices implements AirEffect {
             case BOG_BIRD->s.night>.25F&&s.night<.80F&&s.rain<.2F
                     ?Math.max(AirWind.spring(s.season),AirWind.summer(s.season)):0;
             // Ice cracks as it cools, so the night is when it happens.
-            case ICE_CRACK->.25F+.75F*s.night;
             // The surge works the holdfasts; the storm is the surge.
             case KELP_CREAK->.3F+.7F*Math.max(s.rain,s.thunder);
             // R383. What shakes grain off a slot's wall is the wind over the top of it, and rain on the rim does the

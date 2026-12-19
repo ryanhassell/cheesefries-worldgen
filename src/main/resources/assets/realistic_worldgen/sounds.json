@@ -181,15 +181,6 @@
     ],
     "subtitle": "subtitles.realistic_worldgen.ambient.luminescent_caves.loop"
   },
-  "ambient.ice_caves.loop": {
-    "sounds": [
-      {
-        "name": "realistic_worldgen:ambient/ice_caves_loop",
-        "stream": true
-      }
-    ],
-    "subtitle": "subtitles.realistic_worldgen.ambient.ice_caves.loop"
-  },
   "ambient.lava_tubes.loop": {
     "sounds": [
       {
@@ -2045,15 +2036,6 @@
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.ambient.peat_bog.bird"
-  },
-  "ambient.ice_caves.crack": {
-    "sounds": [
-      {
-        "name": "realistic_worldgen:ambient/ice_caves_crack",
-        "stream": false
-      }
-    ],
-    "subtitle": "subtitles.realistic_worldgen.ambient.ice_caves.crack"
   },
   "ambient.kelp_forest.creak": {
     "sounds": [

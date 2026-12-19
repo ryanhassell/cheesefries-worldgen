@@ -1,7 +1,6 @@
 {
   "replace": false,
   "values": [
-    "realistic_worldgen:icicle",
     "realistic_worldgen:calcite_speleothem",
     "realistic_worldgen:gypsum_speleothem",
     "realistic_worldgen:opal_speleothem",

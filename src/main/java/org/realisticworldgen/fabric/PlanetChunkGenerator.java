@@ -13,7 +13,6 @@ import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.*;
@@ -422,7 +421,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             // LAST, after every pass that builds over a river (settleRisers), and only into the air over this column's own
             // water as it was laid: laid with the banks, the riffle stood where a glacier's ice then went over the river,
             // and water the ice does not replace was left running under it (SMALL's first glacier: 73 faces where there had
-            // been none); and a frozen fall lays ice there, and air under its icicles, which a riffle ran into and then down
+            // been none); and a frozen fall lays ice there, and air under its lip, which a riffle ran into and then down
             // over the frozen pool's snow (SMALL's first frozen fall).
             if(banks) continue;
             if(!chunk.getFluidState(pos.set(bx,own,bz)).isSourceOfType(net.minecraft.world.level.material.Fluids.WATER)) continue;
@@ -441,8 +440,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     /** How far under the water beside it a bank's own ground is looked for: further down is a cliff or a cave, and is
      *  not built up out of nothing. */
     private static final int BANK_REACH=6;
-    /** R242: the curtain's top laid as the water it settles to, and the recess behind a tall fall; R214: a frozen fall's ice,
-     *  snow and icicles in place of its water (FallBlocks). A code below zero leaves the block the ordinary rule laid. */
+    /** R242: the curtain's top laid as the water it settles to, and the recess behind a tall fall; R214: a frozen fall's ice
+     *  and snow in place of its water (FallBlocks). A code below zero leaves the block the ordinary rule laid. */
     private void layFall(ChunkAccess chunk,BlockPos.MutableBlockPos pos,int bx,int bz) {
         var fall=FallBlocks.of(model(),bx,bz);
         if(fall==null) return;
@@ -460,11 +459,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 case FallBlocks.BLUE_ICE -> Blocks.BLUE_ICE.defaultBlockState();
                 case FallBlocks.SNOW_BLOCK -> Blocks.SNOW_BLOCK.defaultBlockState();
                 case FallBlocks.POWDER_SNOW -> Blocks.POWDER_SNOW.defaultBlockState();
-                case FallBlocks.ICICLE_TIP -> IceCaveBlocks.icicle(Direction.DOWN,SpeleothemThickness.TIP);
-                // The segment over the point is the taper, as 26.3's speleothem names it (IceCaveBlocks#taper).
-                case FallBlocks.ICICLE_MIDDLE,FallBlocks.ICICLE_BASE -> IceCaveBlocks.icicle(Direction.DOWN,
-                        fall.at(y-1)==FallBlocks.ICICLE_TIP?SpeleothemThickness.FRUSTUM
-                                :code==FallBlocks.ICICLE_BASE?SpeleothemThickness.BASE:SpeleothemThickness.MIDDLE);
                 default -> code>FallBlocks.SNOW
                         ?Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,Math.clamp(code-FallBlocks.SNOW,1,8))
                         :Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8-(code-FallBlocks.FLOW));
@@ -493,7 +487,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             case ANCHIALINE -> {if(planetBiomes.hasAnchialineCaves()) carveAnchialine(chunk);}
             case CRYSTAL_CAVE -> {if(planetBiomes.hasCrystalCaves()) carveCrystalCaves(chunk);}
             case MERCURY_CAVE -> {if(planetBiomes.hasMercuryCaves()) carveMercuryCaves(chunk);}
-            case ICE_CAVE -> {if(planetBiomes.hasIceCaves()) carveIceCaves(chunk);}
             case SALT_CAVE -> {if(planetBiomes.hasSaltCaves()) carveSaltCaves(chunk);}
             case SLOT_CANYON -> {if(planetBiomes.hasSlotCanyon()) carveSlotCanyons(chunk);}
             case TALUS_CAVE -> carveMechanical(chunk,MechanicalCaves.Type.TALUS,type);
@@ -787,37 +780,15 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // BD-12. The dressing, on the same store, right after the carve: it finds trunks from the blocks, never from a _WG heightmap.
         BearDenBlocks.dress(store,dens,cx,cz);
     }
-    /** The host rock a cell would have had, from the planet's lithology (the ice caves' source of rock, shared). */
-    private IceCaveBlocks.Rock hostRock(Runtime r) {
-        return new IceCaveBlocks.Rock() {
+    private interface DenRock { BlockState at(int x,int y,int z); }
+    private DenRock hostRock(Runtime r) {
+        return new DenRock() {
             int x=Integer.MIN_VALUE,z;Lithology.Profile profile;Geology.Province province;Deposits.MarbleColumn marble;
             @Override public BlockState at(int bx,int y,int bz) {
                 if(bx!=x||bz!=z) {x=bx;z=bz;profile=r.model.lithology.profile(bx,bz);province=rockStrata?r.model.geology.at(bx,bz):null;marble=Deposits.of(r.model).marbleColumn(bx,bz);}
                 return r.materials.lithology(profile.at(y),province,rockStrata&&RockFamily.expandedBed(profile,y),marble,r.model.seed,bx,y,bz);
             }
         };
-    }
-    /** R210. Lays the ice caves into the chunk ({@link IceCaveBlocks#carve}) from each cave's precomputed codes: its air; round it,
-     *  fluid turned to rock and stone repainted as the host rock, painted from the region's stratigraphy as the cave rivers' walls
-     *  are; rock behind whatever the cave lays against it; and its ice, snow, icicles and hoar frost. After the surface water, the
-     *  cave rivers and the crystal chambers, all of which the siting keeps clear, and before the heightmaps are primed, so the
-     *  surface pass finds the entrance's floor as its ground. A chunk no cave's box reaches costs one bin lookup. */
-    private void carveIceCaves(ChunkAccess chunk) {
-        var r=ready();var caves=IceCaves.of(r.model);
-        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        if(!reaches(CaveRegistry.Type.ICE_CAVE,minX,minZ)) return;
-        var pos=new BlockPos.MutableBlockPos();
-        var rock=new IceCaveBlocks.Rock() {
-            int x=Integer.MIN_VALUE,z;Lithology.Profile profile;Geology.Province province;Deposits.MarbleColumn marble;
-            @Override public BlockState at(int bx,int y,int bz) {
-                if(bx!=x||bz!=z) {x=bx;z=bz;profile=r.model.lithology.profile(bx,bz);province=rockStrata?r.model.geology.at(bx,bz):null;marble=Deposits.of(r.model).marbleColumn(bx,bz);}
-                return r.materials.lithology(profile.at(y),province,rockStrata&&RockFamily.expandedBed(profile,y),marble,r.model.seed,bx,y,bz);
-            }
-        };
-        IceCaveBlocks.carve(caves,r.model.seed,minX,minZ,getMinY()+6,topY(),rock,new IceCaveBlocks.Store() {
-            @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
-            @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
-        });
     }
     /** R213. Lays the salt caves into the chunk ({@link SaltCaveBlocks#carve}) from each cave's precomputed codes: its air and brine;
      *  round it, the bedded salt laid over whatever the world had, a noise cave's air left open; the floor's crust, the pools' rims,
@@ -1315,8 +1286,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
     /** 26.3's material system offers its rules every solid block of a column; 26.2's surface system offered them only the
      *  default block, stone, which is what the noise fill writes. Between the fill and the surface this generator lays its
-     *  own blocks -- the rock under river beds, cave rivers' calcite rims, clay and walls, crystal and ice caves, blue hole
-     *  shells, waterfall recesses -- and the Overworld's rules would otherwise grass the floor of an ice cave, turn selenite to
+     *  own blocks -- the rock under river beds, cave rivers' calcite rims, clay and walls, crystal caves, blue hole
+     *  shells, waterfall recesses -- and the Overworld's rules would otherwise grass a cave floor, turn selenite to
      *  deepslate and run ore veins through them. So the rules are asked only where the block is still the default block,
      *  as they were on 26.2. Everything else the rules read (depths from the surface, water above) is unchanged. */
     private record DefaultBlockOnly(MaterialRule rule,ChunkAccess chunk,BlockState defaultBlock,PlanetModel model) implements MaterialRule {
@@ -1324,7 +1295,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             var inner=rule.compile(context);var pos=new BlockPos.MutableBlockPos();
             var covers=new MountainCover.Result[256];var visited=new boolean[256];var bottom=new int[256];
             return (x,y,z)-> {
-                // Authored ice caves, frozen falls and other pre-surface features never enter the filter.
+                // Frozen falls and other pre-surface features never enter the filter.
                 if(chunk.getBlockState(pos.set(x,y,z))!=defaultBlock)return null;
                 var selected=inner.tryApply(x,y,z);
                 if(!GroundCover.frozenSurface(selected))return selected;
@@ -2506,16 +2477,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) for(int y=Math.max(getMinY()+6,chamber.minY);y<=Math.min(topY(),chamber.maxY);y++)
                     if(chamber.code(chunk.getPos().getMinBlockX()+x,y,chunk.getPos().getMinBlockZ()+z)!=CrystalCaves.Block.KEEP) shield.set(x,y,z);
             }
-            // R210. An ice cave's every coded block: a carver through the ice drops the pond into the cave it opens, and one through
-            // the rock behind an icicle or a fall leaves it hanging on air.
-            var iceCaves=planetBiomes.hasIceCaves()?IceCaves.of(r.model).in(chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ()):java.util.List.<IceCaves.Cave>of();
-            for(var cave:iceCaves) {
-                var volume=cave.volume();
-                int x0=Math.max(0,cave.minX-chunk.getPos().getMinBlockX()),x1=Math.min(15,cave.maxX-chunk.getPos().getMinBlockX());
-                int z0=Math.max(0,cave.minZ-chunk.getPos().getMinBlockZ()),z1=Math.min(15,cave.maxZ-chunk.getPos().getMinBlockZ());
-                for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) for(int y=Math.max(getMinY()+6,cave.minY);y<=Math.min(topY(),cave.maxY);y++)
-                    if(volume.code(chunk.getPos().getMinBlockX()+x,y,chunk.getPos().getMinBlockZ()+z)!=IceCaves.Block.KEEP) shield.set(x,y,z);
-            }
             // R213. A salt cave's every coded block: a carver through a pool's rim or the rock under it drains the brine into the cave
             // it opens, and one through the rock behind a stalactite or a crystal leaves it hanging on air.
             var saltCaves=planetBiomes.hasSaltCaves()?SaltCaves.of(r.model).in(chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ()):java.util.List.<SaltCaves.Cave>of();
@@ -2814,10 +2775,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // surface pass laid and round the pond the chunk generator laid with the ground, after every vanilla feature for
         // the páramo's reason. It places no water and takes none away.
         if(planetBiomes.hasOasis()) OasisDecoration.place(level,chunk,model());
-        // Icicles under the cold country's real ceilings -- crag and cliff lips, near-surface cave roofs, a glacier's
-        // snout cave, a frozen fall's lip -- after every feature, since a ceiling is whatever they all left with air under
-        // it (IcicleDecoration). No biome gate: the cold is the gate, five temperature reads a chunk.
-        IcicleDecoration.place(level,chunk,model());
         // R479-R485. The dry and cold blocks -- fulgurites, desert varnish, penitentes, frost flowers, brinicles,
         // stromatolites and coquina -- each on the ground its cause left, after every feature and the freeze.
         DryColdDecoration.place(level,chunk,model(),planetBiomes);

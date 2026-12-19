@@ -95,7 +95,7 @@ public final class FoodWeb {
     public static final String RED_DEER=rw("red_deer"),WILD_BOAR=rw("wild_boar"),BADGER=rw("badger"),RACCOON=rw("raccoon"),
             LYNX=rw("lynx"),SNOWSHOE_HARE=rw("snowshoe_hare"),DESERT_TORTOISE=rw("desert_tortoise"),MEERKAT=rw("meerkat"),
             ROCK_HYRAX=rw("rock_hyrax"),VICUNA=rw("vicuna"),BELUGA=rw("beluga"),MANTA_RAY=rw("manta_ray"),
-            REEF_SHARK=rw("reef_shark"),HAGFISH=rw("hagfish"),ANGLERFISH=rw("anglerfish"),CUTTLEFISH=rw("cuttlefish"),
+            REEF_SHARK=rw("reef_shark"),MIDNIGHT_PARROTFISH=rw("midnight_parrotfish"),HAGFISH=rw("hagfish"),ANGLERFISH=rw("anglerfish"),CUTTLEFISH=rw("cuttlefish"),
             STURGEON=rw("sturgeon"),PIKE=rw("pike"),MUSSEL=rw("freshwater_mussel"),MANATEE=rw("manatee");
     /** The twenty ids, in the order of G0 1.2. */
     public static final java.util.List<String> MORE_FAUNA=java.util.List.of(RED_DEER,WILD_BOAR,BADGER,RACCOON,LYNX,SNOWSHOE_HARE,
@@ -341,7 +341,9 @@ public final class FoodWeb {
     // .6 and the cuttlefish's gate width .45, so every adult fits; ReefStrikeGoal keeps its own gates (wild, not kept, not a player, a pup never
     // strikes) and its satiety after every take, which is how this predator stops.
     static {
-        hunter(REEF_SHARK,.6F,CUTTLEFISH);
+        // Measured across the shoulder. The stock hitbox includes the long axis.
+        prey(MIDNIGHT_PARROTFISH,.35F,.30F);
+        hunter(REEF_SHARK,.6F,CUTTLEFISH,MIDNIGHT_PARROTFISH);
     }
 
     // MORE FAUNA MF-B18 (design/more-fauna/pike.md 6): the northern pike. Its own block; the otter and heron lines are ADDITIVE

@@ -197,6 +197,21 @@ public final class PlanetClient implements ClientModInitializer {
         ClientTickEvents.END_LEVEL_TICK.register(level->ClientAtmosphereGuard.run("TornadoParticles.tick",()->TornadoParticles.tick(level)));
         // P2-6: sky darkness, thunder level and fog end from the live sample (atmosphere mode only).
         ClientTickEvents.END_LEVEL_TICK.register(level->ClientAtmosphereGuard.run("AtmosphereSky.tick",()->AtmosphereSky.tick(level)));
+        // A dimension transfer keeps the play connection, but the new level must not
+        // inherit a river window, cave ambience or particles from the previous one.
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client,level)->{
+            RiverCurrentView.forget();
+            BreathingCaves.forget();
+            CaveDrips.forget();
+            BlueGrottoLight.forget();
+            VolcanicDepthsAmbience.forget();
+            QuakeShake.forget();
+            ReddThrows.forget();
+            Surf.forget();
+            LocalWeatherWind.forget();
+            WeatherLoggedCoverRenderer.forget();
+            WeatherSurfaceCoatingRenderer.forget();
+        });
         // Views of one world must never be shown in another, nor survive a change of permissions across a reconnect.
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
             WeatherLoggedCoverRenderer.forget();

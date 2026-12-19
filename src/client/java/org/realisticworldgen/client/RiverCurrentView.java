@@ -27,13 +27,26 @@ public final class RiverCurrentView {
         var level=Minecraft.getInstance().level;if(level==null||!packet.dimension().equals(level.dimension().identifier().toString()))return;var old=VIEW.get();
         if(old!=null&&old.session==packet.session()&&old.dimension.equals(packet.dimension())&&packet.sequence()<=old.sequence)return;var chunks=new HashMap<Long,Chunk>();
         if(old!=null&&old.session==packet.session()&&old.dimension.equals(packet.dimension()))for(var e:old.chunks.entrySet()){int cx=(int)(e.getKey()>>32),cz=(int)(long)e.getKey();if(Math.abs((long)cx-packet.centreX())<=RiverCurrentPackets.RADIUS_CHUNKS&&Math.abs((long)cz-packet.centreZ())<=RiverCurrentPackets.RADIUS_CHUNKS)chunks.put(e.getKey(),e.getValue());}
-        for(var sent:packet.chunks()){var columns=new RiverCurrentPackets.Column[256];for(var c:sent.columns())columns[c.local()]=c;chunks.put(key(sent.x(),sent.z()),new Chunk(columns));}
+        for(var sent:packet.chunks()){
+            if(sent.columns().isEmpty()){chunks.remove(key(sent.x(),sent.z()));continue;}
+            var columns=new RiverCurrentPackets.Column[256];for(var c:sent.columns())columns[c.local()]=c;chunks.put(key(sent.x(),sent.z()),new Chunk(columns));}
         VIEW.set(new View(packet.dimension(),level.dimension(),packet.session(),packet.sequence(),Map.copyOf(chunks)));
         // Liquid UVs are baked into the chunk mesh. A chunk already rendered before its current packet arrived needs
         // its occupied water sections rebuilt, otherwise entity drift changes but the river still looks stationary.
         // RS-3: only a column whose drawn class, direction or water range changed (RiverWaterLook.needsRemesh) re-meshes its
         // sections, so a scale resend that keeps every class marks nothing; a chunk first seen re-meshes its whole range.
         boolean same=old!=null&&old.session==packet.session()&&old.dimension.equals(packet.dimension());
+        // Columns that leave the moving window lose their baked flow texture too.
+        if(old!=null&&old.dimensionKey.equals(level.dimension()))for(var entry:old.chunks.entrySet()) {
+            long key=entry.getKey();
+            if(same&&inRange(packet,key))continue;
+            int low=Integer.MAX_VALUE,high=Integer.MIN_VALUE;
+            for(var c:entry.getValue().columns)if(c!=null) {
+                low=Math.min(low,c.minY());high=Math.max(high,c.maxY()+RiverWaterLook.LIP);
+            }
+            int x=(int)(key>>32),z=(int)key;
+            if(low<=high)level.setSectionRangeDirty(x,low>>4,z,x,high>>4,z);
+        }
         for(var sent:packet.chunks()) {
             Chunk before=same?old.chunks.get(key(sent.x(),sent.z())):null;
             int low=Integer.MAX_VALUE,high=Integer.MIN_VALUE;
@@ -49,6 +62,10 @@ public final class RiverCurrentView {
             }
             if(low<=high)level.setSectionRangeDirty(sent.x(),low>>4,sent.z(),sent.x(),high>>4,sent.z());
         }
+    }
+    private static boolean inRange(RiverCurrentPackets.State p,long key) {
+        return Math.abs((key>>32)-p.centreX())<=RiverCurrentPackets.RADIUS_CHUNKS
+                &&Math.abs((long)(int)key-p.centreZ())<=RiverCurrentPackets.RADIUS_CHUNKS;
     }
     public static void forget(){VIEW.set(null);}
     private static Vec3 velocity(BlockGetter ignored,BlockPos pos){var v=VIEW.get();var level=Minecraft.getInstance().level;if(v==null||level==null||!v.dimensionKey.equals(level.dimension()))return null;var chunk=v.chunks.get(key(pos.getX()>>4,pos.getZ()>>4));if(chunk==null)return null;var c=chunk.columns[(pos.getZ()&15)*16+(pos.getX()&15)];if(c==null||pos.getY()<c.minY()||pos.getY()>c.maxY())return null;double x=c.x(),z=c.z(),length=Math.hypot(x,z),speed=c.speedBlocksPerTick();return length>.99&&length<1.01&&speed>=0&&Double.isFinite(speed)?new Vec3(x/length*speed,0,z/length*speed):null;}

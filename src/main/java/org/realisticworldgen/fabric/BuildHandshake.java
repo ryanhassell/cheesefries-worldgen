@@ -24,16 +24,13 @@ import java.util.function.Consumer;
  * <p>The comparison covers the mod version and installed add-ons, {@code Block.BLOCK_STATE_REGISTRY.size()}, and {@link #PROTOCOL}.
  * Increment the protocol for wire or block-state changes even if the registry size stays the same.
  *
- * <p>Limit, stated: a build from before this class has no receiver for the handshake, so the server cannot tell it from a vanilla
- * client and does not refuse it. The handshake protects every pair of builds that both contain it.
- *
  * <p>Flow, in the configuration phase: the server adds a {@link Task} that sends {@link Hello}; the client compares, disconnects
  * with a readable message on a mismatch, or answers {@link Reply}; the server compares again and either completes the task or
  * disconnects. The join waits for the answer.
  */
 public final class BuildHandshake {
-    /** Hand-bumped wire and state-list generation. 3 adds the landspout vortex record. */
-    public static final int PROTOCOL=3;
+    /** Hand-bumped wire and state-list generation. 4 adds empty river chunks as explicit removals. */
+    public static final int PROTOCOL=4;
     public static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"build_handshake");
     private BuildHandshake() {}
 
@@ -44,15 +41,28 @@ public final class BuildHandshake {
                 buf->new Info(buf.readUtf(64),buf.readVarInt(),buf.readVarInt()));
     }
 
-    /** Use the same wire format for the version and installed add-ons. */
+    /** Versions of optional add-ons can change independently with the same base pair.
+     *  Preserve the existing bounded string so an older peer gets a readable refusal. */
+    static String versions(java.util.function.Function<String,String> version) {
+        var text=new StringBuilder();
+        for(String name:java.util.List.of("worldgen","core","biomes","mobs")) {
+            String value=version.apply("cheesefries_"+name);
+            if(!text.isEmpty())text.append(' ');
+            text.append(name).append('=').append(value==null?"absent":value);
+        }
+        if(text.length()<=64)return text.toString();
+        try {
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(digest.digest(text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch(java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
     public static Info local() {
         var loader=net.fabricmc.loader.api.FabricLoader.getInstance();
-        var version=loader.getModContainer("cheesefries_worldgen")
-                .map(c->c.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
-        // Dependencies pin every add-on to the same release. Also compare the installed set.
-        if(loader.isModLoaded("cheesefries_biomes")) version+="+biomes";
-        if(loader.isModLoaded("cheesefries_mobs")) version+="+mobs";
-        return new Info(version,Block.BLOCK_STATE_REGISTRY.size(),PROTOCOL);
+        String builds=versions(id->loader.getModContainer(id)
+                .map(c->c.getMetadata().getVersion().getFriendlyString()).orElse(null));
+        return new Info(builds,Block.BLOCK_STATE_REGISTRY.size(),PROTOCOL);
     }
 
     /** Null when the two builds match, else the message to show the player. */
@@ -93,6 +103,7 @@ public final class BuildHandshake {
         ServerConfigurationConnectionEvents.CONFIGURE.register((listener,server)->{
             if(ServerConfigurationNetworking.canSend(listener,Hello.TYPE))
                 ((FabricServerConfigurationPacketListenerImpl)listener).addTask(new Task(local()));
+            else listener.disconnect(Component.literal("This server requires matching Cheesefries' Core, World Generator and installed add-ons."));
         });
         ServerConfigurationNetworking.registerGlobalReceiver(Reply.TYPE,(reply,context)->{
             var message=refusal(local(),reply.info());

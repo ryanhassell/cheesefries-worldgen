@@ -21,8 +21,11 @@ public final class RiverCurrentPackets {
     private static final BuildBudget BUDGET=new BuildBudget();
     private static final Set<net.minecraft.server.level.ServerPlayer> PENDING=Collections.newSetFromMap(new WeakHashMap<>());
     private static volatile long session=1;
+    // A respawn replaces the ServerPlayer but can retain the same ClientLevel.
+    // A serial shared by sends in this server session never restarts on player replacement.
+    private static long serial;
     private static final Map<net.minecraft.server.level.ServerPlayer,Sent> SENT=new WeakHashMap<>();
-    private record Sent(String dimension,int centreX,int centreZ,long sequence,long currentRevision,Set<Long> observed) {}
+    private record Sent(String dimension,int centreX,int centreZ,long currentRevision,Set<Long> observed) {}
     private static final Map<ServerLevel,Survey> SURVEYS=new WeakHashMap<>();
     private static final List<int[]> NEAR_FIRST=offsets();
     /**
@@ -32,7 +35,13 @@ public final class RiverCurrentPackets {
      */
     record Sample(int local,float dirX,float dirZ,float baseSpeed,int minY,int maxY,int rapidByte,long scaleKey) {}
     private static final class Survey {
-        long currentRevision=-1;
+        List<Sample> cached(ServerLevel level,long key) {
+            var hit=chunks.get(key);
+            if(hit!=null)return hit;
+            // Riverless terrain already prepared by the field needs no sampling budget.
+            var prepared=RiverFlowField.chunk(level,(int)(key>>32),(int)key);
+            return prepared!=null&&prepared.isEmpty()?List.of():null;
+        }
         final LinkedHashMap<Long,List<Sample>> chunks=new LinkedHashMap<>(512,.75f,true) {
             @Override protected boolean removeEldestEntry(Map.Entry<Long,List<Sample>> eldest) {return size()>512;}
         };
@@ -52,9 +61,10 @@ public final class RiverCurrentPackets {
         /** Rapid intensity in [0,1]. */
         public double rapidIntensity(){return (rapid&63)/63.0;}
     }
+    /** An empty chunk removes previously sent currents, e.g. after a pond fills. */
     public record Chunk(int x,int z,List<Column> columns) {
         public Chunk {
-            columns=List.copyOf(columns);if(columns.isEmpty()||columns.size()>256)throw new IllegalArgumentException("Invalid current columns");
+            columns=List.copyOf(columns);if(columns.size()>256)throw new IllegalArgumentException("Invalid current columns");
             var locals=new HashSet<Integer>();for(var c:columns)if(!locals.add(c.local))throw new IllegalArgumentException("Duplicate current column");
         }
     }
@@ -67,7 +77,7 @@ public final class RiverCurrentPackets {
             String d=b.readUtf(128);long s=b.readLong(),q=b.readLong();int cx=b.readInt(),cz=b.readInt(),n=b.readVarInt(),total=0;
             if(d.isBlank()||s<=0||q<0||n<0||n>MAX_CHUNKS)throw new IllegalArgumentException("Invalid river-current state");
             var chunks=new ArrayList<Chunk>(n);
-            for(int i=0;i<n;i++){int x=b.readInt(),z=b.readInt(),m=b.readVarInt();if(m<=0||m>256||(total+=m)>MAX_COLUMNS)throw new IllegalArgumentException("Invalid river-current columns");var cols=new ArrayList<Column>(m);for(int j=0;j<m;j++)cols.add(new Column(b.readUnsignedShort(),b.readInt(),b.readInt(),b.readShort(),b.readShort(),b.readShort(),b.readByte()));chunks.add(new Chunk(x,z,cols));}
+            for(int i=0;i<n;i++){int x=b.readInt(),z=b.readInt(),m=b.readVarInt();if(m<0||m>256||(total+=m)>MAX_COLUMNS)throw new IllegalArgumentException("Invalid river-current columns");var cols=new ArrayList<Column>(m);for(int j=0;j<m;j++)cols.add(new Column(b.readUnsignedShort(),b.readInt(),b.readInt(),b.readShort(),b.readShort(),b.readShort(),b.readByte()));chunks.add(new Chunk(x,z,cols));}
             return new State(d,s,q,cx,cz,chunks);
         });
         public State {
@@ -80,8 +90,12 @@ public final class RiverCurrentPackets {
 
     public static void register(){
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE,State.CODEC);
-        ServerLifecycleEvents.SERVER_STARTED.register(server->{session=Math.max(1,session+1);SENT.clear();SURVEYS.clear();PENDING.clear();});
-        ServerLifecycleEvents.SERVER_STOPPED.register(server->PENDING.clear());
+        ServerLifecycleEvents.SERVER_STARTED.register(server->{session=Math.max(1,session+1);serial=0;SENT.clear();SURVEYS.clear();PENDING.clear();});
+        ServerLifecycleEvents.SERVER_STOPPED.register(server->{PENDING.clear();SENT.clear();SURVEYS.clear();});
+        net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register(
+                (player,origin,destination)->{SENT.remove(player);PENDING.remove(player);});
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register(
+                (before,after,alive)->{SENT.remove(before);PENDING.remove(before);});
         ServerTickEvents.START_SERVER_TICK.register(server->BUDGET.reset());
         ServerTickEvents.END_LEVEL_TICK.register(RiverCurrentPackets::tick);
     }
@@ -89,7 +103,16 @@ public final class RiverCurrentPackets {
     private static void tick(ServerLevel level){
         if(level.players().isEmpty()||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
         long gameTime=level.getGameTime();
-        var players=new ArrayList<>(level.players());
+        var players=level.players();
+        var changedChunks=StandingWater.drainChanges(level);
+        if(!changedChunks.isEmpty())for(var player:players) {
+            var sent=SENT.get(player);
+            if(sent==null||Collections.disjoint(changedChunks,sent.observed))continue;
+            var observed=new HashSet<>(sent.observed);
+            observed.removeAll(changedChunks);
+            SENT.put(player,new Sent(sent.dimension,sent.centreX,sent.centreZ,sent.currentRevision,Set.copyOf(observed)));
+            PENDING.add(player);
+        }
         var due=new ArrayList<net.minecraft.server.level.ServerPlayer>(players.size());
         // Phase-rotated by player index, rotated again by tick so the one-build budget is not always spent on player 0.
         for(int i=0;i<players.size();i++)if(due(gameTime,i,PENDING.contains(players.get(i))))due.add(players.get(i));
@@ -98,27 +121,35 @@ public final class RiverCurrentPackets {
         String dimension=level.dimension().identifier().toString();
         long currentRevision=SurfaceRiverFlowService.currentRevision(level);
         var survey=SURVEYS.computeIfAbsent(level,ignored->new Survey());
-        if(survey.currentRevision!=currentRevision)survey.currentRevision=currentRevision;
         for(var player:due){
             if(!ServerPlayNetworking.canSend(player,State.TYPE))continue;int cx0=player.getBlockX()>>4,cz0=player.getBlockZ()>>4;var old=SENT.get(player);
-            long sequence=old!=null&&old.dimension.equals(dimension)?old.sequence+1:0;var chunks=new ArrayList<Chunk>();var observed=new HashSet<Long>();boolean changed=old==null||!old.dimension.equals(dimension)||old.centreX!=cx0||old.centreZ!=cz0;
+            boolean changed=old==null||!old.dimension.equals(dimension)||old.centreX!=cx0||old.centreZ!=cz0;
+            if(!changed&&old.currentRevision==currentRevision&&old.observed.size()==MAX_CHUNKS)continue;
+            var chunks=new ArrayList<Chunk>();
+            var observed=new HashSet<Long>();
             if(old!=null&&old.dimension.equals(dimension)&&old.currentRevision==currentRevision)for(long key:old.observed){int x=(int)(key>>32),z=(int)key;if(Math.abs((long)x-cx0)<=RADIUS_CHUNKS&&Math.abs((long)z-cz0)<=RADIUS_CHUNKS)observed.add(key);}
-            var walk=walk(cx0,cz0,observed,key->level.hasChunk((int)(key>>32),(int)key),survey.chunks::get,
+            var walk=walk(cx0,cz0,observed,key->level.hasChunk((int)(key>>32),(int)key),key->survey.cached(level,key),
                     key->timedBuild(()->sampleChunk(()->RiverFlowField.readyForSend(level,(int)(key>>32),(int)key),
                             ()->RiverFlowField.chunk(level,(int)(key>>32),(int)key)),System::nanoTime),BUDGET::tryBuild,MAX_COLUMNS);
             for(var hit:walk.hits()){
                 survey.chunks.put(hit.key(),hit.samples());
+                observed.add(hit.key());
+                // Empty terrain is immutable. A nonempty channel masked by standing
+                // water still needs to send its (possibly empty) replacement.
+                if(hit.samples().isEmpty())continue;
                 var cols=new ArrayList<Column>(hit.samples().size());
                 for(var sampled:hit.samples()){
                     // A beaver pond over the channel is still water on both sides (RiverFlow.sampleColumn answers null there).
                     if(StandingWater.contains(level,hit.cx()*16+(sampled.local()&15),hit.cz()*16+(sampled.local()>>4)))continue;
                     cols.add(encode(sampled,SurfaceRiverFlowService.currentScale(level,sampled.scaleKey())));
                 }
-                changed=true;observed.add(hit.key());if(cols.isEmpty())continue;
+                changed=true;
                 chunks.add(new Chunk(hit.cx(),hit.cz(),cols));
             }
             if(walk.deferred())PENDING.add(player);else PENDING.remove(player);
-            if(!changed)continue;ServerPlayNetworking.send(player,new State(dimension,session,sequence,cx0,cz0,chunks));SENT.put(player,new Sent(dimension,cx0,cz0,sequence,currentRevision,Set.copyOf(observed)));
+            if(changed)ServerPlayNetworking.send(player,new State(dimension,session,++serial,cx0,cz0,chunks));
+            if(changed||!walk.hits().isEmpty()||old.currentRevision!=currentRevision)
+                SENT.put(player,new Sent(dimension,cx0,cz0,currentRevision,Set.copyOf(observed)));
         }
     }
 
@@ -168,14 +199,14 @@ public final class RiverCurrentPackets {
         var hits=new ArrayList<Hit>();boolean deferred=false;int total=0;
         for(var offset:NEAR_FIRST){
             int cx=cx0+offset[0],cz=cz0+offset[1];long key=key(cx,cz);
-            if(!hasChunk.test(key)||observed.contains(key))continue;
+            if(observed.contains(key)||!hasChunk.test(key))continue;
             List<Sample> samples=cached.apply(key);
             if(samples==null){
                 if(!budget.getAsBoolean()){deferred=true;continue;}
                 samples=build.apply(key);
                 if(samples==null){deferred=true;continue;} // a refused build (chunk not prepared): unobserved, tried again
             }
-            if(total+samples.size()>maxColumns)break;
+            if(total+samples.size()>maxColumns){deferred=true;break;}
             total+=samples.size();hits.add(new Hit(key,cx,cz,samples));
         }
         return new Walk(hits,deferred);

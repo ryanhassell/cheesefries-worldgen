@@ -28,6 +28,20 @@ public final class StandingWater {
 
     private static final Map<Object,Set<Long>> LEVELS=Collections.synchronizedMap(new WeakHashMap<>());
 
+    // A change is published once per chunk, including removal of the final pond cell.
+    private static final Map<Object,Set<Long>> CHANGED=new WeakHashMap<>();
+    private static void changed(Object level,int x,int z) {
+        synchronized(CHANGED) {
+            CHANGED.computeIfAbsent(level,k->new java.util.HashSet<>()).add(key(x>>4,z>>4));
+        }
+    }
+    static Set<Long> drainChanges(Object level) {
+        synchronized(CHANGED) {
+            var chunks=CHANGED.remove(level);
+            return chunks==null?Set.of():chunks;
+        }
+    }
+
     /** The packed (x, z) key of a column; the same packing {@link BlockPos#asLong} would give with y 0, kept apart from it. */
     public static long key(int x,int z) {return (long)x<<32^(z&0xffffffffL);}
 
@@ -42,7 +56,10 @@ public final class StandingWater {
     public static void add(Object level,long[] packedFloors) {
         if(level==null||packedFloors==null||packedFloors.length==0)return;
         Set<Long> set=LEVELS.computeIfAbsent(level,k->ConcurrentHashMap.newKeySet());
-        for(long packed:packedFloors)set.add(key(BlockPos.getX(packed),BlockPos.getZ(packed)));
+        for(long packed:packedFloors) {
+            int x=BlockPos.getX(packed),z=BlockPos.getZ(packed);
+            if(set.add(key(x,z)))changed(level,x,z);
+        }
     }
 
     /**
@@ -53,8 +70,10 @@ public final class StandingWater {
         if(level==null||packedFloors==null)return;
         Set<Long> set=LEVELS.get(level);
         if(set==null)return;
-        for(long packed:packedFloors)
-            if(BlockPos.getY(packed)>=downTo)set.remove(key(BlockPos.getX(packed),BlockPos.getZ(packed)));
+        for(long packed:packedFloors)if(BlockPos.getY(packed)>=downTo) {
+            int x=BlockPos.getX(packed),z=BlockPos.getZ(packed);
+            if(set.remove(key(x,z)))changed(level,x,z);
+        }
     }
 
     /** How many columns of this level are registered (reports and tests). */
@@ -64,5 +83,9 @@ public final class StandingWater {
     }
 
     /** Forgets every column of this level (server stop, tests). */
-    public static void clear(Object level) {if(level!=null)LEVELS.remove(level);}
+    public static void clear(Object level) {
+        if(level==null)return;
+        var before=LEVELS.remove(level);
+        if(before!=null)for(long column:before)changed(level,(int)(column>>32),(int)column);
+    }
 }

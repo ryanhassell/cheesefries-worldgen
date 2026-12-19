@@ -28,7 +28,7 @@ final class BuildHandshakeTests {
     }
 
     @Test void preLandspoutClientsAreRefused() {
-        assertEquals(3, BuildHandshake.PROTOCOL);
+        assertEquals(4, BuildHandshake.PROTOCOL);
         assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 2)));
     }
 
@@ -44,5 +44,24 @@ final class BuildHandshakeTests {
         var hello=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         BuildHandshake.Hello.CODEC.encode(hello,new BuildHandshake.Hello(SERVER));
         assertEquals(SERVER,BuildHandshake.Hello.CODEC.decode(hello).info());
+    }
+
+    @Test void compareAllFourBuildsIncludingOptionalPatchVersions() {
+        var versions=new java.util.HashMap<>(java.util.Map.of("cheesefries_core","0.10.0","cheesefries_worldgen","0.11.1",
+                "cheesefries_biomes","0.4.1","cheesefries_mobs","0.54.1"));
+        var original=BuildHandshake.versions(versions::get);
+        assertTrue(original.contains("mobs=0.54.1"));
+        for(var key:java.util.List.copyOf(versions.keySet())) {
+            String before=versions.put(key,"0.1.0");
+            assertNotEquals(original,BuildHandshake.versions(versions::get));
+            versions.remove(key);
+            assertNotEquals(original,BuildHandshake.versions(versions::get));
+            versions.put(key,before);
+        }
+        versions.put("cheesefries_mobs","rc-"+"x".repeat(80));
+        var longBuild=BuildHandshake.versions(versions::get);
+        assertEquals(64,longBuild.length());
+        versions.put("cheesefries_mobs","rc-"+"x".repeat(80)+"1");
+        assertNotEquals(longBuild,BuildHandshake.versions(versions::get));
     }
 }

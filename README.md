@@ -8,6 +8,12 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
+## Multiplayer rivers and version checks in 0.11.1
+
+- When a beaver pond covers a channel, the client stops showing a current there. Removing the pond restores the flow. Returning from another dimension or respawning also refreshes the river view.
+- The server skips dry terrain when sending river updates and reuses a complete view while the player stays in the same chunk and flow conditions remain unchanged.
+- Joining now checks the version of each installed Cheesefries mod, including both optional mods. Update both sides together. This release uses network protocol 4.
+
 ## Clay banks and wildlife food webs in 0.11.0
 
 **Start a new generation 240 planet.** Keep generation 239 saves on Core 0.9.1 and World Generator 0.10.1 with Biomes 0.3.3 and Mobs 0.52.0 if installed. Keep older saves on their original versions.
@@ -131,13 +137,13 @@ This patch keeps the terrain generator and biome selection unchanged.
 
 </details>
 
-## Install 0.11.0
+## Install 0.11.1
 
-**Start a new generation 240 planet.** Keep generation 239 saves on Core 0.9.1 and World Generator 0.10.1 with Biomes 0.3.3 and Mobs 0.52.0 if installed. Keep older saves on their original versions. Install matching versions on the client and server.
+Back up your world before updating. Generation 240 planets can stay on generation 240. Keep generation 239 worlds on Core 0.9.1 and World Generator 0.10.1 with Biomes 0.3.3 and Mobs 0.52.0 if installed. Keep older worlds on their original versions. Install matching versions on the client and server.
 
-Download [`cheesefries-worldgen-0.11.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.11.0/cheesefries-worldgen-0.11.0.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
+Download [`cheesefries-worldgen-0.11.1.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.11.1/cheesefries-worldgen-0.11.1.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
 
-Requires [Core 0.10.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.10.0). [Biomes 0.4.0](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.0) and [Mobs 0.53.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.53.0) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
+Requires [Core 0.10.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.10.1). [Biomes 0.4.1](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.1) and [Mobs 0.54.1](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.54.1) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
 Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
 
@@ -153,6 +159,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core 0.10.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.10.0) · [Biomes 0.4.0](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.0) · [Mobs 0.53.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.53.0)
+[Core 0.10.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.10.1) · [Biomes 0.4.1](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.1) · [Mobs 0.54.1](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.54.1)
 
 Released under the [MIT license](LICENSE).

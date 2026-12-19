@@ -163,7 +163,7 @@ final class SubBiomeDecoration {
         // block of a column is, and this one runs down the side of one.
         seabirdCliffs(level,chunk,model,protectedBoxes);
         quicksand(level,chunk,model,protectedBoxes);
-        riverPlants(level,chunk,model);
+        RiverMarginDecoration.place(level,chunk,model,protectedBoxes);
         spring(level,chunk,model,protectedBoxes);
         tufa(level,chunk,model,protectedBoxes);
         travertine(level,chunk,model,structures,protectedBoxes);

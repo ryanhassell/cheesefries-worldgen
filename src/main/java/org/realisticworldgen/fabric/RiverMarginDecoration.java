@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric;
 
+import java.util.List;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -47,6 +49,10 @@ final class RiverMarginDecoration {
     static final int PAD_SHALLOW=RiverMargins.PAD_SHALLOW,PAD_DEEP=RiverMargins.PAD_DEEP,REED_DEEP=RiverMargins.REED_DEEP;
 
     static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model) {
+        place(level,chunk,model,List.of());
+    }
+
+    static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         double bestFrog=0;BlockPos frogSite=null;
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
@@ -57,6 +63,8 @@ final class RiverMarginDecoration {
             if(!RiverMargins.margin(model,s,bx,bz)) continue;
             var reach=RiverMargins.reach(model,bx,bz);
             if(reach==null) continue;
+            if(RiverMargins.clayBank(reach,s.temperature(),s.moisture()))
+                cutBank(level,chunk,bx,bz,(int)Math.floor(s.riverWater()),protectedBoxes);
             double reedDensity=RiverMargins.reed(model,s,reach);
             int height=RiverMargins.reedFromDensity(model.seed,bx,bz,reedDensity);
             // The water as the generator really built it, off the chunk: the top block of the column, and how deep the
@@ -254,6 +262,25 @@ final class RiverMarginDecoration {
             for(int i=0;i<stack.length&&clear;i++) clear=stack[i]==null||level.getBlockState(ground.above(i+1)).isAir();
             if(!clear) continue;
             for(int i=0;i<stack.length;i++) if(stack[i]!=null) set(level,ground.above(i+1),stack[i]);
+        }
+    }
+
+    /** Replace only the exposed skin of an existing bank. A supported plant keeps its soil. */
+    private static void cutBank(WorldGenLevel level,ChunkAccess chunk,int x,int z,int water,List<BoundingBox> boxes) {
+        int top=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x&15,z&15);
+        if(top<=water||top>water+8)return;
+        for(int y=top;y>water;y--) {
+            var at=new BlockPos(x,y,z);
+            var state=level.getBlockState(at);
+            if(!silt(state)||!state.getFluidState().isEmpty()||state.hasBlockEntity())continue;
+            var above=level.getBlockState(at.above());
+            if(!above.isAir()&&!above.isSolidRender())continue;
+            if(boxes.stream().anyMatch(box->box.isInside(at)))continue;
+            for(var side:Direction.Plane.HORIZONTAL) {
+                if(!level.getBlockState(at.relative(side)).isAir())continue;
+                set(level,at,Blocks.CLAY.defaultBlockState());
+                break;
+            }
         }
     }
 

@@ -216,6 +216,10 @@ public final class MercuryCaveDecoration {
         for(var pool:found) {
             if(!poolHolds(pool,store))continue;
             written+=writePool(dress,pool,store);kept.add(pool);
+            for(var dam:pool.dams()) {
+                int dx=dam[0]-minX,dz=dam[1]-minZ;
+                cls[(dz*16+dx)*height+(pool.y()-y0)]=QuicksilverDress.OTHER;
+            }
             for(var cell:pool.cells()) {
                 int dx=cell[0]-minX,dz=cell[1]-minZ;cls[(dz*16+dx)*height+(pool.y()-y0)]=QuicksilverDress.LIQUID;
             }

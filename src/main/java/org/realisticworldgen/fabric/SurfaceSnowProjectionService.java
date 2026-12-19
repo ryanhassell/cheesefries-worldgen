@@ -47,8 +47,10 @@ public final class SurfaceSnowProjectionService {
         private final Map<Integer,PackDepth> packs=new HashMap<>();
         /** The same physical field the pass reads for its own cells; its neighbours feed the depth blend (SX-9). */
         private final PhysicalSnow field;
+        private final boolean firstPacket;
         private final Set<Long> powderGrowth=new HashSet<>();
-        LiveSnow(ServerLevel level,PlanetModel model,long fingerprint,PhysicalSnow field) {
+        LiveSnow(ServerLevel level,PlanetModel model,long fingerprint,PhysicalSnow field,boolean firstPacket) {
+            this.firstPacket=firstPacket;
             this.field=field;this.level=level;this.model=model;this.fingerprint=fingerprint;clock=WeatherClockService.observe(level);
             now=clock.canonicalProcessedTick();boundary=now-Math.floorMod(now,org.realisticworldgen.planet.Year.TICKS_A_DAY);
             sunOffset=clock.sunOffsetTicks();
@@ -100,13 +102,14 @@ public final class SurfaceSnowProjectionService {
                     double[] p=cellCentre(cell);
                     // LEDGER: the cursor is the snowpack's slice cursor; the closed slices after it and the open remainder
                     // up to now are the projection, read from the router (never the legacy bridge).
-                    var projected=projectLedger(router,
-                            (c,slice)->SurfaceSnowService.ledgerSliceDay(level,model,c,slice),
-                            (from,to,totalMm)->{
-                                double intensity=Math.clamp(totalMm/10,0,1);long elapsed=to-from;
-                                return (SurfaceMicroclimate.sample(model,p[0],p[1],from+elapsed/4,intensity,0).surfaceCelsius()
-                                        +SurfaceMicroclimate.sample(model,p[0],p[1],from+elapsed*3/4,intensity,0).surfaceCelsius())*.5;
-                            },cell,physical,now);
+                    SurfaceSnowService.SliceSource slices=(c,slice)->SurfaceSnowService.ledgerSliceDay(level,model,c,slice);
+                    OpenTemperature temperature=(from,to,totalMm)->{
+                        double intensity=Math.clamp(totalMm/10,0,1);long elapsed=to-from;
+                        return (SurfaceMicroclimate.sample(model,p[0],p[1],from+elapsed/4,intensity,0).surfaceCelsius()
+                                +SurfaceMicroclimate.sample(model,p[0],p[1],from+elapsed*3/4,intensity,0).surfaceCelsius())*.5;
+                    };
+                    var projected=firstPacket?projectForSend(router,slices,temperature,cell,physical,now)
+                            :projectLedger(router,slices,temperature,cell,physical,now);
                     swe=projected.sweMm();depth=SurfaceSnowVisualLedger.depthMetresFor(projected.state());projectedLedger=true;
                 }
                 return new PackDepth(swe,depth,projectedLedger);
@@ -170,6 +173,33 @@ public final class SurfaceSnowProjectionService {
 
     /** Mean surface temperature over the open remainder {@code [from, to)} given the water that fell in it. */
     @FunctionalInterface interface OpenTemperature {double celsius(long from,long to,double totalMm);}
+
+    /** A first packet may span midnight before the sparse owner has advanced.
+     *  Apply complete retained slices to a private state, leaving the ordinary
+     *  bounded projection to handle the open tail. Never commit to the field. */
+    static SurfaceSnowProjection.Projected projectForSend(PrecipitationRouter router,SurfaceSnowService.SliceSource slices,
+            OpenTemperature temperature,int cell,SurfaceSnowBudget.State physical,long now) {
+        long from=physical.nextWeatherTick(),step=SurfaceSnowProjection.SLICE_TICKS;
+        long tail=SurfaceSnowProjection.MAX_PROJECTED_SLICES*step;
+        if(now-from<=tail||now-from>MAX_SEND_LAG||from%step!=0
+                ||!ledgerWorld(router,from)||router.segmentEnd(from)<=now)
+            return projectLedger(router,slices,temperature,cell,physical,now);
+        var state=physical;double water=0;int count=0;
+        while(now-from>tail) {
+            var slice=router.slice(from);
+            if(slice==null||slice.endTick()!=from+step)break;
+            var day=slices.day(cell,slice);
+            if(day==null)break;
+            from+=step;
+            state=SurfaceSnowBudget.advance(SurfaceSnowBudget.Policy.temperate(),state,from,
+                    day.precipitation(),day.meanSurfaceCelsius()).state();
+            water+=day.precipitation().snowWaterEquivalentMm();count++;
+        }
+        if(now-from>tail)return projectLedger(router,slices,temperature,cell,physical,now);
+        var last=projectLedger(router,slices,temperature,cell,state,now);
+        return new SurfaceSnowProjection.Projected(last.state(),water+last.sweMm(),last.throughTick(),
+                count+last.closedSlices(),last.exact());
+    }
 
     /**
      * Visible-snow state of one LEDGER cell (P3-7): the pack at its slice cursor, the closed slices after it applied exactly
@@ -344,7 +374,7 @@ public final class SurfaceSnowProjectionService {
             long heldBoundary=clock.canonicalProcessedTick()-Math.floorMod(clock.canonicalProcessedTick(),
                     org.realisticworldgen.planet.Year.TICKS_A_DAY);
             int[] heldCells=chunkCells(level,model,chunk);
-            if(!physicalReady(budget.heldProbe,heldCells,heldBoundary)) {
+            if(!sendReady(level,budget.heldProbe,heldCells,heldBoundary,clock.canonicalProcessedTick())) {
                 SurfaceSnowService.demand(level,heldCells);
                 return retryOrFailOpen(level,chunk,"represented snow cells have not reached the current day");
             }
@@ -376,11 +406,11 @@ public final class SurfaceSnowProjectionService {
         long boundary=clock.canonicalProcessedTick()-Math.floorMod(clock.canonicalProcessedTick(),
                 org.realisticworldgen.planet.Year.TICKS_A_DAY);
         int[] representedCells=chunkCells(level,model,chunk);
-        if(!physicalReady(physical,representedCells,boundary)) {
+        if(!sendReady(level,physical,representedCells,boundary,clock.canonicalProcessedTick())) {
             SurfaceSnowService.demand(level,representedCells);
             return retryOrFailOpen(level,chunk,"represented snow cells have not reached the current day");
         }
-        var live=new LiveSnow(level,model,fingerprint,physical);
+        var live=new LiveSnow(level,model,fingerprint,physical,true);
         if(!chunkNeedsProjection(physical,live,markers,storm,powder,chunk,representedCells)) {
             markPrepared(level,chunk);return true;
         }
@@ -483,6 +513,36 @@ public final class SurfaceSnowProjectionService {
         budget.chunkCells.put(chunk,new ChunkCells(model.fingerprint(),packed,blendNeighbours(model.grid,minX,minZ,cells)));return packed;
     }
 
+    private static final long MAX_SEND_LAG=org.realisticworldgen.planet.Year.TICKS_A_DAY+
+            SurfaceSnowProjection.MAX_PROJECTED_SLICES*SurfaceSnowProjection.SLICE_TICKS;
+
+    private static boolean sendReady(ServerLevel level,PhysicalSnow snow,int[] cells,long boundary,long now) {
+        if(physicalReady(snow,cells,boundary))return true;
+        var view=AtmosphereService.ledgerView(level);
+        if(view==null)return false;
+        return retainedReady(snow,cells,boundary,now,PrecipitationRouterService.router(level),view.firstRetainedTick());
+    }
+
+    /** Only relax the day boundary for a continuous ledger segment with available history.
+     *  Gaps, missing states, unaligned cursors and larger backlogs still need owner catch-up. */
+    static boolean retainedReady(PhysicalSnow snow,int[] cells,long boundary,long now,PrecipitationRouter router,long oldest) {
+        if(oldest<0||!ledgerWorld(router,now))return false;
+        for(int c:cells) {
+            if(c<0)return false;
+            var state=snow.state(c);if(state==null)return false;
+            long cursor=state.nextWeatherTick();
+            if(cursor>=boundary)continue;
+            long step=SurfaceSnowProjection.SLICE_TICKS;
+            if(cursor<oldest||now-cursor>MAX_SEND_LAG||cursor%step!=0
+                    ||!ledgerWorld(router,cursor)||router.segmentEnd(cursor)<=now)return false;
+            // A retained view can be newer than the router binding. The open tail
+            // covers at most two intervals. Every preceding interval must be closed.
+            for(long t=cursor;now-t>SurfaceSnowProjection.MAX_PROJECTED_SLICES*step;t+=step)
+                if(router.slice(t)==null)return false;
+        }
+        return true;
+    }
+
     static boolean physicalReady(PhysicalSnow snow,Collection<Integer> cells,long boundary) {
         if(snow==null||cells==null||boundary<0)throw new IllegalArgumentException("invalid physical snow readiness input");
         for(Integer cell:cells) {
@@ -542,7 +602,7 @@ public final class SurfaceSnowProjectionService {
         scheduler.syncSnapshot(activeChunks);int budget=claimNormalProjectionColumns(level,
                 LoadedSnowChunkScheduler.budgetForChunks(scheduler.activeChunks()));
         if(budget==0)return;
-        var live=new LiveSnow(level,model,modelFingerprint,snow);
+        var live=new LiveSnow(level,model,modelFingerprint,snow,false);
         var original=markers.initialized()?markers.state().cells():Map.<Integer,SurfaceSnowMarkerSavedData.Cell>of();
         var batch=new SurfaceSnowMarkerBatch(original);
         int powderBudget=Math.max(1,budget/POWDER_MAINTENANCE_DIVISOR);

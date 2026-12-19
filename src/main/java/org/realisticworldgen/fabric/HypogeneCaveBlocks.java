@@ -44,6 +44,21 @@ public final class HypogeneCaveBlocks {
                         store.set(x, y, z, laid);
                         changed++;
                     }
+                    // Descend from a dry mineral ceiling. Check after the ceiling
+                    // write, so repair can respect later cave owners and surviving rock.
+                    if ((code == HypogeneCaves.Code.HOST || code == HypogeneCaves.Code.GYPSUM) && y >= minY + 4
+                            && org.realisticworldgen.planet.Noise.unit(x * 0x9E3779B97F4A7C15L
+                            ^ y * 0xC2B2AE3D27D4EB4FL ^ z * 0x165667B19E3779F9L) < .035
+                            && caves.code(x, y-1, z) == HypogeneCaves.Code.AIR
+                            && !skip.at(x, y-1, z) && store.get(x, y, z).getFluidState().isEmpty()
+                            && store.get(x, y, z).isFaceSturdy(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,
+                                    net.minecraft.core.BlockPos.ZERO, net.minecraft.core.Direction.DOWN)
+                            && store.get(x, y-1, z).isAir() && store.get(x, y-2, z).isAir()
+                            && store.get(x, y-3, z).isAir() && store.get(x, y-4, z).isAir()) {
+                        store.set(x, y-1, z, WorldgenContent.GYPSUM_FLOWER.defaultBlockState()
+                                .setValue(GypsumFlowerBlock.FACING, net.minecraft.core.Direction.DOWN));
+                        changed++;
+                    }
                 }
             }
         }

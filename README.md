@@ -8,6 +8,12 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
+## Gentler boulder steps and duckweed on beaver ponds in 0.12.0
+
+Steep steps between adjacent columns on the same block-field boulder now rise at most two blocks. The footprint stays the same. Duckweed can also spread into flooded beaver ponds and stops spreading onto drained ground. Crowding and inhabited land protections still apply. This build also removes nine unused tornado particle definitions. The active debris effect keeps its six textures.
+
+**Start a new generation 241 planet.** Keep generation 240 saves on Core 0.10.1 and World Generator 0.11.1, with Biomes 0.4.1 and Mobs 0.54.1 if installed. Keep older worlds on their original versions. Back up your worlds and install matching versions on the client and server.
+
 ## Multiplayer rivers and version checks in 0.11.1
 
 - When a beaver pond covers a channel, the client stops showing a current there. Removing the pond restores the flow. Returning from another dimension or respawning also refreshes the river view.
@@ -137,13 +143,13 @@ This patch keeps the terrain generator and biome selection unchanged.
 
 </details>
 
-## Install 0.11.1
+## Install 0.12.0
 
-Back up your world before updating. Generation 240 planets can stay on generation 240. Keep generation 239 worlds on Core 0.9.1 and World Generator 0.10.1 with Biomes 0.3.3 and Mobs 0.52.0 if installed. Keep older worlds on their original versions. Install matching versions on the client and server.
+**Start a new generation 241 planet.** Keep generation 240 saves on Core 0.10.1 and World Generator 0.11.1, with Biomes 0.4.1 and Mobs 0.54.1 if installed. Keep older worlds on their original versions. Back up your worlds and install matching versions on the client and server.
 
-Download [`cheesefries-worldgen-0.11.1.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.11.1/cheesefries-worldgen-0.11.1.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
+Download [`cheesefries-worldgen-0.12.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.12.0/cheesefries-worldgen-0.12.0.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
 
-Requires [Core 0.10.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.10.1). [Biomes 0.4.1](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.1) and [Mobs 0.54.1](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.54.1) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
+Requires [Core 0.11.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.11.0). [Biomes 0.4.2](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.2) and [Mobs 0.55.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.55.0) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
 
 Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
 
@@ -159,6 +165,6 @@ Gradle fetches the matching Cheesefries dependencies from their GitHub releases.
 
 ## Related mods
 
-[Core 0.10.1](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.10.1) · [Biomes 0.4.1](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.1) · [Mobs 0.54.1](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.54.1)
+[Core 0.11.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.11.0) · [Biomes 0.4.2](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.4.2) · [Mobs 0.55.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.55.0)
 
 Released under the [MIT license](LICENSE).

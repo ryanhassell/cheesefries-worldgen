@@ -64,6 +64,21 @@ public final class BlockFieldBlocks {
         }
         /** Blocks of rock over the plane's own foot at a column, 0 outside. */
         public int courses(double bx,double bz) {
+            int top=profile(bx,bz);
+            if(top<=3) return top;
+            // A thin, rotated flank can drop three courses in one step.
+            // Compare only occupied columns. At five courses maximum, all
+            // trimmed neighbours still stand at least three courses tall,
+            // so this local bound also holds after their own trim.
+            top=cap(top,profile(bx-1,bz));
+            top=cap(top,profile(bx+1,bz));
+            top=cap(top,profile(bx,bz-1));
+            return cap(top,profile(bx,bz+1));
+        }
+        private static int cap(int top,int neighbour) {
+            return neighbour==0 ? top : Math.min(top,neighbour+2);
+        }
+        private int profile(double bx,double bz) {
             double d=d(bx,bz);
             if(d>=1) return 0;
             return 1+(int)Math.floor((height-1)*Math.pow(1-d,.85)+.35);

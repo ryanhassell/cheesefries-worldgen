@@ -238,7 +238,24 @@ public final class SurfaceSnowProjectionService {
         }
         int used(){return normalUsed+sendUsed;}
     }
-    private record ChunkCells(long modelFingerprint,int[] cells) {}
+    private record ChunkCells(long modelFingerprint,int[] cells,int[] neighbours) {}
+
+    /** A chunk can still receive snow from across a model-cell boundary. Cache the
+     *  geometry for its lifetime, but never carry a dry verdict into another weather tick. */
+    static int[] blendNeighbours(org.realisticworldgen.planet.PlanetGrid grid,int minX,int minZ,Set<Integer> own) {
+        var support=new LinkedHashSet<Integer>();
+        java.util.function.IntToDoubleFunction read=cell->{support.add(cell);return 0;};
+        for(int z=0;z<16;z++)for(int x=0;x<16;x++)SnowDepthField.blend(grid,minX+x+.5,minZ+z+.5,read);
+        support.removeAll(own);
+        return support.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    static final class Sweep {
+        private final Map<Long,Boolean> wet=new HashMap<>();
+        private final java.util.function.LongPredicate test;
+        Sweep(java.util.function.LongPredicate test){this.test=test;}
+        boolean needs(long key){return wet.computeIfAbsent(key,test::test);}
+    }
     private SurfaceSnowProjectionService() {}
 
     static void register() {
@@ -463,7 +480,7 @@ public final class SurfaceSnowProjectionService {
         var cells=new LinkedHashSet<Integer>();int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         for(int z=0;z<16;z++)for(int x=0;x<16;x++)cells.add(model.grid.cellAt(minX+x,minZ+z));
         int[] packed=cells.stream().mapToInt(Integer::intValue).toArray();
-        budget.chunkCells.put(chunk,new ChunkCells(model.fingerprint(),packed));return packed;
+        budget.chunkCells.put(chunk,new ChunkCells(model.fingerprint(),packed,blendNeighbours(model.grid,minX,minZ,cells)));return packed;
     }
 
     static boolean physicalReady(PhysicalSnow snow,Collection<Integer> cells,long boundary) {
@@ -522,7 +539,7 @@ public final class SurfaceSnowProjectionService {
         if(!storm.compatible(modelFingerprint)||!powder.compatible(modelFingerprint))return;
         var activeChunks=LoadedSnowChunks.activeView(level);
         var scheduler=SCHEDULERS.computeIfAbsent(level,ignored->new LoadedSnowChunkScheduler());
-        scheduler.sync(activeChunks);int budget=claimNormalProjectionColumns(level,
+        scheduler.syncSnapshot(activeChunks);int budget=claimNormalProjectionColumns(level,
                 LoadedSnowChunkScheduler.budgetForChunks(scheduler.activeChunks()));
         if(budget==0)return;
         var live=new LiveSnow(level,model,modelFingerprint,snow);
@@ -535,14 +552,29 @@ public final class SurfaceSnowProjectionService {
 
         // Maintenance has its own small bounded allowance. It must never steal the discovery columns that make the
         // advertised full-view sweep deadline true.
-        for(var scheduled:scheduler.next(budget,candidate->projectionRank(level,powder,modelFingerprint,candidate))) {
+        // Test once per chunk before the lookahead ranker can touch a heightmap. A clear
+        // chunk still takes its fair turn, so a storm entering it can use the very next sweep.
+        var pass=projectionBudget(level);
+        var sweep=new Sweep(key->{
+            var chunk=level.getChunkSource().getChunkNow(ChunkPos.getX(key),ChunkPos.getZ(key));
+            if(chunk==null)return false;
+            int[] cells=chunkCells(level,model,chunk);
+            if(chunkNeedsProjection(snow,live,markers,storm,powder,chunk,cells))return true;
+            for(int neighbour:pass.chunkCells.get(chunk).neighbours()) {
+                var state=snow.state(neighbour);
+                if(state!=null&&live.pack(neighbour,state).metres()>0)return true;
+            }
+            return false;
+        });
+        long start=System.nanoTime();
+        scheduler.visit(budget,candidate->candidate.catchup()||!sweep.needs(candidate.chunkKey())?0:
+                projectionRank(level,powder,modelFingerprint,candidate),()->System.nanoTime()-start<2_000_000L,scheduled->{
+            if(scheduled.catchup()||!sweep.needs(scheduled.chunkKey()))return;
             int cx=ChunkPos.getX(scheduled.chunkKey()),cz=ChunkPos.getZ(scheduled.chunkKey());
-
-            if(scheduled.catchup())continue;
-            var chunk=level.getChunkSource().getChunkNow(cx,cz);if(chunk==null)continue;
+            var chunk=level.getChunkSource().getChunkNow(cx,cz);if(chunk==null)return;
             projectColumn(level,model,modelFingerprint,snow,live,storm,powder,batch,chunk,
                     scheduled.localIndex(),false);
-        }
+        });
         if(batch.changed())markers.applyChanges(modelFingerprint,batch.changes());
     }
 
@@ -663,7 +695,10 @@ public final class SurfaceSnowProjectionService {
         value*=0x94d049bb133111ebL;return value^(value>>>31);
     }
 
+    private static final boolean DEBUG_CHUNK_SOURCE=Boolean.getBoolean("rwg.snow.debugChunkSource");
     private static BlockPos surfaceCandidate(ServerLevel level,PowderSnowLayerSavedData powder,long fingerprint,int x,int z) {
+        if(DEBUG_CHUNK_SOURCE&&!net.minecraft.server.level.ServerChunkCache.class.isInstance(level.getChunkSource()))
+            throw new IllegalStateException("Unexpected snow height source "+level.getChunkSource().getClass());
         int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
         // Heightmaps point above full blocks but may point at replaceable plants or the top of generated snow.
         var candidate=new BlockPos(x,y,z);var owner=powder.ownerBase(fingerprint,candidate.asLong());

@@ -37,7 +37,17 @@ final class LoadedSnowChunkScheduler {
     private long catchupRound,liveRound;
 
     /** Reconciles one complete loaded-view snapshot. Leaving and re-entering deliberately starts catch-up. */
+    private List<Long> snapshot;
+
+    /** Inventory snapshots are immutable. Other callers may pass mutable collections to sync. */
+    void syncSnapshot(List<Long> keys) {
+        if(snapshot==keys&&keys!=null)return;
+        sync(keys);
+        snapshot=keys;
+    }
+
     void sync(Collection<Long> activeChunkKeys) {
+        snapshot=null;
         if(activeChunkKeys==null)throw new IllegalArgumentException("missing loaded snow chunks");
         var desired=new TreeSet<Long>();
         for(Long key:activeChunkKeys)if(key==null||!desired.add(key))
@@ -70,6 +80,7 @@ final class LoadedSnowChunkScheduler {
 
     /** Clears both enrolled and pre-enrollment state when the loaded chunk is actually unloaded. */
     void forget(long chunkKey) {
+        snapshot=null;
         preparedCatchup.remove(chunkKey);cursors.remove(chunkKey);
         catchupCurrent.remove(chunkKey);catchupNext.remove(chunkKey);
         liveCurrent.remove(chunkKey);liveNext.remove(chunkKey);
@@ -85,15 +96,22 @@ final class LoadedSnowChunkScheduler {
         if(budget<0||budget>MAX_WORK_PER_TICK)throw new IllegalArgumentException("invalid snow projection budget");
         if(budget==0||cursors.isEmpty())return List.of();
         var result=new ArrayList<Column>(budget);
-        for(int slot=0;slot<budget;slot++) {
+        visit(budget,ranker,()->true,result::add);
+        return List.copyOf(result);
+    }
+
+    /** Stop before consuming the next turn. Deferred positions keep their queue order. */
+    void visit(int budget,CandidateRanker ranker,java.util.function.BooleanSupplier timeLeft,
+               java.util.function.Consumer<Column> consumer) {
+        if(budget<0||budget>MAX_WORK_PER_TICK)throw new IllegalArgumentException("invalid snow projection budget");
+        for(int slot=0;slot<budget&&timeLeft.getAsBoolean();slot++) {
             boolean catchupAvailable=available(true),liveAvailable=available(false);
             boolean preferCatchup=catchupAvailable&&(!liveAvailable||slot%TOTAL_SLOTS<CATCHUP_SLOTS);
             Column column=poll(preferCatchup,ranker);
             if(column==null)column=poll(!preferCatchup,ranker);
             if(column==null)break;
-            result.add(column);
+            consumer.accept(column);
         }
-        return List.copyOf(result);
     }
 
     private Column poll(boolean expectedCatchup,CandidateRanker ranker) {

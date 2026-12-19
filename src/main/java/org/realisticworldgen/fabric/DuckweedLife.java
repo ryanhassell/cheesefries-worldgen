@@ -22,8 +22,8 @@ import java.util.function.LongToDoubleFunction;
  * between where a film neither grows nor goes, so the line does not flicker. P3's cap keeps generated duckweed at
  * {@code s <= 1}, whose generated line ({@code base x e(s) <= .010}) therefore never washes at {@code s = 1}.</p>
  *
- * <p><b>Natural water only.</b> A neighbour is colonised only if it is a river column or standing water (a hook RL-14b
- * fills with its pond set; until then only river columns count) and its chunk has been inhabited for under
+ * <p><b>Natural water only.</b> A neighbour is colonised only if it is a river column or part of a registered
+ * beaver pond and its chunk has been inhabited for under
  * {@link #INHABITED_LIMIT} ticks, so a player's moat, canal or garden pool that happens to join a lake never grows a
  * film.</p>
  *
@@ -50,9 +50,9 @@ public final class DuckweedLife {
 
     public enum Action {NONE,WASH,SPREAD}
 
-    /** Whether a column is standing water no channel owns: the pond set of RL-14b (3.3.4) registers here. Default none. */
+    /** Whether a column belongs to an active pond. Drained columns stop qualifying immediately. */
     public interface Standing {boolean at(net.minecraft.world.level.BlockGetter level,BlockPos pos);}
-    public static volatile Standing STANDING=(level,pos)->false;
+    public static volatile Standing STANDING=(level,pos)->StandingWater.contains(level,pos.getX(),pos.getZ());
 
     /** {@code v x e(s)}: the speed the film feels. */
     public static double felt(double speed,int shelter) {

@@ -111,7 +111,7 @@
     {
       "when": {
         "eggs": "1",
-        "species": "penguin|duck|flamingo|dipper",
+        "species": "penguin|duck|flamingo|dipper|rock_dove",
         "hatch": "0|1|2"
       },
       "apply": {
@@ -168,7 +168,7 @@
     {
       "when": {
         "eggs": "2",
-        "species": "penguin|duck|flamingo|dipper",
+        "species": "penguin|duck|flamingo|dipper|rock_dove",
         "hatch": "0|1|2"
       },
       "apply": {
@@ -225,7 +225,7 @@
     {
       "when": {
         "eggs": "3",
-        "species": "penguin|duck|flamingo|dipper",
+        "species": "penguin|duck|flamingo|dipper|rock_dove",
         "hatch": "0|1|2"
       },
       "apply": {
@@ -282,7 +282,7 @@
     {
       "when": {
         "eggs": "4",
-        "species": "penguin|duck|flamingo|dipper",
+        "species": "penguin|duck|flamingo|dipper|rock_dove",
         "hatch": "0|1|2"
       },
       "apply": {

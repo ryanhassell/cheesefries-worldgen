@@ -120,7 +120,8 @@ public final class BirdEggs {
         FLAMINGO("flamingo",0xFAF8F2,Marking.PLAIN,BirdNestBlock.Kind.MOUND,Young.PRECOCIAL,24,1.0F,null),
         /** The Adelie penguin: white going to cream, on a scrape of stolen pebbles. The entity is the Adelie's id
          *  ({@code PenguinContent.ADELIE_PENGUIN}: "adelie_penguin"); the emperor's carried egg is on no block. */
-        PENGUIN("penguin",0xE9E4D2,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,24,1.0F,"adelie_penguin");
+        PENGUIN("penguin",0xE9E4D2,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,24,1.0F,"adelie_penguin"),
+        ROCK_DOVE("rock_dove",0xF4F2EC,Marking.PLAIN,BirdNestBlock.Kind.LEDGE,Young.NESTLINGS,40,1.0F,null);
 
         private final String name,entity;
         private final int shell,localCap;
@@ -149,7 +150,7 @@ public final class BirdEggs {
         public String entity() {return entity;}
         /** Whether the species is a value of {@code bird_nest}'s SPECIES property. */
         public boolean onNestBlock() {
-            return switch(this) {case HERON,PENGUIN,DUCK,CANYON_WREN,DIPPER,PTARMIGAN,SNOW_BUNTING,FLAMINGO->true;default->false;};
+            return switch(this) {case HERON,PENGUIN,DUCK,CANYON_WREN,DIPPER,PTARMIGAN,SNOW_BUNTING,FLAMINGO,ROCK_DOVE->true;default->false;};
         }
         /** Whether the species may hold a clutch in a tree hollow (BN-7 puts exactly these on the hollow). */
         public boolean inHollow() {

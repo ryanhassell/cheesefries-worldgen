@@ -100,7 +100,7 @@
         }
       },
       {
-        "when": ["dipper", "rock_dove"],
+        "when": ["dipper", "rock_dove", "macaw"],
         "model": {
           "type": "minecraft:model",
           "model": "realistic_worldgen:item/bird_egg",

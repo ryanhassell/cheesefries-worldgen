@@ -122,7 +122,8 @@ public final class BirdEggs {
          *  ({@code PenguinContent.ADELIE_PENGUIN}: "adelie_penguin"); the emperor's carried egg is on no block. */
         PENGUIN("penguin",0xE9E4D2,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,24,1.0F,"adelie_penguin"),
         ROCK_DOVE("rock_dove",0xF4F2EC,Marking.PLAIN,BirdNestBlock.Kind.LEDGE,Young.NESTLINGS,40,1.0F,null),
-        MALEO("maleo",0xE3A879,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,8,1.05F,null);
+        MALEO("maleo",0xE3A879,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,8,1.05F,null),
+        MACAW("macaw",0xF2EEDD,Marking.PLAIN,BirdNestBlock.Kind.HOLLOW,Young.NESTLINGS,40,.94F,null);
 
         private final String name,entity;
         private final int shell,localCap;

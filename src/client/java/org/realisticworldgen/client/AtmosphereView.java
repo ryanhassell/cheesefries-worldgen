@@ -7,6 +7,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.AtmospherePackets;
 import org.realisticworldgen.fabric.Heights;
+import org.realisticworldgen.planet.atmosphere.AtmosMotion;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.CellView;
@@ -56,8 +57,16 @@ public final class AtmosphereView {
 
     /** A window packet (client thread). A malformed one is dropped; one log line per 1,200 ticks. */
     public static void receiveWindow(AtmospherePackets.Window packet, ClientLevel level) {
+        receiveWindow(packet, level, AtmosMotion.scale());
+    }
+
+    public static void receiveWindow(AtmospherePackets.MotionWindow packet, ClientLevel level) {
+        receiveWindow(packet.window(), level, AtmosMotion.fromPercent(packet.percent()));
+    }
+
+    private static void receiveWindow(AtmospherePackets.Window packet, ClientLevel level, double frameScale) {
         try {
-            WindowCodec.Window w = WindowCodec.decode(packet.data());
+            WindowCodec.Window w = WindowCodec.decode(packet.data(), frameScale);
             checkDimension(level);
             TIMELINE.offerWindow(level.getGameTime(), w);
             HEALTH.onWindow(level.getGameTime());

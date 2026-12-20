@@ -14,6 +14,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.planet.atmosphere.AtmosMotion;
 import org.realisticworldgen.planet.atmosphere.FarWindow;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
@@ -76,6 +77,34 @@ public final class AtmospherePackets {
         }
     }
 
+    /** Attach the rule that generated this frame, including frames computed before a speed change.
+     * The v2 payload and codec stay byte-identical for peers without this channel. */
+    public record MotionWindow(int percent, Window window) implements CustomPacketPayload {
+        public static final Type<MotionWindow> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atmosphere_window_v3"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, MotionWindow> CODEC = StreamCodec.of(
+                (b, p) -> {
+                    b.writeShort(p.percent);
+                    Window.CODEC.encode(b, p.window);
+                },
+                b -> new MotionWindow(b.readUnsignedShort(), Window.CODEC.decode(b)));
+
+        public MotionWindow {
+            if (window == null || percent < AtmosMotion.MIN_PERCENT || percent > AtmosMotion.MAX_PERCENT) {
+                throw new IllegalArgumentException("invalid atmosphere window speed");
+            }
+        }
+
+        @Override
+        public Type<MotionWindow> type() {
+            return TYPE;
+        }
+    }
+
+    static CustomPacketPayload forPeer(Window window, boolean supportsMotion, double frameScale) {
+        return supportsMotion ? new MotionWindow((int) Math.round(100 * frameScale), window) : window;
+    }
+
     /** The point packet: the bytes {@link WindowCodec#encodePoint} wrote. */
     public record Point(byte[] data) implements CustomPacketPayload {
         public static final Type<Point> TYPE =
@@ -123,6 +152,7 @@ public final class AtmospherePackets {
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Window.TYPE, Window.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(MotionWindow.TYPE, MotionWindow.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Point.TYPE, Point.CODEC);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> PLAYERS.remove(handler.player.getUUID()));
         // A respawn or a world change must send the triple again (plan section 1): forget the player's send state.
@@ -150,7 +180,8 @@ public final class AtmospherePackets {
         WeatherFrame ahead = snapshot.frameAhead();
         WeatherSampler.Surface surface = null;
         for (ServerPlayer player : level.players()) {
-            boolean canWindow = ServerPlayNetworking.canSend(player, Window.TYPE);
+            boolean supportsMotion = ServerPlayNetworking.canSend(player, MotionWindow.TYPE);
+            boolean canWindow = supportsMotion || ServerPlayNetworking.canSend(player, Window.TYPE);
             boolean canPoint = ServerPlayNetworking.canSend(player, Point.TYPE);
             if (!canWindow && !canPoint) continue;
             UUID id = player.getUUID();
@@ -160,7 +191,7 @@ public final class AtmospherePackets {
                     var state = PLAYERS.computeIfAbsent(id, k -> new WindowSchedule.State());
                     var plan = WindowSchedule.plan(state, level.dimension().identifier().toString(), ahead.sourceId(),
                             ahead.step(), game, WindowSchedule.stagger(hash), player.getX(), player.getZ());
-                    if (plan.send()) sendFrames(player, snapshot, state, plan, clock);
+                    if (plan.send()) sendFrames(player, snapshot, state, plan, clock, supportsMotion);
                 }
                 if (canPoint && WindowSchedule.pointDue(game, hash)) {
                     if (surface == null) surface = WeatherSampler.surfaceOf(generator.model());
@@ -215,7 +246,7 @@ public final class AtmospherePackets {
     }
 
     private static void sendFrames(ServerPlayer player, AtmosphereService.AtmosphereSnapshot s, WindowSchedule.State state,
-                                   WindowSchedule.Plan plan, WindowCodec.Clock clock) {
+                                   WindowSchedule.Plan plan, WindowCodec.Clock clock, boolean supportsMotion) {
         WeatherFrame ahead = s.frameAhead();
         // The published triple, oldest first, one per distinct step of this source that the plan still needs.
         List<WeatherFrame> frames = new ArrayList<>(3);
@@ -228,7 +259,8 @@ public final class AtmospherePackets {
         for (WeatherFrame f : frames) {
             WeatherFrame near = state.packetWindow(f, cx, cz);
             FarWindow far = plan.far() ? FarWindow.of(f, cx, cz) : null;
-            ServerPlayNetworking.send(player, new Window(WindowCodec.encode(near, far, clock)));
+            Window window = new Window(WindowCodec.encode(near, far, clock));
+            ServerPlayNetworking.send(player, forPeer(window, supportsMotion, near.motionScale()));
             state.sentWindow(near);
         }
     }

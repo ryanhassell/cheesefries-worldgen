@@ -22,7 +22,9 @@ public final class VolcanicCaveBlocks {
         int air=0,rubble=0,lining=0,seals=0,removed=0,y0=Math.max(minY,bounds[0]),y1=Math.min(maxY,bounds[1]);
         for(int x=minX;x<minX+16;x++) for(int z=minZ;z<minZ+16;z++) for(int y=y0;y<=y1;y++) {
             var code=caves.code(type,x,y,z);if(code==VolcanicCaves.Block.KEEP) continue;
-            var old=store.get(x,y,z);BlockState laid=null;
+            var old=store.get(x,y,z);
+            if(SolverBlocks.protectedCell(old)) continue;
+            BlockState laid=null;
             switch(code) {
                 case AIR -> {if(!old.isAir()) {laid=Blocks.AIR.defaultBlockState();if(old.getFluidState().isEmpty())removed++;}air++;}
                 case RUBBLE -> laid=LavaTubeBlocks.rubble(LavaTubes.rubble(caves.seed(),x,y,z));
@@ -45,10 +47,16 @@ public final class VolcanicCaveBlocks {
         int y0=Math.max(minY,bounds[0]),y1=Math.min(maxY,bounds[1]);
         for(int x=minX;x<minX+16;x++) for(int z=minZ;z<minZ+16;z++) for(int y=y0;y<=y1;y++) {
             if(skip.at(x,y,z)) continue;var code=caves.code(type,x,y,z);if(code==VolcanicCaves.Block.KEEP) continue;
-            var old=store.get(x,y,z);BlockState laid=null;
-            if(code==VolcanicCaves.Block.AIR&&caves.route(type,x,y,z)&&!old.isAir())
+            var old=store.get(x,y,z);
+            if(SolverBlocks.protectedCell(old)) continue;
+            BlockState laid=null;
+            if(code==VolcanicCaves.Block.AIR&&caves.route(type,x,y,z)&&!old.isAir()) {
+                // Keep an intact wall holding back a protected source. The region store checks across seams.
+                if(old.getFluidState().isEmpty()&&old.isCollisionShapeFullBlock(
+                        net.minecraft.world.level.EmptyBlockGetter.INSTANCE,net.minecraft.core.BlockPos.ZERO)
+                        &&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY)) continue;
                 laid=Blocks.AIR.defaultBlockState();
-            else if(code==VolcanicCaves.Block.RUBBLE&&(old.isAir()||!old.getFluidState().isEmpty()))
+            } else if(code==VolcanicCaves.Block.RUBBLE&&(old.isAir()||!old.getFluidState().isEmpty()))
                 laid=LavaTubeBlocks.rubble(LavaTubes.rubble(caves.seed(),x,y,z));
             else if((code==VolcanicCaves.Block.SHELL||code==VolcanicCaves.Block.LINING||code==VolcanicCaves.Block.FLOOR)
                     &&(old.isAir()||!old.getFluidState().isEmpty()))

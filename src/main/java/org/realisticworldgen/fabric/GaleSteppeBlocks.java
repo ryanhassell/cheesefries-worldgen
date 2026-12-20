@@ -1,6 +1,8 @@
 package org.realisticworldgen.fabric;
 
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.planet.GaleSteppe;
 import org.realisticworldgen.planet.Noise;
@@ -125,6 +127,13 @@ public final class GaleSteppeBlocks {
             if(!rooted) continue;
             var above=store.get(bx,top+1,bz);
             if(!above.isAir()&&!(above.canBeReplaced()&&above.getFluidState().isEmpty())) continue;
+            // Every outcome below replaces the old cover, including bare patches. Clear
+            // only a matching upper half so tall grass cannot hang above the new cover.
+            if(above.getBlock() instanceof DoublePlantBlock&&above.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.LOWER) {
+                var upper=store.get(bx,top+2,bz);
+                if(upper.is(above.getBlock())&&upper.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.UPPER)
+                    store.set(bx,top+2,bz,upper.getFluidState().createLegacyBlock());
+            }
             // A lee bush, only where a lunette shelters the ground: the wind decides what stands taller than grass.
             if(lee>0&&u<Math.min(.07,lee*.09)) {
                 store.set(bx,top+1,bz,Blocks.BUSH.defaultBlockState());

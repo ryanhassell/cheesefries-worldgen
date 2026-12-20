@@ -920,6 +920,7 @@ public final class PlanetCommands {
                         if(i>0) line.append("; ");
                         line.append(hitText(result.hits().get(i),origin.x,origin.z,false));
                     }
+                    if(!result.complete()) line.append(" (search incomplete)");
                     reply(source,line,false);
                 } else if(kind.biome()!=null&&result.sampledMiss()) sampledBiomes.add(kind.label());
                 else if(result.absence()!=null) absent.add(kind.label()+" ("+result.absence()+")");

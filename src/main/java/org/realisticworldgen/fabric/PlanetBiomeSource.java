@@ -496,7 +496,16 @@ public final class PlanetBiomeSource extends BiomeSource {
         // Only near the surface: a river biome is a statement about the water a player sees, and a quart
         // metres under the bed is cave country whose biome the depth parameter already chooses.
         if(y*4>=s.height()-8&&y*4<=Math.max(s.height(),Double.isFinite(s.water())?s.water():s.height())+8) {
-            Holder<Biome> carved=carvedRiver(p,x,z,s.temperature(),lake(s,p.config.seaLevel()));
+            boolean lake=lake(s,p.config.seaLevel());
+            Holder<Biome> carved=carvedRiver(p,x,z,s.temperature(),lake);
+            // The generic lake fallback also catches elevated oasis ponds. Keep the pond's
+            // own water color and fish list without taking a channel, frozen water or bank.
+            if(lake&&carved!=null&&carved.is(Biomes.RIVER)&&oasis.isPresent()) {
+                int cx=x*4+2,cz=z*4+2;
+                var ponds=Oases.of(p);
+                if(ponds.touches(cx,cz)&&ponds.pond(cx,cz)!=Integer.MIN_VALUE&&ponds.claims(cx,y*4+2,cz))
+                    return oasis.get();
+            }
             if(carved!=null) return carved;
         }
         double c=Noise.clamp((s.height()-p.config.seaLevel())/90-.15,-1,1);

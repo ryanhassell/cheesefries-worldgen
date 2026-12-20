@@ -7,6 +7,7 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -333,14 +334,22 @@ final class LandBoulderBlocks {
         }
         if(lastCol>=0) finish(plan,store,minX,minZ,lastCol,top,skip||stopped);
     }
+    /** Doors also have a double-block half, but neither half is vegetation. */
+    private static boolean tallPlant(BlockState state) {
+        if(!state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return false;
+        var block=state.getBlock();
+        return block instanceof VegetationBlock||block instanceof SnowloggedVegetationBlock||block instanceof PuddleloggedVegetationBlock;
+    }
+
     /** A tall plant half standing in an overwritten cell takes its other half with it, unless the plan lays that cell too. */
     private static void clearPartner(Store store,BlockState cur,int x,int y,int z,Long2ObjectOpenHashMap<Cell> plan,int minX,int minZ) {
-        if(!cur.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return;
+        if(!tallPlant(cur)) return;
         boolean lower=cur.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)==DoubleBlockHalf.LOWER;
         int oy=lower?y+1:y-1;
         if(plan!=null&&plan.containsKey(key(x-minX,z-minZ,oy))) return;
         var other=store.get(x,oy,z);
-        if(other.is(cur.getBlock())) store.set(x,oy,z,Blocks.AIR.defaultBlockState());
+        if(other.is(cur.getBlock())&&other.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)!=cur.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF))
+            store.set(x,oy,z,other.getFluidState().createLegacyBlock());
     }
     /** The end of a column: a plant standing on its top (and the other half of a tall one) is cleared, so the result does not depend on whether a
      *  neighbour decorated first; a plant of the dressing is already in the plan. */
@@ -350,7 +359,7 @@ final class LandBoulderBlocks {
         if(plan.containsKey(key(x-minX,z-minZ,top+1))) return;
         var above=store.get(x,top+1,z);
         if(above.isAir()||!above.getFluidState().isEmpty()) return;
-        if(!(above.canBeReplaced()||above.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)||above.is(net.minecraft.tags.BlockTags.FLOWERS)
+        if(!(above.canBeReplaced()||tallPlant(above)||above.is(net.minecraft.tags.BlockTags.FLOWERS)
                 ||above.is(net.minecraft.tags.BlockTags.SAPLINGS))||above.hasBlockEntity()) return;
         clearPartner(store,above,x,top+1,z,plan,minX,minZ);
         store.set(x,top+1,z,Blocks.AIR.defaultBlockState());
@@ -373,7 +382,7 @@ final class LandBoulderBlocks {
         if(s.isAir()) return true;
         if(!s.getFluidState().isEmpty()||s.hasBlockEntity()) return false;
         if(s.is(Blocks.SNOW)||s.canBeReplaced()) return true;
-        if(s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return true;
+        if(tallPlant(s)) return true;
         if(s.is(net.minecraft.tags.BlockTags.FLOWERS)||s.is(net.minecraft.tags.BlockTags.SAPLINGS)) return true;
         return kindOf(s.getBlock())==Kind.PLANT;
     }

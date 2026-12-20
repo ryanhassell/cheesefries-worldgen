@@ -200,8 +200,10 @@ final class RiverMarginDecoration {
     private static void bloom(WorldGenLevel level,ChunkAccess chunk,PlanetModel model) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
-            int top=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x,z);
-            var at=new BlockPos(minX+x,top,minZ+z);
+            // At TERRAIN status WORLD_SURFACE_WG can still point to the water that preceded
+            // the pad. The live no-leaves map counts water but skips both pads and tree crowns.
+            int y=Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+            var at=new BlockPos(minX+x,y,minZ+z);
             if(!chunk.getBlockState(at).is(Blocks.LILY_PAD)) continue;
             var s=model.column(minX+x,minZ+z);
             if(s.temperature()<RiverMargins.LILY_COLDEST) continue;

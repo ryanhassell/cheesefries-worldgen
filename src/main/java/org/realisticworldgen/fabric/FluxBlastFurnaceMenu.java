@@ -42,11 +42,11 @@ public class FluxBlastFurnaceMenu extends AbstractFurnaceMenu {
     public FluxBlastFurnaceMenu(int containerId,Inventory inventory,Container container,ContainerData data) {
         super(TYPE,RecipePropertySet.BLAST_FURNACE_INPUT,RecipeBookType.BLAST_FURNACE,containerId,inventory,container,data);
         checkContainerSize(container,FluxSlots.SIZE);
-        this.addSlot(new Slot(container,FluxSlots.FLUX,FLUX_X,FLUX_Y) {
+        this.addSlot(new Slot(container,FluxSlots.FLUX,FLUX_X,FLUX_Y,Slot.Section.SECOND_INPUT) {
             @Override public boolean mayPlace(ItemStack stack) { return Boolean.TRUE.equals(FluxSlots.placeOverride(FluxSlots.FLUX,isFlux(stack))); }
             @Override public Identifier getNoItemIcon() { return FLUX_HINT; }
         });
-        this.addSlot(new Slot(container,FluxSlots.BYPRODUCT,BYPRODUCT_X,BYPRODUCT_Y) {
+        this.addSlot(new Slot(container,FluxSlots.BYPRODUCT,BYPRODUCT_X,BYPRODUCT_Y,Slot.Section.RESULT) {
             @Override public boolean mayPlace(ItemStack stack) { return false; }
             @Override public Identifier getNoItemIcon() { return SLAG_HINT; }
         });

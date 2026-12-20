@@ -1,13 +1,14 @@
 package org.realisticworldgen.fabric.season;
 
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -57,7 +58,7 @@ public final class SeasonCommands {
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> tree() {
-        java.util.function.Predicate<CommandSourceStack> op = Commands.hasPermission(Commands.LEVEL_GAMEMASTERS);
+        java.util.function.Predicate<CommandSourceStack> op = Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS);
         var root = literal("season");
         root.then(literal("query").executes(c -> query(c.getSource(), null))
                 .then(argument("pos", BlockPosArgument.blockPos())
@@ -80,22 +81,22 @@ public final class SeasonCommands {
                 set.then(node);
             }
         }
-        var phase = argument("phase", DoubleArgumentType.doubleArg(0.0, 1.0));
-        finish(phase, c -> setPhase(c.getSource(), DoubleArgumentType.getDouble(c, "phase"), false),
-                c -> setPhase(c.getSource(), DoubleArgumentType.getDouble(c, "phase"), true));
+        var phase = argument("phase", DoubleArgument.doubleArg(0.0, 1.0));
+        finish(phase, c -> setPhase(c.getSource(), DoubleArgument.getDouble(c, "phase"), false),
+                c -> setPhase(c.getSource(), DoubleArgument.getDouble(c, "phase"), true));
         set.then(literal("phase").then(phase));
-        var day = argument("day", IntegerArgumentType.integer(1, Year.DAYS));
-        finish(day, c -> setDay(c.getSource(), IntegerArgumentType.getInteger(c, "day"), false),
-                c -> setDay(c.getSource(), IntegerArgumentType.getInteger(c, "day"), true));
+        var day = argument("day", IntegerArgument.integer(1, Year.DAYS));
+        finish(day, c -> setDay(c.getSource(), IntegerArgument.getInteger(c, "day"), false),
+                c -> setDay(c.getSource(), IntegerArgument.getInteger(c, "day"), true));
         set.then(literal("day").then(day));
         root.then(set);
 
-        var skip = argument("days", IntegerArgumentType.integer(1, SeasonSetPlan.SKIP_MAX_DAYS));
-        finish(skip, c -> skip(c.getSource(), IntegerArgumentType.getInteger(c, "days"), false),
-                c -> skip(c.getSource(), IntegerArgumentType.getInteger(c, "days"), true));
+        var skip = argument("days", IntegerArgument.integer(1, SeasonSetPlan.SKIP_MAX_DAYS));
+        finish(skip, c -> skip(c.getSource(), IntegerArgument.getInteger(c, "days"), false),
+                c -> skip(c.getSource(), IntegerArgument.getInteger(c, "days"), true));
         root.then(literal("skip").requires(op).then(skip));
 
-        root.then(literal("speed").requires(op).then(argument("multiplier", DoubleArgumentType.doubleArg(0.25, 4.0))
+        root.then(literal("speed").requires(op).then(argument("multiplier", DoubleArgument.doubleArg(0.25, 4.0))
                 .executes(c -> later(c.getSource(), "speed"))));
         for (String name : new String[]{"lock", "unlock", "auto"}) {
             root.then(literal(name).requires(op).executes(c -> later(c.getSource(), name)));

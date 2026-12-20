@@ -26,8 +26,8 @@ import org.realisticworldgen.planet.RiverPushLaw;
 import org.realisticworldgen.planet.RiverPushLaw.Kind;
 
 /**
- * The river push (design 3.3): replaces vanilla's fixed-strength WATER push, at the head of
- * {@code EntityFluidInteraction.applyCurrentTo}, for the entities that stand in river water.
+ * The river push (design 3.3): replaces vanilla's fixed-strength WATER push, at the water scale lookup in
+ * {@code EntityFluidInteraction.applyCurrentsTo}, for the entities that stand in river water.
  *
  * <p>Handled entities get {@link RiverPushLaw}'s displacement-true drag relative to the water, so a passive body's
  * POSITION drifts at the river's speed and a swimmer keeps exactly their lake speed on top of it. Only the copy that

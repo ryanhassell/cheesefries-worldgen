@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.wood;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -350,7 +352,9 @@ public final class TreeHollowBlock extends Block {
                 left=Held.EMPTY;
             }
             level.setBlock(pos,state.setValue(HELD,left),3);
-            level.playSound(null,pos,held.find()?SoundEvents.CHISELED_BOOKSHELF_PICKUP:SoundEvents.WOOD_HIT,SoundSource.BLOCKS,.5F,held.find()?.9F:1.3F);
+            if(held.find()) level.playSound(null,pos,SoundEvents.CHISELED_BOOKSHELF_PICKUP,SoundSource.BLOCKS,.5F,.9F);
+            else MaterialSounds.get(level,BlockSoundSets.WOOD).hitSound().ifPresent(sound->
+                    level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.3F));
             level.gameEvent(player,GameEvent.BLOCK_CHANGE,pos);
         }
         return InteractionResult.SUCCESS;
@@ -384,7 +388,8 @@ public final class TreeHollowBlock extends Block {
         if(!level.isClientSide()) {
             level.setBlock(pos,state.setValue(HELD,into),3);
             if(!player.getAbilities().instabuild) stack.shrink(1);
-            level.playSound(null,pos,SoundEvents.WOOD_PLACE,SoundSource.BLOCKS,.4F,1.4F);
+            MaterialSounds.get(level,BlockSoundSets.WOOD).placeSound().ifPresent(sound->
+                    level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.4F));
             level.gameEvent(player,GameEvent.BLOCK_CHANGE,pos);
         }
         return InteractionResult.SUCCESS;
@@ -420,7 +425,8 @@ public final class TreeHollowBlock extends Block {
     public static boolean empty(ServerLevel level,BlockPos pos,BlockState state) {
         if(!state.getValue(HELD).store()) return false;
         level.setBlock(pos,state.setValue(HELD,Held.EMPTY),3);
-        level.playSound(null,pos,SoundEvents.WOOD_HIT,SoundSource.BLOCKS,.4F,1.5F);
+        MaterialSounds.get(level,BlockSoundSets.WOOD).hitSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.5F));
         return true;
     }
 }

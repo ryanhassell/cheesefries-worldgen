@@ -11,7 +11,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeafLitterBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -40,7 +40,7 @@ public final class VolcanicDepthsBlockContent {
     public static final Block BASALT_DIAMOND_ORE=HostOreContent.block("realistic_worldgen:basalt_diamond_ore");
     public static final Block PELES_HAIR=new LeafLitterBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("peles_hair")))
-            .mapColor(MapColor.GOLD).replaceable().noCollision().instabreak().sound(SoundType.GLASS)
+            .mapColor(MapColor.GOLD).replaceable().noCollision().instabreak().sound(BlockSoundSets.GLASS)
             .pushReaction(PushReaction.POPPED));
 
     /** Called from WorldgenContent.register so the in-memory tests, which have no mixins, register the same way the game does. */

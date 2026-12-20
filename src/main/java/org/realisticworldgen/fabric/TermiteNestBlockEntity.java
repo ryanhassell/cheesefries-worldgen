@@ -8,7 +8,6 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -146,7 +145,7 @@ public final class TermiteNestBlockEntity extends BlockEntity {
 
     @Override protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        workers=Mth.clamp(input.getIntOr("workers",MAX),0,MAX);
+        workers=Math.clamp(input.getIntOr("workers",MAX),0,MAX);
         since=input.getLongOr("since",0L);
     }
     @Override protected void saveAdditional(ValueOutput output) {
@@ -157,7 +156,7 @@ public final class TermiteNestBlockEntity extends BlockEntity {
     @Override protected void applyImplicitComponents(DataComponentGetter getter) {
         super.applyImplicitComponents(getter);
         var in=getter.get(WORKERS);
-        if(in!=null) workers=Mth.clamp(in,0,MAX);
+        if(in!=null) workers=Math.clamp(in,0,MAX);
     }
     @Override protected void collectImplicitComponents(DataComponentMap.Builder builder) {
         super.collectImplicitComponents(builder);

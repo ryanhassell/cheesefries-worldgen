@@ -1,10 +1,10 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -48,7 +48,8 @@ public final class GreyMudBlock extends Block {
             level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK,state),pos.getX()+.5+dx,pos.getY()+1.02,pos.getZ()+.5+dz,
                     dx*.12,.09+random.nextDouble()*.11,dz*.12);
         }
-        if(random.nextInt(9)==0) level.playLocalSound(pos.getX()+.5,pos.getY()+1,pos.getZ()+.5,SoundEvents.MUD_PLACE,
-                SoundSource.BLOCKS,.18F+random.nextFloat()*.16F,.55F+random.nextFloat()*.2F,false);
+        if(random.nextInt(9)==0) MaterialSounds.get(level,BlockSoundSets.MUD).placeSound().ifPresent(sound->
+                level.playLocalSound(pos.getX()+.5,pos.getY()+1,pos.getZ()+.5,sound.value(),
+                        SoundSource.BLOCKS,.18F+random.nextFloat()*.16F,.55F+random.nextFloat()*.2F,false));
     }
 }

@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
@@ -15,7 +16,7 @@ import java.util.function.Function;
  *  biomes carry the same {@code minecraft:ore_*} placed features and are not the mod's to edit.
  *
  *  So the generator is given settings with those features left out: every placed feature of the {@code minecraft} namespace whose path
- *  starts {@code ore_} (coal, iron, copper, gold, redstone, lapis, diamond and emerald, and the granite, diorite, andesite and tuff blobs,
+ *  starts {@code ore_} or {@code ice_cave_ore_} (coal, iron, copper, gold, redstone, lapis, diamond and emerald, and the granite, diorite, andesite and tuff blobs,
  *  gravel, dirt, clay and infested stone that go with them), and the two fossil features ({@code fossil_upper}, {@code fossil_lower}), whose
  *  skeletons are built of bone block with coal ore in them and, in the lower one, diamond ore: found by reading the saved chunks of a
  *  world with the ore features already gone, where 23 coal and 51 diamond ore blocks stood in a bone block's fossil in volcanic rock.
@@ -31,8 +32,15 @@ final class OreFeatureFilter {
     static boolean vanillaOre(Holder<PlacedFeature> feature) {
         var key=feature.unwrapKey();
         if(key.isEmpty()) return false;
-        var id=key.get().identifier();
-        return id.getNamespace().equals("minecraft")&&(id.getPath().startsWith("ore_")||id.getPath().startsWith("fossil_"));
+        return vanillaOre(key.get().identifier());
+    }
+
+    static boolean vanillaOre(Identifier id) {
+        if(!id.getNamespace().equals("minecraft")) return false;
+        // Deep Freeze adds a separate family that can replace packed ice and calcite.
+        // Keep the cave, icicles, crystals and crevasses, but let planet deposits own ore.
+        var path=id.getPath();
+        return path.startsWith("ore_")||path.startsWith("ice_cave_ore_")||path.startsWith("fossil_");
     }
 
     /** The settings of a biome without its vanilla ore. The biome's own settings object where it lists none. */

@@ -1,13 +1,10 @@
 package org.realisticworldgen.client.clouds;
 
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
 
 /**
  * One style's renderer behind {@link CloudStyleRouter} (CLOUD-RENDERER.md 1.1 and 2): A "Vanilla, evolved", B "Puffy
- * voxel" or C "Soft volumetric". The router calls these from the four CloudRenderer hooks; a backend never touches the
+ * voxel" or C "Soft volumetric". The router calls these from the three CloudRenderer hooks; a backend never touches the
  * level and never throws out of a hook. CR12, CR15 and CR18 implement it; CR9 ships only the seam, and CR20 adds the
  * switch and fallback questions ({@link #nearReady}, {@link #fallbackReason}). Each style registers a
  * {@link CloudStyleRouter.BackendFactory} naming its pipelines, so the router compiles them before it creates the backend.
@@ -19,11 +16,8 @@ public interface CloudBackend extends AutoCloseable {
     /** The prepare hook: no render pass is open, so uploads and offscreen passes go here. */
     void prepare(CloudStyleRouter.Frame frame);
 
-    /** Classic transparency, inside vanilla's main pass at the cloud slot. */
+    /** Inside the cloud pass supplied by vanilla for either transparency mode. */
     void render(RenderPass pass, CloudStyleRouter.Frame frame);
-
-    /** Improved transparency, once per OIT stage. */
-    void renderOit(OitStage stage, GpuTextureView mainDepth, OitRenderPassProvider.Parameters params, CloudStyleRouter.Frame frame);
 
     /** The endFrame hook: rotate ring buffers. */
     void endFrame();

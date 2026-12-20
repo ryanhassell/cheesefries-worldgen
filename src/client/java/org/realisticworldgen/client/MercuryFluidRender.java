@@ -19,7 +19,7 @@ public final class MercuryFluidRender {
     public static void register() {
         var model=new FluidModel.Unbaked(new Material(STILL),new Material(FLOW),new Material(STILL),
                 BlockTintSources.constant(TINT));
-        FluidRenderingRegistry.register(MercuryContent.MERCURY,MercuryContent.FLOWING_MERCURY,model);
+        FluidRenderingRegistry.register(MercuryContent.MERCURY,model);
         FluidRenderingRegistry.setBlockTransparency(MercuryContent.MERCURY_BLOCK,false);
     }
 }

@@ -79,7 +79,7 @@ public final class BulrushBlock extends VegetationBlock implements SimpleWaterlo
         if(state.getValue(WATERLOGGED)) return true;
         // Sugar cane's rule for water beside the ground it roots in, and beside the foot itself.
         for(var side:Direction.Plane.HORIZONTAL) {
-            if(level.getFluidState(below.relative(side)).is(Fluids.WATER)||level.getFluidState(pos.relative(side)).is(Fluids.WATER)) return true;
+            if(level.getFluidState(below.relative(side)).isSourceOfType(Fluids.WATER)||level.getFluidState(pos.relative(side)).isSourceOfType(Fluids.WATER)) return true;
         }
         return false;
     }
@@ -138,7 +138,7 @@ public final class BulrushBlock extends VegetationBlock implements SimpleWaterlo
         return super.playerWillDestroy(level,pos,state,player);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     /** The seed the renderer picks a model variant by, keyed on the column alone, as the XZ offset already is. The
      *  blockstate gives every part the same four variants -- the plant turned by a quarter each time, and the head in

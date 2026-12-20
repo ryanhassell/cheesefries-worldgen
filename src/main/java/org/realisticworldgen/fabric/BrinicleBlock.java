@@ -128,7 +128,7 @@ public final class BrinicleBlock extends Block implements SimpleWaterloggedBlock
         if(!level.isClientSide()&&state.getValue(WATERLOGGED)&&!old.is(this)) level.scheduleTick(pos,this,delay(level.getRandom()));
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
 
     public static int delay(RandomSource random) {return GROW_DELAY+random.nextInt(GROW_JITTER);}

@@ -1,8 +1,8 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
@@ -59,7 +59,8 @@ public final class TermiteScarBlock extends Block {
     @Override protected void randomTick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random) {
         var out=TermiteLife.scar(grid(level),pos.getX(),pos.getY(),pos.getZ(),state,random);
         if(out==TermiteLife.Outcome.FILLED)
-            level.playSound(null,pos,SoundEvents.PACKED_MUD_PLACE,SoundSource.BLOCKS,.35F,1.3F);
+            MaterialSounds.get(level,BlockSoundSets.PACKED_MUD).placeSound().ifPresent(sound->
+                    level.playSound(null,pos,sound,SoundSource.BLOCKS,.35F,1.3F));
     }
 
     /** A ServerLevel as the rules' block grid. */

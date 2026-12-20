@@ -179,8 +179,8 @@ public final class BirdBurrowBlock extends Block {
         return InteractionResult.SUCCESS;
     }
     /** Mined: the loot table drops the earth; the eggs in it are the block's to hand back. */
-    @Override protected void spawnAfterBreak(BlockState state,ServerLevel level,BlockPos pos,ItemStack tool,boolean dropExperience) {
-        super.spawnAfterBreak(state,level,pos,tool,dropExperience);
+    @Override protected void spawnAfterBreak(BlockState state,ServerLevel level,BlockPos pos,ItemStack tool,boolean dropExperience,net.minecraft.world.entity.Entity breaker) {
+        super.spawnAfterBreak(state,level,pos,tool,dropExperience,breaker);
         for(int i=0;i<state.getValue(EGGS);i++) popResource(level,pos,BirdEggs.egg(state.getValue(SPECIES)));
     }
 

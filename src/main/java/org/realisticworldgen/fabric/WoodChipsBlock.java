@@ -55,7 +55,7 @@ public final class WoodChipsBlock extends Block implements SimpleWaterloggedBloc
         return state.canSurvive(level,pos)?state:Blocks.AIR.defaultBlockState();
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     @Override protected boolean isPathfindable(BlockState state,PathComputationType type) {return true;}
 

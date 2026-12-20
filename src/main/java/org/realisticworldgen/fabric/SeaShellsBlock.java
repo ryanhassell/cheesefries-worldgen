@@ -91,7 +91,7 @@ public final class SeaShellsBlock extends Block implements SimpleWaterloggedBloc
         var existing=context.getLevel().getBlockState(context.getClickedPos());
         if(existing.is(this)) return existing.setValue(SHELLS,Math.min(MAX,existing.getValue(SHELLS)+1));
         var fluid=context.getLevel().getFluidState(context.getClickedPos());
-        return defaultBlockState().setValue(WATERLOGGED,fluid.is(Fluids.WATER)).setValue(FACING,facingFor(context.getHorizontalDirection()));
+        return defaultBlockState().setValue(WATERLOGGED,fluid.isSourceOfType(Fluids.WATER)).setValue(FACING,facingFor(context.getHorizontalDirection()));
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,Direction direction,
                                                BlockPos neighbourPos,BlockState neighbour,RandomSource random) {
@@ -100,7 +100,7 @@ public final class SeaShellsBlock extends Block implements SimpleWaterloggedBloc
         return super.updateShape(state,level,ticks,pos,direction,neighbourPos,neighbour,random);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     @Override protected boolean isPathfindable(BlockState state,PathComputationType type) {return true;}
 }

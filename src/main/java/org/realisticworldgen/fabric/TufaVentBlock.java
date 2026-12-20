@@ -38,7 +38,7 @@ public final class TufaVentBlock extends Block {
         for(int i=0;i<bubbles;i++) {
             // Most of the stream near the orifice, thinning upward, and a narrow plume that spreads a little as it rises.
             double up=depth*random.nextDouble()*random.nextDouble(),spread=.12+.05*up;
-            level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP,pos.getX()+.5+(random.nextDouble()-.5)*2*spread,pos.getY()+1.05+up,
+            level.addParticle(net.minecraft.core.particles.BubbleColumnUpParticleOptions.HALF_POP,pos.getX()+.5+(random.nextDouble()-.5)*2*spread,pos.getY()+1.05+up,
                     pos.getZ()+.5+(random.nextDouble()-.5)*2*spread,0,.04,0);
         }
         if(random.nextInt(40)==0) level.playLocalSound(pos.getX()+.5,pos.getY()+1,pos.getZ()+.5,SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT,

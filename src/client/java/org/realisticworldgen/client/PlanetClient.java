@@ -14,7 +14,10 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.core.WritableRegistry;
 import org.realisticworldgen.fabric.AtlasPackets;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.BioBayContent;
@@ -38,10 +41,11 @@ public final class PlanetClient implements ClientModInitializer {
         VolcanoStates.setChangeListener(LavaLookRender::markDirty);
         // RIVER-LIFE (RL-4): receivers and ticks, then the particle providers, in one hub each.
         RiverLifeClient.register();
+        var menus=(WritableRegistry<MenuScreens.ScreenConstructor<?,?>>)BuiltInClientRegistries.MENU_SCREEN;
         // NO-19: the blast furnace screen for the mod's own five-slot menu.
-        net.minecraft.client.gui.screens.MenuScreens.register(org.realisticworldgen.fabric.FluxBlastFurnaceMenu.TYPE,FluxBlastFurnaceScreen::new);
+        MenuScreens.register(menus,org.realisticworldgen.fabric.FluxBlastFurnaceMenu.TYPE,FluxBlastFurnaceScreen::new);
 
-        net.minecraft.client.gui.screens.MenuScreens.register(org.realisticworldgen.fabric.LeadLinedChestMenu.TYPE,net.minecraft.client.gui.screens.inventory.ContainerScreen::new);
+        MenuScreens.register(menus,org.realisticworldgen.fabric.LeadLinedChestMenu.TYPE,net.minecraft.client.gui.screens.inventory.ContainerScreen::new);
         // The weather_speed game rule: the server's value, and the next world must not inherit it.
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
                 org.realisticworldgen.fabric.WeatherSpeedRules.Payload.TYPE,
@@ -71,10 +75,10 @@ public final class PlanetClient implements ClientModInitializer {
         ClientTickEvents.END_LEVEL_TICK.register(WaterfallSpray::tick);
         particles.register(WorldgenContent.BIOLUMINESCENCE,BioluminescenceParticle::provider);
         ClientTickEvents.END_LEVEL_TICK.register(BayGlow::tick);
-        EntityRendererRegistry.register(BioBayContent.THROWN_BIOLUMINESCENCE,net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
-        EntityRendererRegistry.register(org.realisticworldgen.fabric.SilverContent.ARROW_TYPE,SilverArrowRenderer::new);
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER,BioBayContent.THROWN_BIOLUMINESCENCE,net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER,org.realisticworldgen.fabric.SilverContent.ARROW_TYPE,SilverArrowRenderer::new);
         // VO-11. The volcanic bomb: a tumbling magma block.
-        EntityRendererRegistry.register(org.realisticworldgen.fabric.VolcanicBombEntity.TYPE,VolcanicBombRenderer::new);
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER,org.realisticworldgen.fabric.VolcanicBombEntity.TYPE,VolcanicBombRenderer::new);
         particles.register(BioBayContent.BIOLUMINESCENT_SPARK,BioluminescenceParticle::spark);
         ClientTickEvents.END_LEVEL_TICK.register(BottleGlow::tick);
         // R367-R378. The atmosphere: one framework, one budget, one tick, and every effect plugged into it.
@@ -242,20 +246,17 @@ public final class PlanetClient implements ClientModInitializer {
                         java.util.List.of(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_OPAQUE,
                                 org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_EDGE),
                         ()->new org.realisticworldgen.client.clouds.style.a.StyleABackend(new StyleACloudEnvironment())));
-        // Style B draws opaque voxel faces, and its rim shell either plainly (Fancy) or through the three wavelet OIT
-        // stages (improved transparency), so every one of those pipelines must compile before it is created.
-        var styleBPipelines=new java.util.ArrayList<com.mojang.renderpearl.api.pipeline.RenderPipeline>();
+        // Vanilla handles the OIT blit of the same cloud pass used by all three styles.
+        var styleBPipelines=new java.util.ArrayList<com.mojang.blaze3d.pipeline.RenderPipeline>();
         styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_OPAQUE);
         styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_EDGE);
         styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_RIM);
-        for(var stage:net.minecraft.client.renderer.oit.OitStage.values())
-            styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_RIM_OIT.getPipeline(stage));
+        styleBPipelines.add(org.realisticworldgen.client.clouds.gpu.CloudPipelines.MESH_RIM_LAYER);
         org.realisticworldgen.client.clouds.CloudStyleRouter.register(
                 org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle.PUFFY_VOXEL,
                 org.realisticworldgen.client.clouds.CloudStyleRouter.factory(styleBPipelines,
                         ()->new org.realisticworldgen.client.clouds.style.b.StyleBBackend(new StyleACloudEnvironment())));
-        // CR18. Style C ("Soft volumetric") ray-marches in prepare and composites in the cloud slot (or at the OIT depth
-        // bounds stage), so the march and the composite must both compile; a failure falls back down the chain.
+        // CR18. Style C ("Soft volumetric") ray-marches in prepare and composites in the cloud slot; the march and the composite must both compile; a failure falls back down the chain.
         org.realisticworldgen.client.clouds.CloudStyleRouter.register(
                 org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle.SOFT_VOLUMETRIC,
                 org.realisticworldgen.client.clouds.CloudStyleRouter.factory(

@@ -1,6 +1,6 @@
 package org.realisticworldgen.fabric;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -8,7 +8,9 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.CommandPermissionLevels;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
@@ -77,7 +79,7 @@ public final class PlanetCommands {
     static final int RIVER_TILE=1024,RIVER_TILE_LIMIT=64;
     /** The /planet tree this class owns. Separate from registration so the command tree can be tested without a server. */
     public static LiteralArgumentBuilder<CommandSourceStack> tree() {
-        return Commands.literal("planet").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+        return Commands.literal("planet").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("inspect").executes(context->{
                     var source=context.getSource();
                     if(!(source.getLevel().getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) {
@@ -102,7 +104,7 @@ public final class PlanetCommands {
                 }))
                 .then(Commands.literal("weather").executes(context->weather(context.getSource())))
                 .then(Commands.literal("atmosphere").executes(context->atmosphere(context.getSource()))
-                        .then(Commands.literal("restart").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->atmosphereRestart(context.getSource()))))
+                        .then(Commands.literal("restart").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(context->atmosphereRestart(context.getSource()))))
                 .then(hydrology())
                 .then(locate())
                 .then(Commands.literal("stats").executes(context->{
@@ -123,15 +125,15 @@ public final class PlanetCommands {
      * and the {@code rwgFlashFloods} toggle. The water follows the precipitation ledger only; there is nothing to switch.
      */
     static LiteralArgumentBuilder<CommandSourceStack> hydrology() {
-        return Commands.literal("hydrology").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+        return Commands.literal("hydrology").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .executes(context->hydrologyStatus(context.getSource()))
                 .then(Commands.literal("status").executes(context->hydrologyStatus(context.getSource())))
-                .then(Commands.literal("set").then(Commands.argument("name",com.mojang.brigadier.arguments.StringArgumentType.word())
-                        .then(Commands.argument("value",com.mojang.brigadier.arguments.BoolArgumentType.bool())
+                .then(Commands.literal("set").then(Commands.argument("name",net.minecraft.commands.arguments.StringArgument.word())
+                        .then(Commands.argument("value",net.minecraft.commands.arguments.BooleanArgument.bool())
                                 .executes(context->hydrologyReply(context.getSource(),PrecipitationRouterService.setToggle(
                                         context.getSource().getLevel(),
-                                        com.mojang.brigadier.arguments.StringArgumentType.getString(context,"name"),
-                                        com.mojang.brigadier.arguments.BoolArgumentType.getBool(context,"value")))))));
+                                        net.minecraft.commands.arguments.StringArgument.getString(context,"name"),
+                                        net.minecraft.commands.arguments.BooleanArgument.getBool(context,"value")))))));
     }
 
     private static int hydrologyStatus(CommandSourceStack source) {
@@ -387,18 +389,18 @@ public final class PlanetCommands {
         cave.then(Commands.literal("blue_grotto").executes(context->nearestBlueGrotto(context.getSource())));
         locate.then(cave);
         locate.then(Commands.literal("near").executes(context->near(context.getSource(),NEAR_RADIUS))
-                .then(Commands.argument("radius",IntegerArgumentType.integer(16,MAX_NEAR_RADIUS))
-                        .executes(context->near(context.getSource(),IntegerArgumentType.getInteger(context,"radius")))));
+                .then(Commands.argument("radius",IntegerArgument.integer(16,MAX_NEAR_RADIUS))
+                        .executes(context->near(context.getSource(),IntegerArgument.getInteger(context,"radius")))));
         locate.then(Commands.literal("deep")
                 .then(Commands.argument("biome",IdentifierArgument.id()).suggests(BIOMES)
                         .executes(context->deep(context,DEEP_RADIUS))
-                        .then(Commands.argument("radius",IntegerArgumentType.integer(16,MAX_DEEP_RADIUS))
-                                .executes(context->deep(context,IntegerArgumentType.getInteger(context,"radius"))))));
+                        .then(Commands.argument("radius",IntegerArgument.integer(16,MAX_DEEP_RADIUS))
+                                .executes(context->deep(context,IntegerArgument.getInteger(context,"radius"))))));
         locate.then(Commands.literal("biome")
                 .then(Commands.argument("biome",IdentifierArgument.id()).suggests(BIOMES)
                         .executes(context->biome(context,BIOME_RADIUS))
-                        .then(Commands.argument("radius",IntegerArgumentType.integer(64,MAX_BIOME_RADIUS))
-                                .executes(context->biome(context,IntegerArgumentType.getInteger(context,"radius"))))));
+                        .then(Commands.argument("radius",IntegerArgument.integer(64,MAX_BIOME_RADIUS))
+                                .executes(context->biome(context,IntegerArgument.getInteger(context,"radius"))))));
         return locate;
     }
     static List<CaveRegistry.Type> caveTypes() {
@@ -406,11 +408,13 @@ public final class PlanetCommands {
                 .sorted(Comparator.comparing(t->t.tag)).toList();
     }
     /** Every biome this dimension's source can hand out, for tab completion. */
-    static final SuggestionProvider<CommandSourceStack> BIOMES=(context,builder)->{
-        var ids=context.getSource().getLevel().getChunkSource().getGenerator().getBiomeSource().possibleBiomes().stream()
+    static final SuggestionProvider<CommandSourceStack> BIOMES=SuggestionProviders.serverOnly((server,context,builder)->{
+        var level=server.getLevel(context.getSource().level().dimension());
+        if(level==null)return builder.buildFuture();
+        var ids=level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes().stream()
                 .flatMap(h->h.unwrapKey().stream()).map(k->k.identifier()).toList();
-        return SharedSuggestionProvider.suggestResource(ids,builder);
-    };
+        return SuggestionContext.suggestResource(ids,builder);
+    });
 
     private static PlanetChunkGenerator planet(CommandSourceStack source) {
         if(source.getLevel().getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) return generator;

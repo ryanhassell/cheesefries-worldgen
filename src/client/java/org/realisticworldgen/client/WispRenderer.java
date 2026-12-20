@@ -5,9 +5,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -123,10 +122,7 @@ public final class WispRenderer {
     }
 
     private static RenderType type() {
-        if(type==null)type=RenderType.create("realistic_worldgen_wind_wisp",RenderSetup.builder(RenderPipelines.BANNER_PATTERN)
-                // The centre texel is solid white. Constant UVs make every face one unbroken stroke.
-                .withTexture("Sampler0",Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/wind_trace.png"))
-                .useLightmap().sortOnUpload().createRenderSetup());
+        if(type==null)type=RenderTypes.bannerPattern(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/wind_trace.png"));
         return type;
     }
 

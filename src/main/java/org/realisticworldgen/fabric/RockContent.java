@@ -11,6 +11,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import org.realisticworldgen.planet.RockFamily;
@@ -28,11 +29,11 @@ public final class RockContent {
     static {
         for(var family:RockFamily.values()) {
             var color=color(family);
-            if(family.newRock) ROCKS.put(family,new Block(properties(family.id()).sound(SoundType.STONE)
+            if(family.newRock) ROCKS.put(family,new Block(properties(family.id()).sound(BlockSoundSets.STONE)
                     .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM)
                     .mapColor(color).strength(hardness(family),6).requiresCorrectToolForDrops()));
             GRAVELS.put(family,new ColoredFallingBlock(new ColorRGBA(0xFF000000|color.col),
-                    properties(family.id()+"_gravel").strength(.6F).sound(SoundType.GRAVEL).mapColor(color)
+                    properties(family.id()+"_gravel").strength(.6F).sound(BlockSoundSets.GRAVEL).mapColor(color)
                             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.SNARE)));
         }
     }

@@ -8,7 +8,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.planet.CubeAtlas;
@@ -135,13 +134,15 @@ public final class PlanetSeams {
      *  a layout vanilla did not choose — only not placed, exactly as if its site had failed its biome check. */
     static void discardStructuresAcrossSeams(PlanetConfig config,ChunkAccess chunk) {
         if(config.topology()==PlanetConfig.Topology.BOUNDED) return;
-        for(var entry:Map.copyOf(chunk.getAllStarts()).entrySet()) {
+        var kept=new java.util.HashMap<>(chunk.getAllStarts());
+        for(var entry:chunk.getAllStarts().entrySet()) {
             var start=entry.getValue();
-            if(!start.isValid()) continue;
+            if(start.getPieces().isEmpty()) continue;
             var box=start.getBoundingBox();int pad=STRUCTURE_CLEARANCE;
             if(!onPlanet(config,box.minX()-pad,box.minZ()-pad,box.maxX()+pad,box.maxZ()+pad))
-                chunk.setStartForStructure(entry.getKey(),StructureStart.INVALID_START);
+                kept.remove(entry.getKey());
         }
+        if(kept.size()!=chunk.getAllStarts().size()) chunk.setAllStarts(kept);
     }
     /** True if every block of the X/Z box lies on the planet itself, clear of every seam. */
     public static boolean onPlanet(PlanetConfig config,int minX,int minZ,int maxX,int maxZ) {

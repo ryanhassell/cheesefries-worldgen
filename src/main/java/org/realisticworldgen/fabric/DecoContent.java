@@ -12,7 +12,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeafLitterBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -26,27 +26,27 @@ public final class DecoContent {
         /** Dry, unlit lichen crust on bare stone: glow lichen's strength and sound, no light. */
         public static final RockLichenBlock ROCK_LICHEN=new RockLichenBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("rock_lichen")).mapColor(MapColor.GLOW_LICHEN).noCollision().noOcclusion().strength(.2F)
-                .sound(SoundType.GLOW_LICHEN).replaceable().pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.GLOW_LICHEN).replaceable().pushReaction(PushReaction.POPPED));
         /** The strand line: dried kelp and weed, a flat litter of one to four segments. */
         public static final LeafLitterBlock BEACH_WRACK=new LeafLitterBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("beach_wrack")).mapColor(MapColor.COLOR_BROWN).noCollision().noOcclusion().strength(0)
-                .sound(SoundType.WET_GRASS).replaceable().ignitedByLava().pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.WET_GRASS).replaceable().ignitedByLava().pushReaction(PushReaction.POPPED));
         /** Small stones on a gravel bar, a moraine or a stony shore. */
         public static final LoosePebblesBlock LOOSE_PEBBLES=new LoosePebblesBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("loose_pebbles")).mapColor(MapColor.STONE).noCollision().noOcclusion().strength(0)
-                .sound(SoundType.GRAVEL).pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.GRAVEL).pushReaction(PushReaction.POPPED));
         /** Caddis cases on a river bed in shallow water: one to four tubes, wearing the look of the sand, gravel or black sand under them. */
         public static final CaddisBlock CADDIS_CASE=new CaddisBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("caddis_case")).mapColor(MapColor.SAND).noCollision().noOcclusion().strength(0)
-                .sound(SoundType.GRAVEL).pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.GRAVEL).pushReaction(PushReaction.POPPED));
         /** Dead sticks under a canopy and along a flood line, a flat litter of one to four segments. */
         public static final LeafLitterBlock FALLEN_BRANCHES=new LeafLitterBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("fallen_branches")).mapColor(MapColor.WOOD).noCollision().noOcclusion().strength(0)
-                .sound(SoundType.WOOD).replaceable().ignitedByLava().pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.WOOD).replaceable().ignitedByLava().pushReaction(PushReaction.POPPED));
         /** Calcite spheres in a shallow drip pool. */
         public static final CavePearlsBlock CAVE_PEARLS=new CavePearlsBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("cave_pearls")).mapColor(MapColor.QUARTZ).noCollision().noOcclusion().strength(.3F)
-                .sound(SoundType.CALCITE).pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.CALCITE).pushReaction(PushReaction.POPPED));
 
         private Deco() {}
     }

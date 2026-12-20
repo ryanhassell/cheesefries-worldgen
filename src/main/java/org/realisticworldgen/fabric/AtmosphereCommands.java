@@ -1,7 +1,7 @@
 package org.realisticworldgen.fabric;
 
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -64,9 +64,9 @@ public final class AtmosphereCommands {
         return literal("storm")
                 .executes(c -> storm(c.getSource(), 1.0, false))
                 .then(literal("here").executes(c -> storm(c.getSource(), 1.0, true)))
-                .then(argument("intensity", DoubleArgumentType.doubleArg(0, Perturbations.INTENSITY_MAX))
-                        .executes(c -> storm(c.getSource(), DoubleArgumentType.getDouble(c, "intensity"), false))
-                        .then(literal("here").executes(c -> storm(c.getSource(), DoubleArgumentType.getDouble(c, "intensity"), true))));
+                .then(argument("intensity", DoubleArgument.doubleArg(0, Perturbations.INTENSITY_MAX))
+                        .executes(c -> storm(c.getSource(), DoubleArgument.getDouble(c, "intensity"), false))
+                        .then(literal("here").executes(c -> storm(c.getSource(), DoubleArgument.getDouble(c, "intensity"), true))));
     }
 
     // ---- the command bodies (server thread) -------------------------------------------------------------------------
@@ -315,9 +315,9 @@ public final class AtmosphereCommands {
         return literal("hurricane")
                 .executes(c -> hurricane(c.getSource(), 3, false))
                 .then(literal("here").executes(c -> hurricane(c.getSource(), 3, true)))
-                .then(argument("category", IntegerArgumentType.integer(1, 5))
-                        .executes(c -> hurricane(c.getSource(), IntegerArgumentType.getInteger(c, "category"), false))
-                        .then(literal("here").executes(c -> hurricane(c.getSource(), IntegerArgumentType.getInteger(c, "category"), true))));
+                .then(argument("category", IntegerArgument.integer(1, 5))
+                        .executes(c -> hurricane(c.getSource(), IntegerArgument.getInteger(c, "category"), false))
+                        .then(literal("here").executes(c -> hurricane(c.getSource(), IntegerArgument.getInteger(c, "category"), true))));
     }
 
     /** The {@code tornado} literal: {@code tornado [rating 0..5] [here]}. EF2 when omitted. */
@@ -325,9 +325,9 @@ public final class AtmosphereCommands {
         return literal("tornado")
                 .executes(c -> tornado(c.getSource(), 2, false))
                 .then(literal("here").executes(c -> tornado(c.getSource(), 2, true)))
-                .then(argument("rating", IntegerArgumentType.integer(0, 5))
-                        .executes(c -> tornado(c.getSource(), IntegerArgumentType.getInteger(c, "rating"), false))
-                        .then(literal("here").executes(c -> tornado(c.getSource(), IntegerArgumentType.getInteger(c, "rating"), true))));
+                .then(argument("rating", IntegerArgument.integer(0, 5))
+                        .executes(c -> tornado(c.getSource(), IntegerArgument.getInteger(c, "rating"), false))
+                        .then(literal("here").executes(c -> tornado(c.getSource(), IntegerArgument.getInteger(c, "rating"), true))));
     }
 
     /** The {@code waterspout} literal: {@code waterspout [here]} (both find the nearest water within 500 blocks). */

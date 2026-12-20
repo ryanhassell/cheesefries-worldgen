@@ -12,7 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HangingMossBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -48,24 +48,24 @@ public final class TepuiContent {
     /** The cap rock, fresh: pale, sugary, hard. */
     public static final Block QUARTZITE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("quartzite"))).mapColor(MapColor.TERRACOTTA_WHITE)
-            .instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE).strength(2.0F,7).requiresCorrectToolForDrops());
+            .instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE).strength(2.0F,7).requiresCorrectToolForDrops());
     /** The same rock under its black film of algae and lichen: what a tepui actually shows. */
     public static final Block CRUSTED_QUARTZITE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("crusted_quartzite"))).mapColor(MapColor.COLOR_BLACK)
-            .instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE).strength(2.0F,7).requiresCorrectToolForDrops());
+            .instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE).strength(2.0F,7).requiresCorrectToolForDrops());
     /** The summit's own rosette. */
     public static final TepuiRosetteBlock TEPUI_ROSETTE=new TepuiRosetteBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("tepui_rosette"))).mapColor(MapColor.PLANT).replaceable()
-            .noCollision().instabreak().sound(SoundType.GRASS).ignitedByLava().pushReaction(PushReaction.POPPED));
+            .noCollision().instabreak().sound(BlockSoundSets.GRASS).ignitedByLava().pushReaction(PushReaction.POPPED));
     /** The summit's carnivore. */
     public static final SunPitcherBlock SUN_PITCHER=new SunPitcherBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("sun_pitcher"))).mapColor(MapColor.PLANT).replaceable()
-            .noCollision().instabreak().sound(SoundType.GRASS).ignitedByLava().pushReaction(PushReaction.POPPED));
+            .noCollision().instabreak().sound(BlockSoundSets.GRASS).ignitedByLava().pushReaction(PushReaction.POPPED));
 
     /** Moss hanging in beards under a ledge: vanilla's hanging moss rule, a wet mountain's colour. */
     public static final HangingMossBlock HANGING_MOSS=new HangingMossBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("hanging_moss"))).mapColor(MapColor.PLANT).replaceable()
-            .noCollision().instabreak().sound(SoundType.MOSS_CARPET).ignitedByLava().pushReaction(PushReaction.POPPED));
+            .noCollision().instabreak().sound(BlockSoundSets.MOSS_CARPET).ignitedByLava().pushReaction(PushReaction.POPPED));
 
     /** The three bands' biomes, for what has to know one from its biome rather than from the model. */
     public static final ResourceKey<Biome> TEPUI_SUMMIT_BIOME=ResourceKey.create(Registries.BIOME,id("tepui_summit"));

@@ -47,7 +47,7 @@ public final class SeepClamsBlock extends Block implements SimpleWaterloggedBloc
         return level.getBlockState(below).isFaceSturdy(level,below,Direction.UP);
     }
     @Override public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(WATERLOGGED,context.getLevel().getFluidState(context.getClickedPos()).is(Fluids.WATER));
+        return defaultBlockState().setValue(WATERLOGGED,context.getLevel().getFluidState(context.getClickedPos()).isSourceOfType(Fluids.WATER));
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,
                                                Direction direction,BlockPos neighbourPos,BlockState neighbourState,RandomSource random) {
@@ -57,6 +57,6 @@ public final class SeepClamsBlock extends Block implements SimpleWaterloggedBloc
         return super.updateShape(state,level,ticks,pos,direction,neighbourPos,neighbourState,random);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
 }

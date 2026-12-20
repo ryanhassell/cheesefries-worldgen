@@ -6,8 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.*;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.Registries;
@@ -35,7 +34,7 @@ public final class PlanetMapScreen extends Screen {
     private final MapPreferences preferences=new MapPreferences();
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"planet-map-mesh");t.setDaemon(true);return t;});
     private final long opened=System.nanoTime();
-    private DynamicTexture texture;
+    private PlanetTexture texture;
     private int textureSize;
     private CompletableFuture<RenderedFrame> frame;
     private MapRaster.Camera shownCamera;
@@ -70,9 +69,8 @@ public final class PlanetMapScreen extends Screen {
         int physical=minecraft.getWindow().getGuiScale()*mapSize;
         int wanted=physical>=512?MAX_TEXTURE:physical>=256?512:256;
         if(texture==null||textureSize!=wanted) {
-            if(texture!=null) minecraft.getTextureManager().release(TEXTURE);
-            textureSize=wanted;texture=new DynamicTexture("Realistic Worldgen explored atlas",textureSize,textureSize,true);
-            minecraft.getTextureManager().register(TEXTURE,texture);rendered=false;shownCamera=null;
+            if(texture!=null) texture.close();
+            textureSize=wanted;texture=new PlanetTexture(minecraft.getTextureManager(),TEXTURE,"Realistic Worldgen explored atlas",textureSize,textureSize);rendered=false;shownCamera=null;
         }
         int sx=width-146;
         layerButton=button(layerLabel(),sx,40,140,this::cycleLayer,"gui.realistic_worldgen.map.tooltip.layer");
@@ -337,21 +335,22 @@ public final class PlanetMapScreen extends Screen {
         }
         dirty=true;return result;
     }
-    @Override public void extractBackground(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta) {g.fill(0,0,width,height,preferences.style.background());}
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,preferences.style.background());}
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
         long now=System.nanoTime();camera.update((now-lastUpdate)/1e9,preferences.animate());lastUpdate=now;
+        int mouseX=g.mouseX(),mouseY=g.mouseY();
         cursorX=mouseX;cursorY=mouseY;
         scheduleFrame(now);
         var style=preferences.style;
         g.fill(0,0,width,34,0xff102431);g.text(font,title,8,6,0xffa0e6d5,false);
         boolean region=camera.mode()==MapCamera.Mode.REGION;
         g.text(font,Component.translatable(region?"gui.realistic_worldgen.map.region_subtitle":"gui.realistic_worldgen.map.globe_subtitle"),8,20,0xff96b1c0,false);
-        if(rendered) g.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,mapX,mapY,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
+        if(rendered) g.blit(GuiPipeline.TEXTURED,TEXTURE,mapX,mapY,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
         else g.fill(mapX,mapY,mapX+mapSize,mapY+mapSize,style.unexplored());
         g.outline(mapX-1,mapY-1,mapSize+2,mapSize+2,0xff29414f);
         drawPanel(g);
         overlays(g,mouseX,mouseY);
-        super.extractRenderState(g,mouseX,mouseY,delta);
+        super.extractRenderState(g);
     }
     private void drawPanel(GuiGraphicsExtractor g) {
         int sx=width-146,y=130;
@@ -640,7 +639,7 @@ public final class PlanetMapScreen extends Screen {
     /** Called when replaced by another screen too; settings return here, so only a real close releases the texture. */
     @Override public void removed() {
         if(openingSettings) {openingSettings=false;return;}
-        closed=true;worker.shutdownNow();if(texture!=null) {minecraft.getTextureManager().release(TEXTURE);texture=null;}
+        closed=true;worker.shutdownNow();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }
     @Override public void added() {closed=false;}

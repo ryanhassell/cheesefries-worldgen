@@ -6,8 +6,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.atlas.LoadingMap;
@@ -55,7 +54,7 @@ public final class PlanetSpawnScreen extends Screen {
     private final PlanetProgress progress;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
         var t=new Thread(r,"planet-spawn-map");t.setDaemon(true);return t;});
-    private DynamicTexture texture;
+    private PlanetTexture texture;
     private int textureSize;
     private CompletableFuture<Rendered> frame;
     private LoadingMap.Prepared detailPrepared,movingPrepared;
@@ -92,15 +91,14 @@ public final class PlanetSpawnScreen extends Screen {
     @Override protected void init() {
         if(texture==null) {
             textureSize=DETAIL;
-            texture=new DynamicTexture("Realistic Worldgen planet spawn map",textureSize,textureSize,true);
-            minecraft.getTextureManager().register(TEXTURE,texture);
+            texture=new PlanetTexture(minecraft.getTextureManager(),TEXTURE,"Realistic Worldgen planet spawn map",textureSize,textureSize);
         }
     }
     @Override public boolean isPauseScreen() {return false;}
     @Override public boolean shouldCloseOnEsc() {return false;}
     @Override public void removed() {
         worker.shutdownNow();
-        if(texture!=null) {minecraft.getTextureManager().release(TEXTURE);texture=null;}
+        if(texture!=null) {texture.close();texture=null;}
     }
 
     // ---------------------------------------------------------------- the picture
@@ -166,10 +164,10 @@ public final class PlanetSpawnScreen extends Screen {
         return held;
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
         g.fill(0,0,width,height,0xff0d1b24);
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
         if(!offered()) {onClose();return;}
         schedule();
         frames++;
@@ -182,7 +180,7 @@ public final class PlanetSpawnScreen extends Screen {
         // The planet, and the frame round it.
         g.fill(map.x()-1,map.y()-1,map.x()+map.width()+1,map.y()+map.height()+1,0xff29414f);
         g.fill(map.x(),map.y(),map.x()+map.width(),map.y()+map.height(),0xff101f28);
-        if(shown) g.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,map.x(),map.y(),0,0,map.width(),map.height(),
+        if(shown) g.blit(GuiPipeline.TEXTURED,TEXTURE,map.x(),map.y(),0,0,map.width(),map.height(),
                 textureSize,textureSize,textureSize,textureSize);
         drawViewControls(g,map);
         // One header line, above both columns and clipped to the window: the panel carries the title itself, and the
@@ -207,7 +205,7 @@ public final class PlanetSpawnScreen extends Screen {
             placeCard=PlaceDescription.card(canvas,place,map,placeAnchorX,placeAnchorY,action);
             PlaceDescription.draw(canvas,placeCard,place,action);
         }
-        super.extractRenderState(g,mouseX,mouseY,delta);
+        super.extractRenderState(g);
     }
     /** Frames drawn in the last whole second, for the smoothness measurement. */
     public int framesPerSecond() {return shownFrames;}

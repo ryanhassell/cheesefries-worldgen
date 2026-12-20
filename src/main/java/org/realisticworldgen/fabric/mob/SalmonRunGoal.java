@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.mob;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -325,7 +327,7 @@ public final class SalmonRunGoal extends Goal {
             if(pocket!=Long.MIN_VALUE&&flowSpeed>SalmonSwim.HARD&&brain.gait()==SalmonSwim.Gait.BURST) {
                 double px=BlockPos.getX(pocket)+.5-fish.getX(),pz=BlockPos.getZ(pocket)+.5-fish.getZ(),d=Math.hypot(px,pz);
                 if(d>.4) {hx=px/d;hz=pz/d;}
-                vy=Mth.clamp((BlockPos.getY(pocket)+.5-fish.getY())*.5,-.4,.4);
+                vy=Math.clamp((BlockPos.getY(pocket)+.5-fish.getY())*.5,-.4,.4);
             } else if(lead!=null) {
                 // The slot behind its leader: 1.5 to 3 blocks downstream of it, offset sideways by (id % 3 - 1) x 1.2.
                 double back=1.5+(fish.getId()&1)*1.5,side=(Math.floorMod(fish.getId(),3)-1)*1.2;
@@ -339,7 +341,7 @@ public final class SalmonRunGoal extends Goal {
             s=brain.step(0,0,0,0);
             double px=heading.getX()+.5-fish.getX(),py=heading.getY()+.5-fish.getY(),pz=heading.getZ()+.5-fish.getZ();
             double d=Math.hypot(px,pz);
-            if(d>.01) swim(s,px/d,pz/d,Mth.clamp(py*.5,-.4,.4));
+            if(d>.01) swim(s,px/d,pz/d,Math.clamp(py*.5,-.4,.4));
             fish.getLookControl().setLookAt(heading.getX()+.5,heading.getY()+.5,heading.getZ()+.5);
         }
         // A pushing fish noses up into the flow, which is the whole of its "animation" and is vanilla's own model
@@ -453,16 +455,17 @@ public final class SalmonRunGoal extends Goal {
             // still standing, outside any budget, where nobody could see one of them.
             var gravel=level.getBlockState(bed);
             if(gravel.is(Blocks.GRAVEL)) {
-                var sound=gravel.getSoundType();
-                level.playSound(null,bed,sound.getBreakSound(),SoundSource.BLOCKS,
-                        (sound.getVolume()+1)/2F,sound.getPitch()*.8F);
+                var sound=gravel.getSounds(level);
+                sound.breakSound().ifPresent(event -> level.playSound(null,bed,event.value(),SoundSource.BLOCKS,
+                        (sound.volume()+1)/2F,sound.pitch()*.8F));
                 org.realisticworldgen.fabric.AirActs.say(fish,org.realisticworldgen.fabric.AirActs.CUT);
             }
             var cut=org.realisticworldgen.fabric.Redds.cut(level,bed);
             if(cut!=null) {
                 redd=cut;guard=0;stage=Stage.GUARD;
                 GUARDS.put(fish,cut);
-                level.playSound(null,bed,SoundEvents.GRAVEL_PLACE,SoundSource.NEUTRAL,.5F,1.3F);
+                MaterialSounds.get(level,BlockSoundSets.GRAVEL).placeSound().ifPresent(sound->
+                        level.playSound(null,bed,sound,SoundSource.NEUTRAL,.5F,1.3F));
                 return;
             }
         }

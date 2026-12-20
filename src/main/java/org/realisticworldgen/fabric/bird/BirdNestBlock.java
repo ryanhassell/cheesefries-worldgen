@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.bird;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -263,7 +265,8 @@ public final class BirdNestBlock extends Block {
         int built=state.getValue(BUILT);
         if(built>=STAGES) return;
         level.setBlock(pos,state.setValue(BUILT,built+1),3);
-        level.playSound(null,pos,SoundEvents.AZALEA_LEAVES_PLACE,SoundSource.BLOCKS,.5F,1.1F);
+        MaterialSounds.get(level,BlockSoundSets.AZALEA_LEAVES).placeSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.1F));
     }
     /** R362. ONE STAGE TAKEN OUT OF IT, which is the other half of a nest made of things that can be carried: what a
      *  penguin steals from its neighbour has to come from somewhere, and a theft that cost the victim nothing would
@@ -272,7 +275,8 @@ public final class BirdNestBlock extends Block {
         int built=state.getValue(BUILT);
         if(built<=0) return false;
         level.setBlock(pos,state.setValue(BUILT,built-1),3);
-        level.playSound(null,pos,SoundEvents.STONE_PLACE,SoundSource.BLOCKS,.4F,1.5F);
+        MaterialSounds.get(level,BlockSoundSets.STONE).placeSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.5F));
         return true;
     }
 }

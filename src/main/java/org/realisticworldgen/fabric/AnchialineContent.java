@@ -13,7 +13,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HangingMossBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -42,18 +42,18 @@ public final class AnchialineContent {
     public static final SaltWaterBlock SALT_WATER=new SaltWaterBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("salt_water")))
             .mapColor(MapColor.WATER).replaceable().noCollision().noOcclusion().strength(100F).pushReaction(PushReaction.POPPED)
-            .noLootTable().liquid().sound(SoundType.EMPTY).isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never)
+            .noLootTable().liquid().noSound().isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never)
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false));
     /** The layer between the fresh water and the salt. */
     public static final HaloclineBlock HALOCLINE=new HaloclineBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("halocline")))
             .mapColor(MapColor.WATER).replaceable().noCollision().noOcclusion().strength(100F).pushReaction(PushReaction.POPPED)
-            .noLootTable().liquid().sound(SoundType.EMPTY).isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never)
+            .noLootTable().liquid().noSound().isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never)
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false));
     /** A curtain of tree roots hanging from a cave roof to the water. */
     public static final HangingMossBlock CAVE_ROOTS=new HangingMossBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("cave_roots"))).mapColor(MapColor.TERRACOTTA_BROWN).replaceable()
-            .noCollision().instabreak().sound(SoundType.HANGING_ROOTS).ignitedByLava().pushReaction(PushReaction.POPPED));
+            .noCollision().instabreak().sound(BlockSoundSets.HANGING_ROOTS).ignitedByLava().pushReaction(PushReaction.POPPED));
     /** The anchialine cave's biome, for what has to know one from its biome rather than from the model -- including the
      *  blind cave fish and the cave olm (R291, R292), whose spawner is its {@code underground_water_creature} list. */
     public static final ResourceKey<Biome> ANCHIALINE_CAVE_BIOME=ResourceKey.create(Registries.BIOME,id("anchialine_cave"));

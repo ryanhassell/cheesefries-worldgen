@@ -1,20 +1,11 @@
 package org.realisticworldgen.client.clouds.style.b;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -42,8 +33,6 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
@@ -61,17 +50,12 @@ import java.util.concurrent.Executor;
  * at the coarser Detail; when it gives up,
  * {@link #fallbackReason()} tells the router (CR20) to use style A.
  *
- * <p><b>Classic transparency</b> ({@link #render}, inside the main pass at the cloud slot): bodies with {@code MESH_OPAQUE} (draws wholly inside 0.75 of their edge end) and {@code MESH_EDGE} (draws reaching the far-edge band, blended)
- * (depth write, nearest first), then rims with {@code MESH_RIM} (blended, depth-tested, no depth write, far to near), each
+ * <p><b>Both transparency modes</b> ({@link #render}, in the cloud pass): bodies with {@code MESH_OPAQUE} (draws wholly inside 0.75 of their edge end) and {@code MESH_EDGE} (draws reaching the far-edge band, blended)
+ * (depth write, nearest first), then rims with {@link CloudPipelines#rim()} (blended, depth-tested, far to near), each
  * part with its own {@code DynamicTransforms} ({@code TextureMat} the model matrix, {@code ColorModulator.a} the fade level)
  * and only the direction ranges that can face the camera, addressed by vertex-buffer slice (never {@code firstInstance}).
  *
- * <p><b>Improved transparency</b> ({@link #renderOit}): at {@code DEPTH_BOUNDS} the bodies go into an own pass on the main
- * colour and depth (the main pass is closed by now), so every later stage's translucents test against them, as style A's.
- * The rims then follow vanilla's cloud sequence through {@code MESH_RIM_OIT}: one pass per OIT stage from
- * {@link OitRenderPassProvider}, with vanilla's depth-bounds blit of the main depth into the cloud-depth target at
- * {@code DEPTH_BOUNDS} (decompiled {@code CloudRenderer.renderOit}, and the CR9 probe). No rims, no OIT passes, as vanilla
- * with no cloud quads.
+ * <p>Vanilla blits this layer at each OIT stage when improved transparency is enabled.
  *
  * <p>The silver lining is the shader's ({@code rwg_cloud_mesh.vsh}, from each face's 4-bit thinness and the live light
  * direction), so turning the camera never rebuilds a tile. Render thread only. Nothing here throws out of a hook on a
@@ -235,38 +219,7 @@ public final class StyleBBackend implements CloudBackend {
     @Override
     public void render(RenderPass pass, CloudStyleRouter.Frame frame) {
         faces = drawBodies(pass, frame);
-        rimFaces = draw(pass, frame, CloudPipelines.compiled(CloudPipelines.MESH_RIM), rims, null);
-    }
-
-    @Override
-    public void renderOit(OitStage stage, GpuTextureView mainDepth, OitRenderPassProvider.Parameters params,
-                          CloudStyleRouter.Frame frame) {
-        if (stage == OitStage.DEPTH_BOUNDS && !draws.isEmpty()) {
-            // The main pass is closed by now: the opaque bodies go into an own pass on the main colour and depth, before
-            // the later stages and the OIT composite, which then test their translucents against them (spike U6).
-            RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-            try (RenderPass pass = encoder.createRenderPass(() -> "rwg clouds style B (opaque, OIT frame)",
-                    main.getColorTextureView(), Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty())) {
-                faces = drawBodies(pass, frame);
-            }
-        }
-        if (rims.isEmpty() || params == null) {
-            return;
-        }
-        CompiledRenderPipeline rim = CloudPipelines.compiled(CloudPipelines.MESH_RIM_OIT.getPipeline(stage));
-        if (rim == null) {
-            return;
-        }
-        GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-        try (RenderPass pass = OitRenderPassProvider.createRenderPass(stage, () -> "rwg clouds style B rims", params)) {
-            if (stage == OitStage.DEPTH_BOUNDS) {
-                pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.BLIT_DEPTH_DURING_DEPTH_BOUNDS));
-                pass.setUniform("InSampler", mainDepth, nearest);
-                pass.draw(3, 1, 0, 0);
-            }
-            rimFaces = draw(pass, frame, rim, rims, null);
-        }
+        rimFaces = draw(pass, frame, CloudPipelines.compiled(CloudPipelines.rim()), rims, null);
     }
 
     /**

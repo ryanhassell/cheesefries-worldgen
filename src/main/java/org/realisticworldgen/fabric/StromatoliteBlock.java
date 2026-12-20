@@ -60,10 +60,10 @@ public final class StromatoliteBlock extends Block implements SimpleWaterloggedB
     }
     /** Only the dome leaves room for water; the column's rock is a whole block. */
     @Override public boolean canPlaceLiquid(net.minecraft.world.entity.LivingEntity by,BlockGetter level,BlockPos pos,BlockState state,
-                                            net.minecraft.world.level.material.Fluid fluid) {
+                                            net.minecraft.world.level.material.FluidState fluid) {
         return state.getValue(TOP)&&SimpleWaterloggedBlock.super.canPlaceLiquid(by,level,pos,state,fluid);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
 }

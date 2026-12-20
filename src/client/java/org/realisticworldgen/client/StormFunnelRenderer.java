@@ -9,12 +9,13 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -153,7 +154,10 @@ public final class StormFunnelRenderer {
         };
         var id = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "textures/weather/tornado/" + name + ".png");
         // REPEAT and NEAREST: the funnel bands turn and rise by scrolling UVs past [0,1].
-        var builder = RenderSetup.builder(VANILLA_FOG ? RenderPipelines.BANNER_PATTERN : writesDepth(look, layer) ? NO_FOG_CUT : NO_FOG)
+        var builder = RenderSetup.nonOitBuilder(VANILLA_FOG
+                ? RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.BANNER_PATTERN, null))
+                : writesDepth(look, layer) ? NO_FOG_CUT : NO_FOG)
+                .withForcedSolidModelPhase()
                 .withTexture("Sampler0", id, () -> RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
         if (VANILLA_FOG) builder.useLightmap();
         var type = RenderType.create("realistic_worldgen_tornado_" + name, builder.sortOnUpload().createRenderSetup());

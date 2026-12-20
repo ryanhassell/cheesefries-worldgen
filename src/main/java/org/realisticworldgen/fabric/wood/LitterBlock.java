@@ -1,9 +1,10 @@
 package org.realisticworldgen.fabric.wood;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -87,7 +88,8 @@ public class LitterBlock extends Block {
         var fresh=litter.defaultBlockState();
         if(!fresh.canSurvive(level,pos)) return false;
         level.setBlock(pos,fresh,3);
-        level.playSound(null,pos,SoundEvents.AZALEA_LEAVES_PLACE,SoundSource.BLOCKS,.3F,1.4F);
+        MaterialSounds.get(level,BlockSoundSets.AZALEA_LEAVES).placeSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.3F,1.4F));
         return true;
     }
     /** The ground under a place in the air beside a trunk: the open block that lies on the first solid ground below it,

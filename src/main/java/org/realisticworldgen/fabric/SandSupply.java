@@ -56,7 +56,7 @@ public final class SandSupply {
             if (col.height() < col.water()) return false;
             if (modelSupplies(model, col, bx, bz)) return true;
             int y = Math.max((int) col.height(), level.getMinY() + 1);
-            var biome = level.getUncachedNoiseBiome(bx >> 2, y >> 2, bz >> 2);
+            var biome = level.getUncachedBiome(bx, y, bz);
             if (biome.unwrapKey().map(k -> biomeSupplies(k.identifier().toString())).orElse(false)) return true;
             if (level.hasChunkAt(new BlockPos(bx, y, bz))) {
                 int top = Heights.top(level,Heightmap.Types.WORLD_SURFACE, bx, bz);

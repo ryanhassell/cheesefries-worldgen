@@ -1,5 +1,13 @@
 # Cheesefries' World Generator
 
+## Local port for Minecraft Java 26.4.1
+
+This source builds a local test jar with the Preview 5 version number. Use Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1. Keep this set separate from the 26.3 jars with the same filenames. Use a fresh test world. Existing saves have not been tested on this port.
+
+The planet uses vanilla Ice Caves, including its ice bands, icicles and crystals. The planet deposit system controls ore placement here as in other biomes. The retired custom ice biome remains absent.
+
+The release notes and download links below describe earlier public versions.
+
 Create a planet with a coastline, river network and its own seasons. The terrain model links tectonic plates to mountains and basins, then follows water downhill through rivers, lakes and caves.
 
 - Choose Small, Medium, Large or Very Large. Each world is a bounded square with an ocean buffer.
@@ -155,7 +163,7 @@ This patch keeps the terrain generator and biome selection unchanged.
 
 </details>
 
-## Install 0.14.0
+## Previous release installation for 0.14.0
 
 **Start a new generation 243 planet.** This set still targets Minecraft Java 26.3. It removes custom content and does not add the vanilla 26.4 biome. Keep generation 242 worlds on Core 0.12.0 and World Generator 0.13.0, with Biomes 0.4.3 and Mobs 0.56.0 if installed. Keep older worlds on their original versions. Back up saves and use matching client and server versions.
 
@@ -173,7 +181,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 With JDK 25, run `./gradlew build` or `.\gradlew.bat build` on Windows. The installable jar is in `build/libs/`. The build runs the tests and checks the packaged Fabric metadata.
 
-Gradle fetches the matching Cheesefries dependencies from their GitHub releases. For local development, put their versioned jars in one folder and pass `-PlocalMods=/absolute/path/to/jars` to Gradle.
+Use the local 26.4.1 dependency jars for this preview. Pass `-PlocalMods=/absolute/path/to/jars` to Gradle. The preview dependencies are not published.
 
 ## Related mods
 

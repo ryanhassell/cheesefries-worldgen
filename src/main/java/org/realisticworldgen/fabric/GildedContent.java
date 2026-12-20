@@ -13,7 +13,8 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntityTypes;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
@@ -35,27 +36,27 @@ import java.util.Map;
 public final class GildedContent {
     private GildedContent() {}
 
-    public static final GildedBlock SAND=block("sand",Blocks.SAND,MapColor.SAND,NoteBlockInstrument.SNARE,.25F,SoundType.SUSPICIOUS_SAND,
+    public static final GildedBlock SAND=block("sand",Blocks.SAND,MapColor.SAND,NoteBlockInstrument.SNARE,.25F,BlockSoundSets.SUSPICIOUS_SAND,
             false,false,PlacerLoot.LEAN);
     public static final GildedBlock RED_SAND=block("red_sand",Blocks.RED_SAND,MapColor.COLOR_ORANGE,NoteBlockInstrument.SNARE,.25F,
-            SoundType.SUSPICIOUS_SAND,false,false,PlacerLoot.LEAN);
+            BlockSoundSets.SUSPICIOUS_SAND,false,false,PlacerLoot.LEAN);
     public static final GildedBlock GRAVEL=block("gravel",Blocks.GRAVEL,MapColor.STONE,NoteBlockInstrument.SNARE,.25F,
-            SoundType.SUSPICIOUS_GRAVEL,true,false,PlacerLoot.PAYSTREAK);
+            BlockSoundSets.SUSPICIOUS_GRAVEL,true,false,PlacerLoot.PAYSTREAK);
     /** PF-D1b. Gravel on the LEAN table, for the marmot's spoil fan (marmot.md Decided): the same frozen tiles as {@link #GRAVEL} (no new art), so a
      *  fan is never a paystreak. NOT in {@link #ALL} or {@link #HOSTS} (the seven picked hosts stay seven) and no host maps to it: only the marmot's fan lays it. */
     public static final GildedBlock GRAVEL_LEAN=block("gravel_lean",Blocks.GRAVEL,MapColor.STONE,NoteBlockInstrument.SNARE,.25F,
-            SoundType.SUSPICIOUS_GRAVEL,true,false,PlacerLoot.LEAN);
-    public static final GildedBlock MUD=block("mud",Blocks.MUD,MapColor.TERRACOTTA_CYAN,null,.35F,SoundType.MUD,false,true,PlacerLoot.LEAN);
+            BlockSoundSets.SUSPICIOUS_GRAVEL,true,false,PlacerLoot.LEAN);
+    public static final GildedBlock MUD=block("mud",Blocks.MUD,MapColor.TERRACOTTA_CYAN,null,.35F,BlockSoundSets.MUD,false,true,PlacerLoot.LEAN);
     /** Vanilla clay's sound (gravel's), read from the block rather than assumed. */
     public static final GildedBlock CLAY=block("clay",Blocks.CLAY,MapColor.CLAY,NoteBlockInstrument.FLUTE,.35F,
-            Blocks.CLAY.defaultBlockState().getSoundType(),false,true,PlacerLoot.LEAN);
+            Blocks.CLAY.defaultBlockState().getSounds().orElseThrow(),false,true,PlacerLoot.LEAN);
     /** Cobblestone parity: hard, needs a pickaxe to drop, gravel-sounding brush, never falls. */
     public static final GildedBlock COBBLESTONE=new GildedBlock(Blocks.COBBLESTONE,SoundEvents.BRUSH_GRAVEL,SoundEvents.BRUSH_GRAVEL_COMPLETED,
             true,PlacerLoot.PAYSTREAK,BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gilded_cobblestone")))
-                    .mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE).strength(1.0F)
+                    .mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE).strength(1.0F)
                     .requiresCorrectToolForDrops().pushReaction(PushReaction.POPPED));
     public static final GildedBlock BLACK_SAND=block("black_sand",WorldgenContent.BLACK_SAND,MapColor.COLOR_BLACK,NoteBlockInstrument.SNARE,.25F,
-            SoundType.SUSPICIOUS_SAND,false,false,PlacerLoot.BLACK_SAND);
+            BlockSoundSets.SUSPICIOUS_SAND,false,false,PlacerLoot.BLACK_SAND);
 
     /** Every gilded block, in creative-tab order. */
     public static final List<GildedBlock> ALL=List.of(SAND,RED_SAND,GRAVEL,MUD,CLAY,COBBLESTONE,BLACK_SAND);
@@ -68,7 +69,7 @@ public final class GildedContent {
     private static Identifier id(String path) {return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,path);}
 
     private static GildedBlock block(String host,Block hostBlock,MapColor color,@Nullable NoteBlockInstrument instrument,float strength,
-            SoundType sound,boolean gravelBrush,boolean settled,ResourceKey<LootTable> table) {
+            ResourceKey<BlockSoundSet> sound,boolean gravelBrush,boolean settled,ResourceKey<LootTable> table) {
         var properties=BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gilded_"+host)))
                 .mapColor(color).sound(sound).strength(strength).pushReaction(PushReaction.POPPED);
         if(instrument!=null) properties.instrument(instrument);

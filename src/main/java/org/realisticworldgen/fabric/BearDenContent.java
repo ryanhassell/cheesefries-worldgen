@@ -11,7 +11,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -29,29 +30,29 @@ public final class BearDenContent {
         return BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id(name)));
     }
     /** The common shape of a loose decal: no collision, no occlusion, gone in one hit, and it pops if its floor does. */
-    private static BlockBehaviour.Properties decal(String name,MapColor color,SoundType sound) {
+    private static BlockBehaviour.Properties decal(String name,MapColor color,ResourceKey<BlockSoundSet> sound) {
         return props(name).mapColor(color).instabreak().noCollision().noOcclusion().sound(sound)
                 .pushReaction(PushReaction.POPPED);
     }
 
     /** The bed: dry grass, leaves and moss over packed earth. Flammable like a hay bale. */
     public static final Block DEN_BEDDING=new Block(props("den_bedding").mapColor(MapColor.DIRT).strength(.4F)
-            .sound(SoundType.GRASS).ignitedByLava());
+            .sound(BlockSoundSets.GRASS).ignitedByLava());
 
     public static final DenScatterBlock SCATTERED_BONES=new DenScatterBlock(
-            decal("scattered_bones",MapColor.TERRACOTTA_WHITE,SoundType.BONE_BLOCK));
+            decal("scattered_bones",MapColor.TERRACOTTA_WHITE,BlockSoundSets.BONE_BLOCK));
     public static final DenScatterBlock FISH_BONES=new DenScatterBlock(
-            decal("fish_bones",MapColor.TERRACOTTA_WHITE,SoundType.BONE_BLOCK));
+            decal("fish_bones",MapColor.TERRACOTTA_WHITE,BlockSoundSets.BONE_BLOCK));
     public static final DenScatterBlock FUR_TUFTS=new DenScatterBlock(
-            decal("fur_tufts",MapColor.COLOR_BROWN,SoundType.WOOL));
+            decal("fur_tufts",MapColor.COLOR_BROWN,BlockSoundSets.WOOL));
     public static final DenScatterBlock BERRY_STAIN=new DenScatterBlock.Three(
-            decal("berry_stain",MapColor.COLOR_RED,SoundType.SWEET_BERRY_BUSH));
+            decal("berry_stain",MapColor.COLOR_RED,BlockSoundSets.SWEET_BERRY_BUSH));
     public static final DenScatterBlock ANTLER_SHED=new DenScatterBlock.Two(
-            decal("antler_shed",MapColor.TERRACOTTA_WHITE,SoundType.BONE_BLOCK));
+            decal("antler_shed",MapColor.TERRACOTTA_WHITE,BlockSoundSets.BONE_BLOCK));
     /** The rakes in a den's rock. */
     public static final RockScratchesBlock ROCK_SCRATCHES=new RockScratchesBlock(
             props("rock_scratches").mapColor(MapColor.STONE).instabreak().noCollision().noOcclusion()
-                    .sound(SoundType.STONE).pushReaction(PushReaction.POPPED));
+                    .sound(BlockSoundSets.STONE).pushReaction(PushReaction.POPPED));
 
     /** The ids in creative-tab order, for tests that walk every block of the family. */
     public static final String[] IDS={"den_bedding","scattered_bones","fish_bones","fur_tufts","berry_stain",

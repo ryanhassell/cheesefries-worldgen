@@ -117,8 +117,8 @@ public final class HostOreContent {
         var state=host.defaultBlockState();
         var props=BlockBehaviour.Properties.ofFullCopy(vanilla(HostOres.stoneOre(ore)))
                 .setId(ResourceKey.create(Registries.BLOCK,id(blockId)))
-                .sound(state.getSoundType()).mapColor(state.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
-        return ore==Deposits.Ore.REDSTONE?new RedStoneOreBlock(props):new DropExperienceBlock(xp(ore),props);
+                .sound(state.getSounds().orElseThrow()).mapColor(state.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
+        return ore==Deposits.Ore.REDSTONE?new RedStoneOreBlock(UniformInt.of(1,5),props):new DropExperienceBlock(xp(ore),props);
     }
 
     /** A mod ore block (NO-2): the parent's stone ore (iron_ore for metals, diamond_ore for gems) with the host's sound and map colour, as {@link #create}
@@ -127,7 +127,7 @@ public final class HostOreContent {
         var state=host.defaultBlockState();
         var props=BlockBehaviour.Properties.ofFullCopy(vanilla("minecraft:"+mod.parent()+"_ore"))
                 .setId(ResourceKey.create(Registries.BLOCK,id(blockId)))
-                .sound(state.getSoundType()).mapColor(state.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
+                .sound(state.getSounds().orElseThrow()).mapColor(state.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
         if(mod.light()>0) {var level=mod.light();props=props.lightLevel(s->level);}
         return new DropExperienceBlock(mod.xpMax()==0?ConstantInt.of(0):UniformInt.of(mod.xpMin(),mod.xpMax()),props);
     }

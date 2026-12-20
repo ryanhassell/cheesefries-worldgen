@@ -13,7 +13,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -36,12 +36,12 @@ public final class GeyserContent {
      *  banded, which is the rock a geyser basin does not make. Sinter is porous and only moderately hard, softer than
      *  stone, a shade harder than travertine's pores allow, and it rings dully. */
     public static final Block SILICEOUS_SINTER=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("siliceous_sinter")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.TUFF).strength(1.1F,3F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.TUFF).strength(1.1F,3F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
     /** R222. A geyser vent ({@link GeyserVentBlock}): the orifice in a cone's crest, sinter's own hardness and sound, that
      *  drops plain sinter unless it is taken with Silk Touch. */
     public static final GeyserVentBlock GEYSER_VENT=new GeyserVentBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("geyser_vent")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.TUFF).strength(1.1F,3F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.TUFF).strength(1.1F,3F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
     /** R222. A drop of the water an eruption throws: the column of spray a jet stands in, and the drops that arc out of
      *  it and fall back onto the sinter. Drawn by the client's GeyserSprayParticle and spawned only by

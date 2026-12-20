@@ -2,7 +2,6 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -10,34 +9,33 @@ import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.Optional;
 
 /**
  * Non-renewable liquid mercury. It uses Minecraft's conventional flowing-fluid engine, but it never duplicates source
  * blocks and never displaces another liquid or a block. A placed source therefore spreads only into open air, at a
  * deliberately slower bounded cadence than water; this is native gameplay flow, not conserved-volume hydrodynamics.
  */
-public abstract class MercuryFluid extends FlowingFluid {
+public final class MercuryFluid extends FlowingFluid {
     public static final int TICK_DELAY=10,SLOPE_FIND_DISTANCE=3,DROP_OFF=1;
     /** Poison II remains for thirty seconds after the last refresh; contact checks are staggered to once per second. */
     public static final int POISON_DURATION=600,POISON_AMPLIFIER=1,POISON_REFRESH_TICKS=20;
 
-    @Override public Fluid getFlowing(){return MercuryContent.FLOWING_MERCURY;}
-    @Override public Fluid getSource(){return MercuryContent.MERCURY;}
-    @Override public Item getBucket(){return MercuryContent.MERCURY_BUCKET;}
+    MercuryFluid() {
+        super(Fluid.Properties.of()
+                .bucketItem(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM,
+                        MercuryContent.MERCURY_BUCKET_ID))
+                .soundEvent(SoundEvents.BUCKET_FILL).explosionResistance(100));
+    }
     @Override protected boolean canConvertToSource(ServerLevel level){return false;}
     @Override protected void beforeDestroyingBlock(LevelAccessor level,BlockPos pos,BlockState state) {
         // Flow is restricted to air, so this is only a defensive fallback for an engine-side race.
@@ -50,16 +48,10 @@ public abstract class MercuryFluid extends FlowingFluid {
         return MercuryContent.MERCURY_BLOCK.defaultBlockState()
                 .setValue(MercuryLiquidBlock.LEVEL,getLegacyLevel(state));
     }
-    @Override public boolean isSame(Fluid fluid) {
-        return fluid==MercuryContent.MERCURY||fluid==MercuryContent.FLOWING_MERCURY;
-    }
-    @Override public boolean canBeReplacedWith(FluidState state,BlockGetter level,BlockPos pos,Fluid incoming,
+    @Override public boolean canBeReplacedWith(FluidState state,BlockGetter level,BlockPos pos,FluidState incoming,
                                                 Direction direction) {
         return false;
     }
-    @Override protected float getExplosionResistance(){return 100;}
-    @Override public Optional<SoundEvent> getPickupSound(){return Optional.of(SoundEvents.BUCKET_FILL);}
-
     /**
      * Custom fluids are intentionally not tagged as water or lava, so they need their own modest immersion response.
      * Apply drag once at the entity's feet even when a tall entity intersects two fluid blocks; any actual body contact
@@ -98,26 +90,11 @@ public abstract class MercuryFluid extends FlowingFluid {
 
     /** Restricts engine spread to empty space or another state of this same fluid. */
     static boolean mayFlowInto(BlockState target) {
-        return target.isAir()||(!target.getFluidState().isEmpty()
-                &&(target.getFluidState().getType()==MercuryContent.MERCURY
-                    ||target.getFluidState().getType()==MercuryContent.FLOWING_MERCURY));
+        return target.isAir()||target.getFluidState().is(MercuryContent.MERCURY);
     }
 
     @Override protected void spreadTo(LevelAccessor level,BlockPos pos,BlockState target,Direction direction,
                                       FluidState flowing) {
         if(mayFlowInto(target))super.spreadTo(level,pos,target,direction,flowing);
-    }
-
-    public static final class Source extends MercuryFluid {
-        @Override public int getAmount(FluidState state){return 8;}
-        @Override public boolean isSource(FluidState state){return true;}
-    }
-
-    public static final class Flowing extends MercuryFluid {
-        @Override protected void createFluidStateDefinition(StateDefinition.Builder<Fluid,FluidState> builder) {
-            super.createFluidStateDefinition(builder);builder.add(LEVEL);
-        }
-        @Override public int getAmount(FluidState state){return state.getValue(LEVEL);}
-        @Override public boolean isSource(FluidState state){return false;}
     }
 }

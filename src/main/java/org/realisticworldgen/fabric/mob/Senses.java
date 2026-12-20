@@ -56,7 +56,7 @@ public final class Senses {
             return moving>.01?1:.12;
         }
         if(moving<.01) return .1;
-        return Mth.clamp(moving/.12,.4,1.8);
+        return Math.clamp(moving/.12,.4,1.8);
     }
     /** Whether the thing is moving at all this tick: what makes a thing stand out to an eye. */
     static boolean moving(Entity thing) {return motion(thing)>.01;}

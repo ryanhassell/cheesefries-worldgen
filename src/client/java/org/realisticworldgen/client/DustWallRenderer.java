@@ -9,16 +9,15 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import net.minecraft.client.CloudStatus;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.util.ARGB;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
 import org.realisticworldgen.client.clouds.gpu.CloudPipelines;
@@ -39,7 +38,7 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 
 /** Draws the haboob's dust wall ({@link DustWallGeometry}) from {@code SurfLevelRendererMixin.submitFeatures} TAIL, on the tornado
  *  funnel's proven route: the funnel's no-fog pipeline (entity vertex format, translucent, reverse-Z depth test so
- *  near terrain still hides it, depth test only (drawn after the clouds from the cloud hook), a shader that applies no vanilla fog and no lightmap and keeps soft alpha), the textures bound LINEAR and
+ *  near terrain still hides it, drawn after clouds from the cloud hook, a shader that applies no vanilla fog and no lightmap and keeps soft alpha), the textures bound LINEAR and
  *  REPEAT so a magnified texel blurs instead of stepping.
  *
  *  Each tick it reads the ground under every column of the curtains from the loaded chunks (the wall's last ground where they are not
@@ -51,12 +50,14 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 public final class DustWallRenderer {
     private static final DustWallGeometry.Params P=new DustWallGeometry.Params();
     private static final DustWallGeometry.Scene SCENE=new DustWallGeometry.Scene();
-    /** The funnel's no-fog pipeline ({@code StormFunnelRenderer.NO_FOG}) with one difference: it writes NO depth (the wall is drawn after the clouds; see the post-cloud route below). The game draws the clouds after
-     *  the translucent features, opaque and depth-tested, so a wall that left no depth was painted over by every cloud behind it (the first
-     *  real frames showed the wall only below the cloud line). Written depth hides them. The quads are emitted far to near, so each nearer
-     *  quad still passes the test against the farther ones it blends over. */
-    private static final RenderPipeline PIPELINE=RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"pipeline/dust_wall"))
+    // Keep the main depth buffer untouched. The isolated cloud target needs the wall's depth for
+    // vanilla's OIT blit, including pixels where there was no cloud to supply depth behind the wall.
+    private static final RenderPipeline PIPELINE=pipeline("pipeline/dust_wall",false);
+    private static final RenderPipeline CLOUD_LAYER=pipeline("pipeline/dust_wall_layer",true);
+
+    private static RenderPipeline pipeline(String location,boolean writeDepth) {
+        return RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,location))
             .withVertexShader(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"core/rwg_tornado"))
             .withFragmentShader(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"core/rwg_tornado"))
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
@@ -65,8 +66,9 @@ public final class DustWallRenderer {
             .withVertexBinding(0,DefaultVertexFormat.ENTITY)
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL,false))
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL,writeDepth))
             .build();
+    }
     private static final String[] TEXTURE={"dust_wall_sheet","dust_wall_billow"};
     private static final RenderType[] TYPES=new RenderType[2];
     private static ClientLevel level;
@@ -83,7 +85,7 @@ public final class DustWallRenderer {
         var cached=TYPES[layer];
         if(cached!=null) return cached;
         var id=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/weather/dust_wall/"+TEXTURE[layer]+".png");
-        var setup=RenderSetup.builder(PIPELINE)
+        var setup=RenderSetup.nonOitBuilder(PIPELINE).withForcedSolidModelPhase()
                 .withTexture("Sampler0",id,()->RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR))
                 .sortOnUpload().createRenderSetup();
         var type=RenderType.create("realistic_worldgen_dust_wall_"+TEXTURE[layer],setup);
@@ -176,7 +178,7 @@ public final class DustWallRenderer {
     // The game draws the clouds (opaque, depth-written) after every translucent feature, so a wall submitted as a feature is painted over by
     // each cloud behind it, and a wall that WRITES depth to stop that culls every cloud, raindrop and particle drawn after it wherever its
     // faint fragments fall. So the meshes are uploaded here and drawn from the cloud hook, right after the clouds: depth-tested (nearer clouds
-    // and terrain hide it, farther clouds show through it) and writing no depth.
+    // and terrain hide it, farther clouds show through it). Only the separate cloud layer writes depth.
     //
     // PASS DISCIPLINE (the first real run crashed with "Close the existing render pass before performing additional commands"): everything
     // that can create, grow or load a GPU resource happens in upload(), called from submitFeatures (LevelRenderer.renderLevel, before the
@@ -189,7 +191,7 @@ public final class DustWallRenderer {
     private static final GpuBuffer[] PENDING=new GpuBuffer[2];
     private static final int[] PENDING_QUADS=new int[2];
     /** Resolved by upload(), outside any pass, every frame (so a resource reload never leaves a closed texture here). */
-    private static final AbstractTexture[] PENDING_TEX=new AbstractTexture[2];
+    private static final TextureHandle[] PENDING_TEX=new TextureHandle[2];
     private static CompiledRenderPipeline pendingPipeline;
     private static int pendingIndexCount;
     private static int[] pendingOrder={0,1};
@@ -217,7 +219,7 @@ public final class DustWallRenderer {
         int size=DefaultVertexFormat.ENTITY.getVertexSize();
         var textures=Minecraft.getInstance().getTextureManager();
         for(int l=0;l<2;l++) PENDING_TEX[l]=textures.getTexture(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/weather/dust_wall/"+TEXTURE[l]+".png"));
-        pendingPipeline=CloudPipelines.compiled(PIPELINE);
+        pendingPipeline=CloudPipelines.compiled(Minecraft.getInstance().gameRenderer.useImprovedTransparency()?CLOUD_LAYER:PIPELINE);
         if(pendingPipeline==null) return false;
         int most=0;
         for(int layer=0;layer<2;layer++) {PENDING_QUADS[layer]=SCENE.layers[layer].quads*2;most=Math.max(most,PENDING_QUADS[layer]);}
@@ -247,7 +249,7 @@ public final class DustWallRenderer {
         return RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).hasStorage(pendingIndexCount);
     }
 
-    /** Called by the cloud hook inside the main pass, right after the clouds. Only binds and draws what upload() resolved. */
+    /** Called by the cloud hook inside the active cloud pass, right after the clouds. Only binds and draws what upload() resolved. */
     public static void drawAfterClouds(RenderPass pass) {
         if(!readyToDraw()) return;
         drawn=true;
@@ -262,35 +264,18 @@ public final class DustWallRenderer {
         for(int layer:pendingOrder) {
             var buffer=PENDING[layer];
             if(buffer==null||buffer.isClosed()||PENDING_QUADS[layer]==0) continue;
-            AbstractTexture texture=PENDING_TEX[layer];
+            TextureHandle texture=PENDING_TEX[layer];
             if(texture==null) continue;
-            pass.setUniform("Sampler0",texture.getTextureView(),sampler);
+            pass.setUniform("Sampler0",texture.textureView(),sampler);
             pass.setVertexBuffer(0,buffer.slice());
             pass.drawIndexed(PENDING_QUADS[layer]*6,1,0,0,0);
         }
     }
 
-    /** The cloud hook's call (classic transparency, inside the open main pass): guarded, so a failure latches the route off instead of crashing. */
+    /** The cloud hook's call (inside the active cloud pass): guarded, so a failure latches the route off instead of crashing. */
     public static void drawAfterCloudsGuarded(RenderPass pass) {
         if(DustWallGuard.postCloudOff()) return;
         DustWallGuard.run("DustWallRenderer.drawAfterClouds",()->drawAfterClouds(pass));
-    }
-
-    /** Improved transparency: renderOit runs between LevelRenderer's passes (none is open when it is called), and the wall gets an own pass
-     *  on the main colour and depth, created only once everything it draws is known to be ready, and closed before this returns. */
-    public static void drawOwnPass() {
-        if(!readyToDraw()) return;
-        RenderTarget main=Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        try(RenderPass pass=RenderSystem.getDevice().createCommandEncoder().createRenderPass(()->"rwg dust wall (OIT frame)",
-                main.getColorTextureView(),java.util.Optional.empty(),main.getDepthTextureView(),java.util.OptionalDouble.empty())) {
-            drawAfterClouds(pass);
-        }
-    }
-
-    /** The OIT hook's call: guarded as {@link #drawAfterCloudsGuarded}. */
-    public static void drawOwnPassGuarded() {
-        if(DustWallGuard.postCloudOff()) return;
-        DustWallGuard.run("DustWallRenderer.drawOwnPass",DustWallRenderer::drawOwnPass);
     }
 
     /** Both windings of every quad: the pipeline culls back faces and the viewer may be on either side. {@code pose} null: vertices as they are. */

@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -24,10 +24,10 @@ public final class KelpForestContent {
 
     /** Red seaweed, with seagrass's properties: water's map colour, replaceable, no collision, instant to break, wet grass sounds. */
     public static final RedSeaweedBlock RED_SEAWEED=new RedSeaweedBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("red_seaweed")))
-            .mapColor(MapColor.WATER).replaceable().noCollision().instabreak().sound(SoundType.WET_GRASS).pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.WATER).replaceable().noCollision().instabreak().sound(BlockSoundSets.WET_GRASS).pushReaction(PushReaction.POPPED));
     /** A sea urchin, with a sea pickle's properties but for its colour and its sound: it breaks at once and a piston pops it off. */
     public static final SeaUrchinBlock SEA_URCHIN=new SeaUrchinBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("sea_urchin")))
-            .mapColor(MapColor.COLOR_PURPLE).instabreak().sound(SoundType.CORAL_BLOCK).noOcclusion().pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.COLOR_PURPLE).instabreak().sound(BlockSoundSets.CORAL_BLOCK).noOcclusion().pushReaction(PushReaction.POPPED));
     /** The kelp forest's biome, for what has to know a forest from its biome rather than from the model. */
     public static final ResourceKey<Biome> KELP_FOREST_BIOME=ResourceKey.create(Registries.BIOME,id("kelp_forest"));
 

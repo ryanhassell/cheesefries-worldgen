@@ -94,8 +94,8 @@ public final class PlanetSettingsScreen extends Screen {
         });
         explained.add(slider);slider.setTooltip(tip(tooltip+String.format(Locale.ROOT," Range %s to %s.",integer?Integer.toString((int)min):String.format(Locale.ROOT,"%.2f",min),integer?Integer.toString((int)max):String.format(Locale.ROOT,"%.2f",max))));
     }
-    @Override public void extractBackground(GuiGraphicsExtractor g,int x,int y,float delta) {g.fill(0,0,width,height,0xff0b1924);}
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,0xff0b1924);}
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
         g.text(font,"PLANET SETTINGS",width/2-174,8,0xffa0e6d5,false);
         g.text(font,error.isEmpty()?"Saved permanently with the new world. Hover any control for details.":font.plainSubstrByWidth(error,348),width/2-174,20,error.isEmpty()?0xffa2b8c8:0xffffb692,false);
         g.text(font,"Square side in blocks",width/2-174,34,0xffb4cbd4,false);
@@ -103,7 +103,7 @@ public final class PlanetSettingsScreen extends Screen {
             int side=Integer.parseInt(sideText);double km=side/1000.0;
             g.text(font,String.format(Locale.ROOT,"%.1f km, %d chunks; %,.0f km2 per plate",km,side/16,km*km/plates),width/2+4,34,0xffb4cbd4,false);
         } catch(NumberFormatException ignored) {}
-        super.extractRenderState(g,x,y,delta);
+        super.extractRenderState(g);
     }
     @Override public void onClose() {minecraft.gui.setScreen(parent);}
 }

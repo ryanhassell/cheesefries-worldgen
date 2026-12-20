@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -902,7 +903,7 @@ public final class AtmosphereService {
     static void tellOperators(ServerLevel level, String message) {
         try {
             var line = Component.literal("Realistic weather: " + message);
-            var operator = Commands.hasPermission(Commands.LEVEL_GAMEMASTERS);
+            var operator = Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS);
             for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
                 if (operator.test(player.createCommandSourceStack())) player.sendSystemMessage(line);
             }

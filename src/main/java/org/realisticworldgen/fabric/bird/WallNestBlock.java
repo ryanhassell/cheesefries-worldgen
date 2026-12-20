@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.bird;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -136,8 +138,8 @@ public final class WallNestBlock extends Block {
         return InteractionResult.SUCCESS;
     }
     /** Mined: the loot table drops the cup; eggs (not nestlings) are handed back. */
-    @Override protected void spawnAfterBreak(BlockState state,ServerLevel level,BlockPos pos,ItemStack tool,boolean dropExperience) {
-        super.spawnAfterBreak(state,level,pos,tool,dropExperience);
+    @Override protected void spawnAfterBreak(BlockState state,ServerLevel level,BlockPos pos,ItemStack tool,boolean dropExperience,net.minecraft.world.entity.Entity breaker) {
+        super.spawnAfterBreak(state,level,pos,tool,dropExperience,breaker);
         if(state.getValue(HATCH)==EggClock.NESTLINGS) return;
         for(int i=0;i<state.getValue(EGGS);i++) popResource(level,pos,BirdEggs.egg(SPECIES));
     }
@@ -146,7 +148,8 @@ public final class WallNestBlock extends Block {
         int built=state.getValue(BUILT);
         if(built>=BirdNestBlock.STAGES) return;
         level.setBlock(pos,state.setValue(BUILT,built+1),3);
-        level.playSound(null,pos,SoundEvents.AZALEA_LEAVES_PLACE,SoundSource.BLOCKS,.5F,1.1F);
+        MaterialSounds.get(level,BlockSoundSets.AZALEA_LEAVES).placeSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.1F));
     }
 
     // ---------------------------------------------------------------------------------------------- the clock

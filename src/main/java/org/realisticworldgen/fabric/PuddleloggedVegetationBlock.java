@@ -19,7 +19,8 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -314,8 +315,8 @@ public final class PuddleloggedVegetationBlock extends Block {
         return depth>0&&direction.getAxis().isHorizontal()&&IceSheetBlock.visibleLayers(neighbor)>=depth
                 ||super.skipRendering(state,neighbor,direction);
     }
-    @Override protected SoundType getSoundType(BlockState state) {
-        return isFrozen(state)?SoundType.GLASS:super.getSoundType(state);
+    @Override protected Optional<ResourceKey<BlockSoundSet>> getSounds(BlockState state) {
+        return isFrozen(state)?Optional.of(BlockSoundSets.GLASS):super.getSounds(state);
     }
 
     /** A plain block item handles bare sheets; this intercept keeps the same item from replacing the preserved plant. */

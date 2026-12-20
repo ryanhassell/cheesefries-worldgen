@@ -22,10 +22,10 @@ import java.util.Map;
 
 /**
  * VOLCANOES-V2 2.9, card VO-30: the cooling-lava look on VANILLA lava. A Fabric {@link FluidRenderHandler} on
- * {@code Fluids.LAVA} and {@code Fluids.FLOWING_LAVA} that draws a lava cell with the look-A sprites when {@link LavaLook#cooling}
+ * {@code Fluids.LAVA} (both source and flowing states) that draws a lava cell with the look-A sprites when {@link LavaLook#cooling}
  * says so and exactly as vanilla otherwise. There is no new block or fluid: light, damage and flow are untouched.
  *
- * <p>26.3 has no per-cell sprite getter (a fluid's sprites are one baked {@link FluidModel}), so the look is a second vanilla
+ * <p>26.4.1 has no per-cell sprite getter (a fluid's sprites are one baked {@link FluidModel}), so the look is a second vanilla
  * {@link FluidRenderer} per variant whose model set maps lava to a copy of vanilla's lava model with only the still and flowing
  * sprites replaced (layer, tint and overlay stay vanilla's). The handler hands that renderer to the default vanilla path.
  *
@@ -48,7 +48,7 @@ public final class LavaLookRender {
         // The registry wants a model with the handler: vanilla lava's own, rebuilt, so nothing about the vanilla look changes.
         var vanilla = new FluidModel.Unbaked(new Material(Identifier.withDefaultNamespace("block/lava_still")),
                 new Material(Identifier.withDefaultNamespace("block/lava_flow")), null, null);
-        FluidRenderingRegistry.register(Fluids.LAVA, Fluids.FLOWING_LAVA, vanilla, new Handler());
+        FluidRenderingRegistry.register(Fluids.LAVA, vanilla, new Handler());
     }
 
     private static final class Handler implements FluidRenderHandler {
@@ -110,7 +110,6 @@ public final class LavaLookRender {
                 var model = new FluidModel(lava.layer(), sprite, sprite, lava.overlayMaterial(), lava.tintSource());
                 Map<Fluid, FluidModel> map = new IdentityHashMap<>();
                 map.put(Fluids.LAVA, model);
-                map.put(Fluids.FLOWING_LAVA, model);
                 renderers[i] = new FluidRenderer(new FluidStateModelSet(map, model));
             }
             built = b = new Built(set, renderers);

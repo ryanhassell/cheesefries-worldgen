@@ -19,9 +19,6 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -36,8 +33,6 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.OptionalLong;
 
 /**
@@ -46,7 +41,7 @@ import java.util.OptionalLong;
  *
  * <ol>
  *   <li>three style-A cubes at 100 m, 1.5 km and 20 km (the last at Y 1,000) with {@code MESH_OPAQUE};</li>
- *   <li>one style-B rim cube with {@code MESH_RIM} (classic transparency) or {@code MESH_RIM_OIT} (improved);</li>
+ *   <li>one style-B rim cube with {@code MESH_RIM};</li>
  *   <li>a test sphere marched at 300 m by {@code MARCH} into two half-resolution targets in {@code prepare}, drawn by
  *       {@code COMPOSITE} with a written depth. The sphere is one cumulus record marched in reference mode
  *       ({@link CloudProbeMarch}, which a test renders through the style C mirror).</li>
@@ -115,7 +110,7 @@ public final class CloudProbe {
         return new int[] {0, faces, faces, faces, faces, faces, faces};
     }
 
-    /** Classic transparency, inside the main pass: bodies, rims, then the sphere composite. */
+    /** Inside the cloud pass: bodies, rims, then the sphere composite. */
     public void render(RenderPass pass, TileStore<GpuBuffer> store, CloudGpuFrame frame, double cameraX, double cameraY, double cameraZ) {
         GpuBuffer faces = faceBuffer(store);
         GpuBuffer frameUbo = frame.current();
@@ -125,47 +120,8 @@ public final class CloudProbe {
         Matrix4f view = RenderSystem.getModelViewMatrixCopy();
         RenderSystem.bindDefaultUniforms(pass);
         drawObjects(pass, CloudPipelines.compiled(CloudPipelines.MESH_OPAQUE), false, faces, frameUbo, view, cameraX, cameraY, cameraZ);
-        drawObjects(pass, CloudPipelines.compiled(CloudPipelines.MESH_RIM), true, faces, frameUbo, view, cameraX, cameraY, cameraZ);
+        drawObjects(pass, CloudPipelines.compiled(CloudPipelines.rim()), true, faces, frameUbo, view, cameraX, cameraY, cameraZ);
         composite(pass, frameUbo);
-    }
-
-    /**
-     * Improved transparency, once per OIT stage. At DEPTH_BOUNDS the opaque cubes and the sphere composite go straight
-     * into the main colour and depth (a pass of our own: the main pass is closed by now), so every later stage's
-     * translucents test against them. The rim cube then follows vanilla's cloud sequence into the cloud-depth target.
-     */
-    public void renderOit(OitStage stage, GpuTextureView mainDepth, OitRenderPassProvider.Parameters params,
-                          TileStore<GpuBuffer> store, CloudGpuFrame frame, double cameraX, double cameraY, double cameraZ) {
-        GpuBuffer faces = faceBuffer(store);
-        GpuBuffer frameUbo = frame.current();
-        if (faces == null || frameUbo == null) {
-            return;
-        }
-        Matrix4f view = RenderSystem.getModelViewMatrixCopy();
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        if (stage == OitStage.DEPTH_BOUNDS) {
-            RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            try (RenderPass pass = encoder.createRenderPass(() -> "rwg cloud probe (opaque, OIT frame)", main.getColorTextureView(),
-                    Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty())) {
-                RenderSystem.bindDefaultUniforms(pass);
-                drawObjects(pass, CloudPipelines.compiled(CloudPipelines.MESH_OPAQUE), false, faces, frameUbo, view, cameraX, cameraY, cameraZ);
-                composite(pass, frameUbo);
-            }
-        }
-        CompiledRenderPipeline rim = CloudPipelines.compiled(CloudPipelines.MESH_RIM_OIT.getPipeline(stage));
-        if (rim == null) {
-            return;
-        }
-        GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-        try (RenderPass pass = OitRenderPassProvider.createRenderPass(stage, () -> "rwg cloud probe rims", params)) {
-            if (stage == OitStage.DEPTH_BOUNDS) {
-                pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.BLIT_DEPTH_DURING_DEPTH_BOUNDS));
-                pass.setUniform("InSampler", mainDepth, nearest);
-                pass.draw(3, 1, 0, 0);
-            }
-            RenderSystem.bindDefaultUniforms(pass);
-            drawObjects(pass, rim, true, faces, frameUbo, view, cameraX, cameraY, cameraZ);
-        }
     }
 
     private GpuBuffer faceBuffer(TileStore<GpuBuffer> store) {
@@ -346,11 +302,10 @@ public final class CloudProbe {
         int slot = frames % TIMESTAMP_SLOTS;
         readTimestamp(slot);
         writeTimestamp(encoder, slot * 2);
-        var descriptor = RenderPassDescriptor.builder(() -> "rwg cloud probe march")
-                .withColorAttachment(marchColorView, Optional.of(new Vector4f(0, 0, 0, 0)))
-                .withColorAttachment(marchHitView, Optional.of(new Vector4f(0, 0, 0, 0)))
-                .build();
-        try (RenderPass pass = encoder.createRenderPass(descriptor)) {
+        var descriptor = RenderPassDescriptor.builder(() -> "rwg cloud probe march", CloudPipelines.MARCH_LAYOUT);
+        descriptor.withAttachment(marchColorView, new Vector4f());
+        descriptor.withAttachment(marchHitView, new Vector4f());
+        try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
             pass.setPipeline(pipeline);
             pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
             pass.setUniform("CloudMarch", marchUbo.currentBuffer());

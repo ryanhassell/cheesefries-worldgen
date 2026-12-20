@@ -129,7 +129,8 @@ final class Footfalls implements AirEffect {
                 double length=Math.hypot(slideX,slideZ);
                 slideX/=length;slideZ/=length;
                 // The material's own falling sound, quiet and low: a sheet of grains letting go, not a block breaking.
-                level.playLocalSound(entity.getX(),entity.getY(),entity.getZ(),ground.getSoundType().getFallSound(),
+                var fall=ground.getSounds(level).fallSound();
+                if(fall.isPresent()) level.playLocalSound(entity.getX(),entity.getY(),entity.getZ(),fall.get().value(),
                         SoundSource.BLOCKS,.28F+.12F*(float)near,.62F+s.random.nextFloat()*.18F,false);
             }
         }

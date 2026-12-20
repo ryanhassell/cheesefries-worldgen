@@ -48,7 +48,7 @@ public final class CaveRiverBackwaterSpread {
 
     public static boolean holds(ServerLevel level,BlockPos pos,FluidState state) {
         if(!CaveRiverBackwaterMutationRegistry.active()||!level.getServer().isSameThread()
-                ||state.getType()!=Fluids.FLOWING_WATER)return false;
+                ||!state.is(Fluids.WATER)||state.isSource())return false;
         var index=LEVELS.get(level);
         if(index==null)return false;
         var c=cell(pos);
@@ -59,7 +59,7 @@ public final class CaveRiverBackwaterSpread {
     public static boolean intercept(ServerLevel level,BlockPos pos,BlockState before,Direction dir,FluidState state) {
         if(!CaveRiverBackwaterMutationRegistry.active()||!level.getServer().isSameThread())return false;
         var index=LEVELS.get(level);
-        if(index==null||!state.getType().isSame(Fluids.WATER))return false;
+        if(index==null||!state.is(Fluids.WATER))return false;
         var from=cell(pos.relative(dir.getOpposite()));
         var basin=index.get(from);
         if(basin==null)return false;

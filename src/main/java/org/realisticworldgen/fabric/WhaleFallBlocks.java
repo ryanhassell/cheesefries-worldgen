@@ -14,7 +14,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -56,22 +56,22 @@ public final class WhaleFallBlocks {
     /** The body. Soft, dark, quick to break and worth nothing: R319's "whaling is not a use", written as a block. */
     public static final WhaleFallBlock WHALE_FALL=new WhaleFallBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("whale_fall")))
-            .mapColor(MapColor.COLOR_GRAY).strength(.6F).sound(SoundType.SLIME_BLOCK)
+            .mapColor(MapColor.COLOR_GRAY).strength(.6F).sound(BlockSoundSets.SLIME_BLOCK)
             .lightLevel(state->1).randomTicks().pushReaction(PushReaction.POPPED));
     /** The skeleton. Harder than the flesh and the thing that stays. */
     public static final WhaleBoneBlock WHALE_BONE=new WhaleBoneBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("whale_bone")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).strength(1.8F).sound(SoundType.BONE_BLOCK).randomTicks());
+            .mapColor(MapColor.TERRACOTTA_WHITE).strength(1.8F).sound(BlockSoundSets.BONE_BLOCK).randomTicks());
     /** The clams in the sediment round an old fall ({@link SeepClamsBlock}). */
     public static final SeepClamsBlock SEEP_CLAMS=new SeepClamsBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("seep_clams")))
             .mapColor(MapColor.TERRACOTTA_WHITE).instabreak().noOcclusion().noCollision()
-            .sound(SoundType.CORAL_BLOCK).pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.CORAL_BLOCK).pushReaction(PushReaction.POPPED));
     /** Osedax. The one block in this mod that can only exist in one kind of place. */
     public static final BoneWormsBlock BONE_WORMS=new BoneWormsBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("bone_worms")))
             .mapColor(MapColor.COLOR_RED).instabreak().noOcclusion().noCollision()
-            .lightLevel(state->2).sound(SoundType.WET_GRASS).pushReaction(PushReaction.POPPED));
+            .lightLevel(state->2).sound(BlockSoundSets.WET_GRASS).pushReaction(PushReaction.POPPED));
 
     /** How many ribs a fall carries and how far apart they stand, and how much of the spine carries them: a whale's
      *  ribs are all in the front two thirds and the tail is bare vertebrae, which is what makes a skeleton read as a

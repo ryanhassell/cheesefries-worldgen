@@ -15,7 +15,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -44,7 +43,7 @@ public final class RedSeaweedBlock extends VegetationBlock implements LiquidBloc
         if(!updated.isAir()) ticks.scheduleTick(pos,Fluids.WATER,Fluids.WATER.getTickDelay(level));
         return updated;
     }
-    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource(false);}
-    @Override public boolean canPlaceLiquid(LivingEntity owner,BlockGetter level,BlockPos pos,BlockState state,Fluid fluid) {return false;}
+    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource();}
+    @Override public boolean canPlaceLiquid(LivingEntity owner,BlockGetter level,BlockPos pos,BlockState state,FluidState fluid) {return false;}
     @Override public boolean placeLiquid(LevelAccessor level,BlockPos pos,BlockState state,FluidState fluid) {return false;}
 }

@@ -19,11 +19,11 @@ public abstract class PlanetLoadingScreenMixin extends Screen {
     protected PlanetLoadingScreenMixin(Component title) {super(title);}
 
     @Inject(method="extractRenderState",at=@At("HEAD"),cancellable=true)
-    private void realisticWorldgen$planetScreen(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta,CallbackInfo ci) {
+    private void realisticWorldgen$planetScreen(GuiGraphicsExtractor g,CallbackInfo ci) {
         if(PlanetLoadingRenderer.draw(g,font,width,height,loadTracker)) ci.cancel();
     }
     @Inject(method="extractBackground",at=@At("HEAD"),cancellable=true)
-    private void realisticWorldgen$planetBackground(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta,CallbackInfo ci) {
+    private void realisticWorldgen$planetBackground(GuiGraphicsExtractor g,CallbackInfo ci) {
         if(PlanetProgress.current()!=null) ci.cancel();
     }
     @Inject(method="onClose",at=@At("HEAD"))

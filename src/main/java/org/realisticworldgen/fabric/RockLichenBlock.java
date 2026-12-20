@@ -35,7 +35,7 @@ public final class RockLichenBlock extends MultifaceBlock {
     }
     @Override protected FluidState getFluidState(BlockState state) {return Fluids.EMPTY.defaultFluidState();}
 
-    @Override public boolean canPlaceLiquid(LivingEntity user,BlockGetter level,BlockPos pos,BlockState state,net.minecraft.world.level.material.Fluid fluid) {
+    @Override public boolean canPlaceLiquid(LivingEntity user,BlockGetter level,BlockPos pos,BlockState state,net.minecraft.world.level.material.FluidState fluid) {
         return false;
     }
 

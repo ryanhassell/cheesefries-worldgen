@@ -162,6 +162,13 @@ public final class TreeHollowBlock extends Block {
         public int takes(net.minecraft.util.RandomSource random) {
             return switch(kind) {case STORE->2+random.nextInt(3);case LITTER->1+random.nextInt(2);default->1;};
         }
+        /** A direct player deposit costs one item. Only natural caches roll a handful. */
+        int takes(net.minecraft.util.RandomSource random,BirdEggs.Species species) {
+            return single(species)?1:takes(random);
+        }
+        boolean single(BirdEggs.Species species) {
+            return species==SINGLE_ITEM&&item!=null&&(store()||litter());
+        }
         /** How many eggs are in it. */
         public int eggs() {return eggs;}
         /** Whether the bed under the clutch is a woven nest rather than a woodpecker's bed of chips. */
@@ -225,6 +232,11 @@ public final class TreeHollowBlock extends Block {
      *  the species (client side, {@code BirdNestTints}), exactly as the nest block's is. */
     public static final EnumProperty<BirdEggs.Species> SPECIES=
             EnumProperty.create("species",BirdEggs.Species.class,BirdEggs.Species::inHollow);
+    // SPECIES is unused for stores and litter. Generated ones use HOLE_DEFAULT. Reserve an
+    // existing non-default value for a single deposited item, without doubling the state count.
+    // The tree_hollow loot table uses the same marker on its three multi-item drops.
+    static final BirdEggs.Species SINGLE_ITEM=BirdEggs.Species.HUMMINGBIRD;
+
     /** The most eggs a hollow holds and shows: the bird framework's own clutch, so a woodpecker's eggs and a heron's are
      *  counted the same way. */
     public static final int CLUTCH=4;
@@ -325,6 +337,7 @@ public final class TreeHollowBlock extends Block {
      *  A hollow with nothing in it, or only litter the game has no item for, has nothing to give, and says so by passing
      *  the click on. */
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
+        if(!level.hasChunkAt(pos)||level.getBlockState(pos)!=state) return InteractionResult.PASS;
         var held=state.getValue(HELD);
         if(!held.gives()) return InteractionResult.PASS;
         if(level instanceof ServerLevel server) {
@@ -334,24 +347,24 @@ public final class TreeHollowBlock extends Block {
                 drop.setDefaultPickUpDelay();
                 l.addFreshEntity(drop);
             };
-            Held left;
+            int take=player!=null&&player.isShiftKeyDown()?held.eggs():1;
+            var species=state.getValue(SPECIES);
+            var left=held.eggs()>0?held.withEggs(held.eggs()-take):Held.EMPTY;
+            var next=state.setValue(HELD,left);
+            if(held.single(species)) next=next.setValue(SPECIES,BirdEggs.HOLE_DEFAULT);
+            // A refused write must not leave the contents available for a second payout.
+            if(!level.setBlock(pos,next,3)) return InteractionResult.FAIL;
             if(held.eggs()>0) {
                 // ASKED FOR FROM PLAY: "we should be able to right click eggs in and out of nests". One egg at a time
                 // with an open hand, the WHOLE CLUTCH when the player is crouching -- so a nest can be emptied in one
                 // reach without the block being broken -- and every egg is the bird's own (R336), not a woodpecker's
                 // whatever laid it.
-                int take=player!=null&&player.isShiftKeyDown()?held.eggs():1;
-                var species=state.getValue(SPECIES);
                 for(int i=0;i<take;i++) out.accept(server,BirdEggs.egg(species));
-                left=held.withEggs(held.eggs()-take);
             } else if(held.loot()!=null) {
                 Block.dropFromBlockInteractLootTable(server,held.loot(),pos,state,null,ItemStack.EMPTY,player,out);
-                left=Held.EMPTY;
             } else {
-                out.accept(server,new ItemStack(held.item(),held.takes(level.getRandom())));
-                left=Held.EMPTY;
+                out.accept(server,new ItemStack(held.item(),held.takes(level.getRandom(),species)));
             }
-            level.setBlock(pos,state.setValue(HELD,left),3);
             if(held.find()) level.playSound(null,pos,SoundEvents.CHISELED_BOOKSHELF_PICKUP,SoundSource.BLOCKS,.5F,.9F);
             else MaterialSounds.get(level,BlockSoundSets.WOOD).hitSound().ifPresent(sound->
                     level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.3F));
@@ -364,6 +377,7 @@ public final class TreeHollowBlock extends Block {
      *  food in a tree. */
     @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,
                                                     InteractionHand hand,BlockHitResult hit) {
+        if(!level.hasChunkAt(pos)||level.getBlockState(pos)!=state) return InteractionResult.PASS;
         var held=state.getValue(HELD);
         // R336, asked for from play: "we should be able to right click eggs in and out of nests" -- and IN is the half
         // that had never existed. An egg goes back on to whatever bed is in the hole, a woodpecker's chips or a woven
@@ -376,23 +390,38 @@ public final class TreeHollowBlock extends Block {
             if(!level.isClientSide()) {
                 var next=state.setValue(HELD,held.withEggs(held.eggs()+1));
                 if(held.eggs()==0) next=next.setValue(SPECIES,species);
-                level.setBlock(pos,next,3);
-                if(player==null||!player.getAbilities().instabuild) stack.shrink(1);
+                if(!placedOne(level.setBlock(pos,next,3),stack,player!=null&&player.getAbilities().instabuild))
+                    return InteractionResult.FAIL;
                 level.playSound(null,pos,SoundEvents.CHICKEN_EGG,SoundSource.BLOCKS,.4F,1.5F);
                 level.gameEvent(player,GameEvent.BLOCK_CHANGE,pos);
             }
             return InteractionResult.SUCCESS;
         }
-        var into=Held.of(stack.getItem());
-        if(into==null||!held.room()||into==held) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+        var next=deposit(state,stack);
+        if(next==null) return super.useItemOn(stack,state,level,pos,player,hand,hit);
         if(!level.isClientSide()) {
-            level.setBlock(pos,state.setValue(HELD,into),3);
-            if(!player.getAbilities().instabuild) stack.shrink(1);
+            if(!placedOne(level.setBlock(pos,next,3),stack,player!=null&&player.getAbilities().instabuild))
+                return InteractionResult.FAIL;
             MaterialSounds.get(level,BlockSoundSets.WOOD).placeSound().ifPresent(sound->
                     level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.4F));
             level.gameEvent(player,GameEvent.BLOCK_CHANGE,pos);
         }
         return InteractionResult.SUCCESS;
+    }
+
+    /** Both eggs and stored items cost one only when the server accepted the new state. */
+    static boolean placedOne(boolean changed,ItemStack stack,boolean creative) {
+        if(changed&&!creative) stack.shrink(1);
+        return changed;
+    }
+
+    static BlockState deposit(BlockState state,ItemStack stack) {
+        var held=state.getValue(HELD);
+        if(stack.isEmpty()||!held.room()||held.single(state.getValue(SPECIES))) return null;
+        var into=Held.of(stack.getItem());
+        // A hollow records the item kind only. Never strip a custom name or other components.
+        if(into==null||into==held||!ItemStack.isSameItemSameComponents(stack,stack.getItem().getDefaultInstance())) return null;
+        return state.setValue(HELD,into).setValue(SPECIES,SINGLE_ITEM);
     }
 
     /** Listed with the wood the moment it is cut or placed, and struck off it when it goes (R401's seam asks for the
@@ -423,8 +452,13 @@ public final class TreeHollowBlock extends Block {
     /** Take one thing out of a hollow for an animal rather than a player: what a squirrel raiding a store does. Returns
      *  whether there was anything to take. */
     public static boolean empty(ServerLevel level,BlockPos pos,BlockState state) {
-        if(!state.getValue(HELD).store()) return false;
-        level.setBlock(pos,state.setValue(HELD,Held.EMPTY),3);
+        if(!level.hasChunkAt(pos)||level.getBlockState(pos)!=state||!(state.getBlock() instanceof TreeHollowBlock))
+            return false;
+        var held=state.getValue(HELD);
+        if(!held.store()) return false;
+        var next=state.setValue(HELD,Held.EMPTY);
+        if(held.single(state.getValue(SPECIES))) next=next.setValue(SPECIES,BirdEggs.HOLE_DEFAULT);
+        if(!level.setBlock(pos,next,3)) return false;
         MaterialSounds.get(level,BlockSoundSets.WOOD).hitSound().ifPresent(sound->
                 level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.5F));
         return true;

@@ -1747,12 +1747,19 @@ public final class MobSpawns {
         if(org.realisticworldgen.fabric.bird.BirdSeason.breeding(level,pos)<=.12F) return false;
         return anyNear(level,pos,BLOOM_FLOWER,1,2,s->s.is(net.minecraft.tags.BlockTags.FLOWERS));
     }
+    /** Thermokarst tussocks and patterned-ground centres include podzol and frozen peat alongside bare dirt. */
+    private static boolean coldSoil(BlockState state) {
+        return state.is(net.minecraft.tags.BlockTags.DIRT)||state.is(Blocks.GRASS_BLOCK)||state.is(Blocks.PODZOL)
+                ||state.is(org.realisticworldgen.fabric.WorldgenContent.FROZEN_PEAT);
+    }
+    private static boolean ptarmiganGround(BlockState state) {
+        return state.is(Blocks.SNOW_BLOCK)||coldSoil(state)||state.is(Blocks.GRAVEL)||state.is(Blocks.COBBLESTONE)
+                ||state.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD);
+    }
     public static boolean inPtarmigan(LevelAccessor level,BlockPos pos) {
         var planet=planet(level);
         if(planet==null||!freeCell(level,pos)||!level.canSeeSky(pos)) return false;
-        var under=level.getBlockState(pos.below());
-        if(!(under.is(Blocks.SNOW_BLOCK)||under.is(net.minecraft.tags.BlockTags.DIRT)||under.is(Blocks.GRAVEL)||under.is(Blocks.COBBLESTONE)
-                ||under.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD))) return false;
+        if(!ptarmiganGround(level.getBlockState(pos.below()))) return false;
         if(tundraColumn(planet,pos.getX(),pos.getZ())) return true;
         if(coldRangeColumn(planet,pos.getX(),pos.getZ())&&aboveTreeline(planet,pos.getX(),pos.getZ())>0) return true;
         return biomeIs(level,pos,org.realisticworldgen.fabric.fauna.FaunaBiomes.PATTERNED_GROUND)
@@ -2236,7 +2243,7 @@ public final class MobSpawns {
         return roost(up,true,down,false,skyBeside);
     }
     private static boolean openColdGround(BlockState state) {
-        return state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.SNOW)||state.is(net.minecraft.tags.BlockTags.DIRT)||state.is(Blocks.GRAVEL)||state.is(Blocks.ICE)
+        return state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.SNOW)||coldSoil(state)||state.is(Blocks.GRAVEL)||state.is(Blocks.ICE)
                 ||state.is(Blocks.PACKED_ICE)||state.is(Blocks.BLUE_ICE)||state.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)||state.is(Blocks.MOSS_BLOCK);
     }
     public static boolean inBunting(LevelAccessor level,BlockPos pos) {

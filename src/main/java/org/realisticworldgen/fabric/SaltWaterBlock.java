@@ -1,6 +1,6 @@
 package org.realisticworldgen.fabric;
 
-import com.mojang.serialization.MapCodec;
+import com.google.common.collect.MapMaker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvent;
@@ -24,6 +24,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import java.util.Map;
 import java.util.Optional;
 
 /** R275. Salt water: the sea water that has come in under a coastal karst and stands in an anchialine cave below the fresh
@@ -50,6 +51,23 @@ public final class SaltWaterBlock extends Block implements BucketPickup {
     /** Lift a tick, and the drift it may build to, in blocks a tick. */
     static final double LIFT=.012,LIFT_MAX=.045;
 
+    private final Lift<Entity> lift=new Lift<>();
+
+    /** Vanilla visits every overlapping block, including several layers and columns for one swimmer.
+     *  Weak keys compare by identity so the two sides of an integrated game can share an entity ID
+     *  without sharing a push, and this block never keeps a departed body or its level alive. */
+    static final class Lift<T> {
+        private final Map<T,Integer> lastTick=new MapMaker().weakKeys().makeMap();
+
+        double velocity(T body,int tick,double y) {
+            if(y>=LIFT_MAX) return y;
+            Integer last=lastTick.get(body);
+            if(last!=null&&last==tick) return y;
+            lastTick.put(body,tick);
+            return Math.min(LIFT_MAX,y+LIFT);
+        }
+    }
+
     public SaltWaterBlock(Properties properties) {super(properties);}
     @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource();}
     /** Nothing to aim at or bump into: salt water is targeted and swum through as water is. */
@@ -72,7 +90,8 @@ public final class SaltWaterBlock extends Block implements BucketPickup {
         if(entity.isSpectator()||entity.isNoGravity()) return;
         if(entity instanceof LivingEntity living&&!living.isAlive()) return;
         var v=entity.getDeltaMovement();
-        if(v.y<LIFT_MAX) entity.setDeltaMovement(v.x,Math.min(LIFT_MAX,v.y+LIFT),v.z);
+        double y=lift.velocity(entity,entity.tickCount,v.y);
+        if(y>v.y) entity.setDeltaMovement(v.x,y,v.z);
     }
     /** A bucket takes up water and leaves the place open, as it does from brine. */
     @Override public ItemStack pickupBlock(LivingEntity user,LevelAccessor level,BlockPos pos,BlockState state) {

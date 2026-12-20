@@ -75,7 +75,7 @@ public final class NutCacheBlock extends Block {
     /** Ground a squirrel digs a cache into and a sapling will stand on: earth, not rock or sand. */
     public static boolean soil(LevelReader level,BlockPos pos) {
         var state=level.getBlockState(pos);
-        return state.is(BlockTags.DIRT)&&state.isFaceSturdy(level,pos,Direction.UP);
+        return (state.is(BlockTags.DIRT)||state.is(BlockTags.GRASS_BLOCKS))&&state.isFaceSturdy(level,pos,Direction.UP);
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,
                                                Direction direction,BlockPos neighbourPos,BlockState neighbour,RandomSource random) {

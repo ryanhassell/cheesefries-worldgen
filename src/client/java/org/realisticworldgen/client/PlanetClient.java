@@ -210,6 +210,7 @@ public final class PlanetClient implements ClientModInitializer {
         // A dimension transfer keeps the play connection, but the new level must not
         // inherit a river window, cave ambience or particles from the previous one.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client,level)->{
+            org.realisticworldgen.client.clouds.CloudStyleRouter.levelChanged(level);
             RiverCurrentView.forget();
             BreathingCaves.forget();
             CaveDrips.forget();

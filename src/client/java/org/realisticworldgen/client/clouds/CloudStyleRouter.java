@@ -129,6 +129,7 @@ public final class CloudStyleRouter {
     /** The frame values written to {@code CloudFrame} this frame (style C builds its march frame from the same numbers). */
     private static volatile CloudFrameValues lastValues;
     private static ClientLevel lastLevel;
+    private static boolean clearTilesOnPrepare;
     private static long lastFrameNanos;
     /** Counts level changes, so a new level always changes the switch's context. */
     private static long levelEpoch;
@@ -205,25 +206,40 @@ public final class CloudStyleRouter {
     }
 
     public static LowDeck lowDeck(boolean merged) {
+        if (clearTilesOnPrepare) return LowDeck.CLEAR;
         var backend = SWITCH.active();
         return backend != null && owns() ? backend.lowDeck(merged) : LowDeck.CLEAR;
+    }
+
+    private static void clearFrame() {
+        frame = null;
+        lastValues = null;
+        lastCloudColor = -1;
+        lastFrameNanos = 0;
+        CloudDistanceFade.set(0);
+    }
+
+    /** The destination's sky tick can precede prepare, and clouds may be off entirely. */
+    public static void levelChanged(ClientLevel level) {
+        if (level == lastLevel) return;
+        clearTilesOnPrepare |= lastLevel != null;
+        lastLevel = level;
+        levelEpoch++;
+        clearFrame();
     }
 
     /** CloudRenderer.prepare HEAD (no render pass open). Returns true when vanilla's prepare must be skipped. */
     public static boolean prepare(int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks) {
         diagPrepareCalls++;
-        lastCloudColor = color & 0xFFFFFF;
-        frame = null;
         ClientLevel level = Minecraft.getInstance().level;
-        if (level != lastLevel) {
-            // A new level (or dimension) never shows the last one's tiles or probe.
-            if (lastLevel != null) {
-                closeProbe();
-                STORE.clear(GPU);
-            }
-            lastLevel = level;
-            CloudDistanceFade.set(0);
-            levelEpoch++;
+        levelChanged(level);
+        frame = null;
+        lastCloudColor = color & 0xFFFFFF;
+        if (clearTilesOnPrepare) {
+            // Keep GPU disposal here even when the level callback arrived first.
+            closeProbe();
+            STORE.clear(GPU);
+            clearTilesOnPrepare = false;
         }
         applyRequests();
         fast = status == CloudStatus.FAST;
@@ -407,6 +423,9 @@ public final class CloudStyleRouter {
      * frame creates the chosen style's backend afresh. Styles that failed stay failed for the game session.
      */
     public static void forget() {
+        clearFrame();
+        lastLevel = null;
+        clearTilesOnPrepare = false;
         probeRequest = null;
         probeOffRequest = false;
         closeProbe();
@@ -417,8 +436,6 @@ public final class CloudStyleRouter {
         }
         STORE.clear(GPU);
         UNIFORMS.close();
-        CloudDistanceFade.set(0);
-        frame = null;
         published = null;
         CloudOptions.publish(null);
     }

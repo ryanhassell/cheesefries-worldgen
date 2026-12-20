@@ -294,6 +294,16 @@
               },
               "modifier": {
                 "type": "minecraft:set_count",
+                "condition": {
+                  "type": "minecraft:inverted",
+                  "term": {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "species": "hummingbird"
+                    }
+                  }
+                },
                 "count": 3
               }
             },
@@ -309,6 +319,16 @@
               },
               "modifier": {
                 "type": "minecraft:set_count",
+                "condition": {
+                  "type": "minecraft:inverted",
+                  "term": {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "species": "hummingbird"
+                    }
+                  }
+                },
                 "count": 3
               }
             },
@@ -324,6 +344,16 @@
               },
               "modifier": {
                 "type": "minecraft:set_count",
+                "condition": {
+                  "type": "minecraft:inverted",
+                  "term": {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "species": "hummingbird"
+                    }
+                  }
+                },
                 "count": 3
               }
             },

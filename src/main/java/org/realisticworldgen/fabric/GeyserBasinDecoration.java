@@ -22,7 +22,7 @@ import java.util.List;
  *  bands round them.
  *
  *  Every block of every column is decided by {@link GeyserBasins} from the model alone, so a column on a chunk seam is
- *  built to the same plan whichever of the two chunks decorates first, and no chunk ever reads or writes outside itself.
+ *  built to the same plan whichever of the two chunks decorates first. Writes stay in the owning chunk.
  *  The order within a column is the ground's own: whatever the surface rules and vanilla's features left (grass, soil, a
  *  tree's foot) is replaced from the model's ground up to the sheet's level, the soil under it turns to sinter as the
  *  travertine apron's does, and the plant on top is cleared — a geyser basin is bare, hot, alkaline ground where nothing
@@ -43,10 +43,8 @@ import java.util.List;
  *  ACTUAL ground up to its own top, wherever the noise left that ground (the first version built from the model's
  *  ground, two blocks over the real one at SMALL's first basin, and refused a column whose block under it was air,
  *  which left a mat standing in the air beside a full pool); and every other column beside a pool's water, claimed
- *  or not, in whichever chunk it stands, raised to the water's level ({@link #rim}). A pool's water is laid by the rule
- *  alone, so no pool relies on a neighbour's own test passing: the second version asked each column whether its sides
- *  held, and one column refused left the pool beside it standing against an empty crater. Only a structure refuses a
- *  pool: a column inside one is never built, and a pool beside such a column is left dry. */
+ *  or not, in whichever chunk it stands, raised to the water's level ({@link #rim}). A pool beside a protected,
+ *  unavailable or unsupported column ends in a solid bank of sinter. The blocked column itself is left alone. */
 final class GeyserBasinDecoration {
     private GeyserBasinDecoration() {}
 
@@ -137,14 +135,15 @@ final class GeyserBasinDecoration {
         var cover=basins.cover(f,bx,bz);
         int ground=basins.ground(bx,bz),top=basins.top(f,bx,bz);
         if(ground<=level.getMinY()+6||top>=level.getMaxY()-4) return Built.NONE;
-        if(cover==GeyserBasins.Cover.SKIN) return skin(level,model,bx,ground,bz)?Built.SKIN:Built.NONE;
         if(!buildable(level,boxes,bx,ground,top,bz)) return Built.NONE;
+        if(cover==GeyserBasins.Cover.SKIN) return skin(level,model,bx,ground,bz)?Built.SKIN:Built.NONE;
         // The ground the noise ACTUALLY left, which is not the model's: the build fills up from it, so the column is
         // solid to its top whatever the interpolation did.
         int actual=ground(level,bx,Math.max(ground,top)+2,bz);
         if(actual==Integer.MIN_VALUE) return Built.NONE;
         int water=basins.water(f,bx,bz);
-        boolean held=water!=Integer.MIN_VALUE&&basins.pool(f,bx,bz)&&held(level,basins,f,boxes,bx,water,bz);
+        boolean pool=water!=Integer.MIN_VALUE&&cover==GeyserBasins.Cover.POOL;
+        boolean held=pool&&held(level,basins,boxes,bx,water,bz);
         var face=switch(cover) {
             case VENT->GeyserContent.GEYSER_VENT.defaultBlockState();
             case SULFUR->Blocks.SULFUR.defaultBlockState();
@@ -165,9 +164,12 @@ final class GeyserBasinDecoration {
         // sill leaves dry is an EMPTY crater; leaving the old ground in it stood grass inside the sheet, under a lid of
         // sinter several blocks down, which is what the block test counted when the pools first settled to their sills.
         if(cover==GeyserBasins.Cover.POOL) {
-            int lip=Math.max(Math.max(ground,actual)+1,held?water:top);
+            // A blocked wet cell must still retain the rest of its pool. Only a
+            // naturally dry crater is left empty all the way down to the bed.
+            int lip=Math.max(Math.max(ground,actual)+1,pool?water:top);
+            var fill=held?Blocks.WATER.defaultBlockState():body;
             for(int y=top+1;y<=lip;y++)
-                set(level,new BlockPos(bx,y,bz),held&&y<=water?Blocks.WATER.defaultBlockState():Blocks.AIR.defaultBlockState());
+                set(level,new BlockPos(bx,y,bz),pool&&y<=water?fill:Blocks.AIR.defaultBlockState());
             clear(level,new BlockPos(bx,lip+1,bz));
         } else clear(level,new BlockPos(bx,top+1,bz));
         if(cover==GeyserBasins.Cover.SINTER) hot(level,basins,f,bx,top,bz);
@@ -256,14 +258,19 @@ final class GeyserBasinDecoration {
         for(var box:boxes) if(box.intersects(new BoundingBox(x,Math.min(ground,top)-DEPTH,z,x,Math.max(ground,top)+4,z))) return false;
         return true;
     }
-    /** Whether a pool column's water is laid. The rule already settled it at its pool's lowest sill, and every column
-     *  round it is built to that height or raised to it ({@link #rim}), in whichever chunk it stands -- so the only side
-     *  that cannot be made to hold it is one inside a structure, which is never touched. */
-    private static boolean held(WorldGenLevel level,GeyserBasins basins,GeyserBasins.Field f,List<BoundingBox> boxes,int x,int water,int z) {
+    /** A modelled pool next door only holds water if that column can actually be built.
+     *  Check its own build range and foundation, whether or not it has decorated yet. */
+    private static boolean held(WorldGenLevel level,GeyserBasins basins,List<BoundingBox> boxes,int x,int water,int z) {
         for(var side:Direction.Plane.HORIZONTAL) {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
+            if(!SubBiomeDecoration.sideAvailable(level,x,z,nx,nz)) return false;
             var nf=basins.nearest(nx,nz);
-            if(nf!=null&&basins.pool(nf,nx,nz)&&basins.water(nf,nx,nz)>=water) continue;
+            if(nf!=null&&basins.pool(nf,nx,nz)&&basins.water(nf,nx,nz)>=water) {
+                int base=basins.ground(nx,nz),bed=basins.top(nf,nx,nz);
+                if(base<=level.getMinY()+6||bed>=level.getMaxY()-4||!buildable(level,boxes,nx,base,bed,nz)
+                        ||ground(level,nx,Math.max(base,bed)+2,nz)==Integer.MIN_VALUE) return false;
+                continue;
+            }
             for(var box:boxes) if(box.intersects(new BoundingBox(nx,water-DEPTH,nz,nx,water+4,nz))) return false;
             // Ground within reach under the water's level beside it, for the rim to be raised on: a column over a void
             // is not built up out of nothing.

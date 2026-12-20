@@ -12,6 +12,7 @@ import org.realisticworldgen.fabric.bird.BirdEggs.Species;
 import org.realisticworldgen.fabric.bird.LevelClock;
 import org.realisticworldgen.fabric.bird.NestGen;
 import org.realisticworldgen.fabric.bird.NestSites;
+import org.realisticworldgen.fabric.mob.Spots;
 import org.realisticworldgen.planet.PlanetModel;
 
 import java.util.Set;
@@ -32,9 +33,9 @@ final class BirdNestDecoration {
     /** Karst: the biomes whose caves a cave swiftlet roosts in (tiankeng, tower karst, drowned tower karst). */
     static final Set<ResourceKey<Biome>> KARST=Set.of(TiankengContent.TIANKENG_BIOME,TowerKarstContent.TOWER_KARST_BIOME,
             TowerKarstContent.DROWNED_TOWER_KARST_BIOME);
-    /** The rivers a kingfisher digs beside: every surface river biome the planet generates (PlanetBiomeSource.carvedRiver hands
-     *  out vanilla river or, where the water freezes, frozen river; the subterranean river is a cave, not a bank). */
-    static final Set<ResourceKey<Biome>> RIVERS=Set.of(Biomes.RIVER,Biomes.FROZEN_RIVER);
+    /** Kingfishers can use all the surface water classes emitted by PlanetBiomeSource.carvedRiver. */
+    static final Set<ResourceKey<Biome>> RIVERS=Set.copyOf(RiverWaterClasses.withClasses(
+            java.util.List.of(Biomes.RIVER,Biomes.FROZEN_RIVER)));
     /** The brine flats a flamingo colony builds on. */
     static final Set<ResourceKey<Biome>> BRINE=Set.of(WorldgenContent.SODA_LAKES_BIOME,WorldgenContent.NATRON_LAKES_BIOME);
 
@@ -59,7 +60,7 @@ final class BirdNestDecoration {
         }
         if(!karst&&!river&&!brine) return;
         var random=RandomSource.create(model.seed^minX*0x9E3779B97F4A7C15L^minZ*0xC2B2AE3D27D4EB4FL^0xB12D5L);
-        var terrain=new Terrain(level,top,minX,minZ);
+        var terrain=new Terrain(level,top,minX,minZ,new Spots.LoadedColumns(level,minX,minZ));
         if(karst) for(var p:NestGen.cups(terrain,minX,minZ,level.getMinY(),top,random,BirdNestDecoration::exists)) {
             if(level.setBlock(p.pos(),p.state(),2)) CUPS.incrementAndGet();
         }
@@ -77,12 +78,12 @@ final class BirdNestDecoration {
 
     /** The level as {@link NestGen} reads it, with light replaced by the one thing generation knows: the roof. A cell has
      *  sky when the chunk's surface is under it, and is dark when {@link NestGen#ROOF} or more blocks of ground are over
-     *  its column. Only cells of this chunk are asked (the placers stay one block inside it). */
-    private record Terrain(WorldGenLevel level,IntBinaryOperator top,int minX,int minZ) implements NestSites.Terrain {
+     *  its column. Water searches may reach an available neighbouring column. */
+    private record Terrain(WorldGenLevel level,IntBinaryOperator top,int minX,int minZ,Spots.LoadedColumns columns) implements NestSites.Terrain {
         private NestSites.Terrain real() {return new NestSites.LevelTerrain(level);}
         @Override public double topY(BlockPos pos) {return real().topY(pos);}
         @Override public boolean openAt(double x,double y,double z) {return real().openAt(x,y,z);}
-        @Override public boolean loaded(BlockPos pos) {return real().loaded(pos);}
+        @Override public boolean loaded(BlockPos pos) {return columns.loaded(pos.getX(),pos.getZ());}
         @Override public boolean air(BlockPos pos) {return real().air(pos);}
         @Override public boolean solid(BlockPos pos) {return real().solid(pos);}
         @Override public boolean water(BlockPos pos) {return real().water(pos);}

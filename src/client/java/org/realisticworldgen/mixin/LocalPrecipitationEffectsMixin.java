@@ -3,9 +3,9 @@ package org.realisticworldgen.mixin;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.biome.Biome;
-import org.realisticworldgen.client.AtmospherePrecipitation;
-import org.realisticworldgen.client.LocalWeatherView;
+import org.realisticworldgen.client.PrecipitationPass;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -16,15 +16,17 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  *  local sample is raining, so a dry or snow-only sample is silent and a storm over a desert is not. */
 @Mixin(ClientLevel.class)
 public class LocalPrecipitationEffectsMixin {
+    @Unique private final PrecipitationPass realistic_worldgen$splashesPass=new PrecipitationPass();
+
     @Redirect(method="tickWeatherEffects()V",
         at=@At(value="INVOKE",target="Lnet/minecraft/client/multiplayer/ClientLevel;getRainLevel(F)F"))
     private float realistic_worldgen$rainSound(ClientLevel level,float partialTick) {
-        return AtmospherePrecipitation.splashRain(level,LocalWeatherView.rainIntensity(level,level.getRainLevel(partialTick)));
+        return realistic_worldgen$splashesPass.splashes(level,partialTick);
     }
 
     @Redirect(method="tickWeatherEffects()V",
         at=@At(value="INVOKE",target="Lnet/minecraft/client/multiplayer/ClientLevel;getPrecipitationAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"))
     private Biome.Precipitation realistic_worldgen$splashes(ClientLevel level,BlockPos pos) {
-        return LocalWeatherView.precipitationAt(level,level.getPrecipitationAt(pos));
+        return realistic_worldgen$splashesPass.at(level,pos);
     }
 }

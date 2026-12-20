@@ -9,6 +9,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.client.AtmospherePrecipitation;
 import org.realisticworldgen.client.LocalWeatherView;
+import org.realisticworldgen.client.PrecipitationPass;
 import org.realisticworldgen.client.RainColumnWind;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -27,9 +28,9 @@ public class LocalPrecipitationMixin {
     @Unique private RainColumnWind.Wind realistic_worldgen$rainWind;
     @Unique private WeatherEffectRenderer.ColumnInstance realistic_worldgen$column;
     @Unique private boolean realistic_worldgen$shearRain;
-    /** P2-7. The bottom of the column being built and the cloud-base ceiling of this extraction (NaN: vanilla's own top). */
+    /** P2-7. The bottom of the current column and the pass that holds this extraction's cloud ceiling. */
     @Unique private int realistic_worldgen$columnBottom;
-    @Unique private double realistic_worldgen$ceiling=Double.NaN;
+    @Unique private final PrecipitationPass realistic_worldgen$precipitation=new PrecipitationPass();
 
     @Inject(method="extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V",
         at=@At("HEAD"),cancellable=true)
@@ -44,14 +45,13 @@ public class LocalPrecipitationMixin {
     @Redirect(method="extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V",
         at=@At(value="INVOKE",target="Lnet/minecraft/client/multiplayer/ClientLevel;getRainLevel(F)F"))
     private float realistic_worldgen$localRainLevel(ClientLevel level,float partialTick) {
-        return AtmospherePrecipitation.columnRain(level,LocalWeatherView.rainIntensity(level,level.getRainLevel(partialTick)));
+        return realistic_worldgen$precipitation.columns(level,partialTick);
     }
 
     /** Vanilla's column bottom, {@code Math.max(cameraY - radius, ground)} (ordinal 0 of the three), remembered for the top. */
     @Redirect(method="extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V",
         at=@At(value="INVOKE",target="Ljava/lang/Math;max(II)I",ordinal=0))
     private int realistic_worldgen$columnBottom(int a,int b) {
-        realistic_worldgen$ceiling=AtmospherePrecipitation.columnCeiling();
         realistic_worldgen$columnBottom=Math.max(a,b);
         return realistic_worldgen$columnBottom;
     }
@@ -60,13 +60,13 @@ public class LocalPrecipitationMixin {
     @Redirect(method="extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V",
         at=@At(value="INVOKE",target="Ljava/lang/Math;max(II)I",ordinal=1))
     private int realistic_worldgen$columnTop(int a,int b) {
-        return AtmospherePrecipitation.columnTopOf(a,b,realistic_worldgen$columnBottom,realistic_worldgen$ceiling);
+        return AtmospherePrecipitation.columnTopOf(a,b,realistic_worldgen$columnBottom,realistic_worldgen$precipitation.ceiling());
     }
 
     @Redirect(method="extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V",
         at=@At(value="INVOKE",target="Lnet/minecraft/client/multiplayer/ClientLevel;getPrecipitationAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"))
     private Biome.Precipitation realistic_worldgen$localRainInDryBiomes(ClientLevel level,BlockPos pos) {
-        return LocalWeatherView.precipitationAt(level,level.getPrecipitationAt(pos));
+        return realistic_worldgen$precipitation.at(level,pos);
     }
 
     @Inject(method="extractRenderState(Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V",

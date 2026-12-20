@@ -31,7 +31,7 @@ final class LocalRain implements AirEffect {
             double x=s.x+(s.random.nextDouble()-.5)*28,z=s.z+(s.random.nextDouble()-.5)*28;
             double y=s.y+5+s.random.nextDouble()*18;
             int bx=Mth.floor(x),bz=Mth.floor(z);
-            boolean loaded=s.level.hasChunk(bx>>4,bz>>4);
+            boolean loaded=PrecipitationPass.loadedColumn(s.level,bx,bz);
             int firstOpen=loaded?org.realisticworldgen.fabric.Heights.free(
                 s.level,Heightmap.Types.MOTION_BLOCKING,bx,bz):Integer.MAX_VALUE;
             if(!candidateVisible(loaded,firstOpen,y))continue;
@@ -52,7 +52,7 @@ final class LocalRain implements AirEffect {
             double y=AtmospherePrecipitation.spawnY(s.y,forms.ceilingY(),floor,virga,s.random.nextDouble());
             if(Double.isNaN(y))continue;
             int bx=Mth.floor(x),bz=Mth.floor(z);
-            boolean loaded=s.level.hasChunk(bx>>4,bz>>4);
+            boolean loaded=PrecipitationPass.loadedColumn(s.level,bx,bz);
             int firstOpen=loaded?org.realisticworldgen.fabric.Heights.free(
                 s.level,Heightmap.Types.MOTION_BLOCKING,bx,bz):Integer.MAX_VALUE;
             if(!candidateVisible(loaded,firstOpen,y))continue;

@@ -108,8 +108,8 @@ public final class GasSnuff {
         @Override public BlockState state(BlockPos pos) {return level.getBlockState(pos);}
         @Override public void set(BlockPos pos,BlockState state) {level.setBlock(pos,state,Block.UPDATE_ALL);}
         @Override public void breakAndDrop(BlockPos pos,BlockState was) {
-            if(drops) Block.dropResources(was,level,pos);
-            level.removeBlock(pos,false);
+            // A denied removal leaves the placed block in the world. Only refund a removed flame.
+            if(level.removeBlock(pos,false)&&drops) Block.dropResources(was,level,pos);
         }
         @Override public void fizz(BlockPos pos) {
             level.playSound(null,pos,SoundEvents.FIRE_EXTINGUISH,SoundSource.BLOCKS,.6f,2.2f+level.getRandom().nextFloat()*.4f);

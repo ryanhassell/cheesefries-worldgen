@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -89,8 +90,7 @@ public final class NutCacheBlock extends Block {
         if(random.nextInt(spring?SPROUT_IN_SPRING:SPROUT_OTHERWISE)==0) {
             var sapling=state.getValue(NUT).sapling().defaultBlockState();
             if(sapling.canSurvive(level,pos)) {
-                level.setBlock(pos,sapling,3);
-                level.gameEvent(null,GameEvent.BLOCK_PLACE,pos);
+                if(level.setBlock(pos,sapling,3)) level.gameEvent(null,GameEvent.BLOCK_PLACE,pos);
                 return;
             }
         }
@@ -100,7 +100,9 @@ public final class NutCacheBlock extends Block {
     /** Robbing it by hand. */
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
         if(!level.isClientSide()) {
-            level.removeBlock(pos,false);
+            // Only the same cache, successfully removed, can pay out its one nut.
+            if(!level.isLoaded(pos)||level.getBlockState(pos)!=state||!level.removeBlock(pos,false))
+                return InteractionResult.FAIL;
             popResource(level,pos,new ItemStack(item(state.getValue(NUT))));
             MaterialSounds.get(level,BlockSoundSets.ROOTED_DIRT).breakSound().ifPresent(sound->
                     level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.3F));
@@ -113,10 +115,10 @@ public final class NutCacheBlock extends Block {
     }
     /** Push a nut into the ground at a place, if the place will take one. What a caching squirrel does. */
     public static boolean bury(ServerLevel level,BlockPos pos,Wood.Nut nut) {
-        if(!level.getBlockState(pos).isAir()&&!level.getBlockState(pos).canBeReplaced()) return false;
-        if(!soil(level,pos.below())) return false;
-        if(level.getBlockState(pos).getFluidState().isEmpty()==false) return false;
-        level.setBlock(pos,WoodlandContent.NUT_CACHE.defaultBlockState().setValue(NUT,nut),3);
+        if(!level.getGameRules().get(GameRules.MOB_GRIEFING)||!level.isLoaded(pos)) return false;
+        var here=level.getBlockState(pos);
+        if(!here.isAir()||!here.getFluidState().isEmpty()||!soil(level,pos.below())) return false;
+        if(!level.setBlock(pos,WoodlandContent.NUT_CACHE.defaultBlockState().setValue(NUT,nut),3)) return false;
         MaterialSounds.get(level,BlockSoundSets.ROOTED_DIRT).placeSound().ifPresent(sound->
                 level.playSound(null,pos,sound,SoundSource.BLOCKS,.45F,1.4F));
         return true;

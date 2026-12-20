@@ -92,12 +92,12 @@ public final class SapWellBlock extends Block {
     }
     /** Whether it has sap in it now: the glider's contract is never to be sent to a dry one. */
     public static boolean running(BlockState state) {return state.getBlock() instanceof SapWellBlock&&state.getValue(SAP)>0;}
-    /** One drink out of it. Returns whether there was any. */
+    /** Report a drink only after the well has actually given up one measure of sap. */
     public static boolean drink(Level level,BlockPos pos) {
+        if(level.isClientSide()||!level.isLoaded(pos)) return false;
         var state=level.getBlockState(pos);
         if(!running(state)) return false;
-        level.setBlock(pos,state.setValue(SAP,state.getValue(SAP)-1),3);
-        return true;
+        return level.setBlock(pos,state.setValue(SAP,state.getValue(SAP)-1),3);
     }
 
     @Override protected void onPlace(BlockState state,Level level,BlockPos pos,BlockState old,boolean moved) {

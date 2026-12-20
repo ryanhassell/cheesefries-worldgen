@@ -24,11 +24,13 @@ public final class NutItem extends Item {
         var level=context.getLevel();
         var soil=context.getClickedPos();
         var at=soil.above();
-        if(!NutCacheBlock.soil(level,soil)||!level.getBlockState(at).isAir()) return super.useOn(context);
+        if(!NutCacheBlock.soil(level,soil)) return super.useOn(context);
+        if(!level.isInValidBounds(at)) return InteractionResult.FAIL;
+        if(!level.getBlockState(at).isAir()) return super.useOn(context);
         var sapling=nut.sapling().defaultBlockState();
         if(!sapling.canSurvive(level,at)) return super.useOn(context);
         if(!level.isClientSide()) {
-            level.setBlock(at,sapling,3);
+            if(!level.setBlock(at,sapling,3)) return InteractionResult.FAIL;
             MaterialSounds.get(level,BlockSoundSets.ROOTED_DIRT).placeSound().ifPresent(sound->
                     level.playSound(null,at,sound,SoundSource.BLOCKS,.6F,1.2F));
             level.gameEvent(context.getPlayer(),GameEvent.BLOCK_PLACE,at);

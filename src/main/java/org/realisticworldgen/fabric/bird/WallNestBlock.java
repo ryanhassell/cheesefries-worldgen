@@ -119,8 +119,10 @@ public final class WallNestBlock extends Block {
             // Nestlings are not eggs: a hand in the cup takes nothing from them.
             if(state.getValue(HATCH)==EggClock.NESTLINGS) return InteractionResult.SUCCESS;
             int take=player!=null&&player.isShiftKeyDown()?eggs:1;
+            // Only pay out eggs that were removed from this clutch.
+            if(!level.isLoaded(pos)||level.getBlockState(pos)!=state) return InteractionResult.FAIL;
+            if(!level.setBlock(pos,withEggs(state,eggs-take),3)) return InteractionResult.FAIL;
             for(int i=0;i<take;i++) popResource(level,pos,BirdEggs.egg(SPECIES));
-            level.setBlock(pos,withEggs(state,eggs-take),3);
             level.playSound(null,pos,SoundEvents.TURTLE_EGG_CRACK,SoundSource.BLOCKS,.6F,1.4F);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);
         }
@@ -130,7 +132,8 @@ public final class WallNestBlock extends Block {
                                                     InteractionHand hand,BlockHitResult hit) {
         if(!stack.is(BirdContent.BIRD_EGG)||!fits(state,BirdEggs.speciesOf(stack))) return super.useItemOn(stack,state,level,pos,player,hand,hit);
         if(level instanceof ServerLevel server) {
-            server.setBlock(pos,laid(state,BirdEggs.speciesOf(stack)),3);
+            if(!server.isLoaded(pos)||server.getBlockState(pos)!=state) return InteractionResult.FAIL;
+            if(!server.setBlock(pos,laid(state,BirdEggs.speciesOf(stack)),3)) return InteractionResult.FAIL;
             server.playSound(null,pos,SoundEvents.CHICKEN_EGG,SoundSource.BLOCKS,.5F,1.3F);
             if(player==null||!player.getAbilities().instabuild) stack.shrink(1);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);

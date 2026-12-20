@@ -72,7 +72,9 @@ public final class PlanetBiomeSource extends BiomeSource {
     public static final MapCodec<PlanetBiomeSource> CODEC=RecordCodecBuilder.mapCodec(i->i.group(
             MultiNoiseBiomeSource.CODEC.forGetter((PlanetBiomeSource s)->s.delegate),
             BiomeRule.CODEC.listOf(0,128).optionalFieldOf("overrides",List.of()).forGetter(s->s.rules),
-            NAMED_CODEC.forGetter(s->s.named)
+            NAMED_CODEC.forGetter(s->s.named),
+            com.mojang.serialization.Codec.BOOL.optionalFieldOf("moor_delta_claims",false)
+                    .forGetter(s->s.moorDeltaClaims)
     ).apply(i,PlanetBiomeSource::new));
     final MultiNoiseBiomeSource delegate;
     private final List<BiomeRule> rules;
@@ -241,20 +243,27 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final Optional<Holder<Biome>> galeSteppe;
     /** SB-0. Malpais: young basalt flow country: tumuli, pressure ridges, hornitos, kipukas. Named and present in every preset, claimed by no rule yet. */
     private final Optional<Holder<Biome>> malpais;
-    /** SB-0. InlandDelta: the Okavango: a river spreading over a dry closed basin, islands with salt hearts. Named and present in every preset, claimed by no rule yet. */
+    /** SB-0. InlandDelta: the Okavango: a river spreading over a dry closed basin, islands with salt hearts. */
     private final Optional<Holder<Biome>> inlandDelta;
-    /** SB-0. HeatherMoor: Dartmoor and the Scottish uplands: heather over acid granite, tors, bracken, hill fog. Named and present in every preset, claimed by no rule yet. */
+    /** SB-0. HeatherMoor: Dartmoor and the Scottish uplands: heather over acid granite, tors, bracken, hill fog. */
     private final Optional<Holder<Biome>> heatherMoor;
     /** SB-0. BubbleLakes: Abraham Lake in winter: clear black ice with frozen methane bubbles in it. Named and present in every preset, claimed by no rule yet. */
     private final Optional<Holder<Biome>> bubbleLakes;
     /** RT-22. Whether this source names any water-colour river biome: a river quart asks for its reach's class only where it does. */
     private final boolean riverClasses;
+    // Earlier saves already named both habitats. Only a new preset opts into the claims.
+    private final boolean moorDeltaClaims;
     private volatile PlanetModel model;
     public PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules) {
         this(delegate,rules,Map.of());
     }
     /** A source naming the given biomes of the mod's own. */
     public PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named) {
+        this(delegate,rules,named,false);
+    }
+    PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,boolean moorDeltaClaims) {
+        this.moorDeltaClaims=moorDeltaClaims;
+        habitatCache=moorDeltaClaims?new HabitatHit[4096]:null;
         this.delegate=delegate;this.rules=rules.stream().sorted(Comparator.comparingInt(BiomeRule::priority).reversed().thenComparing(BiomeRule::id)).toList();
         var copy=new EnumMap<Named,Holder<Biome>>(Named.class);copy.putAll(named);
         this.named=Collections.unmodifiableMap(copy);
@@ -323,9 +332,12 @@ public final class PlanetBiomeSource extends BiomeSource {
     /** The named biome, if this source names it. */
     public Optional<Holder<Biome>> named(Named biome) {return Optional.ofNullable(named.get(biome));}
     public boolean has(Named biome) {return named.containsKey(biome);}
-    public void bind(PlanetModel model) { this.model=model; }
+    public void bind(PlanetModel model) {
+        if(habitatCache!=null&&this.model!=model) Arrays.fill(habitatCache,null);
+        this.model=model;
+    }
     public MultiNoiseBiomeSource baseClimateBiomes() { return delegate; }
-    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named);}
+    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims);}
     public boolean hasGlowCaves() {return glowCaves.isPresent()||named(Named.GLOWWORM_LAKE).isPresent();}
     public boolean hasSaltFlats() {return saltFlats.isPresent();}
     public boolean hasSubterraneanRiver() {return subterraneanRiver.isPresent();}
@@ -392,9 +404,9 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean hasGaleSteppe() {return galeSteppe.isPresent();}
     /** SB-0. Whether this source names the malpais biome (no claim reads it before its SB rule card). */
     public boolean hasMalpais() {return malpais.isPresent();}
-    /** SB-0. Whether this source names the inland delta biome (no claim reads it before its SB rule card). */
+    /** SB-0. Whether this source names the inland delta biome. */
     public boolean hasInlandDelta() {return inlandDelta.isPresent();}
-    /** SB-0. Whether this source names the heather moor biome (no claim reads it before its SB rule card). */
+    /** SB-0. Whether this source names the heather moor biome. */
     public boolean hasHeatherMoor() {return heatherMoor.isPresent();}
     /** SB-0. Whether this source names the bubble lakes biome (no claim reads it before its SB rule card). */
     public boolean hasBubbleLakes() {return bubbleLakes.isPresent();}
@@ -927,19 +939,42 @@ public final class PlanetBiomeSource extends BiomeSource {
         // canyons) the rule refuses outright by rock, by evaporite cell or by claim; before the zoning, whose answer for the same ground is
         // the plain desert with sand and soil on it, which is exactly what a hamada is not.
         if(stonyDesert.isPresent()&&StonyDesert.of(p).claims(x*4+2,y*4+2,z*4+2)) return stonyDesert.get();
-        // SB-GS2. The gale steppe, read at the quart's centre block, LAST of the surface claims and straight before the zoning: it is the
+        // SB-GS2. The gale steppe, read at the quart's centre block, before the moor and delta banks: it is the
         // cool grass plain the wind combs, which only the plain zoning would otherwise have claimed. After every landform claim above (a
         // thing lying on the ground is what it is wherever it stands), after the shore (R227), the wetland and river claims, and after the
         // dune sand, the hyperarid desert and the stony desert, which its own rule also refuses outright (the weight is 0 on blown sand, on
         // a hyperarid column, on a hamada, on a channel, on a wetland, on water and within 14 blocks of the sea), so a steppe quart cannot
         // be any of them however the order shifts. Before the zoning, whose answer here is the plain or forest it would be without the wind.
         if(galeSteppe.isPresent()&&GaleSteppe.of(p).claims(x*4+2,y*4+2,z*4+2)) return galeSteppe.get();
+        // Preserve all named claims, water, shore, overrides and cave selections above.
+        var habitat=moorOrDelta(p,x,y,z);
+        if(habitat!=null) return habitat;
         if(s.height()>p.config.seaLevel()&&y*4>=s.height()-24) {
             Holder<Biome> zoned=zoned(p,x,z,s);
             if(zoned!=null) return zoned;
         }
         return base;
     }
+    private record HabitatHit(long key,Holder<Biome> biome) {}
+    private final HabitatHit[] habitatCache;
+
+    Holder<Biome> moorOrDelta(PlanetModel p,int x,int y,int z) {
+        if(!moorDeltaClaims||(heatherMoor.isEmpty()&&inlandDelta.isEmpty())) return null;
+        int bx=x*4+2,bz=z*4+2;
+        var s=p.column(bx,bz);
+        int ground=s.top(p.config.seaLevel());
+        if(y*4+2<ground-8||y*4+2>ground+12) return null;
+        long key=(long)x<<32^(z&0xFFFFFFFFL);
+        int slot=(int)(Noise.mix(key)&4095);
+        var held=habitatCache[slot];
+        if(held!=null&&held.key()==key) return held.biome();
+        Holder<Biome> biome=null;
+        if(inlandDelta.isPresent()&&MoorDeltaBiomes.delta(p,bx,bz,s)) biome=inlandDelta.get();
+        else if(heatherMoor.isPresent()&&MoorDeltaBiomes.moor(p,bx,bz,s)) biome=heatherMoor.get();
+        habitatCache[slot]=new HabitatHit(key,biome);
+        return biome;
+    }
+
     /** R215. Whether a quart is a kelp forest's water: its centre column is in a forest ({@link KelpForests#forest}), and the
      *  quart lies from eight blocks under that column's bed to 24 over the sea. */
     static boolean kelpForest(PlanetModel p,int x,int y,int z) {

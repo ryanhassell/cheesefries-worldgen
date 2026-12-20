@@ -158,8 +158,10 @@ public final class BirdBurrowBlock extends Block {
         if(eggs<=0) return InteractionResult.PASS;
         if(!level.isClientSide()) {
             int take=player!=null&&player.isShiftKeyDown()?eggs:1;
+            // Only pay out eggs that were removed from this clutch.
+            if(!level.isLoaded(pos)||level.getBlockState(pos)!=state) return InteractionResult.FAIL;
+            if(!level.setBlock(pos,withEggs(state,eggs-take),3)) return InteractionResult.FAIL;
             for(int i=0;i<take;i++) popResource(level,pos,BirdEggs.egg(state.getValue(SPECIES)));
-            level.setBlock(pos,withEggs(state,eggs-take),3);
             level.playSound(null,pos,SoundEvents.TURTLE_EGG_CRACK,SoundSource.BLOCKS,.6F,1.4F);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);
         }
@@ -171,7 +173,8 @@ public final class BirdBurrowBlock extends Block {
         var species=BirdEggs.speciesOf(stack);
         if(!fits(state,species)) return super.useItemOn(stack,state,level,pos,player,hand,hit);
         if(level instanceof ServerLevel server) {
-            server.setBlock(pos,laid(state,species),3);
+            if(!server.isLoaded(pos)||server.getBlockState(pos)!=state) return InteractionResult.FAIL;
+            if(!server.setBlock(pos,laid(state,species),3)) return InteractionResult.FAIL;
             server.playSound(null,pos,SoundEvents.CHICKEN_EGG,SoundSource.BLOCKS,.5F,1.3F);
             if(player==null||!player.getAbilities().instabuild) stack.shrink(1);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);

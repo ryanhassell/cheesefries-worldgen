@@ -99,7 +99,7 @@ public final class PlanetClient implements ClientModInitializer {
         particles.register(AtmosphereContent.RIPPLE,RippleParticle::provider);
         particles.register(AtmosphereContent.AURORA,AuroraParticle::provider);
         particles.register(AtmosphereContent.BIRD,SkeinParticle::provider);
-        particles.register(AtmosphereContent.FRAGMENT,GroundParticle::grain);
+        particles.register(AtmosphereContent.FRAGMENT,GroundParticle::fragment);
         // R371, R375. The ash a venting dome throws downwind, the bed of it on the ground, and the flicker inside the
         // plume that a player remembers.
         particles.register(AtmosphereContent.ASH,AshParticle::falling);

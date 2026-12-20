@@ -7,6 +7,7 @@ import org.realisticworldgen.client.clouds.FunnelGeometry;
 import org.realisticworldgen.client.clouds.FunnelGeometryE;
 import org.realisticworldgen.fabric.AtmosphereContent;
 
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -33,7 +34,8 @@ final class TornadoParticles {
     private static final int[] BASE = {200, 350, 500, 700, 900, 1000};
     private static final double[] SHARE = {0.42, 0.15, 0.15, 0.12, 0.06, 0.04, 0.06};
     private static final Map<Long, int[]> COUNTERS = new HashMap<>();
-    private static int live;
+    private static WeakReference<ClientLevel> counterLevel;
+    private static long lastTick = Long.MIN_VALUE;
     private static double daylight = 1;
 
     private TornadoParticles() {}
@@ -42,8 +44,14 @@ final class TornadoParticles {
     static int live() {
         int n = 0;
         for (var c : COUNTERS.values()) n += c[0];
-        live = n;
         return n;
+    }
+
+    private static void clearCounters() {
+        // Old particles still decrement their own arrays on removal. Detach them instead of zeroing them.
+        COUNTERS.clear();
+        CTX.item = null;
+        CTX.counter = null;
     }
 
     private static double h(VortexFeed.Item it, long tick, int i, int salt) {
@@ -51,18 +59,31 @@ final class TornadoParticles {
     }
 
     static void tick(ClientLevel level) {
-        if (ParticleSettings.tornadoLook() != 4 || !ParticleSettings.tornadoDebrisEnabled()) return;
+        long tick = level.getGameTime();
+        boolean changed = counterLevel != null && counterLevel.get() != level;
+        if (counterLevel == null || changed) counterLevel = new WeakReference<>(level);
+        boolean rewound = tick < lastTick;
+        lastTick = tick;
+        if (changed || rewound) {
+            clearCounters();
+            return; // The renderer may still be publishing the previous tick's feed.
+        }
+        boolean enabled = ParticleSettings.tornadoLook() == 4 && ParticleSettings.tornadoDebrisEnabled();
+        if (!enabled && COUNTERS.isEmpty()) return;
+        var items = StormFunnelRenderer.feedItems();
+        if (items.isEmpty()) {
+            clearCounters();
+            return;
+        }
+        COUNTERS.keySet().removeIf(id -> { for (var it : items) if (it.id == id) return false; return true; });
+        if (!enabled) return;
         var mc = Minecraft.getInstance();
         var status = mc.options.particles().get();
         if (status == ParticleStatus.MINIMAL || mc.player == null) return;
         double factor = status == ParticleStatus.ALL ? 1 : 0.4;
-        var items = StormFunnelRenderer.feedItems();
-        if (items.isEmpty()) return;
-        long tick = level.getGameTime();
         var camera = mc.gameRenderer.mainCamera();
         double cx = mc.player.getX(), cy = mc.player.getEyeY(), cz = mc.player.getZ();
         daylight = Math.max(0.25, Math.min(1, 1 - 0.75 * (level.getSkyDarken() / 11F)));
-        COUNTERS.keySet().removeIf(id -> { for (var it : items) if (it.id == id) return false; return true; });
         int handled = 0;
         for (var it : items) {
             if (handled++ >= 2) break;
@@ -75,14 +96,14 @@ final class TornadoParticles {
             int[] counter = COUNTERS.computeIfAbsent(it.id, k -> new int[1]);
             int ef = FunnelGeometryE.ef(it.vmax);
             double target = BASE[ef] * factor * Math.min(1, it.windFactor()) * Math.min(1, it.alpha);
-            int deficit = (int) Math.min(40, target - counter[0]);
+            int room = (int) target - counter[0];
+            if (room <= 0) continue;
+            // Reserve near-eye leaf bits and dust within the same live target, even for the last free slot.
+            int near = it.distance < 4 * it.rc + 30 ? Math.min(room, (int) Math.round(3 * factor)) : 0;
+            int deficit = Math.min(40, room - near);
             double hgt = FunnelGeometryE.visualHeight(it.baseY, it.groundY);
             for (int i = 0; i < deficit; i++) spawn(level, it, counter, tick, i, hgt, false, cx, cy, cz);
-            // within four core radii the air round the eye is full of leaf bits and dust, readable under a canopy
-            if (it.distance < 4 * it.rc + 30) {
-                int near = (int) Math.round(3 * factor);
-                for (int i = 0; i < near; i++) spawn(level, it, counter, tick, 1000 + i, hgt, true, cx, cy, cz);
-            }
+            for (int i = 0; i < near; i++) spawn(level, it, counter, tick, 1000 + i, hgt, true, cx, cy, cz);
         }
     }
 

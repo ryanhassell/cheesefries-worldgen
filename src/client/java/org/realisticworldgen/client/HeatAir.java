@@ -29,6 +29,7 @@ final class HeatAir implements AirEffect {
 
     private record Hot(double x,double y,double z,boolean lava) {}
     private final List<Hot> hot=new ArrayList<>();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int gate;
     private double bake;
 
@@ -36,10 +37,11 @@ final class HeatAir implements AirEffect {
     @Override public double cap() {return 30;}
 
     @Override public double want(Air.State s) {
+        if(clock.changed(s)) {hot.clear();gate=0;}
         if(s.underwater) {hot.clear();return 0;}
         // How hard the sun is on bare ground: nothing at night, nothing under cloud, most at noon in the dry.
         bake=s.sunUp&&s.skyOpen?Math.clamp((s.sunY-SUN)/.6,0,1)*(1-s.rain)*Math.clamp(s.temperature/.9,0,1):0;
-        if(--gate<=0) {gate=GATE;survey(s);}
+        if(s.level!=null&&--gate<=0) {gate=GATE;survey(s);}
         if(hot.isEmpty()) return 0;
         double want=0;
         for(var spot:hot) want+=weight(s,spot);

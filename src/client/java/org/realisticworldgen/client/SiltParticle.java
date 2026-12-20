@@ -39,7 +39,9 @@ final class SiltParticle extends SingleQuadParticle {
         var state=level.getBlockState(pos);
         for(int down=0;down<BED_SEARCH&&!state.getFluidState().isEmpty()&&!state.isSolid();down++)
             state=level.getBlockState(pos.move(0,-1,0));
-        int colour=state.getMapColor(level,pos).col;
+        // A particle can cross the lip of a shallow bed into a deeper column.
+        // At the search limit there may still be water here, including a waterlogged solid.
+        int colour=state.isSolid()?state.getMapColor(level,pos).col:0;
         if(colour==0) colour=0x9A8E7A;
         float r=(colour>>16&255)/255F,g=(colour>>8&255)/255F,b=(colour&255)/255F;
         // Fines are paler than the stones they came from, and a little warmer.

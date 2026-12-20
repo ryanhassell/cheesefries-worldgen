@@ -35,19 +35,21 @@ final class VeldFire implements AirEffect {
     static final double NEAR_RATE=.9,FAR_RATE=.18,FAR=160;
 
     private final LongArrayList burning=new LongArrayList();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int cursor;
 
     @Override public String name() {return "veld fire";}
     @Override public double cap() {return 40;}
 
     @Override public double want(Air.State s) {
-        if(!s.nearby(FynbosContent.FYNBOS_BIOME)&&burning.isEmpty()) return 0;
-        if(s.nearby(FynbosContent.FYNBOS_BIOME)) sweep(s);
-        if(burning.isEmpty()) return 0;
+        if(clock.changed(s)) {burning.clear();cursor=0;}
+        if(burning.size()<HELD&&s.nearby(FynbosContent.FYNBOS_BIOME)) sweep(s);
         double want=0;
-        for(int i=0;i<burning.size();i++) {
+        // An out-of-range cache bids zero and never reaches emit. Free its slots here so the sweep can resume.
+        for(int i=burning.size()-1;i>=0;i--) {
             var pos=BlockPos.of(burning.getLong(i));
             double d=Math.sqrt(s.distanceSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5));
+            if(d>=FAR) {burning.removeLong(i);continue;}
             want+=d<=Air.CULL?NEAR_RATE:FAR_RATE*Air.fade(d,Air.CULL,FAR);
         }
         return want;
@@ -77,6 +79,7 @@ final class VeldFire implements AirEffect {
         for(int i=0;i<count&&!burning.isEmpty();i++) {
             int index=random.nextInt(burning.size());
             var pos=BlockPos.of(burning.getLong(index));
+            if(!s.level.hasChunkAt(pos)) {burning.removeLong(index);continue;}
             var state=s.level.getBlockState(pos);
             // The flame has passed on or the chunk has gone: the column comes off the list rather than being drawn.
             if(!state.is(FynbosContent.ASH)||!state.getValue(FynbosAshBlock.BURNING)) {burning.removeLong(index);continue;}

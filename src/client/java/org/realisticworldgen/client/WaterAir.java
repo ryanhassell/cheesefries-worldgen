@@ -102,16 +102,21 @@ final class WaterAir implements AirEffect {
         for(var spot:spots) total+=weight(s,spot);
         if(total<=0) return;
         var random=s.random;
-        for(var spot:spots) {
-            int count=Air.count(s,share*weight(s,spot)/total);
-            for(int i=0;i<count;i++) {
-                // A string: a few bubbles from one vent, close together and a moment apart, rather than a stream.
-                double x=spot.x+(random.nextDouble()-.5)*.25,z=spot.z+(random.nextDouble()-.5)*.25;
-                for(int b=0;b<2;b++) {
-                    double y=spot.y+b*.35+random.nextDouble()*.2;
-                    if(!s.inWater(x,y,z)||!Air.inSight(s,x,y,z)) break;
-                    Air.draw(s,ParticleTypes.BUBBLE,x,y,z,0,.04+random.nextDouble()*.03,0);
-                }
+        // A pair still rises together, but costs two slots. Choose its vent by the
+        // same distance weight used to bid and spend an odd last slot on a single bubble.
+        int count=Air.count(s,share);
+        for(int i=0;i<count;i+=2) {
+            double pick=random.nextDouble()*total;
+            var spot=spots.getLast();
+            for(var candidate:spots) {
+                pick-=weight(s,candidate);
+                if(pick<0) {spot=candidate;break;}
+            }
+            double x=spot.x+(random.nextDouble()-.5)*.25,z=spot.z+(random.nextDouble()-.5)*.25;
+            for(int b=0;b<2&&i+b<count;b++) {
+                double y=spot.y+b*.35+random.nextDouble()*.2;
+                if(!s.inWater(x,y,z)||!Air.inSight(s,x,y,z)) break;
+                Air.draw(s,ParticleTypes.BUBBLE,x,y,z,0,.04+random.nextDouble()*.03,0);
             }
         }
     }

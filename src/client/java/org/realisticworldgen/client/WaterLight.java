@@ -107,5 +107,14 @@ final class WaterLight {
     static double specks() {return under?AirWater.specks(turbidity):1;}
 
     /** Forget everything on leaving a world. */
-    static void forget() {under=false;depth=0;turbidity=0;tintShare=0;light[0]=light[1]=light[2]=1;BlueGrottoLight.forget();}
+    static void forget() {
+        // A wet-to-wet portal has no intervening dry tick to restart either survey.
+        depthGate=bedGate=0;
+        under=roofed=false;
+        sky=15;
+        depth=turbidity=0;
+        tintShare=0;
+        light[0]=light[1]=light[2]=1;
+        BlueGrottoLight.forget();
+    }
 }

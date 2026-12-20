@@ -18,7 +18,7 @@ import org.realisticworldgen.fabric.volcanic.VolcanicDepthsBlockContent;
  * {@link #RADIUS} blocks. A cell is looked at only if its own quart is the Volcanic Depths too (so nothing is born in the
  * ordinary cave next door). Lava under air lets up a rising {@code ember} (1 in 3) or a {@code lava_spatter} pop (1 in 10); the
  * surface of a boiling pool lets up a {@code spring_steam} wisp; a {@code magma_block} face open to air lets up a
- * {@code vent_shimmer} (1 in 6). No scan, no block ticker, no payload, nothing outside the biome: outside it the whole
+ * {@code shimmer} (1 in 6). No scan, no block ticker, no payload, nothing outside the biome: outside it the whole
  * ticker is one biome read every {@link #EVERY} ticks.
  *
  * <p>A lake or a pool is ONE flat layer of cells in a ball of about 17,000, so a uniformly random cell almost never lands on
@@ -187,7 +187,8 @@ public final class VolcanicDepthsAmbience {
             if(ParticleSettings.enabled(WorldgenContent.SPRING_STEAM)) level.addParticle(WorldgenContent.SPRING_STEAM, x, y, z, dx, dy, dz);
         }
         @Override public void shimmer(double x, double y, double z, double dx, double dy, double dz) {
-            if(ParticleSettings.enabled(WorldgenContent.VENT_SHIMMER)) level.addParticle(WorldgenContent.VENT_SHIMMER, x, y, z, dx, dy, dz);
+            // These faces open into air. The separate vent shimmer requires immersion.
+            if(ParticleSettings.enabled(AtmosphereContent.SHIMMER)) level.addParticle(AtmosphereContent.SHIMMER, x, y, z, dx, dy, dz);
         }
     }
 

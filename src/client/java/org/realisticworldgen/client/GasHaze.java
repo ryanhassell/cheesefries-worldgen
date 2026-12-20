@@ -73,13 +73,15 @@ final class GasHaze implements AirEffect {
     /** One column of gas: where its ground is and how high the layer stands over it. */
     private record Floor(int x,int ground,int z,double depth) {}
     private final List<Floor> floors=new ArrayList<>();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int gate,warm;
 
     @Override public String name() {return "the heavy gas";}
     @Override public double cap() {return CAP;}
 
     @Override public double want(Air.State s) {
-        if(--gate<=0) {gate=GATE;probe(s);}
+        if(clock.changed(s)) {floors.clear();gate=warm=0;}
+        if(s.level!=null&&--gate<=0) {gate=GATE;probe(s);}
         if(floors.isEmpty()) return 0;
         double want=0;
         for(var floor:floors) want+=weight(s,floor);

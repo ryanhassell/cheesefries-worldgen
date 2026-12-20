@@ -197,8 +197,10 @@ final class AshFall implements AirEffect {
             for(int i=0,n=Air.count(s,share*weight/total);i<n;i++) lie(s,b,random);
         }
         if(flashing) {
-            if(pending!=null) strike(s,pending,Air.count(s,share*flash/total));
-            else flicker(s,random,Math.max(4,Air.count(s,share*flash/total)));
+            int segments=Air.count(s,share*flash/total);
+            if(segments==0) return;
+            if(pending!=null) strike(s,pending,segments);
+            else flicker(s,random,segments);
         }
     }
 
@@ -307,7 +309,7 @@ final class AshFall implements AirEffect {
     private void strike(Air.State s,AtmosphereFlashes.Path path,int n) {
         int points=path.points();
         if(points==0) return;
-        n=Math.clamp(n,Math.min(4,points),points);
+        n=Math.min(n,points);
         for(int i=0;i<n;i++) {
             int at=n==1?0:(int)Math.round(i*(points-1)/(double)(n-1));
             Air.draw(s,AtmosphereContent.BOLT,path.x()[at],path.y()[at],path.z()[at],path.size(),1,0);

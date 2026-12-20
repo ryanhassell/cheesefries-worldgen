@@ -273,6 +273,17 @@ public final class Air {
         return (dx*forward.x()+dy*forward.y()+dz*forward.z())/Math.sqrt(d2)>-.35;
     }
 
+    /** Per-emitter clock. A level can change at the same tick, and the same level can rewind. */
+    static final class SurveyClock {
+        private long epoch,lastTick=Long.MIN_VALUE;
+
+        boolean changed(State s) {
+            boolean reset=epoch!=s.levelEpoch||s.time<lastTick;
+            epoch=s.levelEpoch;lastTick=s.time;
+            return reset;
+        }
+    }
+
     /** What the client can read where the player is standing, read once a tick and handed to every effect.
      *
      *  Rebuilt in place rather than allocated, because it is rebuilt twenty times a second forever. */
@@ -339,24 +350,29 @@ public final class Air {
         private int gate,livingGate;
         /** Lets emitters invalidate timers without retaining a previous ClientLevel. */
         long levelEpoch;
+        private long lastTick=Long.MIN_VALUE;
 
         /** A portal can change levels without disconnecting. Clear the last survey before voices and sky read it.
          *  WaterAir and WindAir publish the next bank and wall later in this tick. */
         void beginLevel(Object previous,Object current) {
-            if(AirSky.needsLevelReset(previous,current)) {
+            if(AirSky.needsLevelReset(previous,current)||time<lastTick) {
                 levelEpoch++;
                 AirSky.forget();
                 seaFog=0;
+                front=frontX=frontZ=frontRange=0;
+                frontSmooth=frontSide=-1;frontHold=0;wasRain=-1;
                 gate=livingGate=0;
             }
+            lastTick=time;
         }
 
         void read(ClientLevel level,LocalPlayer player,ParticleStatus status) {
+            time=level.getGameTime();
             beginLevel(this.level,level);
             this.level=level;this.player=player;this.particles=status;
             random=level.getRandom();
             x=player.getX();y=player.getEyeY();z=player.getZ();
-            time=level.getGameTime();dayTime=level.getDefaultClockTime();timeOfDay=(int)Math.floorMod(dayTime,24000L);
+            dayTime=level.getDefaultClockTime();timeOfDay=(int)Math.floorMod(dayTime,24000L);
             season=AirWind.localSeason(org.realisticworldgen.fabric.season.Seasons.tick(level),AirWind.latitude(this));
             // P2-4. In atmosphere authority the season comes from the live frame's own season phase (the weather clock).
             if(AtmosphereFacade.active(level)) {
@@ -375,7 +391,8 @@ public final class Air {
                 if(Math.abs(frontSmooth-frontHold)>AirStorm.FRONT_BAND) frontHold=frontSmooth;
             } else {
                 frontSmooth=-1;
-                front=AirStorm.front(front,rain,wasRain);
+                // Take the first rain sample after a reset as the baseline for the next tick.
+                front=AirStorm.front(front,rain,wasRain<0?rain:wasRain);
             }
             wasRain=rain;
             night=level.getSkyDarken()/11F;

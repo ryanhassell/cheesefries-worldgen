@@ -22,7 +22,7 @@ import java.util.Map;
  *  is bounded whatever the animals do. The animal's own renderer appends marks from the animal's own CLIENT positions
  *  ({@link #follow}): a mark is put down when the animal has moved {@code minDist} blocks and {@code minTicks} ticks since its
  *  last one, so a standing animal leaves nothing. The ring belongs to one {@code ClientLevel} (held weakly) and is cleared when
- *  another level is current.
+ *  another level is current or the game clock moves backwards.
  *
  *  <p>Drawn from the level renderer's feature submit ({@code SurfLevelRendererMixin}): two submits a frame at most, one per
  *  kind, marks nearer than {@link #DRAW_RANGE} blocks only. */
@@ -54,8 +54,7 @@ public final class TrackDecals {
     /** 1 when put down, falling in a straight line to 0 at {@link #FADE} ticks; 0 after. Pure. */
     public static float alpha(long born,long now) {
         long age=now-born;
-        if(age<=0) return 1F;
-        if(age>=FADE) return 0F;
+        if(now<born||age<0||age>=FADE) return 0F;
         return 1F-(float)age/FADE;
     }
 
@@ -67,8 +66,16 @@ public final class TrackDecals {
         private final long[] born=new long[MAX];
         private final int[] light=new int[MAX];
         private int next,count;
+        private long lastTick=Long.MIN_VALUE,epoch;
+
+        // A rewind can happen while no animal is on screen. Observe both submissions and sightings.
+        private void observe(long now) {
+            if(now<lastTick) clear();
+            lastTick=now;
+        }
 
         public void add(double px,double py,double pz,float pyaw,Kind pkind,int plight,long now) {
+            observe(now);
             x[next]=px;y[next]=py;z[next]=pz;yaw[next]=pyaw;kind[next]=(byte)pkind.ordinal();born[next]=now;light[next]=plight;
             next=(next+1)%MAX;
             if(count<MAX) count++;
@@ -77,11 +84,12 @@ public final class TrackDecals {
         public int size() {return count;}
         /** Marks still visible at {@code now}. */
         public int alive(long now) {
+            observe(now);
             int n=0;
             for(int i=0;i<count;i++) if(alpha(born[i],now)>0F) n++;
             return n;
         }
-        public void clear() {next=0;count=0;}
+        public void clear() {next=0;count=0;lastTick=Long.MIN_VALUE;epoch++;}
         /** Calls {@code each} for every mark of {@code which} that is alive. */
         public void forEach(Kind which,long now,Visitor each) {
             for(int i=0;i<count;i++) {
@@ -98,10 +106,13 @@ public final class TrackDecals {
     public static final class Followers {
         private record Last(double x,double z,long tick) {}
         private final Map<Integer,Last> last=new HashMap<>();
+        private long epoch;
 
         /** Puts a mark in {@code ring} when the animal has moved {@code minDist} blocks and {@code minTicks} ticks since its last
          *  mark. The first sighting only records the spot. Returns whether a mark was made. */
         public boolean follow(Ring ring,int id,double px,double py,double pz,float yaw,Kind kind,int light,long now,double minDist,int minTicks) {
+            ring.observe(now);
+            if(epoch!=ring.epoch) {last.clear();epoch=ring.epoch;}
             Last before=last.get(id);
             if(before==null) {remember(id,px,pz,now);return false;}
             if(now-before.tick<minTicks) return false;
@@ -142,19 +153,22 @@ public final class TrackDecals {
     /** Called from the level renderer once a frame. */
     public static void submit(LevelRenderState render,SubmitNodeCollector out) {
         var level=net.minecraft.client.Minecraft.getInstance().level;
-        if(level==null||bound.get()!=level||RING.size()==0) return;
+        if(level==null||bound.get()!=level) return;
         long now=level.getGameTime();
         if(RING.alive(now)==0) return;
+        long epoch=RING.epoch;
         var cam=render.cameraRenderState.pos;
         for(Kind kind:Kind.values()) {
             var pose=new PoseStack();
             pose.translate(-cam.x(),-cam.y(),-cam.z());
-            out.submitCustomGeometry(pose,RenderTypes.entityTranslucent(kind.texture),(at,buffer)->
-                    RING.forEach(kind,now,(x,y,z,yaw,light,alpha)->{
-                        double dx=x-cam.x(),dz=z-cam.z();
-                        if(dx*dx+dz*dz>DRAW_RANGE*DRAW_RANGE) return;
-                        quad(buffer,at,x,y+LIFT,z,yaw,kind.size/2F,light,(int)(alpha*kind.opacity*255F));
-                    }));
+            out.submitCustomGeometry(pose,RenderTypes.entityTranslucent(kind.texture),(at,buffer)->{
+                if(epoch!=RING.epoch) return;
+                RING.forEach(kind,now,(x,y,z,yaw,light,alpha)->{
+                    double dx=x-cam.x(),dz=z-cam.z();
+                    if(dx*dx+dz*dz>DRAW_RANGE*DRAW_RANGE) return;
+                    quad(buffer,at,x,y+LIFT,z,yaw,kind.size/2F,light,(int)(alpha*kind.opacity*255F));
+                });
+            });
         }
     }
 

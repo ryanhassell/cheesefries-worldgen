@@ -34,13 +34,16 @@ final class GroundParticle extends SingleQuadParticle {
         }
     }
 
+    enum Kind { GRAIN, PUFF, FRAGMENT }
     private final boolean grain;
     private final float full;
-    private GroundParticle(ClientLevel level,double x,double y,double z,double dx,double dy,double dz,boolean grain,FabricSpriteSet sprites) {
+    private GroundParticle(ClientLevel level,double x,double y,double z,double dx,double dy,double dz,Kind kind,FabricSpriteSet sprites) {
         super(level,x,y,z,sprites.first());
-        this.grain=grain;
+        grain=kind!=Kind.PUFF;
         setSize(grain?.02F:.04F,grain?.02F:.04F);
-        tint(level,x,y,z);
+        // Otter shell and bear comb share one option. Neither originates in the ground below.
+        if(kind==Kind.FRAGMENT) setColor(.90F,.82F,.64F);
+        else tint(level,x,y,z);
         if(grain) {
             full=.95F;
             lifetime=10+random.nextInt(18);
@@ -73,10 +76,13 @@ final class GroundParticle extends SingleQuadParticle {
         setColor(r+(1-r)*lift,g+(1-g)*lift,b+(1-b)*lift);
     }
     static ParticleProvider<SimpleParticleType> puff(FabricSpriteSet sprites) {
-        return (options,level,x,y,z,dx,dy,dz,random)->new GroundParticle(level,x,y,z,dx,dy,dz,false,sprites);
+        return (options,level,x,y,z,dx,dy,dz,random)->new GroundParticle(level,x,y,z,dx,dy,dz,Kind.PUFF,sprites);
     }
     static ParticleProvider<SimpleParticleType> grain(FabricSpriteSet sprites) {
-        return (options,level,x,y,z,dx,dy,dz,random)->new GroundParticle(level,x,y,z,dx,dy,dz,true,sprites);
+        return (options,level,x,y,z,dx,dy,dz,random)->new GroundParticle(level,x,y,z,dx,dy,dz,Kind.GRAIN,sprites);
+    }
+    static ParticleProvider<SimpleParticleType> fragment(FabricSpriteSet sprites) {
+        return (options,level,x,y,z,dx,dy,dz,random)->new GroundParticle(level,x,y,z,dx,dy,dz,Kind.FRAGMENT,sprites);
     }
     @Override protected Layer getLayer() {return grain?Layer.OPAQUE:Layer.TRANSLUCENT;}
     @Override public void tick() {

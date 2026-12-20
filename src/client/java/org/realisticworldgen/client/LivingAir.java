@@ -89,6 +89,7 @@ final class LivingAir implements AirEffect {
     private record Marker(double x,double y,double z,boolean lee) {}
     private final List<Source> sources=new ArrayList<>();
     private final List<Marker> markers=new ArrayList<>();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int gate;
     private long dampUntil;
     private Object lastLevel;
@@ -98,8 +99,11 @@ final class LivingAir implements AirEffect {
     @Override public double cap() {return 24;}
 
     @Override public double want(Air.State s) {
-        if(s.level!=lastLevel) {lastLevel=s.level;plantMoisture=0;for(var swarm:SWARM) forget(swarm);}
-        if(dampUntil>s.time+DAMP) dampUntil=0;
+        if(clock.changed(s)||s.level!=lastLevel) {
+            lastLevel=s.level;plantMoisture=0;dampUntil=s.time;
+            sources.clear();markers.clear();gate=0;
+            for(var swarm:SWARM) forget(swarm);
+        }
         if(s.rain>.35F) dampUntil=s.time+DAMP;
         boolean alive=!s.underwater&&s.temperature>=WARM&&s.rain<=.25F;
         float warmth=alive?(float)Math.clamp((s.temperature-WARM)/.45,0,1):0;

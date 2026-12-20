@@ -69,8 +69,14 @@ final class Breath implements AirEffect {
 
     @Override public void emit(Air.State s,double share) {
         if(breathing.isEmpty()||share<=0) return;
-        double each=share/breathing.size();
-        for(int i=0;i<breathing.size();i++) {
+        // Round the share once and rotate the first animal so a small bid reaches every
+        // part of the herd over time. A synchronized group can otherwise force one puff each.
+        int count=Air.count(s,share);
+        if(count==0) return;
+        int first=s.random.nextInt(breathing.size());
+        var wind=WindAir.ParticleWind.of(s.localWeather,s.windX,s.windZ);
+        for(int p=0;p<count;p++) {
+            int i=(first+p)%breathing.size();
             var entity=breathing.get(i);
             double push=force.get(i);
             var look=entity.getLookAngle();
@@ -80,14 +86,11 @@ final class Breath implements AirEffect {
             double y=entity.getEyeY()-.10+look.y*.2;
             double z=entity.getZ()+look.z*entity.getBbWidth()*.55;
             if(!Air.inSight(s,x,y,z)) continue;
-            int puffs=Math.max(1,Air.count(s,each));
-            for(int p=0;p<puffs;p++) {
-                double spray=.22;
-                Air.draw(s,AtmosphereContent.BREATH,x,y,z,
-                        look.x*push+(s.random.nextDouble()-.5)*push*spray+s.windX*.4,
-                        look.y*push*.6+.004+(s.random.nextDouble()-.5)*push*spray,
-                        look.z*push+(s.random.nextDouble()-.5)*push*spray+s.windZ*.4);
-            }
+            double spray=.22;
+            Air.draw(s,AtmosphereContent.BREATH,x,y,z,
+                    look.x*push+(s.random.nextDouble()-.5)*push*spray+wind.x()*.4,
+                    look.y*push*.6+.004+(s.random.nextDouble()-.5)*push*spray,
+                    look.z*push+(s.random.nextDouble()-.5)*push*spray+wind.z()*.4);
         }
     }
 

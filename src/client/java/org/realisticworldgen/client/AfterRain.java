@@ -61,6 +61,7 @@ final class AfterRain implements AirEffect {
     static final byte DRIP=0,LAND=1,RISE=2,POOL=3,DRIP_STONE=4,THROUGHFALL=5;
 
     private final List<Spot> spots=new ArrayList<>();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int gate;
     private long wetUntil;
     private long said;
@@ -71,15 +72,18 @@ final class AfterRain implements AirEffect {
     @Override public String name() {return "after the rain";}
     @Override public double cap() {return 34;}
 
-    @Override public double want(Air.State s) {
-        if(sampledLevel!=s.level) {
-            sampledLevel=s.level;canopyWater=0;canopyCover=0;throughfall=0;gate=0;
+    // Voices run before the particle survey and can otherwise play a drip from the old canopy.
+    private void beginTick(Air.State s) {
+        if(clock.changed(s)||sampledLevel!=s.level) {
+            sampledLevel=s.level;
+            wetUntil=s.time;said=s.time-VOICE;
+            dripping=landing=rising=pooling=canopyWater=canopyCover=throughfall=0;
+            spots.clear();gate=0;
         }
-        // The clock can change under a player who steps through a portal or joins another world, and a horizon set
-        // against the old one can then sit further ahead than any rain could have put it -- which would leave the
-        // wood dripping at full rate for ever, since the curve reads "no time has passed yet". It cannot be further
-        // ahead than the rain that set it.
-        if(wetUntil>s.time+WET) wetUntil=0;
+    }
+
+    @Override public double want(Air.State s) {
+        beginTick(s);
         if(s.rain>.4F) wetUntil=s.time+WET;
         if(s.underwater) {spots.clear();return 0;}
         // A half-life on how long ago the rain stopped, not a ramp to a deadline. See AirStorm.drying.
@@ -199,6 +203,7 @@ final class AfterRain implements AirEffect {
      *  during local rain because the canopy has intercepted the overhead streaks; their lower volume keeps this behind
      *  the weather itself. */
     @Override public void voice(Air.State s) {
+        beginTick(s);
         double audible=Math.max(dripping,throughfall);
         if(audible<=.02||s.underwater||spots.isEmpty()) return;
         if(s.time>=said&&s.time-said<VOICE) return;

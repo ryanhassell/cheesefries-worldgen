@@ -51,7 +51,7 @@ import java.util.function.Supplier;
  * decides, every prepare, which one draws: the Cloud Style option, or style A at Detail Low under vanilla's FAST clouds
  * (3.3); a style that failed falls down the chain of 2.5 with a toast, and the option label shows the style drawn and
  * why ({@link CloudOptions#publish}). A change of the option switches without a restart (3.4): the new backend is created
- * at the next prepare, warmed up behind the old one, and takes over when it has the near ring or after 2 s. A style with
+ * at the next prepare, warmed up behind the old one, and takes over after its first uploads. A style with
  * no registered factory counts as failed, so it falls back like any other.
  *
  * <p><b>Precompile and teardown.</b> Creating a backend first compiles its pipelines ({@link BackendFactory#pipelines}),
@@ -132,6 +132,7 @@ public final class CloudStyleRouter {
     /** The frame values written to {@code CloudFrame} this frame (style C builds its march frame from the same numbers). */
     private static volatile CloudFrameValues lastValues;
     private static ClientLevel lastLevel;
+    private static long lastFrameNanos;
     /** Counts level changes, so a new level always changes the switch's context. */
     private static long levelEpoch;
     private static Status published;
@@ -224,6 +225,7 @@ public final class CloudStyleRouter {
                 STORE.clear(GPU);
             }
             lastLevel = level;
+            CloudDistanceFade.set(0);
             levelEpoch++;
         }
         applyRequests();
@@ -299,7 +301,7 @@ public final class CloudStyleRouter {
             CloudStyle after = SWITCH.activeStyle();
             if (after != null && after != before) {
                 RealisticWorldgen.LOGGER.info("Cloud style now {} (chosen {}, hand-over {} ms{})", after.key, chosen.key,
-                        SWITCH.lastSwitchMillis(), SWITCH.timedOut() > capsBefore ? ", at the 2 s cap" : "");
+                        SWITCH.lastSwitchMillis(), SWITCH.timedOut() > capsBefore ? ", over 2 s" : "");
             }
             for (CloudStyleSwitch.Notice notice : SWITCH.takeNotices()) {
                 tell(notice);
@@ -434,6 +436,7 @@ public final class CloudStyleRouter {
         }
         STORE.clear(GPU);
         UNIFORMS.close();
+        CloudDistanceFade.set(0);
         frame = null;
         published = null;
         CloudOptions.publish(null);
@@ -548,8 +551,9 @@ public final class CloudStyleRouter {
         double depthFar = cameraState.depthFar > 0 ? cameraState.depthFar
                 : FarPlane.depthFar(client.options.getEffectiveRenderDistance(), range);
         Matrix4f viewProjection = client.gameRenderer.mainCamera().getViewRotationProjectionMatrix(new Matrix4f());
-        // The cloud distance fade follows the render distance live: read here every frame, so an options change applies at once.
-        CloudDistanceFade.setRenderDistance(client.options.getEffectiveRenderDistance());
+        long now = System.nanoTime();
+        CloudDistanceFade.advanceRenderDistance(client.options.getEffectiveRenderDistance(), now - lastFrameNanos);
+        lastFrameNanos = now;
         return new Frame(color, status, range, camera.x, camera.y, camera.z, gameTime, partialTicks, depthFar, viewProjection,
                 STORE, UNIFORMS);
     }

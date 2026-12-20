@@ -212,6 +212,20 @@ public final class StyleAObjects<B> {
         this.live = live;
     }
 
+    /**
+     * Called only for a hidden replacement backend. Wait for the store to upload its first meshes, then
+     * finish their invisible entrance fades before the switch. Normal joins and live replacements still fade.
+     */
+    public boolean finishWarmup() {
+        for (Obj obj : objects.values()) {
+            if (obj.current.drawn == null) return false;
+        }
+        for (Obj obj : objects.values()) {
+            if (obj.old == null && obj.current.drawnGroups == null) obj.fadingIn = false;
+        }
+        return true;
+    }
+
     /** CM-3: told the tile key of a rebuild dropped because a fade was still running, so the map-driven tile is rebuilt again. */
     private java.util.function.LongConsumer onDropped;
 
@@ -282,11 +296,12 @@ public final class StyleAObjects<B> {
                 // A new version to fade to: the mesh on screen fades out as the new one fades in. A hand-over still
                 // running is cut short, so at most two versions of an object exist.
                 boolean level = part.lod() != obj.lod;
-                // CL-16: a same-level rebuild is a hand-over, in which only the faces that differ fade.
-                long diffStart = level ? 0 : System.nanoTime();
-                LiveHandOver.Result handOver = level ? null
-                        : LiveHandOver.diff(obj.current.drawnTile, obj.current.drawnGroups, part.mesh());
-                if (!level) {
+                // A face diff puts every outgoing face under the new transform. Moving cells need both
+                // transforms during the fade or their old faces jump back to the previous capture position.
+                LiveHandOver.Result handOver = null;
+                if (!level && sharesTransform(obj.current.drawn, part)) {
+                    long diffStart = System.nanoTime();
+                    handOver = LiveHandOver.diff(obj.current.drawnTile, obj.current.drawnGroups, part.mesh());
                     long took = System.nanoTime() - diffStart;
                     handOverNanos += took;
                     handOverNanosMax = Math.max(handOverNanosMax, took);
@@ -348,9 +363,19 @@ public final class StyleAObjects<B> {
                 && (live || clock - obj.lastSwap >= CloudSmoothing.SAME_LEVEL_FADE_MIN_GAP_TICKS);
     }
 
+    /** Tiles share their group's drift. Objects move from a build tick and can stretch around a moving pivot. */
+    private static boolean sharesTransform(StyleAPart a, StyleAPart b) {
+        if (!a.object()) return true;
+        return a.velX() == b.velX() && a.velZ() == b.velZ()
+                && (a.builtTick() == b.builtTick() || (a.velX() == 0 && a.velZ() == 0))
+                && a.pivotX() == b.pivotX() && a.pivotZ() == b.pivotZ()
+                && a.stretch() == b.stretch() && a.widenOnly() == b.widenOnly()
+                && (!a.stretch() || a.mesh().originY() == b.mesh().originY());
+    }
+
     /** Whether two parts hold the same mesh bytes at the same place: a rebuild that changed nothing never fades. */
     static boolean sameMesh(StyleAPart a, StyleAPart b) {
-        if (a == null || b == null || a.lod() != b.lod() || a.kind() != b.kind()) {
+        if (a == null || b == null || a.lod() != b.lod() || a.kind() != b.kind() || !sharesTransform(a, b)) {
             return false;
         }
         PackedTile x = a.mesh(), y = b.mesh();

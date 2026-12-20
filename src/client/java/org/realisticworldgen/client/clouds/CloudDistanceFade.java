@@ -17,8 +17,8 @@ package org.realisticworldgen.client.clouds;
  *   <li>Style C (march): the ray stops at {@code fadeEnd / |dir.xz|}, and every voxel's opacity is multiplied by the same
  *       law at the voxel's ray distance.</li>
  * </ul>
- * The shaders read {@code fadeEnd} from {@code CloudFrame.TimeStyle.w} (0 means no fade), written every frame, so a change
- * of render distance applies on the next frame with nothing rebuilt: only the cull moves.
+ * The shaders read {@code fadeEnd} from {@code CloudFrame.TimeStyle.w} (0 means no fade). On a settings change
+ * the edge starts moving next frame. The same edge drives mesh culling, storm selection and the ray march.
  *
  * <p>Pure (no Minecraft types). The current value is one volatile, set by the router's prepare hook and read by the worker
  * and the style backends; it defaults to 0 (off) so code that never runs under the router is unchanged.
@@ -94,9 +94,25 @@ public final class CloudDistanceFade {
         return fx * fx + fz * fz > start * start;
     }
 
-    /** Sets the current fade end (blocks) from the client's render distance in chunks; the router calls it every frame. */
+    /** Set the edge immediately, for a fresh view or a fixed-distance fixture. */
     public static void setRenderDistance(int renderDistanceChunks) {
         current = fadeEnd(renderDistanceChunks);
+    }
+
+    /**
+     * Move the edge at a constant ratio per second, even in the paused settings menu. Limit any one frame to a
+     * 1/64 change in range. The 0.75..1 smoothstep has maximum slope 6, bounding the opacity step below 0.094
+     * at a fixed point. The first frame in a world has no previous edge to preserve.
+     */
+    static void advanceRenderDistance(int chunks, long elapsedNanos) {
+        double target = fadeEnd(chunks);
+        double previous = current;
+        if (!(previous > 0) || previous == target) {
+            current = target;
+            return;
+        }
+        double ratio = 1 + Math.min(1.0 / 64, Math.max(0, elapsedNanos) / 1e9);
+        current = Math.clamp(target, previous / ratio, previous * ratio);
     }
 
     /** Sets the current fade end in blocks directly; 0 or less turns the fade off. */

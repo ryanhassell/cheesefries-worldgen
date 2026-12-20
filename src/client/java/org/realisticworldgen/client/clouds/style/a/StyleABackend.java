@@ -18,7 +18,6 @@ import org.joml.Vector4f;
 import org.realisticworldgen.client.clouds.CloudBackend;
 import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.CloudFadeStats;
-import org.realisticworldgen.client.clouds.CloudSmoothing;
 import org.realisticworldgen.client.clouds.CloudOptionValues.CloudDetail;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
@@ -97,11 +96,7 @@ public final class StyleABackend implements CloudBackend {
     private long sourceId;
     private boolean haveSource, closed, warned;
     private long frames, faces;
-    /** The view of the last worker cycle and whether its source had data, for {@link #nearReady}. */
-    private SceneSnapshot.View cycleView;
-    private boolean cycleReady;
-    /** The frame the near ring was first complete since the last cycle change, or -1. */
-    private long nearSince = -1, lastGameTime;
+    private long[] visible;
 
     public StyleABackend(Environment environment) {
         if (environment == null) {
@@ -160,9 +155,8 @@ public final class StyleABackend implements CloudBackend {
                 mid, high);
         if (worker.due(frame.gameTime(), frame.cameraX(), frame.cameraZ())) {
             ground = environment.ground(frame.cameraX(), frame.cameraZ());
-            cycleView = SceneSnapshot.sanitize(view);
-            cycleReady = source.ready();
             CloudWorker.Cycle cycle = worker.cycle(source, view, ground);
+            visible = cycle.visible();
             for (long gone : cycle.expired()) {
                 objects.expire(gone, store, gpu);
             }
@@ -187,14 +181,6 @@ public final class StyleABackend implements CloudBackend {
             CloudFadeStats.maybeLogNote("A map", System.nanoTime(), this::mapLine);
         }
         frames++;
-        lastGameTime = frame.gameTime();
-        if (nearBuilt()) {
-            if (nearSince < 0) {
-                nearSince = frame.gameTime();
-            }
-        } else {
-            nearSince = -1;
-        }
     }
 
     private long rateNanos = System.nanoTime(), rateFlips0, rateFlips1, rateFlips2, rateRebuilds;
@@ -232,24 +218,9 @@ public final class StyleABackend implements CloudBackend {
         return line;
     }
 
-    /**
-     * Every tile within 2.2 km of the last cycle's camera is built and, for {@link CloudSmoothing#FADE_IN_TICKS} ticks
-     * since, has been fading in: the style switch may hand over to this backend (design 3.4). With no data from the
-     * source there is nothing to wait for.
-     */
     @Override
     public boolean nearReady() {
-        if (closed || cycleView == null) {
-            return false;
-        }
-        if (!cycleReady) {
-            return true;
-        }
-        return nearSince >= 0 && lastGameTime - nearSince >= (long) CloudSmoothing.FADE_IN_TICKS;
-    }
-
-    private boolean nearBuilt() {
-        return cycleView != null && cycleReady && nearRingBuilt(cycleView, worker::lastBuilt);
+        return worker.readyForHandover(visible) && objects.finishWarmup();
     }
 
     /**

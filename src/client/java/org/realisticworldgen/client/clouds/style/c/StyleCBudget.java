@@ -40,6 +40,7 @@ public final class StyleCBudget {
     private CloudDetail detail = CloudDetail.MEDIUM;
     private boolean quarterForced;
     private int noiseMode = SoftMarchReference.NOISE_ANALYTIC;
+    private Tier current;
     private double analyticMs = Double.NaN, atlasMs = Double.NaN, lastMedianMs = Double.NaN;
     private String fallback;
     private long settleUntil = Long.MIN_VALUE;
@@ -48,6 +49,7 @@ public final class StyleCBudget {
 
     public StyleCBudget(boolean weakDevice) {
         this.weakDevice = weakDevice;
+        current = chooseTier();
     }
 
     /** Sets the chosen Cloud Detail (null is Medium). A change resets the resolution step, not the noise decision. */
@@ -56,12 +58,17 @@ public final class StyleCBudget {
         if (next != detail) {
             detail = next;
             quarterForced = false;
+            current = chooseTier();
             samples.clear();
         }
     }
 
-    /** The tier to march at now. */
+    /** The same instance is used until the next detail change or automatic step. */
     public Tier tier() {
+        return current;
+    }
+
+    private Tier chooseTier() {
         boolean quarter = weakDevice || quarterForced || detail == CloudDetail.LOW;
         int cap = quarter ? CAP_LOW : (detail == CloudDetail.HIGH ? CAP_HIGH : CAP_MEDIUM);
         boolean air = detail == CloudDetail.HIGH && !quarter;
@@ -82,6 +89,11 @@ public final class StyleCBudget {
     /** Whether the device could not time the march. */
     public boolean unsupported() {
         return unsupported;
+    }
+
+    /** A delayed GPU read belongs only to the run that issued it, even if the player switched away and back. */
+    boolean sample(Tier measured, double marchMs, long nowMs) {
+        return measured == current && sample(marchMs, nowMs);
     }
 
     /**
@@ -115,10 +127,12 @@ public final class StyleCBudget {
         steps++;
         if (noiseMode == SoftMarchReference.NOISE_ANALYTIC) {
             noiseMode = SoftMarchReference.NOISE_ATLAS;
+            current = chooseTier();
             return true;
         }
         if (tier().resolution() == Resolution.HALF) {
             quarterForced = true;
+            current = chooseTier();
             return true;
         }
         fallback = String.format(Locale.ROOT, "this graphics card took %.1f ms per frame", median);

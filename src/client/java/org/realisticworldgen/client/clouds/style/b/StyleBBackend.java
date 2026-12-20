@@ -114,6 +114,11 @@ public final class StyleBBackend implements CloudBackend {
     @Override public LowDeck lowDeck(boolean merged) { return objects.lowDeck(lastView, merged); }
 
     @Override
+    public boolean nearReady() {
+        return worker.readyForHandover(visible) && objects.finishWarmup();
+    }
+
+    @Override
     public void prepare(CloudStyleRouter.Frame frame) {
         lastView = null;
         draws = List.of();

@@ -231,6 +231,7 @@ public final class CloudWorker<R> implements AutoCloseable {
 
     private static final class Schedule {
         long lastBuilt = NEVER;
+        boolean delivered;
         /** The tick the tile's map target was last captured (map-driven). */
         long lastMapped = NEVER;
         long lastSeen;
@@ -258,6 +259,7 @@ public final class CloudWorker<R> implements AutoCloseable {
     private long lastSourceId;
     private boolean haveSource;
     private long lastCycleTick = NEVER;
+    private boolean cycleHasSource;
     private double lastCamX;
     private double lastCamZ;
     private boolean cycleRequested;
@@ -385,21 +387,20 @@ public final class CloudWorker<R> implements AutoCloseable {
         boolean mapDriven = mesher.mapDriven();
         List<MapCandidate> mapCandidates = new ArrayList<>();
         List<CloudCell> cells = new ArrayList<>();
-        if (source.ready()) {
+        cycleHasSource = source.ready();
+        if (cycleHasSource) {
             source.cells(v.camX(), v.camZ(), SceneSnapshot.STORM_RANGE, cells);
         }
         Set<Long> busy;
-        int free;
         long gen;
         synchronized (lock) {
             busy = new HashSet<>(outstandingKeys);
-            free = CAPACITY - outstanding();
             gen = generation;
         }
 
         List<Candidate> candidates = new ArrayList<>();
         List<Long> visible = new ArrayList<>();
-        if (source.ready()) {
+        if (cycleHasSource) {
             double tileRange = Math.max(v.fieldRange(), v.deckRange());
             for (int group = 0; group < SkyTileGrid.GROUPS; group++) {
                 SceneSnapshot.Drift drift = v.drift(group);
@@ -433,18 +434,19 @@ public final class CloudWorker<R> implements AutoCloseable {
         }
         candidates.sort(PRIORITY);
         int dueCount = candidates.size();
-        int take = jobsPerCall(live, free, dueCount);
-        List<Job> chosen = new ArrayList<>(take);
-        plan.clear();
-        for (int i = 0; i < dueCount; i++) {
-            (i < take ? chosen : plan).add(candidates.get(i).job());
-        }
         mapPlan.clear();
         mapCandidates.sort(Comparator.comparing((MapCandidate c) -> !c.unmapped())
                 .thenComparing(Comparator.comparingDouble(MapCandidate::lateness).reversed())
                 .thenComparingDouble(MapCandidate::distance));
         mapPlan.addAll(mapCandidates);
         mapStep(source, v, ground);
+        // Captures just queued MAP work against the same 64 slots. Count it before reserving mesh jobs.
+        int take = jobsPerCall(live, CAPACITY - outstanding(), dueCount);
+        List<Job> chosen = new ArrayList<>(take);
+        plan.clear();
+        for (int i = 0; i < dueCount; i++) {
+            (i < take ? chosen : plan).add(candidates.get(i).job());
+        }
         SceneSnapshot snapshot = submit(source, v, ground, cells, chosen);
         deferred += dueCount - take;
         lastCells = cells;
@@ -461,10 +463,14 @@ public final class CloudWorker<R> implements AutoCloseable {
      * Between cycles (render thread, every frame is fine): when the worker has room for at least
      * {@link #TOP_UP_MIN_FREE} jobs, or for everything left, hands it the next due objects the last cycle had to defer,
      * in priority order, on a new snapshot of just their tiles. So the worker's throughput, not the cycle rate, limits how
-     * much is rebuilt. Returns the number submitted. Calls the source only when it submits.
+     * much is rebuilt. Returns the number submitted. Also notices the first packet after an empty cycle.
      */
     public int topUp(CloudSource source, SceneSnapshot.View view, GroundSnapshot ground) {
         if (closed || source == null) {
+            return 0;
+        }
+        if (!cycleHasSource) {
+            if (source.ready()) requestCycle();
             return 0;
         }
         if ((!mapPlan.isEmpty() || band != null) && source.sourceId() == lastSourceId && source.ready()) {
@@ -833,6 +839,7 @@ public final class CloudWorker<R> implements AutoCloseable {
             if (done.failed()) {
                 continue;
             }
+            s.delivered = true;
             completed++;
             delivered++;
             @SuppressWarnings("unchecked")
@@ -1102,6 +1109,26 @@ public final class CloudWorker<R> implements AutoCloseable {
     public long lastBuilt(long key) {
         Schedule s = schedule.get(key);
         return s == null ? NEVER : s.lastBuilt;
+    }
+
+    /**
+     * A pending style must receive a successful build (possibly empty) for every planned tile and storm.
+     * A fresh map usually has to wait for the next 20-tick cycle before it can be meshed. Once the capture
+     * queue has drained, request that cycle even if the player paused in Video Settings.
+     */
+    public boolean readyForHandover(long[] visible) {
+        if (closed || !cycleHasSource || lastCycleTick == NEVER || visible == null) return false;
+        for (long key : visible) {
+            Schedule s = schedule.get(key);
+            if (s == null || !s.delivered) {
+                if (s != null && s.lastBuilt == NEVER && !isStormKey(key) && mesher.tileMapped(key)
+                        && mapPlan.isEmpty() && band == null && plan.isEmpty() && outstanding() == 0) {
+                    requestCycle();
+                }
+                return false;
+            }
+        }
+        return true;
     }
 
     /** MAP jobs submitted, finished and drained; captures taken, their column nodes, total and slowest time (ms). */

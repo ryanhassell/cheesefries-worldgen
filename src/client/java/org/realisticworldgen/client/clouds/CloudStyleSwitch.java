@@ -26,8 +26,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  *
  * <p><b>Switching without a restart</b> (3.4). When the wanted style changes, the new backend is created at once (that is
  * where its pipelines are compiled) and becomes {@link #pending()}: it is prepared every frame so its worker meshes the
- * near tiles first, while the old one keeps drawing. It takes over when it reports every tile within 2.2 km
- * ({@link Backends#nearReady}) or {@link #HANDOVER_MILLIS} have passed, whichever is first; then the old one is closed.
+ * near tiles first, while the old one keeps drawing. It takes over only after its first uploads
+ * ({@link Backends#nearReady}). A stalled replacement is retired, leaving the current sky in place.
  * With nothing drawing yet (a world join, or after a teardown) the new backend is active at once.
  *
  * <p><b>Teardown.</b> Leaving a planet level, or a change of the {@code context} (the level, or the cloud source's id),
@@ -39,8 +39,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * @param <B> the backend type
  */
 public final class CloudStyleSwitch<B> {
-    /** The longest the old backend keeps drawing after a switch (3.4: "or 2 s have passed"). */
+    /** Target delay for a style change. Passing it is diagnostic only, never a reason to draw an empty sky. */
     public static final long HANDOVER_MILLIS = 2000;
+    /** Stop running two backends if the replacement still has no complete view after ten seconds. */
+    public static final long WARMUP_LIMIT_MILLIS = 10_000;
+    private static final String STALLED_REASON = "the cloud worker did not finish in time";
 
     /** The graphics card class that decides where style C falls (2.4, 2.5). */
     public enum Device {
@@ -77,7 +80,7 @@ public final class CloudStyleSwitch<B> {
         /** Creates the backend of a style, compiling its pipelines now (render thread, no pass open). */
         Created<B> create(CloudStyle style);
 
-        /** Whether the backend has every tile within 2.2 km (the switch hand-over). */
+        /** Whether the hidden backend can take over on the next frame. */
         boolean nearReady(B backend);
 
         /** Non-null when the backend gives up for the session (over budget after its own step-down), with the reason. */
@@ -118,6 +121,7 @@ public final class CloudStyleSwitch<B> {
     private final List<Failure> unreported = new ArrayList<>();
     private B active, pending;
     private CloudStyle activeStyle, pendingStyle;
+    private CloudStyle stalled;
     private long pendingSince;
     private long context;
     private boolean haveContext, tornDown;
@@ -180,6 +184,7 @@ public final class CloudStyleSwitch<B> {
     public void update(Inputs in) {
         closeBroken();
         for (CloudStyle s; (s = retries.poll()) != null; ) {
+            if (s == stalled) stalled = null;
             if (failures.remove(s) != null) {
                 backends.retried(s);
             }
@@ -221,6 +226,11 @@ public final class CloudStyleSwitch<B> {
         CloudStyle target = null;
         for (int attempt = 0; attempt < 4; attempt++) {
             target = target(in);
+            if (target != stalled || active == null) stalled = null;
+            if (stalled != null) {
+                target = activeStyle;
+                break;
+            }
             if (target == null) {
                 closePending();
                 if (active != null) {
@@ -235,11 +245,17 @@ public final class CloudStyleSwitch<B> {
                 break;
             }
             if (target == pendingStyle) {
-                if (nearReady(pending) || in.nowMillis() - pendingSince >= HANDOVER_MILLIS) {
-                    if (!nearReady(pending)) {
-                        timedOut++;
-                    }
+                long elapsed = in.nowMillis() - pendingSince;
+                // A failed active renderer leaves nothing to preserve. Treat its replacement like a fresh join.
+                if (active == null || nearReady(pending)) {
+                    if (elapsed >= HANDOVER_MILLIS) timedOut++;
                     swap(in.nowMillis());
+                } else if (elapsed >= WARMUP_LIMIT_MILLIS) {
+                    timedOut++;
+                    stalled = pendingStyle;
+                    failedNow.add(new Failure(stalled, STALLED_REASON));
+                    closePending();
+                    target = activeStyle;
                 }
                 break;
             }
@@ -356,7 +372,7 @@ public final class CloudStyleSwitch<B> {
         return teardowns;
     }
 
-    /** Hand-overs that took the 2 s cap instead of the near ring. */
+    /** Hand-overs that took at least two seconds or stalled. */
     public long timedOut() {
         return timedOut;
     }
@@ -379,6 +395,9 @@ public final class CloudStyleSwitch<B> {
     }
 
     private Status statusFor(Inputs in, CloudStyle target) {
+        if (stalled != null && target != null) {
+            return new Status(in.chosen(), target, Reason.FALLBACK, STALLED_REASON);
+        }
         if (in.fast()) {
             return new Status(in.chosen(), CloudStyle.VANILLA_EVOLVED, Reason.FAST_CLOUDS, "");
         }
@@ -408,6 +427,7 @@ public final class CloudStyleSwitch<B> {
     }
 
     private void teardown() {
+        stalled = null;
         boolean any = active != null || pending != null;
         closePending();
         if (active != null) {

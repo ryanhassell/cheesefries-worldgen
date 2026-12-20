@@ -140,7 +140,7 @@ public final class StyleCBackend implements CloudBackend {
     private GpuQueryPool timestamps;
     private boolean timestampsBroken;
     private int sampleIndex;
-    private final boolean[] slotWritten = new boolean[TIMESTAMP_SLOTS];
+    private final StyleCBudget.Tier[] slotTier = new StyleCBudget.Tier[TIMESTAMP_SLOTS];
 
     public StyleCBackend(StyleABackend.Environment environment) {
         this(environment, CloudWorker.sharedExecutor(), CloudStyleRouter::frameValues, weakDevice());
@@ -202,6 +202,8 @@ public final class StyleCBackend implements CloudBackend {
         }
         haveSource = true;
         sourceId = id;
+        // Never start packing a blank field while waiting for the first weather window.
+        if (!source.ready()) return null;
         budget.detail(environment.detail());
         requestNoise();
         double camX = frame.cameraX();
@@ -229,7 +231,7 @@ public final class StyleCBackend implements CloudBackend {
             startCapture(source, frame);
         }
         advanceCapture(frame.gameTime());
-        if (pack == null || !source.ready()) {
+        if (pack == null) {
             return null;
         }
         CloudFrameValues values = frameValues.get();
@@ -505,7 +507,8 @@ public final class StyleCBackend implements CloudBackend {
         }
         if (timed) {
             writeTimestamp(encoder, slot * 2 + 1);
-            slotWritten[slot] = !timestampsBroken;
+            // Reading the previous result may already have changed the budget. This draw still used its original plan.
+            slotTier[slot] = timestampsBroken ? null : p.tier();
             sampleIndex++;
         }
         marched = true;
@@ -545,7 +548,8 @@ public final class StyleCBackend implements CloudBackend {
 
     /** Reads the slot written {@value #TIMESTAMP_SLOTS} samples ago and feeds the budget. */
     private void readTimestamp(int slot) {
-        if (timestamps == null || timestampsBroken || !slotWritten[slot]) {
+        StyleCBudget.Tier measured = slotTier[slot];
+        if (timestamps == null || timestampsBroken || measured == null) {
             return;
         }
         try {
@@ -554,16 +558,15 @@ public final class StyleCBackend implements CloudBackend {
             if (start.isPresent() && end.isPresent() && end.getAsLong() >= start.getAsLong()) {
                 double period = RenderSystem.getDevice().getDeviceInfo().timestampPeriod();
                 double ms = (end.getAsLong() - start.getAsLong()) * (period > 0 ? period : 1) / 1e6;
-                StyleCBudget.Tier before = budget.tier();
-                if (budget.sample(ms, System.nanoTime() / 1_000_000L)) {
+                if (budget.sample(measured, ms, System.nanoTime() / 1_000_000L)) {
                     RealisticWorldgen.LOGGER.info("Cloud style C: march median {} ms over budget at {} {}; now {} {}",
-                            fmt(budget.lastMedianMs()), before.resolution(),
-                            before.noiseMode() == SoftMarchReference.NOISE_ATLAS ? "atlas" : "reference",
+                            fmt(budget.lastMedianMs()), measured.resolution(),
+                            measured.noiseMode() == SoftMarchReference.NOISE_ATLAS ? "atlas" : "reference",
                             budget.tier().resolution(),
                             budget.tier().noiseMode() == SoftMarchReference.NOISE_ATLAS ? "atlas" : "reference");
                 }
             }
-            slotWritten[slot] = false;
+            slotTier[slot] = null;
         } catch (RuntimeException e) {
             timestampsBroken = true;
             budget.timestampsUnsupported();
@@ -696,14 +699,11 @@ public final class StyleCBackend implements CloudBackend {
 
     // ----------------------------------------------------------------------------------------- the router ---
 
-    /** Ready to take over in a style switch once the first window is on the GPU (or there is nothing to wait for). */
+    /** Ready to take over in a style switch once the first weather window is on the GPU. */
     @Override
     public boolean nearReady() {
         CloudSource source = environment.source();
-        if (source == null || !source.ready()) {
-            return true;
-        }
-        return pack != null && packUploaded;
+        return source != null && source.ready() && pack != null && packUploaded;
     }
 
     @Override

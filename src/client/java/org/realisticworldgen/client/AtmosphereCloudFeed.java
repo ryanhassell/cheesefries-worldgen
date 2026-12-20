@@ -108,6 +108,11 @@ final class AtmosphereCloudFeed implements AtmosphereCloudSource.Feed {
     }
 
     @Override
+    public WeatherFrame nearWindowIdentity() {
+        return AtmosphereView.newest();
+    }
+
+    @Override
     public boolean nearExtent(double[] out) {
         WeatherFrame f = AtmosphereView.newest();
         if (f == null || f.cellsX() <= 0 || f.cellsZ() <= 0) {

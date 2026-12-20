@@ -65,7 +65,12 @@ public final class AtmosphereCloudSource implements CloudSource {
             return false;
         }
 
-        /** The near window's block rectangle {@code x0, z0, x1, z1} and the grid cell width into {@code out[0..4]}; false when none is held. */
+        /** A stable identity while the near window is unchanged. Null means its extent needs checking on each read. */
+        default Object nearWindowIdentity() {
+            return null;
+        }
+
+        /** The near window's outer cell edges {@code x0, z0, x1, z1} and the grid cell width into {@code out[0..4]}; false when none is held. */
         boolean nearExtent(double[] out);
     }
 
@@ -110,7 +115,8 @@ public final class AtmosphereCloudSource implements CloudSource {
     private final List<CellView> cellBuf = new ArrayList<>();
     private final Map<Long, Node> nodes = new HashMap<>();
     private long samples, farReads, nodesFor = Long.MIN_VALUE;
-    /** What the feed said at {@link #cacheTick}: the live view answers drift, id and extent the same all through a tick. */
+    /** A replacement window can arrive without the weather clock advancing. */
+    private Object cacheWindow;
     private double cacheTick = Double.NaN, cacheDx, cacheDz;
     private long cacheId;
     private boolean cacheHaveNear;
@@ -233,16 +239,20 @@ public final class AtmosphereCloudSource implements CloudSource {
         return true;
     }
 
-    /** Refreshes the per-tick cache when the feed's tick moved; a column costs the sampler, not four view lookups. */
+    /** Read drift and geometry once per weather tick or new window. */
     private void refresh() {
         double t = feed.tick();
-        if (t != cacheTick) {
+        Object window = feed.nearWindowIdentity();
+        if (t != cacheTick || window != cacheWindow) {
             cacheTick = t;
+            cacheWindow = window;
             cacheDx = feed.driftX();
             cacheDz = feed.driftZ();
             cacheId = feed.sourceId();
             cacheHaveNear = feed.nearExtent(ext);
             cacheWrapped = feed.wrapSides(wrapBuf);
+        } else if (window == null) {
+            cacheHaveNear = feed.nearExtent(ext);
         }
     }
 
@@ -252,21 +262,11 @@ public final class AtmosphereCloudSource implements CloudSource {
         if (!feed.ready() || !Double.isFinite(x) || !Double.isFinite(z)) {
             return;
         }
-        refresh();
-        boolean haveNear = cacheHaveNear;
-        double t = haveNear ? nearWeight(x, z) : 1;
-        boolean haveFar = false;
-        if (t < 1) {
-            farReads++;
-            haveFar = feed.farAt(x, z, far);
-            if (!haveFar) {
-                t = 1;
-            }
-        }
+        double t = sampleWindow(x, z);
         if (t > 0) {
             fillNear(x, z, groundY, nearStack);
         }
-        if (haveFar && t < 1) {
+        if (t < 1) {
             fillFar(groundY, farStack);
         }
         if (t >= 1) {
@@ -278,10 +278,21 @@ public final class AtmosphereCloudSource implements CloudSource {
         }
     }
 
-    /** The weight 0 to 1 of the near window at (x, z): 0 on and outside its edge, 1 two cells inside it. */
+    /** Fetches the far column only in the overlap or beyond it. Without it, both clouds and rain use the near sample. */
+    private double sampleWindow(double x, double z) {
+        refresh();
+        double t = cacheHaveNear ? nearWeight(x, z) : 1;
+        if (t < 1) {
+            farReads++;
+            if (!feed.farAt(x, z, far)) return 1;
+        }
+        return t;
+    }
+
+    /** Blend over two cells, finishing at the last sample centre where bilinear support ends. */
     private double nearWeight(double x, double z) {
         double cw = ext[4];
-        double d = Math.min(Math.min(x - ext[0], ext[2] - x), Math.min(z - ext[1], ext[3] - z));
+        double d = Math.min(Math.min(x - ext[0], ext[2] - x), Math.min(z - ext[1], ext[3] - z)) - 0.5 * cw;
         if (!(d > 0) || !(cw > 0)) {
             return 0;
         }
@@ -335,9 +346,9 @@ public final class AtmosphereCloudSource implements CloudSource {
         double high = unit(far[1]);
         double mid = unit(far[2]);
         double lcl = Math.max(0, finiteOr(far[4], 0));
-        double hMean = finiteOr(far[5], groundY);
-        // The drawn base of CloudGeometry (lifted, LCL at the visual scale) and never under CLEARANCE over the ground.
-        double base = Math.max(hMean + CloudGeometry.baseDepth(lcl), groundY + CloudGeometry.CLEARANCE);
+        double hMean = finiteOr(far[5], finiteOr(groundY, CloudGeometry.SEA_Y));
+        // Beyond loaded chunks the heightmap returns NaN. Use the packet's mean terrain for clearance there.
+        double base = Math.max(hMean + CloudGeometry.baseDepth(lcl), finiteOr(groundY, hMean) + CloudGeometry.CLEARANCE);
         if (low > 0) {
             out.lowType = low >= FAR_DECK_COVER ? LayerStack.STRATOCUMULUS : LayerStack.CUMULUS;
             out.lowBaseY = (float) base;
@@ -557,9 +568,7 @@ public final class AtmosphereCloudSource implements CloudSource {
         if (!feed.ready() || !Double.isFinite(x) || !Double.isFinite(z)) {
             return 0f;
         }
-        refresh();
-        boolean haveNear = cacheHaveNear;
-        double t = haveNear ? nearWeight(x, z) : 1;
+        double t = sampleWindow(x, z);
         double rain = 0;
         if (t > 0) {
             samples++;
@@ -568,10 +577,7 @@ public final class AtmosphereCloudSource implements CloudSource {
             }
         }
         if (t < 1) {
-            farReads++;
-            if (feed.farAt(x, z, far)) {
-                rain += (1 - t) * (1 - Math.exp(-Math.max(0, finiteOr(far[3], 0)) / CloudGeometry.P0));
-            }
+            rain += (1 - t) * (1 - Math.exp(-Math.max(0, finiteOr(far[3], 0)) / CloudGeometry.P0));
         }
         return (float) unit(rain);
     }

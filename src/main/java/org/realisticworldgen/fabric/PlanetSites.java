@@ -295,11 +295,6 @@ public final class PlanetSites {
         register(new Kind("mercury_caves","mercury caves","realistic_worldgen:mercury_caves",Ground.CAVE,sites(m->m.mercuryCaves().chambers(),(m,c)->new double[]{c.x,c.z},
                 PlanetSites::mercurySite,0,
                 m->"it has no cinnabar province with a fault gallery buried deep enough ("+m.mercuryCaves().census()+")")));
-        // BD-13 (BEAR-DENS 7.1). The bear dens have no biome of their own (a den is a dug hollow in whatever the hill is made of), so the kind
-        // carries none and `/planet locate bear_dens` is the way in; `/planet locate cave bear_den` answers from the census type. Both read the dens
-        // WITHOUT building them (bearDensIfBuilt): the siting takes minutes on a big planet and a command must never wait for it.
-        register(new Kind("bear_dens","bear dens",null,Ground.CAVE,sites(PlanetSites::bearDenList,(m,d)->new double[]{d.mouthX+.5,d.mouthZ+.5},
-                PlanetSites::bearDenSite,0,PlanetSites::bearDenAbsence)));
         register(new Kind("lava_tubes","lava tubes","realistic_worldgen:lava_tubes",Ground.CAVE,sites(m->m.lavaTubes().networks(),(m,n)->new double[]{n.x,n.z},
                 PlanetSites::lavaSite,LAVA_REACH,
                 m->funnel(m.lavaTubes().siting(),m.lavaTubes().networks().size(),new int[]{2,3,4},
@@ -1468,60 +1463,6 @@ public final class PlanetSites {
                     "%.0f m chamber over %s heat; retained internal route",c.length,c.source.name().toLowerCase(Locale.ROOT))));
         }
         return List.of();
-    }
-    /** The dens the planet has sited, or none while the siting is still running (never builds it, 3.4 rule 3). */
-    static List<BearDens.Den> bearDenList(PlanetModel m) {
-        var dens=m.bearDensIfBuilt();
-        return dens==null?List.of():dens.dens();
-    }
-    /** The standing place of a den: the cell the mouth opens on, with its size and the length of its passage. */
-    static List<Site> bearDenSite(PlanetModel m,BearDens.Den d) {
-        int[] at=d.mouthStand();
-        return List.of(new Site(at[0],at[1],at[2],String.format(Locale.ROOT,"%s den, %.0f m of passage; the mouth faces downhill, the living chamber lies %.0f m in",
-                d.size.name().toLowerCase(Locale.ROOT),d.pathLength,d.bedPathDistance)));
-    }
-    static final String BEAR_DENS_SITING="its bear dens are still being sited (the siting runs once, in the background; ask again in a minute)";
-    /** What each turn-away of the siting means to a player, in the words of the card ("no forested cold hillside", "no slope", "no cover"). */
-    static String bearDenReason(BearDens.Reject r) {
-        return switch(r) {
-            case OCEAN->"no dry ground";
-            case WATER->"no hillside clear of water";
-            case DRY->"no forested hillside wet enough";
-            case COLD->"no forested hillside warm enough to forage";
-            case WARM->"no forested cold hillside";
-            case SEASONLESS->"no winter to sleep through";
-            case FLAT->"no slope to dig into";
-            case STEEP->"no slope gentle enough to dig into";
-            case ICE->"no ice-free ground";
-            case VOLCANIC->"no ground clear of volcanoes";
-            case RIVER_LOW->"no hillside standing over its river";
-            case LOW->"no hillside high enough over the sea";
-            case COVER->"no cover over the slope";
-            case CAVE->"no hillside clear of other caves";
-            case FOOTPRINT->"no room for a den's footprint";
-            case LAYOUT->"no hillside a den's passage fits";
-            case SHORT->"no hillside that holds a long enough passage";
-            case ZONES->"no hillside deep enough for the deep zones";
-            case SPACING->"no hillside clear of another den";
-            case CHANCE->"no hillside that drew a den";
-        };
-    }
-    /** Why a planet holds no bear den, from the siting's own census: the still-running siting, no ground at all, or the most common turn-aways. */
-    static String bearDenAbsence(PlanetModel m) {return bearDenAbsence(m.bearDensIfBuilt());}
-    static String bearDenAbsence(BearDens dens) {
-        if(dens==null) return BEAR_DENS_SITING;
-        if(!dens.dens().isEmpty()) return null;
-        return bearDenAbsence(dens.candidateNodes(),dens.rejected(),dens.census());
-    }
-    /** The funnel on its numbers alone (the lattice nodes scored, the turn-aways by reason, the census line), so a test can hand it any counts. */
-    static String bearDenAbsence(int candidates,Map<BearDens.Reject,Integer> rejected,String census) {
-        if(candidates==0) return "it has no land inside its playable layout to site a den on";
-        var top=rejected.entrySet().stream().filter(e->e.getValue()>0)
-                .sorted(Map.Entry.<BearDens.Reject,Integer>comparingByValue().reversed().thenComparing(e->e.getKey().ordinal()))
-                .limit(2).toList();
-        if(top.isEmpty()) return "its siting census reads: "+census;
-        return "every hillside it tried was turned away, most often as "+String.join(" or ",
-                top.stream().map(e->bearDenReason(e.getKey())+" ("+e.getValue()+")").toList());
     }
     /** A block of the fault gallery's own air, over a solid floor (never over the mercury pools), at the middle of a fracture. */
     static List<Site> mercurySite(PlanetModel m,MercuryCaves.Chamber c) {

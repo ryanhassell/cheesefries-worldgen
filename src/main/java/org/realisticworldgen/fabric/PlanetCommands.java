@@ -385,9 +385,11 @@ public final class PlanetCommands {
         for(var kind:PlanetSites.kinds()) if(kind.id().startsWith(PlanetSites.RIVER_TYPE))
             riverType.then(Commands.literal(kind.id().substring(PlanetSites.RIVER_TYPE.length())).executes(context->nearest(context.getSource(),kind)));
         locate.then(riverType);
-        // The registry is the source of truth: a newly registered cave automatically becomes a command literal.
+        // The former planet locators only explain the migration. Neither one queries terrain.
+        locate.then(Commands.literal("bear_dens").executes(context->denStructureHelp(context.getSource())));
         var cave=Commands.literal("cave");
         for(var type:caveTypes()) cave.then(Commands.literal(type.tag).executes(context->nearestCave(context.getSource(),type)));
+        cave.then(Commands.literal("bear_den").executes(context->denStructureHelp(context.getSource())));
         cave.then(Commands.literal("blue_grotto").executes(context->nearestBlueGrotto(context.getSource())));
         locate.then(cave);
         locate.then(Commands.literal("near").executes(context->near(context.getSource(),NEAR_RADIUS))
@@ -405,8 +407,14 @@ public final class PlanetCommands {
                                 .executes(context->biome(context,IntegerArgumentType.getInteger(context,"radius"))))));
         return locate;
     }
+    private static int denStructureHelp(CommandSourceStack source) {
+        source.sendFailure(Component.literal("With Cheesefries' Mobs installed, use /locate structure realistic_worldgen:bear_den"));
+        return 0;
+    }
+    // Older Core versions still advertise the former terminal cave in their census.
+    private static boolean planetCave(CaveRegistry.Type type) {return !"bear_den".equals(type.tag);}
     static List<CaveRegistry.Type> caveTypes() {
-        return Arrays.stream(CaveRegistry.Type.values()).filter(CaveRegistry.Type::census)
+        return Arrays.stream(CaveRegistry.Type.values()).filter(CaveRegistry.Type::census).filter(PlanetCommands::planetCave)
                 .sorted(Comparator.comparing(t->t.tag)).toList();
     }
     /** Every biome this dimension's source can hand out, for tab completion. */
@@ -537,11 +545,6 @@ public final class PlanetCommands {
         var origin=source.getPosition();
         boolean accepted=submit(source,()->{
             try {
-                // The bear dens are sited lazily on a warm thread and take minutes on a big planet: answer, never build (BEAR-DENS 3.4, rule 3).
-                if(type==CaveRegistry.Type.BEAR_DEN&&generator.model().bearDensIfBuilt()==null) {
-                    reply(source,Component.literal("Bear dens are still being sited; try again in a minute."),true);
-                    return;
-                }
                 var hit=findCave(generator.model(),type,origin.x,origin.z,CAVE_CHUNK_LIMIT);
                 if(hit==null) {
                     String scope=type==CaveRegistry.Type.INTERLEVEL_AVEN?" within the nearest "+RIVER_TILE_LIMIT+" shaft owner tiles"
@@ -622,6 +625,7 @@ public final class PlanetCommands {
     /** Finds a real hollow cell, preferring a usable mouth. Block inspection is capped; river caverns additionally use
      * an origin-centred owner-tile window so this command never constructs their planet-wide census. */
     static CaveHit findCave(org.realisticworldgen.planet.PlanetModel model,CaveRegistry.Type type,double originX,double originZ,int limit) {
+        if(!planetCave(type)) return null;
         var system=CaveRegistry.of(model).system(type);
         if(system==null||!system.measurable()||limit<=0) return null;
         // A blowhole is vertical: locate a supported exterior rim, never the unsupported shaft bottom.

@@ -212,8 +212,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         BlueGrottos.of(model);
         runtime=new Runtime(model,delegate,settings,state,materials,new NoiseExtent(model,config.seaLevel()),
                 createFluidPicker(settings));
-        // BD-11 (BEAR-DENS 3.4, rule 1): site the bear dens on one daemon thread now that the model is ready, so the worldgen workers rarely wait on it.
-        model.startBearDenWarm();
         var structureState=super.createState(structures,state,seed);
         LoadingProgress.strongholds(progress,structureState);
         return structureState;
@@ -233,7 +231,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     public PlanetChunkGenerator withConfig(PlanetConfig replacement) {return new PlanetChunkGenerator(replacement,planetBiomes.unboundCopy(),baseSettings,subBiomes,rockStrata,glowCaveDetails,noises,functions);}
     /** As NoiseBasedChunkGenerator decorates its biomes: old-chunk blending, then below-zero retrogeneration. */
     @Override protected BiomeResolver decorateBiomeResolver(Blender blender,ChunkAccess chunk,BiomeResolver resolver) {
-        return PlanetBiomeSource.asWorker(BelowZeroRetrogen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk));
+        return BelowZeroRetrogen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk);
     }
     /** 26.3 (R267) made the noise fill, the surface and the carvers one chunk status, TERRAIN, and one generator call.
      *  NoiseBasedChunkGenerator runs the three back to back inside one noise chunk; the planet runs the same three steps in
@@ -751,44 +749,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public BlockState get(int x,int y,int z){return chunk.getBlockState(pos.set(x,y,z));}
             @Override public void set(int x,int y,int z,BlockState state){chunk.setBlockState(pos.set(x,y,z),state);}
         });
-    }
-    /** BD-11 (BEAR-DENS 3.4). Carves the bear dens reaching the chunk, LAST among the underground writers: it defers to every other cave system's cells and to
-     *  every liquid ({@link BearDenBlocks}). THIN: it builds a chunk store and calls the one static the tests and the picture tool call too. The dens are
-     *  terminal (not in the carve switch): the gate is {@code reaches(BEAR_DEN)}, which may wait for the siting build on this worker (deterministic: a chunk never
-     *  skips its den because the build is unfinished). The ground is the model's top, never a {@code _WG} heightmap. */
-    private void carveBearDens(ChunkAccess chunk) {
-        var r=ready();
-        int cx=chunk.getPos().x(),cz=chunk.getPos().z(),minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        if(!reaches(CaveRegistry.Type.BEAR_DEN,minX,minZ)) return;
-        var registry=CaveRegistry.of(r.model);
-        var owner=BearDenBlocks.ownersIn(registry,minX,minZ);
-        var rock=hostRock(r);
-        int sea=r.model.config.seaLevel();
-        var pos=new BlockPos.MutableBlockPos();
-        var store=new BearDenBlocks.Store() {
-            @Override public BlockState get(int x,int y,int z){return chunk.getBlockState(pos.set(x,y,z));}
-            @Override public void set(int x,int y,int z,BlockState state){chunk.setBlockState(pos.set(x,y,z),state);}
-            @Override public int surface(int x,int z){return r.model.column(x,z).top(sea);}
-            @Override public BlockState host(int x,int y,int z){return rock.at(x,y,z);}
-            @Override public boolean owned(int x,int y,int z){return owner.owns(x,y,z);}
-            @Override public void brushable(int x,int y,int z,long seed,net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> table){
-                Brushables.seed(chunk,new BlockPos(x,y,z),table,seed);
-            }
-        };
-        var dens=r.model.bearDens();
-        BearDenBlocks.carve(store,dens,cx,cz);
-        // BD-12. The dressing, on the same store, right after the carve: it finds trunks from the blocks, never from a _WG heightmap.
-        BearDenBlocks.dress(store,dens,cx,cz);
-    }
-    private interface DenRock { BlockState at(int x,int y,int z); }
-    private DenRock hostRock(Runtime r) {
-        return new DenRock() {
-            int x=Integer.MIN_VALUE,z;Lithology.Profile profile;Geology.Province province;Deposits.MarbleColumn marble;
-            @Override public BlockState at(int bx,int y,int bz) {
-                if(bx!=x||bz!=z) {x=bx;z=bz;profile=r.model.lithology.profile(bx,bz);province=rockStrata?r.model.geology.at(bx,bz):null;marble=Deposits.of(r.model).marbleColumn(bx,bz);}
-                return r.materials.lithology(profile.at(y),province,rockStrata&&RockFamily.expandedBed(profile,y),marble,r.model.seed,bx,y,bz);
-            }
-        };
     }
     /** R213. Lays the salt caves into the chunk ({@link SaltCaveBlocks#carve}) from each cave's precomputed codes: its air and brine;
      *  round it, the bedded salt laid over whatever the world had, a noise cave's air left open; the floor's crust, the pools' rims,
@@ -2647,7 +2607,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     for(int y=Math.max(getMinY()+6,floor-6);y<=Math.min(topY(),floor+ventRocks.length);y++) shield.set(x,y,z);
             }
         }
-        var resolver=PlanetBiomeSource.asWorker(biomeSource.createUncachedResolver(r.random));
+        var resolver=biomeSource.createUncachedResolver(r.random);
         var random=new WorldgenRandom(new LegacyRandomSource(RandomSupport.generateUniqueSeed()));
         var pos=chunk.getPos();
         var context=new WorldGenerationContext(this,chunk.getHeightAccessorForGeneration());
@@ -2823,8 +2783,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // Final underground mutation, after vanilla features and every authored cave settle. Its complete chunk slice is
         // preflighted against the blocks now present, so no later repair can puncture an enclosed mercury basin.
         if(planetBiomes.hasMercuryCaves()) carveMercuryCaves(chunk);
-        // BD-11. The bear dens, after mercury and before the snow is tagged: dug into the finished hillside, deferring to every cave above.
-        carveBearDens(chunk);
         ownGeneratedSurfaceSnow(chunk);
         }
     }
@@ -3372,16 +3330,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                                            net.minecraft.resources.ResourceKey<Level> level) {
         super.createStructures(access,state,structures,chunk,templates,level);PlanetSeams.discardStructuresAcrossSeams(config,chunk);
     }
-    /** The delegate's mob placement, then the bear dens' families (BD-11, BEAR-DENS 5.4a): only the chunk holding a den's bed head places it, once, as real
-     *  persistent bears through the vanilla structure-mob path. Skipped where the delegate's settings disable mob generation. The dens are read through
-     *  {@code bearDens()}, which may wait for the siting on this worker, never on the server thread. */
     @Override public void spawnOriginalMobs(WorldGenRegion region) {
-        var r=ready();
-        r.delegate.spawnOriginalMobs(region);
-        if(!SupplementalSpawns.custom()||r.settings.disableMobGeneration()) return;
-        var c=region.getCenter();
-        if(!reaches(CaveRegistry.Type.BEAR_DEN,c.getMinBlockX(),c.getMinBlockZ())) return;
-        AnimalHabitats.current().placeBears(region,r.model);
+        ready().delegate.spawnOriginalMobs(region);
     }
     // These describe the planet's own column, not the vanilla settings it borrows its router from. Reading
     // them off baseSettings would report 384 while the generator actually builds WORLD_HEIGHT, and every

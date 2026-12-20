@@ -131,6 +131,14 @@ public final class AtmosphereView {
 
     // ---- the tick ----
 
+    /** Vanilla confirmed this game time, even if the local prediction matched it exactly. */
+    public static void serverTime(ClientLevel level, long game) {
+        ClientAtmosphereGuard.run("AtmosphereView.serverTime", () -> {
+            checkDimension(level);
+            HEALTH.observe(game);
+        });
+    }
+
     /** Once per client level tick. */
     public static void tick(ClientLevel level) {
         var player = Minecraft.getInstance().player;
@@ -147,7 +155,6 @@ public final class AtmosphereView {
         AtmosphereTimeline.Probe feet = new AtmosphereTimeline.Probe(fx, player.getY(), fz,
                 fx == cx && fz == cz ? ground : groundAt(level, fx, fz));
         long game = level.getGameTime();
-        HEALTH.observe(game);
         double f = HEALTH.factor(game);
         fade = f;
         var state = AtmosphereHealthFade.apply(TIMELINE.advance(game, camera, feet), f);

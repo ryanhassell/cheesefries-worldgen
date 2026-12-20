@@ -45,6 +45,10 @@ public final class PlanetSites {
         }
         /** A command knows which biome actually wins overlaps. Standalone model queries still check physical eligibility. */
         Query checking(Kind kind,net.minecraft.world.level.biome.BiomeSource source) {
+            if(kind.search() instanceof MoorDeltaLocator habitat) {
+                var id=net.minecraft.resources.Identifier.parse(kind.biome());
+                return new Query(model,x,z,radius,limit,deadline,habitat.claim(this,source,id));
+            }
             if(kind.biome()==null||!(source instanceof PlanetBiomeSource planet)) return this;
             var biome=net.minecraft.resources.Identifier.parse(kind.biome());
             return new Query(model,x,z,radius,limit,deadline,(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome));
@@ -53,7 +57,7 @@ public final class PlanetSites {
         boolean matches(int bx,int by,int bz) {
             // Reject before selecting one landing for this feature. Otherwise rank can discard its only
             // result even when a second landing in the same feature lies inside the requested radius.
-            return !expired()&&distance(bx+.5,bz+.5)<=radius&&(claim==null||claim.at(bx>>2,by>>2,bz>>2));
+            return !expired()&&distance(bx+.5,bz+.5)<=radius&&(claim==null||claim.atBlock(bx,by,bz));
         }
         /** The planet's copy of a point nearest the origin: a wrapped planet repeats, and the answer is the nearest repeat. */
         double[] image(double px,double pz) {
@@ -66,7 +70,10 @@ public final class PlanetSites {
     @FunctionalInterface public interface Search {Result find(Query query);}
     /** PlanetBiomeSource reads a four-block biome cell at its centre, including on negative axes. */
     static int centre(int block) {return (block&~3)+2;}
-    @FunctionalInterface public interface Claim {boolean at(int quartX,int quartY,int quartZ);}
+    @FunctionalInterface public interface Claim {
+        boolean at(int quartX,int quartY,int quartZ);
+        default boolean atBlock(int x,int y,int z) {return at(x>>2,y>>2,z>>2);}
+    }
     @FunctionalInterface interface CheckedProbe<T> {List<Site> probe(Query query,T item);}
     /** A locatable thing. `biome` is the one a player is sent to; `alsoBiomes` are the others the same search
      *  answers for, because a landform can be several biomes in one place -- a tepui is a summit, a wall and a
@@ -286,9 +293,11 @@ public final class PlanetSites {
         register(new Kind("gale_steppe","gale steppes","realistic_worldgen:gale_steppe",Ground.SURFACE,
                 cells(PlanetSites::galeGate,PlanetSites::galeProbe,
                 m->"it has no cool, treeless grass plain in the planet's strongest steady winds on low relief: "+GaleSteppe.of(m).census())));
-        // SB-0: five of the six surface biomes are registered but no rule claims them yet, so each kind honestly reports "no site" until its SB card lands (the gale steppe is real since SB-GS2, above).
+        register(new Kind("heather_moor","heather moor","realistic_worldgen:heather_moor",Ground.SURFACE,MoorDeltaLocator.MOOR));
+        register(new Kind("inland_delta","inland delta","realistic_worldgen:inland_delta",Ground.SURFACE,MoorDeltaLocator.DELTA));
+        // SB-0: the remaining three have no terrain claim.
         for(var six:new String[][]{{"dry_valleys","dry valleys","SB-DV1"},{"malpais","malpais","SB-MP1"},
-                {"inland_delta","inland deltas","SB-ID1"},{"heather_moor","heather moors","SB-HM1"},{"bubble_lakes","bubble lakes","SB-BL1"}})
+                {"bubble_lakes","bubble lakes","SB-BL1"}})
             register(new Kind(six[0],six[1],"realistic_worldgen:"+six[0],Ground.SURFACE,
                     cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet ("+six[2]+" lands the rule, then the claim)")));
         register(new Kind("mud_volcanoes","mud volcanoes","realistic_worldgen:mud_volcanoes",Ground.SURFACE,checkedSites(m->m.mudVolcanoes().fields(),(m,f)->new double[]{f.x(),f.z()},

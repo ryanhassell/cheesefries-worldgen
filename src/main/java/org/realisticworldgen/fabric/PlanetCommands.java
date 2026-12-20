@@ -462,7 +462,8 @@ public final class PlanetCommands {
                     beachReply(source,sand,query,result,shore,true);
                 } else if(!result.hits().isEmpty()) {
                     var hit=result.hits().getFirst();
-                    String prefix=result.complete()?"Nearest ":"Search incomplete. Found ";
+                    String prefix=!result.complete()?"Search incomplete. Found ":
+                            kind.search() instanceof MoorDeltaLocator?"Nearest sampled ":"Nearest ";
                     reply(source,Component.literal(prefix+kind.label()+" at ").append(hitText(hit,origin.x,origin.z,true)),false);
                 } else if(kind.biome()!=null&&result.sampledMiss()) {
                     reply(source,Component.literal("No matching "+kind.label()+" waypoint found at the sampled positions."),true);

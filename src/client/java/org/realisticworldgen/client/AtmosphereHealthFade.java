@@ -17,13 +17,10 @@ import java.util.List;
  * the ramp), or (b) no window or point packet has arrived for more than {@link #SILENCE_TICKS} ticks. A healthy packet after
  * a fade restores the view over {@link #RAMP_TICKS} ticks, the same smoothstep as the intro ramp, from the level it had.
  *
- * <p>Silence is measured in {@code ClientLevel} game time that the server has confirmed. The client advances its own game
- * time by one every client tick and only corrects it when a time-sync packet arrives, so a stalled server (a long chunk
- * generation, a debugger) does not stop the local count: counting raw client ticks would fade the sky of a server that is
- * merely slow. A tick on which the level time moved by exactly one is therefore local and uncredited; a tick on which it
- * moved by anything else is a server sync and credits the server's own elapsed time since the last sync (a stalled server
- * resuming credits the few ticks it really ran, not the thousands the client counted). An accepted atmosphere packet is proof that
- * the server is alive and clears the silence.
+ * <p>Only server time confirmations advance silence. A vanilla time packet can agree exactly with the client's
+ * predicted time, while a stalled server can leave that prediction running for thousands of ticks. The server
+ * game time carried by each accepted weather packet starts the next silence interval. Local game time still
+ * drives the recovery animation.
  *
  * <p>One factor, applied once: {@link AtmosphereView} multiplies every output it publishes by {@link #factor}; consumers
  * (the facade included) read the already faded values and never multiply again.
@@ -35,7 +32,6 @@ final class AtmosphereHealthFade {
     static final long SILENCE_TICKS = 1_200;
     static final double RAMP_TICKS = AtmosphereTimeline.INTRO_TICKS;
 
-    private long lastObserved = Long.MIN_VALUE;
     /** Server-confirmed ticks since the last atmosphere packet. */
     private long silentTicks;
     private long syncGame = Long.MIN_VALUE;
@@ -47,7 +43,7 @@ final class AtmosphereHealthFade {
 
     /** Forgets everything (disconnect, dimension change): the view is healthy again. */
     void reset() {
-        lastObserved = syncGame = recoverStart = Long.MIN_VALUE;
+        syncGame = recoverStart = Long.MIN_VALUE;
         silentTicks = 0;
         unhealthy = false;
         recoverFrom = 1;
@@ -57,44 +53,45 @@ final class AtmosphereHealthFade {
         long generation = timeline.generation();
         if (!timeline.tryOfferWindow(game, packet)) return;
         if (timeline.generation() != generation) reset();
-        onWindow(game);
+        onWindow(game, packet.clock().serverGameTime());
     }
 
     void acceptPoint(AtmosphereTimeline timeline, long game, WindowCodec.Point packet) {
         long generation = timeline.generation();
         if (!timeline.tryOfferPoint(game, packet)) return;
         if (timeline.generation() != generation) reset();
-        onPoint(game, packet.health(), packet.staleTicks());
+        onPoint(game, packet.clock().serverGameTime(), packet.health(), packet.staleTicks());
     }
 
     /** A window packet (carries no health): proof that the server is alive. */
-    void onWindow(long game) {
+    private void onWindow(long game, long serverGame) {
         double before = factor(game);
         boolean silent = silentTicks > SILENCE_TICKS;
-        touch(game);
+        touch(serverGame);
         if (silent && !unhealthy && before < 1) startRecovery(game, before);
     }
 
     /** A point packet: proof of life, and the server's health code with the ticks it has been stale. */
-    void onPoint(long game, int healthCode, int staleTicks) {
+    private void onPoint(long game, long serverGame, int healthCode, int staleTicks) {
         double before = factor(game);
         if (healthCode == PAUSED_UNTIL_RESTART_CODE || healthCode == FAILED_CODE) {
             unhealthy = true;
             unhealthyStale = Math.max(0, staleTicks);
             unhealthyGame = game;
             recoverStart = Long.MIN_VALUE;
-            touch(game);
+            touch(serverGame);
             return;
         }
         boolean restore = unhealthy || silentTicks > SILENCE_TICKS;
         unhealthy = false;
-        touch(game);
+        touch(serverGame);
         if (restore && before < 1) startRecovery(game, before);
     }
 
-    private void touch(long game) {
+    private void touch(long serverGame) {
         silentTicks = 0;
-        syncGame = game;
+        // A delayed window can fill a gap after a more recent time confirmation.
+        syncGame = Math.max(syncGame, serverGame);
     }
 
     private void startRecovery(long game, double from) {
@@ -102,16 +99,10 @@ final class AtmosphereHealthFade {
         recoverStart = game;
     }
 
-    /** Once per client tick, with the level's game time, before {@link #factor}. */
+    /** Called only by the server time packet hook. Repeated times and rewinds add no silence. */
     void observe(long game) {
-        if (lastObserved != Long.MIN_VALUE && game != lastObserved + 1) {
-            // A server sync (or a rewind): credit the server's own elapsed time since the last sync, never a negative one.
-            if (syncGame != Long.MIN_VALUE) silentTicks += Math.max(0, game - syncGame);
-            syncGame = game;
-        } else if (syncGame == Long.MIN_VALUE) {
-            syncGame = game;
-        }
-        lastObserved = game;
+        if (syncGame != Long.MIN_VALUE) silentTicks += Math.max(0, game - syncGame);
+        syncGame = game;
     }
 
     /** The factor 0..1 every output is multiplied by at {@code game}; 1 when healthy. */

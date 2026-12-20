@@ -38,6 +38,7 @@ final class SubBiomeDecoration {
         int sea=model.config.seaLevel();
         var terraces=TravertineTerraces.of(model);
         var springs=HotSprings.of(model);
+        var springClaims=springColumns(springs,chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ());
         var basins=GeyserBasins.of(model);
         TufaTowers bedTowers=null;
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
@@ -47,8 +48,7 @@ final class SubBiomeDecoration {
             var apron=terraces.nearest(bx,bz);
             if(apron!=null&&terraces.claims(apron,s,bx,bz)) continue;
             // R231. A hot spring cluster's column is built whole by its own pass below, from the model's ground up.
-            var cluster=springs.nearest(bx,bz);
-            if(cluster!=null&&springs.claims(cluster,bx,bz)) continue;
+            if(springClaims!=null&&springClaims[z*16+x]!=null) continue;
             // R222. A geyser basin's floor is built whole by its own pass below, for the same reason.
             var basin=basins.nearest(bx,bz);
             if(basin!=null&&basins.claims(basin,bx,bz)) continue;
@@ -168,7 +168,7 @@ final class SubBiomeDecoration {
         spring(level,chunk,model,protectedBoxes);
         tufa(level,chunk,model,protectedBoxes);
         travertine(level,chunk,model,structures,protectedBoxes);
-        hotSprings(level,chunk,model,structures,protectedBoxes);
+        if(springClaims!=null) hotSprings(level,chunk,structures,springs,springClaims);
         // R222. And the geyser basins' sinter floor, its cones, vents, pools and bands.
         GeyserBasinDecoration.place(level,chunk,model,structures,protectedBoxes);
     }
@@ -230,15 +230,36 @@ final class SubBiomeDecoration {
                 ||state.is(Blocks.BASALT)||state.is(Blocks.SMOOTH_BASALT)||state.is(Blocks.COBBLESTONE);
     }
 
+    /** Both decoration passes use the same model claims. HotSprings.nearest tests the integer
+     *  coordinates against these inclusive group bounds. Off-site chunks need no column probes
+     *  or array, and overlapping groups still use the model's own distance and tie rules. */
+    static HotSprings.Group[] springColumns(HotSprings springs,int minX,int minZ) {
+        int x0=minX+16,z0=minZ+16,x1=minX-1,z1=minZ-1;
+        for(var g:springs.groups()) {
+            if(g.maxX()<minX||g.minX()>minX+15||g.maxZ()<minZ||g.minZ()>minZ+15) continue;
+            x0=Math.min(x0,(int)Math.ceil(g.minX()));
+            x1=Math.max(x1,(int)Math.floor(g.maxX()));
+            z0=Math.min(z0,(int)Math.ceil(g.minZ()));
+            z1=Math.max(z1,(int)Math.floor(g.maxZ()));
+        }
+        HotSprings.Group[] claims=null;
+        for(int z=Math.max(minZ,z0);z<=Math.min(minZ+15,z1);z++) {
+            for(int x=Math.max(minX,x0);x<=Math.min(minX+15,x1);x++) {
+                var g=springs.nearest(x,z);
+                if(g==null||!springs.claims(g,x,z)) continue;
+                if(claims==null) claims=new HotSprings.Group[256];
+                claims[(z-minZ)*16+x-minX]=g;
+            }
+        }
+        return claims;
+    }
+
     /** R231. A hot spring cluster over this chunk's share of it. Every block is decided by {@link HotSprings} from the model,
      *  so a column across a chunk seam is built to the same plan whichever chunk decorates first, and a pool laid in one chunk
      *  is held by a rim its neighbour raises. Nothing is written inside a structure or over a hole a carver opened. */
-    static void hotSprings(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures,List<BoundingBox> protectedBoxes) {
-        var springs=HotSprings.of(model);
+    private static void hotSprings(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,
+                                   HotSprings springs,HotSprings.Group[] claims) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        boolean touches=false;
-        for(var g:springs.groups()) if(g.maxX()>=minX-1&&g.minX()<=minX+16&&g.maxZ()>=minZ-1&&g.minZ()<=minZ+16) touches=true;
-        if(!touches) return;
         // A structure's PIECES, not its start's box. A village's start box is the rectangle round every house and street
         // it has, and a cluster beside one lay inside it and was built only where the box happened to end: on SMALL at
         // seed 847 the cluster at [580, 170] had 83 of its 161 pool columns left as grass and dirt, its pools cut off
@@ -247,9 +268,8 @@ final class SubBiomeDecoration {
         var boxes=StructureReach.boxesAround(level,chunk,structures,true,true);
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z;
-            var g=springs.nearest(bx,bz);
-            if(g==null||!springs.claims(g,bx,bz)) continue;
-            springColumn(level,springs,g,bx,bz,boxes);
+            var g=claims[z*16+x];
+            if(g!=null) springColumn(level,springs,g,bx,bz,boxes);
         }
     }
     /** One cluster column. A pool is cut from its bed up to its surface and filled with still water, its bed lined with the
@@ -262,7 +282,7 @@ final class SubBiomeDecoration {
         int ground=springs.ground(g,x,z),top=springs.top(g,x,z),bed=springs.bed(g,x,z);
         var kind=springs.kind(g,x,z);
         int low=Math.min(ground,Math.min(bed,top));
-        if(low<=level.getMinY()+6||top>=level.getMaxY()-3||!buildable(level,boxes,x,low,top,z)) return;
+        if(!springBuildable(level,boxes,x,low,Math.max(ground,top),z)) return;
         var floor=block(springs.floor(g,x,z));
         var deposit=WorldgenContent.TRAVERTINE.defaultBlockState();
         switch(kind) {
@@ -271,7 +291,8 @@ final class SubBiomeDecoration {
                 // loose dirt that would slump into it.
                 for(int d=1;d<=2;d++) {
                     var below=new BlockPos(x,bed-d,z);
-                    if(!soil(level.getBlockState(below))) break;
+                    var state=level.getBlockState(below);
+                    if(!soil(state)||state.hasBlockEntity()||state.is(EruptionWritesLevel.PLAYER_BUILT)) break;
                     set(level,below,deposit);
                 }
                 // Water only where this column's four sides will really hold it. The rule guarantees every one of them is
@@ -286,14 +307,15 @@ final class SubBiomeDecoration {
                 // leaves the real surface a block or two higher: that ground would roof the pool. Open it, up to air.
                 if(held) for(int y=Math.max(top,ground)+1;y<=Math.max(top,ground)+2;y++) {
                     var lid=new BlockPos(x,y,z);var state=level.getBlockState(lid);
-                    if(state.isAir()||!natural(state)) break;
+                    if(state.isAir()||!natural(state)||state.is(EruptionWritesLevel.PLAYER_BUILT)) break;
                     set(level,lid,Blocks.AIR.defaultBlockState());
                 }
             }
             case RIM->{
                 for(int d=1;d<=2;d++) {
                     var below=new BlockPos(x,ground-d,z);
-                    if(!soil(level.getBlockState(below))) break;
+                    var state=level.getBlockState(below);
+                    if(!soil(state)||state.hasBlockEntity()||state.is(EruptionWritesLevel.PLAYER_BUILT)) break;
                     set(level,below,deposit);
                 }
                 for(int y=ground;y<=top;y++) set(level,new BlockPos(x,y,z),y==top?floor:deposit);
@@ -309,16 +331,17 @@ final class SubBiomeDecoration {
         }
         var above=new BlockPos(x,Math.max(top,ground)+1,z);
         var cover=level.getBlockState(above);
-        if(!cover.getFluidState().isEmpty()) return;
+        if(!cover.getFluidState().isEmpty()||!cover.isAir()&&!springMaterial(cover)) return;
         clearPlants(level,above,cover);
         if(level.getBlockState(above).is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
         // R231, R222. THE RARE GEYSER: in about one cluster in fourteen, one column of the dry deposit carries a small
         // geyserite cone with R222's own orifice in its crest, four blocks clear of any water a player could bathe in.
         // One block and a mound of sinter under it; nothing else about the cluster changes.
+        if(kind!=HotSprings.Kind.SINTER&&kind!=HotSprings.Kind.SCALD) return;
         var spout=springs.spout(g);
-        if(spout.isPresent()&&spout.get().x()==x&&spout.get().z()==z&&(kind==HotSprings.Kind.SINTER||kind==HotSprings.Kind.SCALD)) {
+        if(spout.isPresent()&&spout.get().x()==x&&spout.get().z()==z) {
             int crest=Math.max(top,ground)+spout.get().cone();
-            if(crest<level.getMaxY()-4&&buildable(level,boxes,x,ground,crest,z)) {
+            if(crest<level.getMaxY()-4&&springBuildable(level,boxes,x,ground,crest+2,z)) {
                 for(int y=ground;y<crest;y++) set(level,new BlockPos(x,y,z),GeyserContent.SILICEOUS_SINTER.defaultBlockState());
                 set(level,new BlockPos(x,crest,z),GeyserContent.GEYSER_VENT.defaultBlockState());
                 for(int y=crest+1;y<=crest+2;y++) {
@@ -329,6 +352,25 @@ final class SubBiomeDecoration {
             }
         }
     }
+    /** A neighbour must pass the same checks as its own writer. Check the full cut before
+     *  changing the lining, including any ground removed above the waterline. */
+    private static boolean springBuildable(WorldGenLevel level,List<BoundingBox> boxes,int x,int low,int high,int z) {
+        if(low<=level.getMinY()+6||high>=level.getMaxY()-3||!buildable(level,boxes,x,low,high,z)) return false;
+        var pos=new BlockPos.MutableBlockPos();
+        for(int y=low;y<=high;y++) {
+            var state=level.getBlockState(pos.set(x,y,z));
+            if(state.isAir()||state.is(Blocks.WATER)) continue;
+            if(!springMaterial(state)) return false;
+        }
+        return true;
+    }
+
+    private static boolean springMaterial(BlockState state) {
+        if(state.hasBlockEntity()||state.is(EruptionWritesLevel.PLAYER_BUILT)) return false;
+        return natural(state)||state.is(Blocks.SNOW)||state.is(Blocks.SHORT_GRASS)||state.is(Blocks.TALL_GRASS)
+                ||state.is(Blocks.FERN)||state.is(Blocks.LARGE_FERN);
+    }
+
     /** A pool may touch the neighbouring chunk. Never request it to test a bank. */
     static boolean sideAvailable(LevelReader level,int x,int z,int nx,int nz) {
         return ((x>>4)==(nx>>4)&&(z>>4)==(nz>>4))||level.hasChunk(nx>>4,nz>>4);
@@ -354,14 +396,14 @@ final class SubBiomeDecoration {
             // provided that column will really be built. One a structure's piece stops is not water, and the world's own
             // blocks there must hold this column's water as any other neighbour's do.
             if((kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT)
-                    &&buildable(level,boxes,nx,Math.min(ground,springs.bed(g,nx,nz)),raised,nz)) continue;
+                    &&springBuildable(level,boxes,nx,Math.min(ground,springs.bed(g,nx,nz)),Math.max(ground,raised),nz)) continue;
             if(kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT) {
                 for(int y=bed+1;y<=top;y++) if(!WorldgenContent.blocksMotion(level.getBlockState(new BlockPos(nx,y,nz)))) return false;
                 continue;
             }
             if(raised<top) return false;
             if(raised>ground) {
-                if(!buildable(level,boxes,nx,ground,raised,nz)) return false;
+                if(!springBuildable(level,boxes,nx,ground,raised,nz)) return false;
                 continue;
             }
             for(int y=bed+1;y<=top;y++) {

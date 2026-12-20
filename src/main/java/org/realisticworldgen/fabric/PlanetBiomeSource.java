@@ -404,6 +404,8 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean hasGaleSteppe() {return galeSteppe.isPresent();}
     /** SB-0. Whether this source names the malpais biome (no claim reads it before its SB rule card). */
     public boolean hasMalpais() {return malpais.isPresent();}
+    /** The named slots also exist in older saves that predate surface selection. */
+    boolean moorDeltaClaimsEnabled() {return moorDeltaClaims;}
     /** SB-0. Whether this source names the inland delta biome. */
     public boolean hasInlandDelta() {return inlandDelta.isPresent();}
     /** SB-0. Whether this source names the heather moor biome. */

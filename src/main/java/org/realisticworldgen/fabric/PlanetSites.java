@@ -110,8 +110,8 @@ public final class PlanetSites {
     static final double DUNE_SITE=.10;
     /** A cave river's reach from the cell that seeds its tile: the tile's diagonal and the longest walk. */
     static final double RIVER_REACH=1024*Math.sqrt(2)+900;
-    /** Blocks an obsidian flow can lay glass from its vent, for ranking: the longest tongue and its widest lobe, generously. */
-    static final double OBSIDIAN_REACH=ObsidianFlows.MAX_LENGTH+2*ObsidianFlows.MAX_HALF;
+    /** Bound the full lobes, including their lateral spread and toe beyond the main course. */
+    static final double OBSIDIAN_REACH=ObsidianFlows.MAX_LENGTH+5*ObsidianFlows.MAX_HALF;
     private static final Map<String,Sands.Kind> BEACHES=new HashMap<>();
 
     // ---- The registrations: one line per biome or landform. ----
@@ -180,16 +180,16 @@ public final class PlanetSites {
                 m->funnel(m.brinePools().census(),m.brinePools().pools().size(),new int[]{4,1},
                         "it has no salt-bearing deep continental margin: no slope or rise lies under arid air or beside evaporite ground",
                         "its salt provinces raised no dome"))));
-        register(new Kind("stone_forests","stone forests","realistic_worldgen:stone_forest",Ground.SURFACE,sites(m->m.stoneForests().fields(),(m,f)->new double[]{f.x(),f.z()},
-                PlanetSites::stoneForestSite,0,
+        register(new Kind("stone_forests","stone forests","realistic_worldgen:stone_forest",Ground.SURFACE,checkedSites(m->m.stoneForests().fields(),(m,f)->new double[]{f.x(),f.z()},
+                PlanetSites::stoneForestSite,StoneForests.RADIUS_MAX*StoneForests.REACH+1,
                 m->funnel(m.stoneForests().census(),m.stoneForests().fields().size(),new int[]{2,3},
                         "it has no wet, warm carbonate upland","its karst districts drew no candidate field"))));
         register(new Kind("rainbow_mountains","rainbow mountains","realistic_worldgen:rainbow_mountains",Ground.SURFACE,cells(PlanetSites::rainbowGate,PlanetSites::rainbowProbe,
                 m->funnel(m.rainbowMountains().census(),m.rainbowMountains().provinces(),new int[]{1,2,3,4,5},
                         "it has no land above the sea","none of its land is a sandstone and mudstone sequence","none of its clastic country is hot and arid",
                         "none of its hot clastic country is gently folded","none of its folded red beds stands raised and unstepped"))));
-        register(new Kind("fairy_chimneys","fairy chimneys","realistic_worldgen:fairy_chimneys",Ground.SURFACE,sites(m->m.fairyChimneys().fields(),(m,f)->new double[]{f.x(),f.z()},
-                PlanetSites::fairyChimneySite,0,
+        register(new Kind("fairy_chimneys","fairy chimneys","realistic_worldgen:fairy_chimneys",Ground.SURFACE,checkedSites(m->m.fairyChimneys().fields(),(m,f)->new double[]{f.x(),f.z()},
+                PlanetSites::fairyChimneySite,FairyChimneys.RADIUS_MAX*FairyChimneys.REACH+1,
                 m->funnel(m.fairyChimneys().census(),m.fairyChimneys().fields().size(),new int[]{2,3},
                         "it has no dry, dissected volcanic tuff sheet","its tuff districts drew no candidate field"))));
         register(new Kind("yardangs","yardangs","realistic_worldgen:yardangs",Ground.SURFACE,
@@ -330,7 +330,7 @@ public final class PlanetSites {
         register(new Kind("volcanic_depths","volcanic depths","realistic_worldgen:volcanic_depths",Ground.CAVE,depthsSearch()));
         register(new Kind("salt_caves","salt caves","realistic_worldgen:salt_caves",Ground.CAVE,sites(m->m.saltCaves().caves(),(m,c)->new double[]{c.x,c.z},PlanetSites::saltSite,0,
                 m->funnel(m.saltCaves().census(),m.saltCaves().caves().size(),new int[]{2,5},"it has no salt flat or sabkha country","all its evaporite country lies over the selenite caves' heat"))));
-        register(new Kind("obsidian_flows","obsidian flows","realistic_worldgen:obsidian_flow",Ground.SURFACE,sites(m->m.obsidianFlows().flows(),
+        register(new Kind("obsidian_flows","obsidian flows","realistic_worldgen:obsidian_flow",Ground.SURFACE,checkedSites(m->m.obsidianFlows().flows(),
                 (m,f)->new double[]{f.x,f.z},PlanetSites::obsidianSite,OBSIDIAN_REACH,
                 m->funnel(m.obsidianFlows().siting(),m.obsidianFlows().flows().size(),new int[]{2,3,4},
                         "it has no volcanoes","none of its volcanoes is silicic","none of its silicic volcanoes has erupted lately"))));
@@ -828,19 +828,26 @@ public final class PlanetSites {
     }
     /** R220. A place to stand on a flow: a block of its own ridged top, tried along the main tongue from the middle outwards,
      *  and the vent's dome if the tongue itself never claims a column. */
-    private static List<Site> obsidianSite(PlanetModel m,ObsidianFlows.Flow f) {
-        var flows=m.obsidianFlows();var main=f.lobes().getFirst();
-        var points=new ArrayList<double[]>();
-        for(double q:new double[]{.5,.35,.65,.2,.8,.05}) points.add(main.point(main.length*q));
-        points.add(new double[]{f.x,f.z});
-        for(var p:points) {
-            int x=(int)Math.floor(p[0]),z=(int)Math.floor(p[1]);
+    private static List<Site> obsidianSite(Query q,ObsidianFlows.Flow f) {
+        var main=f.lobes().getFirst();
+        if(q.expired()) return List.of();
+        String note=String.format(Locale.ROOT,"%.0f m tongue, %.0f m of glass at the front, %d lobe%s",
+                main.length,f.thickness,f.lobes().size(),f.lobes().size()==1?"":"s");
+        LocalSite landing=(x,z)->{
+            if(q.distance(x+.5,z+.5)>q.radius()) return null;
+            var flows=q.model().obsidianFlows();
             var column=flows.column(x,z);
-            if(column==null||column.flow!=f||column.part!=ObsidianFlows.Part.BODY) continue;
-            return List.of(new Site(x,column.top+1,z,String.format(Locale.ROOT,"%.0f m tongue, %.0f m of glass at the front, %d lobe%s",
-                    main.length,f.thickness,f.lobes().size(),f.lobes().size()==1?"":"s")));
+            if(column==null||column.flow!=f||column.part!=ObsidianFlows.Part.BODY) return null;
+            int y=column.top+1;
+            return flows.claims(centre(x),centre(y),centre(z))&&q.matches(x,y,z)?new Site(x,y,z,note):null;
+        };
+        for(double share:new double[]{.5,.35,.65,.2,.8,.05,0}) {
+            if(q.expired()) return List.of();
+            var p=share==0?new double[]{f.x,f.z}:main.point(main.length*share);
+            var site=landing.at((int)Math.floor(p[0]),(int)Math.floor(p[1]));
+            if(site!=null) return List.of(site);
         }
-        return List.of();
+        return localEdge(q,f.x,f.z,landing);
     }
     /** R440. A volcano's standing place: the highest dry block on its crater's rim (or a caldera's), looking in; on a
      *  worn cone with no crater, its summit. None if the edifice never reaches the surface. The note says what it is. */
@@ -935,11 +942,23 @@ public final class PlanetSites {
         return List.of(new Site(x,top+1,z,String.format(Locale.ROOT,"%s heat, %.0f m across, %d springs (%d cones, %d pools)",
                 f.source().name().toLowerCase(Locale.ROOT),2*f.radius(),f.geysers().size(),f.cones(),f.pools())));
     }
-    private static List<Site> stoneForestSite(PlanetModel m,StoneForests.Field f) {
-        int x=(int)Math.floor(f.x()),z=(int)Math.floor(f.z());
-        var column=m.stoneForests().column(x,z);
-        int top=column==null?(int)Math.floor(m.column(x,z).height()):column.top;
-        return List.of(new Site(x,top+1,z,String.format(Locale.ROOT,"%.0f m across, pinnacles to %.0f m",2*f.radius(),f.height())));
+    private static List<Site> stoneForestSite(Query q,StoneForests.Field f) {
+        var m=q.model();var forests=m.stoneForests();
+        String note=String.format(Locale.ROOT,"%.0f m across, pinnacles to %.0f m",2*f.radius(),f.height());
+        LocalSite landing=(x,z)->{
+            if(q.distance(x+.5,z+.5)>q.radius()) return null;
+            var column=forests.column(x,z);
+            if(column==null||column.field!=f) return null;
+            // Slots are cut down to their floor. Pavement and low pinnacles can
+            // already stand a block higher on the density-rounded ground.
+            int surface=m.column(x,z).top(m.config.seaLevel());
+            int y=1+(column.slot?Math.min(surface,column.floor):Math.max(surface,column.top));
+            return forests.claims(centre(x),centre(y),centre(z))&&q.matches(x,y,z)?new Site(x,y,z,note):null;
+        };
+        var site=landing.at((int)Math.floor(f.x()),(int)Math.floor(f.z()));
+        if(site!=null) return List.of(site);
+        if(q.distance(f.x(),f.z())>f.radius()*StoneForests.REACH+17) return List.of();
+        return localEdge(q,f.x(),f.z(),landing);
     }
 
     // ---- Yardangs: R271, one site per field, on the crest of a ridge so a player arrives looking along the wind. ----
@@ -1101,8 +1120,6 @@ public final class PlanetSites {
         }
         return List.of();
     }
-    /** R219. On the ground beside the field's tallest capped chimney, looking up at it: its foot, not its cap, which a player
-     *  cannot stand on. The centre where a field holds none. */
     /** R268. A tiankeng's standing place: its floor, beside the cave river that crosses it, where a player who has fallen in
      *  or walked down the bench arrives. The note says how big the pit is and which way out it has. */
     /** R269. A limnic lake is found by its GAS, not by its water: the standing place is the dead ground at the edge
@@ -1238,26 +1255,35 @@ public final class PlanetSites {
                 c.reachesSea&&c.cenote!=null?"the sea or the cenote over it":c.reachesSea?"swimming in from the sea":"the cenote over it");
         return List.of(new Site(bx,y,bz,note));
     }
-    private static List<Site> fairyChimneySite(PlanetModel m,FairyChimneys.Field f) {
-        var layout=m.fairyChimneys().layout(f);
-        var tallest=layout.chimneys.stream().filter(FairyChimneys.Chimney::capped).max(java.util.Comparator.comparingInt(FairyChimneys.Chimney::height));
-        double x=f.x(),z=f.z();String note=String.format(Locale.ROOT,"%.0f m across, %d chimneys",2*f.radius(),layout.chimneys.size());
+    /** R219. Prefer a clear place beside the tallest cap, then try the field centre and the local ground. */
+    private static List<Site> fairyChimneySite(Query q,FairyChimneys.Field f) {
+        var m=q.model();var chimneys=m.fairyChimneys();
+        var layout=chimneys.layout(f);
+        if(q.expired()) return List.of();
+        var tallest=layout.chimneys.stream().filter(FairyChimneys.Chimney::capped).max(Comparator.comparingInt(FairyChimneys.Chimney::height));
+        String note=String.format(Locale.ROOT,"%.0f m across, %d chimneys",2*f.radius(),layout.chimneys.size());
+        LocalSite landing=(x,z)->{
+            if(q.distance(x+.5,z+.5)>q.radius()||chimneys.field(x,z)!=f) return null;
+            var s=m.column(x,z);
+            int y=s.top(m.config.seaLevel())+1;
+            if(!chimneys.claims(x,y,z)||!chimneys.claims(centre(x),centre(y),centre(z))) return null;
+            for(var c:layout.at(x,z)) for(int h=y;h<=y+1;h++)
+                if(FairyChimneys.code(c,x,h,z)!=FairyChimneys.Block.NONE) return null;
+            return q.matches(x,y,z)?new Site(x,y,z,note):null;
+        };
         if(tallest.isPresent()) {
             var c=tallest.get();
-            note+=String.format(Locale.ROOT,", beside a capped one %d m tall",c.height());
-            // The first dry column round its foot with two blocks of air over the ground, clear of every chimney.
-            search:
             for(double reach=c.r0()+2;reach<c.r0()+9;reach+=1.5) for(int a=0;a<12;a++) {
-                int px=(int)Math.floor(c.x()+reach*Math.cos(a*Math.PI/6)),pz=(int)Math.floor(c.z()+reach*Math.sin(a*Math.PI/6));
-                var s=m.column(px,pz);
-                if(Double.isFinite(s.water())) continue;
-                int g=(int)Math.floor(s.height());boolean clear=true;
-                for(var o:layout.at(px,pz)) for(int y=g+1;y<=g+2;y++) if(FairyChimneys.code(o,px,y,pz)!=FairyChimneys.Block.NONE) clear=false;
-                if(clear) {x=px+.5;z=pz+.5;break search;}
+                if(q.expired()) return List.of();
+                int x=(int)Math.floor(c.x()+reach*Math.cos(a*Math.PI/6)),z=(int)Math.floor(c.z()+reach*Math.sin(a*Math.PI/6));
+                var site=landing.at(x,z);
+                if(site!=null) return List.of(new Site(x,site.y(),z,note+String.format(Locale.ROOT,", beside a capped one %d m tall",c.height())));
             }
         }
-        int bx=(int)Math.floor(x),bz=(int)Math.floor(z);
-        return List.of(new Site(bx,(int)Math.floor(m.column(bx,bz).height())+1,bz,note));
+        var site=landing.at((int)Math.floor(f.x()),(int)Math.floor(f.z()));
+        if(site!=null) return List.of(site);
+        if(q.distance(f.x(),f.z())>f.radius()*FairyChimneys.REACH+17) return List.of();
+        return localEdge(q,f.x(),f.z(),landing);
     }
 
     /** R223. On a polygon's own centre, beside the border the frost sorted round it: the ground the pattern is read from,

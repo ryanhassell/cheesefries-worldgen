@@ -99,4 +99,30 @@ class LocatorRangeTests {
         assertFalse(col.pool());
         assertEquals(col.top+1,s.y());
     }
+
+    private void checkLocalLanding(String kind,int x,int y,int z) {
+        var search=PlanetSites.kind(kind).search();
+        PlanetSites.Claim onlyHere=(qx,qy,qz)->qx==(x>>2)&&qy==(y>>2)&&qz==(z>>2);
+        var result=search.find(new PlanetSites.Query(model,x+.5,z+.5,16,1,Long.MAX_VALUE,onlyHere));
+        assertTrue(result.complete());
+        assertEquals(1,result.hits().size());
+        var site=result.hits().getFirst().site();
+        assertEquals(x,site.x());
+        assertEquals(y,site.y());
+        assertEquals(z,site.z());
+        var refused=search.find(new PlanetSites.Query(model,x+.5,z+.5,2048,1,Long.MAX_VALUE,(a,b,c)->false));
+        assertTrue(refused.hits().isEmpty());
+    }
+
+    @Test void insideAStoneForestAwayFromTheFieldCentre() {
+        checkLocalLanding("stone_forests",-2170,105,-141);
+    }
+
+    @Test void besideChimneysAwayFromTheTallestCap() {
+        checkLocalLanding("fairy_chimneys",-6489,105,627);
+    }
+
+    @Test void insideAGlassLobeAwayFromTheMainTongueSample() {
+        checkLocalLanding("obsidian_flows",-1663,84,1365);
+    }
 }

@@ -52,6 +52,7 @@ public final class SoftStormPack {
      */
     public static final int T_TIER = T_SHAFT + 2;
     public static final int ROW_TEXELS = T_TIER + 1;
+    private static final int STORM_FLOATS = ROW_TEXELS * SoftFieldPack.BUBBLE_SLOTS * 4;
     /** Mask of the storm noise seed kept in {@code t41.w}: 24 bits, exact in a float. */
     public static final long NOISE_SEED_MASK = 0xFFFFFFL;
     /** Seeds of the reference: the tower billow, the anvil sag, the anvil streaks, the first flank cloud. */
@@ -66,7 +67,7 @@ public final class SoftStormPack {
 
     /** A new, zeroed storm texture: {@code ROW_TEXELS × BUBBLE_SLOTS × 4} floats. */
     public static float[] newStormTexture() {
-        return new float[ROW_TEXELS * SoftFieldPack.BUBBLE_SLOTS * 4];
+        return new float[STORM_FLOATS];
     }
 
     /** The float index of channel {@code channel} of texel {@code t} in row {@code slot}; -1 outside (counted). */
@@ -243,7 +244,7 @@ public final class SoftStormPack {
      * (0 for a clean storm); an out-of-range slot writes nothing and returns 1.
      */
     public static int pack(Storm s, int slot, float[] bubbles, float[] storms) {
-        if (slot < 0 || slot >= SoftFieldPack.BUBBLE_SLOTS || storms == null || storms.length < newStormTexture().length) {
+        if (slot < 0 || slot >= SoftFieldPack.BUBBLE_SLOTS || storms == null || storms.length < STORM_FLOATS) {
             CLAMPED.incrementAndGet();
             return 1;
         }
@@ -286,7 +287,7 @@ public final class SoftStormPack {
     public static int packShaft(float[] storms, int slot, double x, double z, double radius, double intensity,
                                 double groundY, double baseCoreY, int hidden, long stormSeed) {
         int at = channel(slot, T_SHAFT, 0);
-        if (at < 0 || storms == null || storms.length < newStormTexture().length) {
+        if (at < 0 || storms == null || storms.length < STORM_FLOATS) {
             return 1;
         }
         int replaced = 0;
@@ -310,7 +311,7 @@ public final class SoftStormPack {
     /** CR18 fix round 1: writes row {@code slot}'s tier texel (call after {@link #pack}, which clears it). */
     public static void packTiers(float[] storms, int slot, float towerCode, float anvilCode) {
         int at = channel(slot, T_TIER, 0);
-        if (at < 0 || storms == null || storms.length < newStormTexture().length) {
+        if (at < 0 || storms == null || storms.length < STORM_FLOATS) {
             return;
         }
         storms[at] = Float.isFinite(towerCode) ? towerCode : 0;

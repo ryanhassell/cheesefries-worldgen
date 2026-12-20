@@ -6,6 +6,7 @@ import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CumulusField;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.FarStormScale;
+import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.HazeModel;
 import org.realisticworldgen.client.clouds.LayerStack;
 import org.realisticworldgen.client.clouds.RainShaft;
@@ -44,7 +45,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *       texel grid of the low group's cloud space, so a cloud-space column always lands in the same texel: a drifting
  *       cumulus reads the same cover from pack to pack, and the window never crawls as it follows the camera. The frames
  *       move it with the drift since its pack. It is repacked every {@link #PACK_TICKS} ticks; its last 15% fade the
- *       decks in thirds.</li>
+ *       decks continuously.</li>
  *   <li><b>Record grid</b> ({@link #recordOrigin}): 140 cells of 180 blocks, aligned to cloud space (CR17's rule) and
  *       <b>centred</b> on the camera to within one cell: the cell boundary at or below {@code camera - 12,600}. CR17's
  *       origin started at the layer window's origin, so the grid ran about 8,200 blocks behind the camera and 17,000
@@ -271,29 +272,72 @@ public final class StyleCScene {
     /**
      * One {@link #capture} spread over several calls (CL-13): {@link #step} does at most about the given time of
      * {@link CloudSource#layers} calls, the capture is {@link #result() available} only when every texel and the cell list
-     * are done, and a half capture is never visible. Everything the window depends on that the caller moves (the camera,
-     * the ground, the drift) is frozen at construction; the source itself is read live, on the calling thread.
+     * are done, and a half capture is never visible. The camera, terrain and cloud-space grid are frozen at construction.
+     * Each slice may follow the current drift when reading world columns from the live source.
      */
     public static final class SlicedCapture {
         private final CloudSource source;
-        private final double cx, cz, camY, ground, lox, loz;
+        private final GroundSnapshot terrain;
+        private final double cx, cz, camY, ground, lox, loz, firstDriftX, firstDriftZ;
         private short[] layers;
         private float[] low;
+        private Recording recording;
         private SoftFieldPack.LayerPacker packer;
         private Capture result;
         private int slices;
+        private int x0, z0, x1 = SoftFieldPack.HALF_TEXELS, z1 = SoftFieldPack.LAYER_HEIGHT;
         private long maxSliceNanos, totalNanos;
 
         public SlicedCapture(CloudSource source, double camX, double camY, double camZ, double groundY, double driftX,
                              double driftZ) {
+            this(source, camX, camY, camZ, groundY, driftX, driftZ, null);
+        }
+
+        /** Freeze the loaded terrain for this capture. Unknown columns use the source's own ground estimate. */
+        public SlicedCapture(CloudSource source, double camX, double camY, double camZ, GroundSnapshot terrain,
+                             double driftX, double driftZ) {
+            this(source, camX, camY, camZ, Double.NaN, driftX, driftZ, terrain == null ? GroundSnapshot.EMPTY : terrain);
+        }
+
+        private SlicedCapture(CloudSource source, double camX, double camY, double camZ, double groundY, double driftX,
+                              double driftZ, GroundSnapshot terrain) {
             this.source = source;
+            this.terrain = terrain;
             this.cx = finite(camX, 0);
             this.cz = finite(camZ, 0);
+            if (terrain != null) groundY = terrain.groundY(cx, cz);
             this.ground = Double.isFinite(groundY) ? groundY : HazeModel.SEA_LEVEL_Y;
             this.camY = finite(camY, this.ground + EYE);
-            this.lox = layerOrigin(cx, driftX);
-            this.loz = layerOrigin(cz, driftZ);
+            this.firstDriftX = finite(driftX, 0);
+            this.firstDriftZ = finite(driftZ, 0);
+            this.lox = layerOrigin(cx, firstDriftX);
+            this.loz = layerOrigin(cz, firstDriftZ);
         }
+
+        /** Keep the full direct light ray, plus travel, voxel, filtering and settings margins. Air light needs the full map. */
+        void restrict(CloudFrameValues values) {
+            if (values == null || !(values.fadeEnd > 0) || !Float.isFinite(values.lightX)
+                    || !Float.isFinite(values.lightZ)) return;
+            double radius = values.fadeEnd + CAPTURE_MARGIN;
+            double a = SoftFieldPack.BLOCKS_PER_TEXEL;
+            double sx = SoftMarchReference.LIGHT_T_MAX * values.lightX;
+            double sz = SoftMarchReference.LIGHT_T_MAX * values.lightZ;
+            x0 = Math.max(0, (int) Math.floor((cx - lox - radius + Math.min(0, sx)) / a));
+            z0 = Math.max(0, (int) Math.floor((cz - loz - radius + Math.min(0, sz)) / a));
+            x1 = Math.min(x1, (int) Math.ceil((cx - lox + radius + Math.max(0, sx)) / a));
+            z1 = Math.min(z1, (int) Math.ceil((cz - loz + radius + Math.max(0, sz)) / a));
+            // At twilight the key light switches from sun to moon (or back), reversing along X.
+            if (Math.abs(values.lightY) < .1) {
+                x0 = 0;
+                x1 = SoftFieldPack.HALF_TEXELS;
+            }
+        }
+
+        int texelsTotal() {
+            return (x1 - x0) * (z1 - z0);
+        }
+
+        static final double CAPTURE_MARGIN = 3 * StyleCBackend.REPACK_BLOCKS;
 
         /**
          * Works for about {@code budgetNanos} of {@link System#nanoTime} (it stops after the first
@@ -303,6 +347,11 @@ public final class StyleCScene {
          * @return true once the capture is complete
          */
         public boolean step(long budgetNanos) {
+            return step(budgetNanos, firstDriftX, firstDriftZ);
+        }
+
+        /** Sample the frozen cloud-space grid at the low layer's current absolute drift. */
+        public boolean step(long budgetNanos, double driftX, double driftZ) {
             if (result != null) {
                 return true;
             }
@@ -312,8 +361,13 @@ public final class StyleCScene {
             if (packer == null) {
                 layers = SoftFieldPack.newLayerMap();
                 low = new float[SoftFieldPack.HALF_TEXELS * SoftFieldPack.HALF_TEXELS * 4];
-                packer = new SoftFieldPack.LayerPacker(new Recording(source, lox, loz, low), ground, lox, loz, layers);
+                recording = new Recording(source, lox, loz, low, terrain);
+                packer = new SoftFieldPack.LayerPacker(recording, ground, lox, loz, layers,
+                        terrain == null ? null : recording::groundAt);
+                packer.restrict(x0, z0, x1, z1);
             }
+            recording.shiftX = finite(driftX, firstDriftX) - firstDriftX;
+            recording.shiftZ = finite(driftZ, firstDriftZ) - firstDriftZ;
             boolean packedBefore = packer.finished();
             if (!packedBefore) {
                 packer.run(deadline);
@@ -334,8 +388,9 @@ public final class StyleCScene {
             List<CloudCell> cells = new ArrayList<>();
             source.cells(cx, cz, STORM_RANGE, cells);
             LayerStack here = new LayerStack();
-            here.clear(ground);
-            source.layers(cx, cz, ground, here);
+            double hereGround = terrain == null ? ground : terrain.groundY(cx, cz);
+            here.clear(hereGround);
+            source.layers(cx, cz, hereGround, here);
             double shade = Math.max(0, Math.min(1, Math.max(finite(here.lowCover, 0), finite(here.midCover, 0))));
             double rain = Math.max(0, Math.min(1, finite(source.rainIntensity(cx, cz), 0)));
             Capture cap = new Capture(layers, low, lox, loz, cx, cz, ground, finite(source.tick(), 0), shade, rain,
@@ -377,17 +432,25 @@ public final class StyleCScene {
     private static final class Recording extends Delegate {
         private final double ox, oz;
         private final float[] low;
+        private final GroundSnapshot terrain;
+        private double shiftX, shiftZ;
 
-        Recording(CloudSource source, double ox, double oz, float[] low) {
+        Recording(CloudSource source, double ox, double oz, float[] low, GroundSnapshot terrain) {
             super(source);
             this.ox = ox;
             this.oz = oz;
             this.low = low;
+            this.terrain = terrain;
+        }
+
+        private double groundAt(double x, double z) {
+            return terrain.groundY(x + shiftX, z + shiftZ);
         }
 
         @Override
         public void layers(double x, double z, double groundY, LayerStack out) {
-            super.layers(x, z, groundY, out);
+            // Only the lookup moves. The packed map and full-precision cumulus grid share the original texel.
+            super.layers(x + shiftX, z + shiftZ, groundY, out);
             int tx = SoftFieldPack.texelOf(ox, x);
             int tz = SoftFieldPack.texelOf(oz, z);
             if (tx >= 0 && tz >= 0) {
@@ -532,6 +595,11 @@ public final class StyleCScene {
      * every record afresh), a hand-over phase lasting one pack ({@link #PACK_TICKS}).
      */
     public static Pack pack(Capture cap, double driftX, double driftZ, double tick, double fieldRange, StyleCTiers tiers) {
+        return pack(cap, driftX, driftZ, tick, fieldRange, tiers, null);
+    }
+
+    static Pack pack(Capture cap, double driftX, double driftZ, double tick, double fieldRange, StyleCTiers tiers,
+                     Pack previous) {
         double cx = cap.cameraX;
         double cz = cap.cameraZ;
         double ground = cap.groundY;
@@ -571,11 +639,16 @@ public final class StyleCScene {
         SoftCloudRecords.GamePack stats = SoftCloudRecords.packGame(list, grid, cx, cz, range);
         SoftCloudRecords.setTiers(list, grid, tx, ty, tz, tiers, t, PACK_TICKS, dx, dz);
         DeckIndex decks = new DeckIndex(layers);
-        int skippable = SoftCloudRecords.markSkips(grid, (ix, iz) -> decks.near(lox, loz,
-                gx0 + ix * CumulusField.CELL - SoftMarchReference.ANCHOR_STEP_XZ / 2,
-                gz0 + iz * CumulusField.CELL - SoftMarchReference.ANCHOR_STEP_XZ / 2,
-                gx0 + (ix + 1) * CumulusField.CELL + SoftMarchReference.ANCHOR_STEP_XZ / 2,
-                gz0 + (iz + 1) * CumulusField.CELL + SoftMarchReference.ANCHOR_STEP_XZ / 2));
+        // An empty-cell jump must not cross the bilinear fringe or a deck still fading from the previous pull.
+        DeckIndex old = previous == null || !Double.isFinite(previous.deckLow) ? null : new DeckIndex(previous.layers);
+        double pad = (SoftMarchReference.ANCHOR_STEP_XZ + SoftFieldPack.BLOCKS_PER_TEXEL) / 2;
+        int skippable = SoftCloudRecords.markSkips(grid, (ix, iz) -> {
+            double x = gx0 + ix * CumulusField.CELL, z = gz0 + iz * CumulusField.CELL;
+            double end = CumulusField.CELL + pad;
+            return decks.near(lox, loz, x - pad, z - pad, x + end, z + end)
+                    || old != null && old.near(previous.layerOriginX + dx - previous.driftX,
+                    previous.layerOriginZ + dz - previous.driftZ, x - pad, z - pad, x + end, z + end);
+        });
         double[] extent = extent(layers, grid);
         return new Pack(layers, grid, lox, loz, dx, dz, t, cx, cz, ground, List.copyOf(storms), extent[0], extent[1],
                 cap.groundShade, stats, skippable, id, cap.rain, extent[2], extent[3], extent[4], extent[5]);
@@ -807,6 +880,7 @@ public final class StyleCScene {
         fr.whiteout = v.whiteout;
         fr.hazeQuantum = v.hazeStep;
         fr.bands = v.bands;
+        fr.fadeEnd = v.fadeEnd;
         fr.stepCap = quality.stepCap();
         fr.noiseMode = quality.noiseMode();
         fr.game = true;
@@ -871,7 +945,7 @@ public final class StyleCScene {
     public static int cumulusTierMap(Pack pack, SoftMarchReference.Frame fr, double camX, double camY, double camZ) {
         fr.cumulusTierFromLow = 0xFFFFFF;
         fr.cumulusTierFromHigh = 0xFFFFFF;
-        if (pack == null) {
+        if (pack == null || !Double.isFinite(pack.cumulusLow)) {
             return 0;
         }
         double[] from = new double[StyleCTiers.TIERS];

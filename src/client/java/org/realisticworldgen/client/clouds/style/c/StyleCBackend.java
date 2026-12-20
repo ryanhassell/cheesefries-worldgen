@@ -98,13 +98,30 @@ public final class StyleCBackend implements CloudBackend {
     private final Executor executor;
     private final Supplier<CloudFrameValues> frameValues;
     private final StyleCBudget budget;
-    private final AtomicReference<StyleCScene.Pack> finished = new AtomicReference<>();
+    /** Compare immutable data on the worker. Equality is useful only if the preceding upload actually ran. */
+    record Upload(boolean deck, boolean records) {
+        static Upload compare(boolean resident, short[] oldPage, short[] page, float[] oldGrid, float[] grid) {
+            return new Upload(!resident || !java.util.Arrays.equals(oldPage, page),
+                    !resident || !java.util.Arrays.equals(oldGrid, grid));
+        }
+    }
+
+    private record Completed(StyleCScene.Pack pack, short[] page, StyleCTiers generation, Upload upload) {}
+    private Upload upload;
+    private final AtomicReference<Completed> finished = new AtomicReference<>();
     private final AtomicBoolean inFlight = new AtomicBoolean();
     private final AtomicReference<byte[]> noise = new AtomicReference<>();
     private final AtomicBoolean noiseRequested = new AtomicBoolean();
     private final float[] bubbleData = SoftFieldPack.newBubbleTexture();
     private final float[] stormData = SoftStormPack.newStormTexture();
     private StyleCScene.Pack pack;
+    private StyleCScene.Pack previous, uploaded;
+    private short[] deckData;
+    private int deckPage;
+    private double handoverTick, captureEnd, activeRadius, previousRadius;
+    private Object captureWindow;
+    private boolean restartedWindow;
+    private boolean stormTexturesInitialized;
     private boolean packUploaded, noiseUploaded;
     private long packTick = Long.MIN_VALUE;
     private final StyleCCaptureScheduler<CaptureContext> captures = new StyleCCaptureScheduler<>();
@@ -130,7 +147,7 @@ public final class StyleCBackend implements CloudBackend {
      * the render thread every frame.
      */
     private StyleCTiers recordTiers = new StyleCTiers();
-    private final StyleCTiers stormTiers = new StyleCTiers();
+    private StyleCTiers stormTiers = new StyleCTiers();
     private Plan plan;
     private boolean marched;
 
@@ -196,7 +213,10 @@ public final class StyleCBackend implements CloudBackend {
             return null;
         }
         long id = source.sourceId();
-        if (haveSource && id != sourceId) {
+        double sourceTick = source.tick();
+        double step = sourceTick - lastSourceTick;
+        if (haveSource && (id != sourceId || step < -1
+                || step > org.realisticworldgen.client.AtmosphereCloudDrift.MAX_STEP_TICKS)) {
             // A new world, dimension or atmosphere source: nothing of the last one may show.
             forget();
         }
@@ -209,37 +229,61 @@ public final class StyleCBackend implements CloudBackend {
         double camX = frame.cameraX();
         double camY = frame.cameraY();
         double camZ = frame.cameraZ();
-        // A finished pack first, so the schedule below sees it (else a pack just handed over would be asked for again).
-        StyleCScene.Pack done = finished.getAndSet(null);
-        if (done != null && done.sourceId == sourceId) {
-            pack = done;
-            packUploaded = false;
-            packs++;
-            // The pack is uploaded in this same frame: its age now is its age at upload (source ticks since its capture ended).
-            double nowTick = source.tick();
-            packAgeLast = Double.isFinite(nowTick) ? Math.max(0, nowTick - done.tick) : Double.NaN;
-            if (Double.isFinite(packAgeLast)) {
-                packAgeMax = Math.max(packAgeMax, packAgeLast);
+        double renderTick = frame.gameTime() + (double) frame.partialTicks();
+        CloudFrameValues values = frameValues.get();
+        // High detail casts crepuscular rays out to 14 km, even on a miss. Retain the whole window in that tier.
+        double distance = values == null || budget.tier().airLight() ? 0 : values.fadeEnd;
+        SceneSnapshot.Drift low = environment.drift(CloudSource.GROUP_LOW);
+        double visible = values == null ? 0 : Math.max(0, values.fadeEnd);
+        // On a teleport, abandon a stale partial read immediately. A round trip may still have a perfectly
+        // usable displayed sky, in which case only the pending capture needs replacing.
+        if (packTick != Long.MIN_VALUE && Math.hypot(camX - packCamX, camZ - packCamZ) > captureRadius(captureEnd)) {
+            if (!covers(pack, activeRadius, camX, camZ, low, 0)) {
+                forget();
+            } else if (captures.busy()) {
+                captures.clear();
+                packTick = Long.MIN_VALUE;
             }
         }
-        lastSourceTick = source.tick();
-        if ((!inFlight.get() || captures.busy())
-                && packDue(packTick, frame.gameTime(), packCamX, packCamZ, camX, camZ, pack == null)) {
+        // A packet landing mid-read can split a sky across a row. Allow one restart per pull. At very low FPS
+        // a full high-detail capture can outlast every packet, so never discard its retry for the same source.
+        if (captures.busy() && !restartedWindow && source.windowIdentity() != captureWindow) {
+            captures.clear();
+            packTick = Long.MIN_VALUE;
+            restartedWindow = true;
+        }
+        // A movement-triggered refresh may finish before the current transition. Keep both pages until it settles.
+        if (!covers(previous, previousRadius, camX, camZ, low, visible)) previous = null;
+        boolean transitioning = previous != null && renderTick >= handoverTick
+                && renderTick - handoverTick < StyleCDeckBlend.BLEND_TICKS
+                && Math.hypot(camX - pack.cameraX, camZ - pack.cameraZ) < activeRadius - REPACK_BLOCKS;
+        Completed result = transitioning ? null : finished.getAndSet(null);
+        if (result != null && result.generation() == recordTiers && result.pack().sourceId == sourceId) {
+            if (!covers(result.pack(), captureRadius(captureEnd), camX, camZ, low, 0)) {
+                packTick = Long.MIN_VALUE;
+            } else {
+                previous = result.upload().deck() && covers(pack, activeRadius, camX, camZ, low, visible) ? pack : null;
+                previousRadius = activeRadius;
+                handover(result, renderTick, sourceTick);
+            }
+        }
+        lastSourceTick = sourceTick;
+        if (finished.get() == null && (!inFlight.get() || captures.busy())
+                && (packDue(packTick, frame.gameTime(), packCamX, packCamZ, camX, camZ, pack == null && !captures.busy())
+                || (captureEnd > 0 && (distance <= 0 || distance > captureEnd + REPACK_BLOCKS)))) {
             captures.request();
         }
-        if (!captures.busy() && !inFlight.get() && captures.takeQueued()) {
-            startCapture(source, frame);
+        if (!captures.busy() && !inFlight.get() && finished.get() == null && captures.takeQueued()) {
+            startCapture(source, frame, values);
         }
         advanceCapture(frame.gameTime());
         if (pack == null) {
             return null;
         }
-        CloudFrameValues values = frameValues.get();
         if (values == null) {
             return null;
         }
         float partial = frame.partialTicks();
-        double sourceTick = source.tick();
         double tick = Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial;
         double offX = StyleCScene.frameOffset(camX);
         double offZ = StyleCScene.frameOffset(camZ);
@@ -248,11 +292,13 @@ public final class StyleCBackend implements CloudBackend {
                 pack.groundY, g::groundY, bubbleData, stormData, stormTiers);
         StyleCBudget.Tier tier = budget.tier();
         StyleCScene.Quality quality = new StyleCScene.Quality(tier.stepCap(), tier.rain(), tier.airLight(), tier.noiseMode());
-        SceneSnapshot.Drift low = environment.drift(CloudSource.GROUP_LOW);
         SceneSnapshot.Drift mid = environment.drift(CloudSource.GROUP_MID);
         SoftMarchReference.Frame fr = StyleCScene.frame(values, environment.dayTime(partial), pack.rain, pack, st, quality,
                 StyleCScene.densityScale(environment.intro()), StyleCScene.deckNoiseShift(mid.x(), camX),
                 StyleCScene.deckNoiseShift(mid.z(), camZ), low.x(), low.z());
+        double age = renderTick - handoverTick;
+        if (age < 0 || age >= StyleCDeckBlend.BLEND_TICKS) previous = null;
+        StyleCDeckBlend.apply(fr, deckPage, pack, previous, age);
         float[] inv = new float[16];
         Matrix4f m = frame.viewRotationProjection() == null ? new Matrix4f() : new Matrix4f(frame.viewRotationProjection());
         m.invert().get(inv);
@@ -265,7 +311,32 @@ public final class StyleCBackend implements CloudBackend {
         CloudMarchUniform.Values march = StyleCScene.marchValues(inv, camX, camY, camZ, pack, fr);
         CloudMarchFieldUniform.Values field = new CloudMarchFieldUniform.Values();
         CloudMarchFieldUniform.fill(field, fr, pack.records, cam, offX, offZ);
+        CloudMarchFieldUniform.setStormRows(field, st.written());
         return new Plan(pack, fr, cam, march, field, tier, st);
+    }
+
+    private static boolean covers(StyleCScene.Pack p, double radius, double x, double z, SceneSnapshot.Drift low,
+                                  double visible) {
+        return p != null && Math.max(Math.abs(x - p.cameraX - (low.x() - p.driftX)),
+                Math.abs(z - p.cameraZ - (low.z() - p.driftZ))) + visible <= radius;
+    }
+
+    private void handover(Completed result, double renderTick, double sourceTick) {
+        activeRadius = captureRadius(captureEnd);
+        handoverTick = renderTick;
+        upload = result.upload();
+        if (upload.deck()) deckPage ^= 1;
+        deckData = result.page();
+        pack = result.pack();
+        packUploaded = false;
+        packs++;
+        packAgeLast = Double.isFinite(sourceTick) ? Math.max(0, sourceTick - pack.tick) : Double.NaN;
+        if (Double.isFinite(packAgeLast)) packAgeMax = Math.max(packAgeMax, packAgeLast);
+    }
+
+    private static double captureRadius(double fadeEnd) {
+        double radius = fadeEnd > 0 ? fadeEnd + StyleCScene.SlicedCapture.CAPTURE_MARGIN : Double.POSITIVE_INFINITY;
+        return Math.min(SoftMarchScene.WINDOW_HALF_BLOCKS, radius) - SoftFieldPack.BLOCKS_PER_TEXEL;
     }
 
     /** Whether a new window is due: none yet, {@link StyleCScene#PACK_TICKS} ticks passed, or the camera moved far. */
@@ -320,16 +391,18 @@ public final class StyleCBackend implements CloudBackend {
      * Starts a time-sliced capture (CL-13). Nothing is captured here: the camera, ground and drift are frozen now, and
      * {@link #advanceCapture} reads the source a millisecond per frame until the whole window is done.
      */
-    private void startCapture(CloudSource source, CloudStyleRouter.Frame frame) {
+    private void startCapture(CloudSource source, CloudStyleRouter.Frame frame, CloudFrameValues values) {
         double camX = frame.cameraX();
         double camZ = frame.cameraZ();
         ground = environment.ground(camX, camZ);
-        double groundY = ground.groundY(camX, camZ);
         // The window and the records are aligned to the low group's cloud space at this drift (the frames shift both by
         // the drift since).
         SceneSnapshot.Drift low = environment.drift(CloudSource.GROUP_LOW);
-        StyleCScene.SlicedCapture cap = new StyleCScene.SlicedCapture(source, camX, frame.cameraY(), camZ, groundY,
+        StyleCScene.SlicedCapture cap = new StyleCScene.SlicedCapture(source, camX, frame.cameraY(), camZ, ground,
                 low.x(), low.z());
+        captureWindow = source.windowIdentity();
+        captureEnd = values == null || budget.tier().airLight() ? 0 : values.fadeEnd;
+        if (captureEnd > 0) cap.restrict(values);
         captures.start(cap, new CaptureContext(low.x(), low.z(), SkyTileGrid.fieldRange(frame.range()), recordTiers,
                 sourceId));
         packTick = frame.gameTime();
@@ -352,17 +425,18 @@ public final class StyleCBackend implements CloudBackend {
         long budget = captureSliceNanos;
         if (budget == CAPTURE_SLICE_NANOS) {
             // not overridden by a test or the A/B property: the adaptive budget (CL-13 fixer, review item 2)
-            long texels = (long) SoftFieldPack.HALF_TEXELS * SoftFieldPack.HALF_TEXELS;
             StyleCScene.SlicedCapture running = captures.activeCapture();
-            long texelsDone = running == null ? 0 : running.texelsDone();
-            long spent = running == null ? 0 : running.totalNanos();
+            long texels = running.texelsTotal();
+            long texelsDone = running.texelsDone();
+            long spent = running.totalNanos();
             long total = texelsDone > 1024 ? (long) ((double) spent * texels / texelsDone) : lastCaptureNanos;
             long left = Math.max(0L, total - spent);
             budget = adaptiveBudget(left, StyleCScene.PACK_TICKS - (gameTime - capStartTick), frameEmaNanos,
                     CAPTURE_SLICE_NANOS, CAPTURE_CAP_NANOS);
             budgetMaxNanos = Math.max(budgetMaxNanos, budget);
         }
-        StyleCCaptureScheduler.Done<CaptureContext> done = captures.advance(budget);
+        SceneSnapshot.Drift lowNow = environment.drift(CloudSource.GROUP_LOW);
+        StyleCCaptureScheduler.Done<CaptureContext> done = captures.advance(budget, lowNow.x(), lowNow.z());
         if (done == null) {
             return;
         }
@@ -371,8 +445,7 @@ public final class StyleCBackend implements CloudBackend {
         lastCaptureNanos = Math.max(1_000_000L, done.totalNanos());
         double captureTicks = Math.max(0, gameTime - capStartTick);
         captureTicksMax = Math.max(captureTicksMax, captureTicks);
-        // the layers were read over the whole capture with the grid placed at the start's drift: how far the drift moved since
-        SceneSnapshot.Drift lowNow = environment.drift(CloudSource.GROUP_LOW);
+        // Drift now compensated by the sliced capture.
         double skew = Math.hypot(lowNow.x() - done.context().lowDriftX(), lowNow.z() - done.context().lowDriftZ());
         if (Double.isFinite(skew)) {
             skewMaxBlocks = Math.max(skewMaxBlocks, skew);
@@ -382,7 +455,7 @@ public final class StyleCBackend implements CloudBackend {
             captureLogNanos = now;
             java.util.Locale l = java.util.Locale.ROOT;
             RealisticWorldgen.LOGGER.info("Cloud style C capture: render-thread max {} ms per slice (budget up to {} ms), {} slices per capture,"
-                            + " capture lasted max {} ticks (layer skew bound {} blocks, measured max {} blocks), pack age at upload last {} max {} ticks",
+                            + " capture lasted max {} ticks (drift bound {} blocks, compensated max {} blocks), pack age at handover last {} max {} ticks",
                     String.format(l, "%.2f", captureMaxNanos / 1.0e6), String.format(l, "%.2f", budgetMaxNanos / 1.0e6), captureSlices,
                     String.format(l, "%.0f", captureTicksMax), String.format(l, "%.0f", maxSkewBlocks(captureTicksMax)),
                     String.format(l, "%.1f", skewMaxBlocks), String.format(l, "%.1f", packAgeLast), String.format(l, "%.1f", packAgeMax));
@@ -392,19 +465,30 @@ public final class StyleCBackend implements CloudBackend {
             packAgeMax = 0;
             budgetMaxNanos = 0;
         }
+        restartedWindow = false;
+        captureWindow = null;
         dispatchPack(done.capture(), done.context());
     }
 
     private void dispatchPack(StyleCScene.Capture cap, CaptureContext ctx) {
         double tick = cap.tick;
+        StyleCScene.Pack prior = pack;
+        short[] priorPage = deckData;
+        boolean resident = packUploaded;
         inFlight.set(true);
         try {
             executor.execute(() -> {
                 try {
                     StyleCScene.Pack p = StyleCScene.pack(cap, ctx.lowDriftX(), ctx.lowDriftZ(), tick, ctx.field(),
-                            ctx.tiers());
+                            ctx.tiers(), prior);
                     if (p.sourceId == ctx.wanted()) {
-                        finished.set(p);
+                        short[] page = StyleCDeckBlend.encode(p.layers);
+                        boolean aligned = prior != null && ((!Double.isFinite(prior.deckLow) && !Double.isFinite(p.deckLow))
+                                || (prior.layerOriginX - prior.driftX == p.layerOriginX - p.driftX
+                                && prior.layerOriginZ - prior.driftZ == p.layerOriginZ - p.driftZ));
+                        Upload transfer = Upload.compare(resident, aligned ? priorPage : null, page,
+                                prior == null ? null : prior.records.data, p.records.data);
+                        finished.set(new Completed(p, page, ctx.tiers(), transfer));
                     }
                 } catch (RuntimeException e) {
                     packFailures.incrementAndGet();
@@ -433,7 +517,13 @@ public final class StyleCBackend implements CloudBackend {
     /** Drops the pack and everything derived from it (a new source); the GPU objects stay and are rewritten. */
     private void forget() {
         pack = null;
+        previous = uploaded = null;
+        deckData = null;
+        captureWindow = null;
+        restartedWindow = false;
+        lastSourceTick = Double.NaN;
         recordTiers = new StyleCTiers();
+        stormTiers = new StyleCTiers();
         packUploaded = false;
         finished.set(null);
         captures.clear();
@@ -460,12 +550,21 @@ public final class StyleCBackend implements CloudBackend {
             return;
         }
         if (!packUploaded) {
-            upload(encoder, layerMap, p.pack().layers, SoftFieldPack.LAYER_WIDTH, SoftFieldPack.LAYER_HEIGHT);
-            upload(encoder, records, p.pack().records.data, p.pack().records.width(), p.pack().records.side);
+            if (upload.deck()) uploadDeck(encoder, layerMap, deckData, deckPage);
+            if (upload.records()) upload(encoder, records, p.pack().records.data, p.pack().records.width(), p.pack().records.side);
             packUploaded = true;
+            if (uploaded != previous) previous = null;
+            uploaded = pack;
         }
-        upload(encoder, bubbles, bubbleData, SoftFieldPack.BUBBLE_ROW_TEXELS, SoftFieldPack.BUBBLE_SLOTS);
-        upload(encoder, storms, stormData, SoftStormPack.ROW_TEXELS, SoftFieldPack.BUBBLE_SLOTS);
+        // No old page exists if the GPU or noise wasn't ready when the earlier pack arrived.
+        if (previous == null) p.field().v[CloudMarchFieldUniform.OFFSET_DECK_PULL / 4 + 2] = 1;
+        int rows = p.storms().written();
+        if (!stormTexturesInitialized || rows > 0) {
+            int height = stormTexturesInitialized ? rows : SoftFieldPack.BUBBLE_SLOTS;
+            upload(encoder, bubbles, bubbleData, SoftFieldPack.BUBBLE_ROW_TEXELS, height);
+            upload(encoder, storms, stormData, SoftStormPack.ROW_TEXELS, height);
+            stormTexturesInitialized = true;
+        }
         ensureTargets(device, p.tier().resolution());
         if (marchUbo == null) {
             marchUbo = new MappableRingBuffer(() -> "rwg clouds style C march", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE,
@@ -498,7 +597,7 @@ public final class StyleCBackend implements CloudBackend {
             pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
             pass.setUniform(CloudMarchUniform.BLOCK, marchUbo.currentBuffer());
             pass.setUniform(CloudMarchFieldUniform.BLOCK, fieldUbo.currentBuffer());
-            pass.setUniform("CloudLayerMap", layerMapView, nearest);
+            pass.setUniform("CloudLayerMap", layerMapView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             pass.setUniform("CloudNoise", noiseView, repeat);
             pass.setUniform("CloudRecords", recordsView, nearest);
             pass.setUniform("CloudBubbles", bubblesView, nearest);
@@ -579,7 +678,7 @@ public final class StyleCBackend implements CloudBackend {
         }
         int usage = GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING;
         layerMap = device.createTexture(() -> "rwg clouds style C layer map", usage, GpuFormat.RGBA16_FLOAT,
-                SoftFieldPack.LAYER_WIDTH, SoftFieldPack.LAYER_HEIGHT, 1, 1);
+                SoftFieldPack.LAYER_WIDTH, 2 * SoftFieldPack.LAYER_HEIGHT, 1, 1);
         layerMapView = device.createTextureView(layerMap);
         records = device.createTexture(() -> "rwg clouds style C records", usage, GpuFormat.RGBA32_FLOAT,
                 SoftCloudRecords.GAME_SIDE * SoftCloudRecords.TEXELS, SoftCloudRecords.GAME_SIDE, 1, 1);
@@ -610,24 +709,21 @@ public final class StyleCBackend implements CloudBackend {
         marchHitView = device.createTextureView(marchHit);
     }
 
-    private static void upload(CommandEncoder encoder, GpuTexture texture, short[] data, int w, int h) {
+    private static void uploadDeck(CommandEncoder encoder, GpuTexture texture, short[] data, int page) {
         ByteBuffer buf = MemoryUtil.memAlloc(data.length * 2).order(ByteOrder.nativeOrder());
         try {
-            for (short s : data) {
-                buf.putShort(s);
-            }
-            buf.flip();
-            encoder.writeToTexture(texture, buf, 0, 0, 0, 0, w, h);
+            buf.asShortBuffer().put(data);
+            encoder.writeToTexture(texture, buf, 0, 0, 0, page * SoftFieldPack.LAYER_HEIGHT,
+                    SoftFieldPack.LAYER_WIDTH, SoftFieldPack.LAYER_HEIGHT);
         } finally {
             MemoryUtil.memFree(buf);
         }
     }
 
     private static void upload(CommandEncoder encoder, GpuTexture texture, float[] data, int w, int h) {
-        // Calloc: a texture larger than the data reads zeros past it; one bulk copy instead of a putFloat per value.
-        ByteBuffer buf = MemoryUtil.memCalloc(w * h * 16).order(ByteOrder.nativeOrder());
+        ByteBuffer buf = MemoryUtil.memAlloc(w * h * 16).order(ByteOrder.nativeOrder());
         try {
-            buf.asFloatBuffer().put(data, 0, Math.min(data.length, w * h * 4));
+            buf.asFloatBuffer().put(data, 0, w * h * 4);
             encoder.writeToTexture(texture, buf, 0, 0, 0, 0, w, h);
         } finally {
             MemoryUtil.memFree(buf);
@@ -703,7 +799,7 @@ public final class StyleCBackend implements CloudBackend {
     @Override
     public boolean nearReady() {
         CloudSource source = environment.source();
-        return source != null && source.ready() && pack != null && packUploaded;
+        return source != null && source.ready() && pack != null && source.sourceId() == pack.sourceId && packUploaded;
     }
 
     @Override

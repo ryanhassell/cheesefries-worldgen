@@ -23,6 +23,11 @@ public interface CloudSource {
     /** Changes when the world, dimension or atmosphere source changes. A change clears every cached tile. */
     long sourceId();
 
+    /** Identity of the held weather window, for callers sampling across frames. Null for static sources. */
+    default Object windowIdentity() {
+        return null;
+    }
+
     /** Interpolated client tick, with partial ticks, in day ticks of the planet clock. */
     double tick();
 

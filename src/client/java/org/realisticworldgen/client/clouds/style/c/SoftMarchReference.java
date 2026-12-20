@@ -146,10 +146,14 @@ public final class SoftMarchReference {
          * record's centre and base, a storm's tower, sag and streaks relative to its centre and base (seeded by its own
          * id), a flank tower relative to its own centre. Decks sample noise periodic on {@link #DECK_PERIOD} at the
          * point in the camera frame plus {@link #driftX} ({@link #deckDensityGame}). Records and storms carry stepped opacity; the deck layer fades in
-         * thirds over the last 15% of its window; {@link #densityScale} dims everything (the first-data ramp, stepped).
+         * smoothly over the last 15% of its window; {@link #densityScale} dims everything (the first-data ramp, stepped).
          * The reference parity scenes leave this off: their pictures are CR17's, exactly.
          */
         public boolean game;
+        /** Live atlas only. The probe leaves page -1 for its original unfiltered single map. */
+        public int deckPage = -1;
+        public double previousTexelX, previousTexelZ, deckWeight = 1;
+        short[] previousLayers;
         /** Game mode: every density times this ({@code DriftAndTier.w}). */
         public double densityScale = 1;
         /** Game mode effects ({@code CameraLocal.w} bits 1 and 2): rain shafts under storms, crepuscular air light. */
@@ -190,7 +194,7 @@ public final class SoftMarchReference {
     public static final int AIR_LIGHT_STEPS = 6;
     /** CR18: horizontal margin around a storm's density bound inside which the march evaluates storms and rain. */
     public static final double STORM_ENVELOPE_MARGIN = 256;
-    /** CR18: the deck layer fades in thirds over this last share of the layer window's half width. */
+    /** The deck layer fades over this last share of the layer window's half width. */
     public static final double WINDOW_FADE_FRACTION = 0.15;
 
     /** The camera and the ray mapping: the shader's {@code CloudMarch.InvViewProj}, {@code CameraPos} and {@code FieldOrigin}. */
@@ -362,14 +366,13 @@ public final class SoftMarchReference {
     }
 
     /**
-     * CR18: the stepped fade of the deck layer near the edge of its window: 1 inside 85% of the half width, then
-     * thirds down to the edge (the shader's {@code window_fade}), so the 16,384-block window never ends in a hard line.
+     * The continuous fade at the window edge, measured from the outer texel boundary.
      */
-    static double windowFade(int tx, int tz) {
+    static double windowFade(double tx, double tz) {
         double half = HALF / 2.0;
-        double e = Math.max(Math.abs(tx + 0.5 - half), Math.abs(tz + 0.5 - half)) / half;
+        double e = Math.max(Math.abs(tx - half), Math.abs(tz - half)) / half;
         double s = clamp01((1 - e) / WINDOW_FADE_FRACTION);
-        return Math.max(0, Math.ceil(s * 3 - 1e-6)) / 3;
+        return s * s * (3 - 2 * s);
     }
 
     /** The layer-map texel of world X or Z; -1 outside the 256-texel half. */
@@ -387,13 +390,19 @@ public final class SoftMarchReference {
             c.edge = 0;
             return;
         }
+        double u = (x - cam.originX) / cam.blocksPerTexel, w = (z - cam.originZ) / cam.blocksPerTexel;
+        if (fr.deckPage >= 0) {
+            StyleCDeckBlend.column(f.layers, fr, u, w, c.v);
+            c.edge = windowFade(u, w);
+            return;
+        }
         for (int half = 0; half < 2; half++) {
             int at = (tz * LAYER_W + half * HALF + tx) * 4;
             for (int ch = 0; ch < 4; ch++) {
                 c.v[half * 4 + ch] = Float.float16ToFloat(f.layers[at + ch]);
             }
         }
-        c.edge = fr.game ? windowFade(tx, tz) : 1;
+        c.edge = fr.game ? windowFade(u, w) : 1;
     }
 
     // -------------------------------------------------------------------------------------------- density ---
@@ -449,8 +458,8 @@ public final class SoftMarchReference {
         c.coverage = 0;
         for (int i = 4; i >= 0; i -= 4) {
             if (c.v[i + 3] != TYPE_DECK) continue;
-            double weight = clamp01(c.v[i + 2]);
-            double shape = deckDensity(c.v[i], c.v[i + 1], i == 4 ? fr.deckSeedMid : fr.deckSeedLow, x, y, z, v) * c.edge;
+            double weight = clamp01(c.v[i + 2]) * c.edge;
+            double shape = deckDensity(c.v[i], c.v[i + 1], i == 4 ? fr.deckSeedMid : fr.deckSeedLow, x, y, z, v);
             if (shape * weight > best * c.coverage) {
                 best = shape;
                 c.coverage = weight;
@@ -1445,7 +1454,7 @@ public final class SoftMarchReference {
             if (c.v[half * 4 + 3] != TYPE_DECK || !(c.edge > 0) || py < base - 40 || py > top + 12) {
                 continue;
             }
-            double weight = clamp01(c.v[half * 4 + 2]);
+            double weight = clamp01(c.v[half * 4 + 2]) * c.edge;
             if (!(weight > 0) || weight < fillCoverage) continue;
             fillCoverage = weight;
             double body = Math.min(base + 11, (base + top) / 2);

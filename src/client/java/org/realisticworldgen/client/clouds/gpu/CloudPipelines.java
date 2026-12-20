@@ -78,9 +78,8 @@ public final class CloudPipelines {
 
     /** std140 of {@code CloudMarch}: mat4 InvViewProj, then CameraPos, FieldOrigin, DriftAndTier (vec4 each). */
     public static final int MARCH_UBO_SIZE = new Std140SizeCalculator().putMat4f().putVec4().putVec4().putVec4().get();
-    /** std140 of {@code CloudMarchField} (CR17, CR18 Bands and Tiers): eleven vec4, see {@link CloudMarchFieldUniform}. */
-    public static final int MARCH_FIELD_UBO_SIZE = new Std140SizeCalculator().putVec4().putVec4().putVec4().putVec4()
-            .putVec4().putVec4().putVec4().putVec4().putVec4().putVec4().putVec4().get();
+    /** Keep the probe and live march on the same std140 layout. */
+    public static final int MARCH_FIELD_UBO_SIZE = CloudMarchFieldUniform.SIZE;
 
     private static final RenderPipeline.Snippet MESH = RenderPipeline.builder()
             .withBindGroupLayout(BindGroupLayouts.GLOBALS)

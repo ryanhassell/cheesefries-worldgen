@@ -9,11 +9,12 @@
 //
 // Runs in CloudRenderer.prepare (no render pass open) into an RGBA16F colour target (encoded colour, premultiplied by
 // its opacity through the blend) and an R32F target holding the first opaque-hit distance in blocks (0 = none).
-// Vertex stage is vanilla minecraft:core/screenquad. GLSL 330: texelFetch only, no textureGather, no bitfieldExtract,
+// Vertex stage is vanilla minecraft:core/screenquad. GLSL 330: texelFetch and textureLod, no textureGather, no bitfieldExtract,
 // no 64-bit integers (the reference's 64-bit hash runs on uvec2(lo, hi) with 16-bit-half products).
 //
 // Inputs (one set per 20 ticks, packed by SoftFieldPack, SoftCloudRecords and SoftStormPack):
-//   CloudLayerMap  512 x 256 RGBA16F: low slab in x 0..255, mid slab in x 256..511; r base, g top, b cover, a type.
+//   CloudLayerMap  Live: two 512 x 256 pages stacked vertically, RGBA16F base/top/cover/deck presence, clear = all zero.
+//                  Probe: single page, alpha holds type. Both use low x 0..255 and mid x 256..511.
 //   CloudRecords   (side * 12) x side RGBA32F: one cumulus record per grid cell (SoftCloudRecords): t0 (cx, cz relative
 //                  to RecordGrid.xy, radius, height), t1 (base, layer top, bound, puff count), t2 the 64-bit seed as
 //                  four 16-bit chunks, t3..t11 the puffs 1..9 as (px, pz, pr, top); radius 0 is an empty cell.
@@ -29,7 +30,7 @@
 // CR18 game mode (DriftAndTier.z = 1; the reference parity scenes leave it 0 and are CR17's march exactly): every noise
 // relative to its own object (record centre and base, storm centre and base with the storm's own seed), deck noise
 // periodic on DECK_PERIOD blocks at the point plus DriftAndTier.xy, stepped per-object opacity (records: the fraction
-// of the puff count; storms: t41.z), the deck window's stepped edge fade, DriftAndTier.w as a global density scale, storms evaluated only inside the ray's
+// of the puff count; storms: t41.z), the deck window's smooth edge fade, DriftAndTier.w as a global density scale, storms evaluated only inside the ray's
 // storm envelope, flagged empty record cells skipped, and the effects of CameraLocal.w: bit 1 rain shafts under storms
 // (the reference's rain voxels), bit 2 the crepuscular air light (the reference's, 12 samples). Fix round 1: every
 // record and storm part drawn on its own voxel tier (t1.y of a record, t42 of a storm; view_density, sub_alpha) with the
@@ -64,7 +65,8 @@ layout(std140) uniform CloudMarchField {
                           // density (base - 40, top + 12); band_skip widens them per voxel; x > y is empty
     vec4 Tiers;           // game mode (CR18 fix round 1): x the cumulus tier map, for each walk width 4..128 (3 bits each,
                           // lowest first) the widest record tier it can meet; y, z for each walk width (8 bits each, three
-                          // per value) the ray distance in walk voxels from which it can (255: never); w unused
+                          // per value) the ray distance in walk voxels from which it can (255: never); w storm rows + 1, 0 for probes
+    vec4 DeckPull;        // xy offset into older page (texels), z new weight, w new page + 1 (0 for probes)
 };
 
 uniform sampler2D CloudLayerMap;
@@ -86,6 +88,10 @@ const float SIGMA_LIGHT = 0.11;
 const vec3 GROUND_ALBEDO = vec3(0.16, 0.19, 0.12);
 const int RECORD_TEXELS = 12;
 const int STORM_SLOTS = 16;
+
+int storm_slots() {
+    return Tiers.w > 0.0 ? int(Tiers.w) - 1 : STORM_SLOTS;
+}
 const int STORM_FLANK_TEXEL = 4;
 const int STORM_FLANKS = 3;
 const int BUBBLES_PER_STORM = 63;
@@ -254,23 +260,48 @@ float fbm2(uvec2 seed, vec2 xz, int octaves) {
 
 // ------------------------------------------------------------------------------------------ field reads ---
 
-// CR18 game mode: the deck's stepped fade over the last 15% of the layer window's half width (SoftMarchReference.windowFade).
+// Fade the covered share continuously. Applying this to quantized voxel shape makes the last column pop.
 float window_fade(vec2 t) {
-    float e = max(abs(t.x + 0.5 - 128.0), abs(t.y + 0.5 - 128.0)) / 128.0;
-    float s = clamp((1.0 - e) / WINDOW_FADE_FRACTION, 0.0, 1.0);
-    return max(0.0, ceil(s * 3.0 - 1e-6)) / 3.0;
+    float e = max(abs(t.x - 128.0), abs(t.y - 128.0)) / 128.0;
+    return smoothstep(0.0, WINDOW_FADE_FRACTION, 1.0 - e);
+}
+
+void deck_page(vec2 t, float page, out vec4 low, out vec4 mid) {
+    // Clamp each half and page independently. An atlas edge must never sample the neighbouring layer.
+    vec2 uv = (clamp(t, vec2(0.5), vec2(255.5)) + vec2(0.0, 256.0 * page)) / 512.0;
+    low = textureLod(CloudLayerMap, uv, 0.0);
+    mid = textureLod(CloudLayerMap, uv + vec2(0.5, 0.0), 0.0);
+}
+
+vec4 normalize_deck(vec4 slab) {
+    if (!(slab.a > 0.0) || !(slab.b > 0.0)) return vec4(0.0);
+    return vec4(slab.rg / slab.a, slab.b, 2.0);
 }
 
 void layer_slabs(vec2 xz, out vec4 low, out vec4 mid, out float edge) {
-    vec2 t = floor((xz - FieldOrigin.xy) / FieldOrigin.z);
+    vec2 t = (xz - FieldOrigin.xy) / FieldOrigin.z;
     if (t.x < 0.0 || t.y < 0.0 || t.x >= 256.0 || t.y >= 256.0) {
         low = vec4(0.0);
         mid = vec4(0.0);
         edge = 0.0;
         return;
     }
-    low = texelFetch(CloudLayerMap, ivec2(int(t.x), int(t.y)), 0);
-    mid = texelFetch(CloudLayerMap, ivec2(256 + int(t.x), int(t.y)), 0);
+    if (DeckPull.w > 0.0) {
+        float page = DeckPull.w - 1.0;
+        deck_page(t, page, low, mid);
+        vec2 oldT = t + DeckPull.xy;
+        if (DeckPull.z < 1.0 && all(greaterThanEqual(oldT, vec2(0.0))) && all(lessThan(oldT, vec2(256.0)))) {
+            vec4 oldLow, oldMid;
+            deck_page(oldT, 1.0 - page, oldLow, oldMid);
+            low = mix(oldLow, low, DeckPull.z);
+            mid = mix(oldMid, mid, DeckPull.z);
+        }
+        low = normalize_deck(low);
+        mid = normalize_deck(mid);
+    } else {
+        low = texelFetch(CloudLayerMap, ivec2(t), 0);
+        mid = texelFetch(CloudLayerMap, ivec2(256 + int(t.x), int(t.y)), 0);
+    }
     edge = game_mode() ? window_fade(t) : 1.0;
 }
 
@@ -630,7 +661,7 @@ float one_storm(int slot, vec3 pr, float v) {
 
 float storm_density(vec3 p, float v) {
     float best = 0.0;
-    for (int slot = 0; slot < STORM_SLOTS; slot++) {
+    for (int slot = 0; slot < storm_slots(); slot++) {
         if (!(texelFetch(CloudStorms, ivec2(0, slot), 0).w >= 1.0)) {
             continue;
         }
@@ -649,16 +680,16 @@ float deck_shape(vec4 low, vec4 mid, float edge, vec3 p, float v, out float cove
     float best = 0.0;
     coverage = 0.0;
     if (mid.a == 2.0) {
-        float weight = clamp(mid.b, 0.0, 1.0);
-        float shape = deck_density(mid.r, mid.g, seed_of(DeckSeedMid), p, v) * edge;
+        float weight = clamp(mid.b, 0.0, 1.0) * edge;
+        float shape = deck_density(mid.r, mid.g, seed_of(DeckSeedMid), p, v);
         if (shape * weight > 0.0) {
             best = shape;
             coverage = weight;
         }
     }
     if (low.a == 2.0) {
-        float weight = clamp(low.b, 0.0, 1.0);
-        float shape = deck_density(low.r, low.g, seed_of(DeckSeedLow), p, v) * edge;
+        float weight = clamp(low.b, 0.0, 1.0) * edge;
+        float shape = deck_density(low.r, low.g, seed_of(DeckSeedLow), p, v);
         if (shape * weight > best * coverage) {
             best = shape;
             coverage = weight;
@@ -829,7 +860,7 @@ float view_density(vec3 p, float v, bool storms, out float width, out vec3 centr
         }
     }
     if (storms && !(best * coverage >= 1.0)) {
-        for (int slot = 0; slot < STORM_SLOTS; slot++) {
+        for (int slot = 0; slot < storm_slots(); slot++) {
             if (!(texelFetch(CloudStorms, ivec2(0, slot), 0).w >= 1.0)) {
                 continue;
             }
@@ -1073,7 +1104,7 @@ void storm_envelope(vec3 o, vec3 dir, out vec2 tower, out vec2 shaft, out vec2 a
     anvil = vec2(1e30, -1e30);
     float a = dir.x * dir.x + dir.z * dir.z;
     float m = STORM_ENVELOPE_MARGIN;
-    for (int slot = 0; slot < STORM_SLOTS; slot++) {
+    for (int slot = 0; slot < storm_slots(); slot++) {
         vec4 s0 = texelFetch(CloudStorms, ivec2(0, slot), 0);
         if (!(s0.w >= 1.0)) {
             continue;
@@ -1134,7 +1165,7 @@ float box_distance(vec3 g) {
 // less 0.75 of that width; the tower's gate and grown bubbles, the anvil's box, the flanks' and shafts' cylinders.
 float storm_gap(vec3 p, float v, bool rain) {
     float best = 1e30;
-    for (int slot = 0; slot < STORM_SLOTS; slot++) {
+    for (int slot = 0; slot < storm_slots(); slot++) {
         vec4 s0 = texelFetch(CloudStorms, ivec2(0, slot), 0);
         if (!(s0.w >= 1.0)) {
             continue;
@@ -1233,7 +1264,7 @@ float storm_skip(float t, float v, vec3 o, vec3 dir, bool rain) {
 // The narrowest voxel any drawn storm part is sampled at; 0 when a drawn storm has no tier (SoftMarchReference.stormWalk).
 float storm_walk() {
     float narrowest = 1e30;
-    for (int slot = 0; slot < STORM_SLOTS; slot++) {
+    for (int slot = 0; slot < storm_slots(); slot++) {
         if (!(texelFetch(CloudStorms, ivec2(0, slot), 0).w >= 1.0) || !(storm_fade(slot) > 0.0)) {
             continue;
         }
@@ -1412,7 +1443,7 @@ float smooth_step(float e0, float e1, float x) {
 // The reference's rain on the shared RainShaft envelope (SoftMarchReference.rainDensity).
 float rain_density(vec3 p, float v) {
     float d = 0.0;
-    for (int slot = 0; slot < STORM_SLOTS; slot++) {
+    for (int slot = 0; slot < storm_slots(); slot++) {
         if (!(texelFetch(CloudStorms, ivec2(0, slot), 0).w >= 1.0)) {
             continue;
         }
@@ -1549,7 +1580,7 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
         if (slab.a != 2.0 || !(edge > 0.0) || py < slab.r - 40.0 || py > slab.g + 12.0) {
             continue;
         }
-        float weight = clamp(slab.b, 0.0, 1.0);
+        float weight = clamp(slab.b, 0.0, 1.0) * edge;
         if (!(weight > 0.0) || weight < fillCoverage) continue;
         fillCoverage = weight;
         float body = min(slab.r + 11.0, (slab.r + slab.g) / 2.0);

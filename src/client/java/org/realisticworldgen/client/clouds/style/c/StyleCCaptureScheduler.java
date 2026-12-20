@@ -59,8 +59,12 @@ final class StyleCCaptureScheduler<C> {
      * @return the finished capture, or null while it is incomplete or none runs
      */
     Done<C> advance(long budgetNanos) {
+        return advance(budgetNanos, Double.NaN, Double.NaN);
+    }
+
+    Done<C> advance(long budgetNanos, double driftX, double driftZ) {
         StyleCScene.SlicedCapture a = active;
-        if (a == null || !a.step(budgetNanos)) {
+        if (a == null || !a.step(budgetNanos, driftX, driftZ)) {
             return null;
         }
         Done<C> done = new Done<>(a.result(), context, a.slices(), a.maxSliceNanos(), a.totalNanos());

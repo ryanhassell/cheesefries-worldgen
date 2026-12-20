@@ -143,10 +143,10 @@ class StyleCCoverageTests {
     private static SoftMarchReference reference(StyleCScene.Pack pack, double x, int y) {
         CloudFrameValues values = new CloudFrameValues();
         values.cameraY = y;
+        values.fadeEnd = (float) END;
         var quality = new StyleCScene.Quality(StyleCBudget.CAP_MEDIUM, false, false, SoftMarchReference.NOISE_ANALYTIC);
         var frame = StyleCScene.frame(values, 6000, 0, pack, null, quality, 1,
                 StyleCScene.deckNoiseShift(0, x), StyleCScene.deckNoiseShift(0, 256), 0, 0);
-        frame.fadeEnd = END;
         var camera = StyleCScene.camera(x, y, 256, new double[16], pack, frame);
         var fields = new SoftMarchReference.Fields(pack.layers, pack.records, SoftFieldPack.newBubbleTexture(),
                 SoftStormPack.newStormTexture(), null);

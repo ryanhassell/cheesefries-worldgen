@@ -1,6 +1,7 @@
 package org.realisticworldgen.client.clouds.gpu;
 
 import org.realisticworldgen.client.clouds.style.c.SoftCloudRecords;
+import org.realisticworldgen.client.clouds.style.c.SoftFieldPack;
 import org.realisticworldgen.client.clouds.style.c.SoftMarchReference;
 import org.realisticworldgen.client.clouds.style.c.SoftMarchScene;
 import org.realisticworldgen.client.clouds.style.c.SoftNoise64;
@@ -10,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * CR17: the std140 layout of the {@code CloudMarchField} uniform block of style C's march ({@code rwg_cloud_march.fsh}):
- * the values the reference port needs beyond CR16's {@code CloudMarch} block. Eleven vec4, 176 bytes (CR18 added {@code Bands}
+ * the values the reference port needs beyond CR16's {@code CloudMarch} block. Twelve vec4, 192 bytes (CR18 added {@code Bands}
  * and {@code Tiers}).
  *
  * <pre>
@@ -32,7 +33,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *                       (widened per voxel by the march), so it jumps across the gaps; a band with x &gt; y is empty
  * 160     Tiers         (CR18 fix round 1, game mode) x the cumulus tier map (for each walk voxel width, 3 bits, the widest
  *                       record tier it can meet); y, z the ray distances (in walk voxels, 8 bits each) from which it can;
- *                       w 0. Integers below 2^24, exact in a float (SoftMarchReference.Frame#cumulusTierMap)
+ *                       w live storm rows plus one, or 0 to scan every slot (reference frames).
+ *                       Integers below 2^24, exact in a float (SoftMarchReference.Frame#cumulusTierMap)
+ * 176     DeckPull      xy current-to-previous texel offset, z current weight, w current atlas page plus one (0 for probes)
  * </pre>
  *
  * <h2>Record grid alignment (CR18 must keep it)</h2>
@@ -60,11 +63,12 @@ public final class CloudMarchFieldUniform {
     public static final int OFFSET_CAMERA_LOCAL = 128;
     public static final int OFFSET_BANDS = 144;
     public static final int OFFSET_TIERS = 160;
-    /** The block's size in bytes: eleven vec4. */
-    public static final int SIZE = 176;
+    public static final int OFFSET_DECK_PULL = 176;
+    /** The block's size in bytes: twelve vec4. */
+    public static final int SIZE = 192;
     /** Member names as the shader declares them, in order. */
     public static final String[] MEMBERS = {"RecordGrid", "Slab", "SkyZenith", "SkyHorizon", "GlowColour", "DeckSeedLow",
-            "DeckSeedMid", "AnchorPos", "CameraLocal", "Bands", "Tiers"};
+            "DeckSeedMid", "AnchorPos", "CameraLocal", "Bands", "Tiers", "DeckPull"};
     /** The uniform block's name in the shader and in the bind group layout. */
     public static final String BLOCK = "CloudMarchField";
 
@@ -72,7 +76,7 @@ public final class CloudMarchFieldUniform {
 
     private CloudMarchFieldUniform() {}
 
-    /** The 44 floats of one block, in order. A new block is the empty field (no slab: nothing is marched). */
+    /** The 48 floats of one block, in order. A new block is the empty field (no slab: nothing is marched). */
     public static final class Values {
         public final float[] v = new float[SIZE / 4];
     }
@@ -123,6 +127,19 @@ public final class CloudMarchFieldUniform {
         v[41] = fr.cumulusTierFromLow;
         v[42] = fr.cumulusTierFromHigh;
         v[43] = 0;
+        v[44] = (float) fr.previousTexelX;
+        v[45] = (float) fr.previousTexelZ;
+        v[46] = (float) fr.deckWeight;
+        v[47] = fr.deckPage + 1;
+    }
+
+    /** After {@link #fill}, limit the game march to the packed prefix. Zero live rows encode as 1. */
+    public static void setStormRows(Values out, int written) {
+        int rows = Math.max(0, Math.min(SoftFieldPack.BUBBLE_SLOTS, written));
+        if (rows != written) {
+            CLAMPED.incrementAndGet();
+        }
+        out.v[43] = rows + 1;
     }
 
     /** {@code CameraLocal.w}: the game mode's effect bits (1 rain shafts, 2 air light); 0 outside the game mode. */

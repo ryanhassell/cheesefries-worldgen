@@ -126,10 +126,10 @@ class StyleCRecenterTests {
         assertTrue(pack.cells.isEmpty());
         CloudFrameValues values = new CloudFrameValues();
         values.cameraY = CAMERA_Y;
+        values.fadeEnd = (float) END;
         var quality = new StyleCScene.Quality(StyleCBudget.CAP_MEDIUM, false, false, SoftMarchReference.NOISE_ANALYTIC);
         var frame = StyleCScene.frame(values, 6000, pack.rain, pack, null, quality, 1,
                 StyleCScene.deckNoiseShift(0, cameraX), StyleCScene.deckNoiseShift(0, CAMERA_Z), 0, 0);
-        frame.fadeEnd = END;
         frame.cumulusTierMap = StyleCScene.cumulusTierMap(pack, frame, cameraX, CAMERA_Y, CAMERA_Z);
         var camera = StyleCScene.camera(cameraX, CAMERA_Y, CAMERA_Z, new double[16], pack, frame);
         var fields = new SoftMarchReference.Fields(pack.layers, pack.records, SoftFieldPack.newBubbleTexture(),

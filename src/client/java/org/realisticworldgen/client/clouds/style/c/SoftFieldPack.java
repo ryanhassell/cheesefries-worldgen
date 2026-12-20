@@ -11,6 +11,7 @@ import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.DoubleBinaryOperator;
 
 /**
  * The CPU side of style C's field textures (CLOUD-RENDERER.md 2.4, "Field textures, all 2D"). The worker packs these
@@ -167,14 +168,21 @@ public final class SoftFieldPack {
      */
     public static final class LayerPacker {
         private final CloudSource source;
+        private final DoubleBinaryOperator groundAt;
         private final double ground, originX, originZ;
         private final short[] out;
         private final LayerStack stack = new LayerStack();
         private int next;
         private int replaced;
+        private int x0, z0, width = HALF_TEXELS, total = HALF_TEXELS * LAYER_HEIGHT;
 
         public LayerPacker(CloudSource source, double groundY, double originX, double originZ, short[] out) {
+            this(source, groundY, originX, originZ, out, null);
+        }
+
+        LayerPacker(CloudSource source, double groundY, double originX, double originZ, short[] out, DoubleBinaryOperator groundAt) {
             this.source = source;
+            this.groundAt = groundAt;
             this.ground = Double.isFinite(groundY) ? groundY : HazeModel.SEA_LEVEL_Y;
             this.originX = originX;
             this.originZ = originZ;
@@ -186,8 +194,19 @@ public final class SoftFieldPack {
             return next;
         }
 
+        /** Limit a fresh, zeroed field to the rectangle reached by view and light rays. */
+        void restrict(int x0, int z0, int x1, int z1) {
+            if (next != 0 || x0 < 0 || z0 < 0 || x1 > HALF_TEXELS || z1 > LAYER_HEIGHT || x1 <= x0 || z1 <= z0) {
+                throw new IllegalArgumentException("invalid layer capture bounds");
+            }
+            this.x0 = x0;
+            this.z0 = z0;
+            width = x1 - x0;
+            total = width * (z1 - z0);
+        }
+
         public boolean finished() {
-            return next >= HALF_TEXELS * LAYER_HEIGHT;
+            return next >= total;
         }
 
         public int replaced() {
@@ -203,27 +222,29 @@ public final class SoftFieldPack {
          */
         public boolean run(long deadlineNanos) {
             boolean timed = deadlineNanos != Long.MAX_VALUE;
-            int total = HALF_TEXELS * LAYER_HEIGHT;
             while (next < total) {
-                int tz = next / HALF_TEXELS;
-                int tx = next % HALF_TEXELS;
+                int tz = z0 + next / width;
+                int tx = x0 + next % width;
                 double wx = texelCentre(originX, tx);
                 double wz = texelCentre(originZ, tz);
-                stack.clear(ground);
-                source.layers(wx, wz, ground, stack);
+                // The camera's chunk height must never lift the entire cloud window when crossing a cliff.
+                double gy = groundAt == null ? ground : groundAt.applyAsDouble(wx, wz);
+                stack.clear(gy);
+                source.layers(wx, wz, gy, stack);
+                double floor = Double.isFinite(gy) ? gy : HazeModel.SEA_LEVEL_Y;
                 int low = layerChannel(HALF_LOW, tx, tz, 0);
                 int mid = layerChannel(HALF_MID, tx, tz, 0);
                 int lowType = stack.lowType == LayerStack.CUMULUS ? TYPE_CUMULUS
                         : (stack.lowType == LayerStack.STRATUS || stack.lowType == LayerStack.STRATOCUMULUS) ? TYPE_DECK
                         : TYPE_NONE;
                 int r = 0;
-                r += writeHalf(out, low, stack.lowBaseY, ground);
-                r += writeHalf(out, low + 1, stack.lowTopY, ground);
+                r += writeHalf(out, low, stack.lowBaseY, floor);
+                r += writeHalf(out, low + 1, stack.lowTopY, floor);
                 r += writeCover(out, low + 2, stack.lowCover);
                 out[low + 3] = Float.floatToFloat16((float) (lowType == TYPE_NONE || !(stack.lowCover > 0) ? TYPE_NONE : lowType));
                 int midType = stack.midCover > 0 ? TYPE_DECK : TYPE_NONE;
-                r += writeHalf(out, mid, stack.midBaseY, ground);
-                r += writeHalf(out, mid + 1, stack.midTopY, ground);
+                r += writeHalf(out, mid, stack.midBaseY, floor);
+                r += writeHalf(out, mid + 1, stack.midTopY, floor);
                 r += writeCover(out, mid + 2, stack.midCover);
                 out[mid + 3] = Float.floatToFloat16((float) midType);
                 if (r > 0) {

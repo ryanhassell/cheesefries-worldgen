@@ -203,6 +203,11 @@ public final class AtmosphereCloudSource implements CloudSource {
         return true;
     }
 
+    @Override
+    public Object windowIdentity() {
+        return feed.nearWindowIdentity();
+    }
+
     private static WeatherSample textureless() {
         WeatherSample s = new WeatherSample();
         s.textureless = true;

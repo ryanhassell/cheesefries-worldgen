@@ -43,6 +43,28 @@ public final class Spots {
         default boolean loaded(BlockPos pos) {return true;}
     }
 
+    /** Chunk availability during one synchronous search. A sixteen-block reach
+     *  touches at most the origin chunk and its eight neighbours. Never retain
+     *  these answers across ticks or share them between generation passes. */
+    public static final class LoadedColumns {
+        private final LevelReader level;
+        private final int cx,cz;
+        private final byte[] known=new byte[9];
+
+        public LoadedColumns(LevelReader level,int x,int z) {
+            this.level=level;
+            cx=x>>4;
+            cz=z>>4;
+        }
+        public boolean loaded(int x,int z) {
+            int tx=x>>4,tz=z>>4,dx=tx-cx,dz=tz-cz;
+            if(dx< -1||dx>1||dz< -1||dz>1) return level.hasChunk(tx,tz);
+            int i=(dz+1)*3+dx+1;
+            if(known[i]==0) known[i]=(byte)(level.hasChunk(tx,tz)?1:-1);
+            return known[i]>0;
+        }
+    }
+
     /** The live level read through {@link Env}. */
     public record LevelEnv(LevelReader level) implements Env {
         @Override public double topY(BlockPos pos) {

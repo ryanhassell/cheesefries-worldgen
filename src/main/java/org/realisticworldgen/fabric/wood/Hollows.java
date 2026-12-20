@@ -9,6 +9,8 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import org.realisticworldgen.fabric.mob.Spots;
+
 import java.util.function.Predicate;
 
 /** R303, R306, R307. How an animal finds its way about a wood: which block is a TRUNK, which trunk is DEAD, where on a
@@ -38,6 +40,7 @@ public final class Hollows {
     }
     /** Room in front of a face for an animal to be: air, or a plant it goes through. Leaves are not room. */
     public static boolean room(LevelReader level,BlockPos pos) {
+        if(!level.hasChunkAt(pos)) return false;
         var state=level.getBlockState(pos);
         if(state.isAir()) return true;
         return state.canBeReplaced()&&state.getFluidState().isEmpty()&&!state.is(BlockTags.LEAVES);
@@ -75,6 +78,7 @@ public final class Hollows {
 
     /** The lowest block of the trunk column a trunk block belongs to, or null if it does not stand on anything. */
     public static BlockPos base(LevelReader level,BlockPos any) {
+        if(!level.hasChunkAt(any)) return null;
         var cursor=any.mutable();
         for(int k=0;k<TRUNK_MOST&&trunk(level.getBlockState(cursor.below()));k++) cursor.move(Direction.DOWN);
         var under=level.getBlockState(cursor.below());
@@ -82,6 +86,7 @@ public final class Hollows {
     }
     /** How many trunk blocks stand in a column from its base up. */
     public static int height(LevelReader level,BlockPos base) {
+        if(!level.hasChunkAt(base)) return 0;
         int n=0;
         while(n<TRUNK_MOST&&trunk(level.getBlockState(base.above(n)))) n++;
         return n;
@@ -100,14 +105,19 @@ public final class Hollows {
     }
     /** Whether a trunk top carries leaves: anything leafy within two blocks of the top, or on the block above it. */
     static boolean crowned(LevelReader level,BlockPos top) {
-        for(int dy=-2;dy<=2;dy++) for(int dx=-2;dx<=2;dx++) for(int dz=-2;dz<=2;dz++)
-            if(level.getBlockState(top.offset(dx,dy,dz)).is(BlockTags.LEAVES)) return true;
+        var columns=new Spots.LoadedColumns(level,top.getX(),top.getZ());
+        for(int dx=-2;dx<=2;dx++) for(int dz=-2;dz<=2;dz++) {
+            // An unavailable crown is not evidence that the tree has died.
+            if(!columns.loaded(top.getX()+dx,top.getZ()+dz)) return true;
+            for(int dy=-2;dy<=2;dy++) if(level.getBlockState(top.offset(dx,dy,dz)).is(BlockTags.LEAVES)) return true;
+        }
         return false;
     }
 
     /** Whether a hole can be cut into this block: a log of a known wood, inside a trunk -- trunk above it and below it, so
      *  it is not the top of a stump or a lone post -- a little way up, with room in front of it. */
     public static boolean boreable(LevelReader level,BlockPos pos) {
+        if(!level.hasChunkAt(pos)) return false;
         var state=level.getBlockState(pos);
         if(state.getBlock() instanceof TreeHollowBlock||Wood.of(state)==null||!trunk(state)) return false;
         if(!trunk(level.getBlockState(pos.above()))||!trunk(level.getBlockState(pos.below()))) return false;
@@ -117,6 +127,7 @@ public final class Hollows {
     }
     /** A hole just begun in a log, facing the side there is room on: the first stroke of a woodpecker's work. */
     public static BlockState bored(LevelReader level,BlockPos pos) {
+        if(!level.hasChunkAt(pos)) return null;
         var face=openFace(level,pos);
         return face==null?null:TreeHollowBlock.of(level.getBlockState(pos),face,TreeHollowBlock.Held.BORE);
     }
@@ -145,6 +156,7 @@ public final class Hollows {
     }
     /** A standing trunk in the column at x,z within a few blocks of a height, or null. */
     public static BlockPos trunkNear(LevelReader level,BlockPos.MutableBlockPos cursor,int x,int y,int z) {
+        if(!level.hasChunk(x>>4,z>>4)) return null;
         for(int dy=8;dy>=-8;dy--) {
             cursor.set(x,y+dy,z);
             if(trunk(level.getBlockState(cursor))) return cursor.immutable();
@@ -170,13 +182,17 @@ public final class Hollows {
         }
         return living;
     }
-    /** Whether a hollow with eggs in it is within a reach. */
+    /** Keep a woodpecker out of occupied territory, or territory we cannot check yet. */
     public static boolean clutchNear(LevelReader level,BlockPos at,int reach) {
         var cursor=new BlockPos.MutableBlockPos();
-        for(int dx=-reach;dx<=reach;dx++) for(int dz=-reach;dz<=reach;dz++) for(int dy=-4;dy<=4;dy++) {
-            cursor.set(at.getX()+dx,at.getY()+dy,at.getZ()+dz);
-            var state=level.getBlockState(cursor);
-            if(state.getBlock() instanceof TreeHollowBlock&&state.getValue(TreeHollowBlock.HELD).eggs()>0) return true;
+        var columns=new Spots.LoadedColumns(level,at.getX(),at.getZ());
+        for(int dx=-reach;dx<=reach;dx++) for(int dz=-reach;dz<=reach;dz++) {
+            if(!columns.loaded(at.getX()+dx,at.getZ()+dz)) return true;
+            for(int dy=-4;dy<=4;dy++) {
+                cursor.set(at.getX()+dx,at.getY()+dy,at.getZ()+dz);
+                var state=level.getBlockState(cursor);
+                if(state.getBlock() instanceof TreeHollowBlock&&state.getValue(TreeHollowBlock.HELD).eggs()>0) return true;
+            }
         }
         return false;
     }
@@ -186,9 +202,11 @@ public final class Hollows {
      *  dens in. */
     public static BlockPos den(LevelReader level,BlockPos from,int reach,Predicate<BlockPos> wanted) {
         var cursor=new BlockPos.MutableBlockPos();
+        var columns=new Spots.LoadedColumns(level,from.getX(),from.getZ());
         for(int r=0;r<=reach;r++) {
             for(int dx=-r;dx<=r;dx++) for(int dz=-r;dz<=r;dz++) {
                 if(r>0&&Math.max(Math.abs(dx),Math.abs(dz))!=r) continue;
+                if(!columns.loaded(from.getX()+dx,from.getZ()+dz)) continue;
                 for(int dy=-4;dy<=8;dy++) {
                     cursor.set(from.getX()+dx,from.getY()+dy,from.getZ()+dz);
                     var state=level.getBlockState(cursor);

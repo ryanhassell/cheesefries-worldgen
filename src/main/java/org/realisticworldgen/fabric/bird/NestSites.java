@@ -296,7 +296,9 @@ public final class NestSites {
             int d=Math.max(1,r*step/4);
             for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) {
                 if(dx==0&&dz==0) continue;
-                for(int dy=0;dy<=below;dy++) if(t.water(p.offset(dx*d,-dy,dz*d))) return true;
+                var column=p.offset(dx*d,0,dz*d);
+                if(!t.loaded(column)) continue;
+                for(int dy=0;dy<=below;dy++) if(t.water(column.below(dy))) return true;
             }
         }
         return false;

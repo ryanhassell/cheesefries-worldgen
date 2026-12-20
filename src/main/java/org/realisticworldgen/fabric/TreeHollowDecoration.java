@@ -248,13 +248,18 @@ final class TreeHollowDecoration {
         if(!(floor.is(BlockTags.SUBSTRATE_OVERWORLD)||floor.is(BlockTags.DIRT))||!floor.isFaceSturdy(level,cursor,Direction.UP))
             return false;
         int tall=4+random.nextInt(6);
+        if(ground+tall>level.getMaxY()) return false;
         // Clear of the living trunks: none within a couple of blocks. Its own column may run up through a neighbour's
         // leaves, because a snag is a dead tree standing IN the wood, its dead top among the living crowns.
         for(int dx=-SNAG_CLEAR;dx<=SNAG_CLEAR;dx++) for(int dz=-SNAG_CLEAR;dz<=SNAG_CLEAR;dz++) for(int dy=1;dy<=tall;dy++) {
             cursor.set(x+dx,ground+dy,z+dz);
             var state=level.getBlockState(cursor);
             if(state.is(BlockTags.LOGS)) return false;
-            if(dx==0&&dz==0&&!state.isAir()&&!state.canBeReplaced()&&!state.is(BlockTags.LEAVES)) return false;
+            if(dx==0&&dz==0) {
+                // Fluids and waterlogged leaves can be replaceable. Leave a wet column intact.
+                if(!state.getFluidState().isEmpty()) return false;
+                if(!state.isAir()&&!state.canBeReplaced()&&!state.is(BlockTags.LEAVES)) return false;
+            }
         }
         var log=wood.log().defaultBlockState();
         var bare=wood.stripped().defaultBlockState();

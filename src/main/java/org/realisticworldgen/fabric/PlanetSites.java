@@ -428,7 +428,7 @@ public final class PlanetSites {
         }
         for(var sand:new Sands.Kind[]{Sands.Kind.BLACK,Sands.Kind.OLIVINE,Sands.Kind.CORAL,Sands.Kind.PINK,Sands.Kind.QUARTZ,Sands.Kind.PEBBLE}) {
             BEACHES.put(beachId(sand),sand);
-            register(new Kind(beachId(sand),beachLabel(sand),null,Ground.SURFACE,cells((m,c)->beachGate(m,c,sand),(m,c)->beachProbe(m,c,sand),
+            register(new Kind(beachId(sand),beachLabel(sand),null,Ground.SURFACE,checkedCells((m,c)->beachGate(m,c,sand),(q,c)->beachProbe(q,c,sand),
                     m->"no coastal cell matched the sampled supply criteria")));
         }
     }
@@ -491,7 +491,8 @@ public final class PlanetSites {
                 if(d>q.radius()) continue;
                 var placed=new Site((int)Math.floor(image[0]),site.y(),(int)Math.floor(image[1]),site.note());
                 boolean crowded=false;
-                for(var h:hits) if(Math.hypot(h.site().x()-placed.x(),h.site().z()-placed.z())<separation) {crowded=true;break;}
+                // With a single result, a farther hit must never suppress a nearer one.
+                if(q.limit()>1) for(var h:hits) if(Math.hypot(h.site().x()-placed.x(),h.site().z()-placed.z())<separation) {crowded=true;break;}
                 if(crowded) continue;
                 hits.add(new Hit(placed,d));
                 hits.sort(Comparator.comparingDouble(Hit::distance));
@@ -1779,21 +1780,43 @@ public final class PlanetSites {
             case TAN -> true;
         };
     }
-    private static List<Site> beachProbe(PlanetModel m,int cell,Sands.Kind kind) {
-        var sands=Sands.of(m);int sea=m.config.seaLevel();
+    private static List<Site> beachProbe(Query q,int cell,Sands.Kind kind) {
+        var m=q.model();var sands=Sands.of(m);int sea=m.config.seaLevel();
+        var margins=new ArrayList<int[]>();
         for(int[] p:lattice(m,cell)) {
-            // The make-up first, which reads no column; most lattice points stop here.
-            if(Sands.choose(sands.supply(p[0],p[1]),m.seed,p[0],p[1],0)!=kind) continue;
-            var s=m.column(p[0],p[1]);
-            if(Double.isFinite(s.water())||s.height()<=sea||s.height()>sea+Shores.BERM) continue;
-            var shore=Shores.at(m,p[0],p[1],s);
-            if(shore!=Shores.Kind.BEACH&&shore!=Shores.Kind.SNOWY_BEACH) continue;
-            var grade=Shores.sediment(m,p[0],p[1],s);
-            if(grade!=Sediment.SAND&&grade!=Sediment.CARBONATE) continue;
-            if(GroundCover.sand(sands,sea,p[0],p[1],s)!=kind) continue;
-            return List.of(new Site(p[0],s.top(sea)+1,p[1],"estimated beach area"));
+            if(q.expired()) return List.of();
+            var hit=beachPoint(q,sands,sea,p[0],p[1],kind,margins);
+            if(hit!=null) return List.of(hit);
+        }
+        // A narrow strand may miss every lattice point. Only revisit dry, low margins
+        // with the requested sand supply, staying within the site's eight-block refinement.
+        int step=Math.min(5,(int)(m.config.cellWidth()/8));
+        margins.sort(Comparator.comparingDouble(p->q.distance(p[0]+.5,p[1]+.5)));
+        if(step>0) for(var p:margins) {
+            for(int dx=-step;dx<=step;dx+=step) for(int dz=-step;dz<=step;dz+=step) {
+                if(q.expired()) return List.of();
+                if(dx==0&&dz==0) continue;
+                var hit=beachPoint(q,sands,sea,p[0]+dx,p[1]+dz,kind,null);
+                if(hit!=null) return List.of(hit);
+            }
         }
         return List.of();
+    }
+    private static Site beachPoint(Query q,Sands sands,int sea,int x,int z,Sands.Kind kind,List<int[]> margins) {
+        var m=q.model();
+        if(Sands.choose(sands.supply(x,z),m.seed,x,z,0)!=kind) return null;
+        var s=m.column(x,z);
+        if(Double.isFinite(s.water())||s.height()<=sea||s.height()>sea+Shores.BERM) return null;
+        var shore=Shores.at(m,x,z,s);
+        if(shore!=Shores.Kind.BEACH&&shore!=Shores.Kind.SNOWY_BEACH) {
+            if(margins!=null) margins.add(new int[]{x,z});
+            return null;
+        }
+        if(q.distance(x+.5,z+.5)>q.radius()) return null;
+        var grade=Shores.sediment(m,x,z,s);
+        if(grade!=Sediment.SAND&&grade!=Sediment.CARBONATE) return null;
+        if(GroundCover.sand(sands,sea,x,z,s)!=kind) return null;
+        return new Site(x,s.top(sea)+1,z,"estimated beach area");
     }
 
     // Only refine the returned sites, after wrapping and ranking. A radius of eight covers the

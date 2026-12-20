@@ -14,10 +14,12 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import org.realisticworldgen.planet.Noise;
@@ -107,12 +109,28 @@ public final class WhaleFallBlocks {
 
     // ---------------------------------------------------------------- laying one
 
+    /** Both the live and generated falls need empty space. Waterlogged blocks, including
+     *  replaceable lights, and bubble columns are occupied even when they contain source water. */
+    static final class Placement {
+        static boolean body(BlockState target,int up) {
+            // Only the upper skull can break the surface.
+            return target.is(Blocks.WATER)||up==2&&target.isAir();
+        }
+
+        static boolean worms(BlockState target) {
+            // Worms are waterlogged and would turn a current into a source.
+            return target.is(Blocks.WATER)&&target.getFluidState().isSource();
+        }
+    }
+
     /** A whale has died. Its body SINKS -- R319's own word -- so the fall is laid on the floor under where it died and
      *  not where it died, which for an animal that dies at the surface is forty metres down and is the whole reason a
      *  player has to go and look for it.
      *
      *  A calf leaves a smaller fall, because it was a smaller animal. */
     public static void sink(ServerLevel level,BlockPos died,boolean calf) {
+        // The live animal changes blocks. Sited falls during generation use lay directly.
+        if(!level.getGameRules().get(GameRules.MOB_GRIEFING)) return;
         var pos=new BlockPos.MutableBlockPos(died.getX(),died.getY(),died.getZ());
         int floor=level.getMinY();
         while(pos.getY()>level.getMinY()) {
@@ -167,8 +185,9 @@ public final class WhaleFallBlocks {
             // THE SPINE. The head end is thicker: two blocks high for the skull, one for everything behind it, which
             // is what gives a bone field a front and a back when it is seen from above.
             boolean skull=i<2;
-            put(level,pos,x,y,1,z,stage,Direction.UP,random,within);
-            if(skull) put(level,pos,x,y,2,z,stage,Direction.UP,random,within);
+            // Leave the top of the first block clear for the skull, even on worm-covered falls.
+            put(level,pos,x,y,1,z,stage,Direction.UP,random,within,skull);
+            if(skull) put(level,pos,x,y,2,z,stage,Direction.UP,random,within,false);
             // THE RIBS. Every other vertebra, out to both sides, and the two sides are NOT the same length -- a
             // skeleton that has lain on a sea floor is not symmetric and a mirror-symmetric one reads as built.
             if(i%RIB_EVERY!=0||i>=length*RIBBED) continue;
@@ -178,7 +197,7 @@ public final class WhaleFallBlocks {
                 for(int r=1;r<=reach;r++) {
                     int bx=(int)Math.round(x+rx*side*r),bz=(int)Math.round(z+rz*side*r);
                     int by=floorIn(level,bx,bz,floor.getY(),within,floors);
-                    put(level,pos,bx,by,1,bz,stage,r==reach?Direction.UP:side<0?Direction.WEST:Direction.EAST,random,within);
+                    put(level,pos,bx,by,1,bz,stage,r==reach?Direction.UP:side<0?Direction.WEST:Direction.EAST,random,within,false);
                 }
             }
         }
@@ -192,31 +211,33 @@ public final class WhaleFallBlocks {
     }
     /** One block of a fall, {@code up} blocks over the ground at {@code ground}, in whatever the stage makes it. */
     private static void put(LevelAccessor level,BlockPos.MutableBlockPos pos,int x,int ground,int up,int z,WhaleFalls.Stage stage,
-                            Direction facing,RandomSource random,net.minecraft.world.level.levelgen.structure.BoundingBox within) {
+                            Direction facing,RandomSource random,net.minecraft.world.level.levelgen.structure.BoundingBox within,
+                            boolean skullBase) {
         // The random is drawn FIRST, before the floor or the bounds are asked, so every chunk that computes this fall
         // draws the same numbers in the same order and its share of the skeleton matches its neighbour's exactly.
         int roll=random.nextInt(3),age=random.nextInt(2);
         if(ground==Integer.MIN_VALUE) return;
         pos.set(x,ground+up,z);
         if(within!=null&&!within.isInside(pos)) return;
-        if(!level.getFluidState(pos).is(FluidTags.WATER)&&!level.getBlockState(pos).isAir()) return;
+        if(!Placement.body(level.getBlockState(pos),up)) return;
         switch(stage) {
             case FLESH->level.setBlock(pos,WHALE_FALL.defaultBlockState().setValue(WhaleFallBlock.AGE,age),2);
             // OSEDAX. The bone-eating worms find a bone within months of its being bared, so a fall still being stripped
             // has a tuft on one bone in six; an old bone field is furred with them, a tuft on every other bone.
             case ENRICHED->{
                 level.setBlock(pos,WHALE_BONE.defaultBlockState().setValue(WhaleBoneBlock.AXIS_FACING,facing),2);
-                if(roll==0&&age==0) worms(level,pos.above());
+                if(!skullBase&&roll==0&&age==0) worms(level,pos.above(),within);
             }
             case BONES->{
                 level.setBlock(pos,WHALE_BONE.defaultBlockState().setValue(WhaleBoneBlock.AXIS_FACING,facing),2);
-                if(roll==0||roll==1&&age==0) worms(level,pos.above());
+                if(!skullBase&&(roll==0||roll==1&&age==0)) worms(level,pos.above(),within);
             }
         }
     }
     /** A tuft of Osedax on the bone under {@code above}, where the sea is open over it. */
-    private static void worms(LevelAccessor level,BlockPos above) {
-        if(level.getFluidState(above).is(FluidTags.WATER)&&(level.getBlockState(above).isAir()||level.getBlockState(above).canBeReplaced()))
+    private static void worms(LevelAccessor level,BlockPos above,net.minecraft.world.level.levelgen.structure.BoundingBox within) {
+        if(within!=null&&!within.isInside(above)) return;
+        if(Placement.worms(level.getBlockState(above)))
             level.setBlock(above,BONE_WORMS.defaultBlockState().setValue(BoneWormsBlock.WATERLOGGED,true),2);
     }
 
@@ -305,7 +326,9 @@ public final class WhaleFallBlocks {
             pos.set(x,y,z);
             if(level.getFluidState(pos).is(FluidTags.WATER)||level.getBlockState(pos).isAir()) continue;
             pos.set(x,y+1,z);
-            return level.getFluidState(pos).is(FluidTags.WATER)?y:Integer.MIN_VALUE;
+            // Reject the entire column if the foot is occupied. Otherwise a second skull block
+            // could still be placed over a waterlogged chest or rail that we skipped below.
+            return Placement.body(level.getBlockState(pos),1)?y:Integer.MIN_VALUE;
         }
         return Integer.MIN_VALUE;
     }

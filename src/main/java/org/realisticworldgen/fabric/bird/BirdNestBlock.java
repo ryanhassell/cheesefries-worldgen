@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -238,20 +239,26 @@ public final class BirdNestBlock extends Block {
     /** A walking animal can crush an egg on the ground kinds, as it can a turtle egg: a fall (chance .3) or a step (1 in
      *  100 a tick). Birds, small things and a sneaking player never do. */
     @Override public void fallOn(Level level,BlockState state,BlockPos pos,net.minecraft.world.entity.Entity entity,double fall) {
-        if(crushes(state,level,entity)&&level.getRandom().nextFloat()<.3F) crush(level,pos,state,entity);
+        if(crushes(state,level,pos,entity)&&level.getRandom().nextFloat()<.3F) crush(level,pos,state,entity);
         super.fallOn(level,state,pos,entity,fall);
     }
     @Override public void stepOn(Level level,BlockPos pos,BlockState state,net.minecraft.world.entity.Entity entity) {
-        if(crushes(state,level,entity)&&level.getRandom().nextInt(100)==0) crush(level,pos,state,entity);
+        if(crushes(state,level,pos,entity)&&level.getRandom().nextInt(100)==0) crush(level,pos,state,entity);
         super.stepOn(level,pos,state,entity);
     }
-    /** Whether this entity can crush an egg in this state. */
+    /** Estimate at the entity's position for callers without the nest coordinates. */
     public static boolean crushes(BlockState state,Level level,net.minecraft.world.entity.Entity entity) {
-        if(level.isClientSide()||!state.getValue(KIND).trampled()||state.getValue(EGGS)<=0) return false;
+        return entity!=null&&crushes(state,level,entity.blockPosition(),entity);
+    }
+    private static boolean crushes(BlockState state,Level level,BlockPos pos,net.minecraft.world.entity.Entity entity) {
+        if(!(level instanceof ServerLevel server)||!state.getValue(KIND).trampled()||state.getValue(EGGS)<=0) return false;
         if(state.getValue(HATCH)==EggClock.NESTLINGS) return false;
         if(!(entity instanceof net.minecraft.world.entity.LivingEntity)||entity instanceof BirdBehaviour.Nester) return false;
         if(entity.getBbWidth()<.5F) return false;
-        return !(entity instanceof Player player&&player.isShiftKeyDown());
+        // Match turtle egg protection at the nest, even if the player stands across the spawn boundary.
+        if(entity instanceof Player player)
+            return !player.isShiftKeyDown()&&!server.getServer().isUnderSpawnProtection(server,pos,player);
+        return server.getGameRules().get(GameRules.MOB_GRIEFING);
     }
     private static void crush(Level level,BlockPos pos,BlockState state,net.minecraft.world.entity.Entity entity) {
         level.playSound(null,pos,SoundEvents.TURTLE_EGG_BREAK,SoundSource.BLOCKS,.7F,.9F+level.getRandom().nextFloat()*.2F);

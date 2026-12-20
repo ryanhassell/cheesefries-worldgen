@@ -3,7 +3,6 @@ package org.realisticworldgen.fabric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -46,9 +45,7 @@ public final class WhaleBoneBlock extends Block {
     @Override protected void randomTick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random) {
         if(random.nextInt(WORM_ODDS)!=0) return;
         var above=pos.above();
-        if(!level.getBlockState(above).isAir()&&!level.getBlockState(above).canBeReplaced()) return;
-        // Into STANDING water only: the worms are laid waterlogged, and laid into a running block they would make a source.
-        if(!level.getFluidState(above).isSourceOfType(net.minecraft.world.level.material.Fluids.WATER)) return;
+        if(!WhaleFallBlocks.Placement.worms(level.getBlockState(above))) return;
         level.setBlock(above,WhaleFallBlocks.BONE_WORMS.defaultBlockState()
                 .setValue(BoneWormsBlock.WATERLOGGED,true),2);
     }

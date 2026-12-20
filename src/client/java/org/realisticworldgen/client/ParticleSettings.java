@@ -28,9 +28,12 @@ public final class ParticleSettings {
     public record Entry(Group group,String id,ParticleType<?> type,OptionInstance<Boolean> option) {}
 
     private static Entry entry(Group group,String id,ParticleType<?> type) {
+        return entry(group,id,type,"options.realistic_worldgen.particle.tooltip");
+    }
+    private static Entry entry(Group group,String id,ParticleType<?> type,String tooltip) {
         String key="options.realistic_worldgen.particle."+id;
         return new Entry(group,id,type,OptionInstance.createBoolean(key,
-                OptionInstance.cachedConstantTooltip(Component.translatable("options.realistic_worldgen.particle.tooltip")),true));
+                OptionInstance.cachedConstantTooltip(Component.translatable(tooltip)),true));
     }
 
     /** The wisp is custom weather geometry, but keeps the existing saved video-option key. */
@@ -56,6 +59,9 @@ public final class ParticleSettings {
             entry(Group.WORLD,"geyser_spray",GeyserContent.GEYSER_SPRAY),
             entry(Group.WORLD,"vent_smoke",WorldgenContent.VENT_SMOKE),
             entry(Group.WORLD,"vent_shimmer",WorldgenContent.VENT_SHIMMER),
+            entry(Group.WORLD,"lava_spatter",AtmosphereContent.LAVA_SPATTER),
+            entry(Group.WORLD,"volcanic_haze",AtmosphereContent.VOLCANIC_HAZE,
+                    "options.realistic_worldgen.particle.volcanic_haze.tooltip"),
             entry(Group.WATER,"bioluminescence",WorldgenContent.BIOLUMINESCENCE),
             entry(Group.WATER,"bioluminescent_spark",BioBayContent.BIOLUMINESCENT_SPARK),
             entry(Group.AIR,"breath",AtmosphereContent.BREATH),
@@ -87,6 +93,7 @@ public final class ParticleSettings {
             entry(Group.SKY,"bird",AtmosphereContent.BIRD),
             entry(Group.SKY,"ash",AtmosphereContent.ASH),
             entry(Group.SKY,"ash_bed",AtmosphereContent.ASH_BED),
+            entry(Group.SKY,"ash_billow",AtmosphereContent.ASH_BILLOW),
             entry(Group.SKY,"bolt",AtmosphereContent.BOLT),
             entry(Group.SKY,"sunbeam",AtmosphereContent.SUNBEAM));
 
@@ -94,6 +101,8 @@ public final class ParticleSettings {
     static {
         var byType=new IdentityHashMap<ParticleType<?>,OptionInstance<Boolean>>();
         for(var entry:ENTRIES) if(entry.type()!=null)byType.put(entry.type(),entry.option());
+        // One plume alternates between unlit and vent-lit billows.
+        byType.put(AtmosphereContent.ASH_BILLOW_LIT,byType.get(AtmosphereContent.ASH_BILLOW));
         BY_TYPE=Collections.unmodifiableMap(byType);
     }
 

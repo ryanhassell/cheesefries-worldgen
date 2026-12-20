@@ -24,6 +24,7 @@ import org.realisticworldgen.surf.SurfSampler;
  *  chunk that goes away mid-scan reads as unloaded, which is a state the field already has to handle. */
 final class LevelSurfSampler implements SurfSampler {
     private final ClientLevel level;
+    private final SurfHeights.Scan heights;
     private final BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
     private LevelChunk chunk;
     private int chunkX=Integer.MAX_VALUE,chunkZ=Integer.MAX_VALUE;
@@ -32,7 +33,17 @@ final class LevelSurfSampler implements SurfSampler {
      *  needs to know: no wave the size of a beach's feels a bottom forty blocks down. */
     private static final int SOUNDING=40;
 
-    LevelSurfSampler(ClientLevel level) {this.level=level;}
+    LevelSurfSampler(ClientLevel level,SurfHeights.Scan heights) {this.level=level;this.heights=heights;}
+
+    /** FluidRenderer samples the original block's Y even when the adjacent column has a different top. */
+    float neighbourHeight(int x,int y,int z) {
+        var c=chunk(x>>4,z>>4);
+        if(c==null) return -1;
+        var state=c.getBlockState(pos.set(x,y,z));
+        var fluid=state.getFluidState();
+        if(!fluid.is(FluidTags.WATER)) return state.isSolid()?-1:0;
+        return fluid.getHeight(c,pos);
+    }
 
     @Override public int waterTop(int x,int z) {read(x,z,true);return water;}
     @Override public int floorTop(int x,int z) {read(x,z,true);return floor;}
@@ -83,7 +94,12 @@ final class LevelSurfSampler implements SurfSampler {
         // The topmost water, allowing for a few blocks of something sitting on it.
         for(int y=top;y>=Math.max(bottom,top-4);y--) {
             var state=c.getBlockState(pos.set(x,y,z));
-            if(state.getFluidState().is(FluidTags.WATER)) {water=y;break;}
+            var fluid=state.getFluidState();
+            if(fluid.is(FluidTags.WATER)) {
+                water=y;
+                heights.water(x,y,z,fluid.getOwnHeight());
+                break;
+            }
             if(state.isAir()) break;
         }
         if(water==NONE) {floor=top;if(sound) bits|=material(c,top,x,z);return;}

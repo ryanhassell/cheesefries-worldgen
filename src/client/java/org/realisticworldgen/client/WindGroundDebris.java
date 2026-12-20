@@ -23,6 +23,19 @@ final class WindGroundDebris {
     static final int RADIUS=24,PROBES=18,GATE=10;
     static final double START=AirWind.CALM*1.5;
 
+    /** Ground materials were tuned on the same particle scale as WindAir's crests.
+     *  Only a fresh physical wind can lift debris. Leave the shared leaf inputs alone. */
+    record DebrisWind(double x,double z,double strength) {
+        private static final DebrisWind CALM=new DebrisWind(0,0,0);
+
+        static DebrisWind of(boolean localWeather,double x,double z) {
+            if(!localWeather)return CALM;
+            var visual=WindAir.ParticleWind.of(true,x,z);
+            double strength=windStrength(Math.hypot(visual.x(),visual.z()));
+            return strength>0?new DebrisWind(visual.x(),visual.z(),strength):CALM;
+        }
+    }
+
     enum Material {
         SAND(0,1.35,.065,5.2),DIRT(.12,.82,.045,4.4),GRAVEL(.22,.68,.038,3.8),
         STONE(.48,.28,.026,3.2),MUD(.72,.12,.014,2.3);
@@ -39,9 +52,9 @@ final class WindGroundDebris {
 
     double want(Air.State s) {
         if(s.level!=lastLevel){lastLevel=s.level;patches.clear();gate=0;}
-        double wind=windStrength(s.wind);
+        double wind=DebrisWind.of(s.localWeather,s.windX,s.windZ).strength();
         // The server sample is the authority for ordinary weather wind. A roof, dense canopy or cave is shelter.
-        if(!s.localWeather||wind<=0||s.underwater||s.underground||!s.skyOpen)return 0;
+        if(wind<=0||s.underwater||s.underground||!s.skyOpen)return 0;
         if(--gate<=0){gate=GATE;survey(s);}
         double wetness=wetness(s);
         double want=0;
@@ -51,7 +64,10 @@ final class WindGroundDebris {
 
     void emit(Air.State s,double share) {
         if(share<=0||patches.isEmpty()||!allowsParticles(s))return;
-        double wind=windStrength(s.wind),wetness=wetness(s),total=0;
+        var drift=DebrisWind.of(s.localWeather,s.windX,s.windZ);
+        double wind=drift.strength();
+        if(wind<=0)return;
+        double wetness=wetness(s),total=0;
         for(var patch:patches)total+=rate(patch.material,wind,wetness)*patch.weight;
         if(total<=0)return;
         var engine=Minecraft.getInstance().particleEngine;var random=s.random;
@@ -71,9 +87,9 @@ final class WindGroundDebris {
                 var particle=engine.createParticle(new BlockParticleOption(ParticleTypes.BLOCK,patch.state),x,y,z,0,0,0);
                 if(particle==null)continue;
                 double jitter=.012+.018*wind;
-                particle.setParticleSpeed(s.windX*patch.material.carry+(random.nextDouble()-.5)*jitter,
+                particle.setParticleSpeed(drift.x()*patch.material.carry+(random.nextDouble()-.5)*jitter,
                         patch.material.lift*(.55+.9*random.nextDouble())*wind,
-                        s.windZ*patch.material.carry+(random.nextDouble()-.5)*jitter);
+                        drift.z()*patch.material.carry+(random.nextDouble()-.5)*jitter);
             }
         }
     }

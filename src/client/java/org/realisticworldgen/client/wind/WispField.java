@@ -13,7 +13,7 @@ public final class WispField {
     /** Moves the turbulence pattern one tick downwind. */
     public void advance(double windX,double windZ) {frameX+=windX;frameZ+=windZ;}
 
-    /** The visual head speed in blocks per tick for a real wind of v blocks per tick: (2.5 + 140 v) blocks per second. */
+    /** The visual head speed in blocks per tick for particle wind v, before turbulence and shelter. */
     public static double visualSpeed(double v) {
         double ramp=Math.clamp(v/WispTuning.TINY_SPEED,0,1);
         return (WispTuning.SPEED_BASE*ramp+WispTuning.SPEED_GAIN*Math.max(0,v))/WispTuning.TICKS_PER_SECOND;

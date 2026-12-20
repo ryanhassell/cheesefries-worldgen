@@ -4,6 +4,7 @@ import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
+import org.realisticworldgen.planet.atmosphere.WindowCodec;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +51,20 @@ final class AtmosphereHealthFade {
         silentTicks = 0;
         unhealthy = false;
         recoverFrom = 1;
+    }
+
+    void acceptWindow(AtmosphereTimeline timeline, long game, WindowCodec.Window packet) {
+        long generation = timeline.generation();
+        timeline.offerWindow(game, packet);
+        if (timeline.generation() != generation) reset();
+        onWindow(game);
+    }
+
+    void acceptPoint(AtmosphereTimeline timeline, long game, WindowCodec.Point packet) {
+        long generation = timeline.generation();
+        if (!timeline.tryOfferPoint(game, packet)) return;
+        if (timeline.generation() != generation) reset();
+        onPoint(game, packet.health(), packet.staleTicks());
     }
 
     /** A window packet (carries no health): proof that the server is alive. */

@@ -23,7 +23,9 @@ public final class Surf {
 
     /** One build: the coast, the open sea round it, when it was handed over, and RL-13's spray emitters found in the
      *  coast field on the same thread (so the spray, the foam and the voice are one measurement). */
-    public record Sea(SurfField near,SurfFar far,long nanos,RapidSprayModel.Plan plan) {}
+    public record Sea(SurfField near,SurfFar far,long nanos,RapidSprayModel.Plan plan,SurfHeights heights) {
+        public Sea(SurfField near,SurfFar far,long nanos,RapidSprayModel.Plan plan) {this(near,far,nanos,plan,null);}
+    }
 
     private static final ExecutorService POOL=Executors.newSingleThreadExecutor(r->{
         var t=new Thread(r,"realistic-worldgen-surf");t.setDaemon(true);return t;});
@@ -77,11 +79,14 @@ public final class Surf {
             if(fallbackBuild)fallbackRefreshPending=false; // consume the freshness edge once, even if terrain races the build
             POOL.execute(()->{
                 try {
-                    var sampler=new LevelSurfSampler(level);
+                    // At low wave distances the near field actually extends beyond the far field.
+                    var scan=new SurfHeights.Scan(Math.min(ox,fx),Math.min(oz,fz),Math.max(SIZE,farSide));
+                    var sampler=new LevelSurfSampler(level,scan);
                     var near=SurfField.build(sampler,ox,oz,SIZE,seaLevel,weather);
                     var far=SurfFar.build(sampler,fx,fz,farSide,near);
                     var plan=RapidSprayModel.plan(near);
-                    if(owner==level) handOver(new Sea(near,far,System.nanoTime(),plan));
+                    var heights=scan.finish(sampler::neighbourHeight);
+                    if(owner==level) handOver(new Sea(near,far,System.nanoTime(),plan,heights));
                     built=System.currentTimeMillis();
                 } catch(Throwable ignored) {
                     // A chunk going out from under the scan is normal and is not worth a log line a frame. The old

@@ -64,15 +64,29 @@ public final class QuakeShake {
         return new double[]{dy, dp};
     }
 
+    /** Account only for the pitch the player could actually move through. Never
+     *  repay a turn that was clipped at a pole or lost to float rounding. */
+    static synchronized double[] step(double scale, float pitch) {
+        double previous = appliedPitch;
+        var delta = step(scale);
+        if(delta[1] != 0) {
+            float next = (float) Math.clamp(pitch + delta[1], -90, 90);
+            delta[1] = (double) next - pitch;
+            appliedPitch = age < length ? previous + delta[1] : 0;
+        }
+        return delta;
+    }
+
     public static void tick(Minecraft client) {
         var player = client.player;
         if(player == null) {forget(); return;}
         if(client.isPaused()) return;
         double scale = client.options.screenEffectScale().get();
-        double[] d = step(scale);
+        float pitch = player.getXRot();
+        double[] d = step(scale, pitch);
         if(d[0] == 0 && d[1] == 0) return;
         player.setYRot((float) (player.getYRot() + d[0]));
-        player.setXRot((float) Math.max(-90, Math.min(90, player.getXRot() + d[1])));
+        player.setXRot((float) (pitch + d[1]));
     }
 
     public static synchronized void forget() {

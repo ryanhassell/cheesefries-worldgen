@@ -2,10 +2,8 @@ package org.realisticworldgen.fabric;
 
 import org.realisticworldgen.planet.*;
 
-/** LB-4 (BOULDERS.md 2.3). The NOT-ANOTHER-FEATURE table of the land boulders: the block-stage features that claim no biome, each refused by its own
- *  pure predicate (never by reading their blocks), one line each, so a new feature adds one line. The lines live here in the fabric package, not in
- *  the pure site law, so a planet-only test (the LB-1 windows) never builds a bear den siting; the chunk stage and the locate kind both call
- *  {@link #install()} before they ask for a site, which makes the site list identical from every caller that can lay or find a body.
+/** LB-4. Block-stage exclusions shared by land boulder placement and the locator.
+ *  Both install this table before asking the model for a site.
  *
  *  Not listed, on purpose: walrus furrows (laid on the frozen sea floor, a body is refused at the sea), tiankeng rims (a biome claim,
  *  {@code LandBoulders.claimed}), and the river-head seeps (their plans are bound to a generator instance and sit on channel ground, which the
@@ -13,32 +11,18 @@ import org.realisticworldgen.planet.*;
 final class LandBoulderRefusals {
     private LandBoulderRefusals() {}
     private static boolean installed;
-    /** Tests of the seams switch the table off for the planets they build themselves, so a unit test does not site the bear dens of every planet it makes; always true in the game. */
+    /** Seam tests can disable the block-stage exclusions. */
     static volatile boolean enabled=true;
-
-    /** Blocks past a den mouth a body may not stand: the carve (PlanetChunkGenerator.carveBearDens) runs after this stage and would open the body. */
-    static final int DEN_MOUTH=6;
 
     static synchronized void install() {
         if(installed) return;
         installed=true;
-        LandBoulders.exclude("bear-den-mouth",LandBoulderRefusals::denMouth);
         LandBoulders.exclude("beaver-colony",LandBoulderRefusals::beaverColony);
         LandBoulders.exclude("otter-holt",LandBoulderRefusals::otterHolt);
         LandBoulders.exclude("termite-mound",LandBoulderRefusals::termiteMound);
         LandBoulders.exclude("landmark",LandBoulderRefusals::landmark);
     }
 
-    /** A den mouth within {@link #DEN_MOUTH} blocks of the body's edge. The dens of the chunk and its eight neighbours (the reach is under a chunk). */
-    static boolean denMouth(PlanetModel model,LandBoulders.Kind kind,int x,int z,int width) {
-        if(!enabled) return false;
-        var dens=BearDens.of(model);
-        double reach=DEN_MOUTH+width/2.0+1;
-        int cx=Math.floorDiv(x,16),cz=Math.floorDiv(z,16);
-        for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++)
-            for(var den:dens.in((cx+dx)*16,(cz+dz)*16)) if(Math.hypot(den.mouthX-x,den.mouthZ-z)<=reach) return true;
-        return false;
-    }
     /** Any beaver colony (dam, pond and lodge) whose footprint box meets the body's box inflated by 3. */
     static boolean beaverColony(PlanetModel model,LandBoulders.Kind kind,int x,int z,int width) {
         if(!enabled) return false;

@@ -126,13 +126,15 @@ public final class StormBlockDamageService {
         MinecraftServer server = level.getServer();
         int rule = StormGameRules.blockDamage(server);
         int budget = StormGameRules.natureBudget(server);
-        if (rule < 1 || budget < 1 || !enabled(level)) return;
+        if (rule < 1 || budget < 1) return;
+        var storms = AtmosphereWeatherAdapter.liveStorms(level);
+        if (storms == null) return;
         // Levels 2 and 3 also need mobGriefing: without it the level falls back to 1 (regrowable nature only).
         int dmg = rule >= 2 && !level.getGameRules().get(GameRules.MOB_GRIEFING) ? 1 : rule;
         State st = state(level);
         st.chunks.clear();
         long now = level.getGameTime();
-        List<Funnel> funnels = funnels(level);
+        List<Funnel> funnels = funnels(level, storms);
         int room = budget;
         for (Funnel f : funnels) {
             if (room <= 0) break;
@@ -143,26 +145,19 @@ public final class StormBlockDamageService {
         if (!funnels.isEmpty() || now % 1200 == 0) st.chunks.clear();
     }
 
-    /** An atmosphere that is running: never while it catches up after a sleep or a reload, pauses or has failed (as the lift). */
-    private static boolean enabled(ServerLevel level) {
-        if (!AtmosphereGate.served(level)) return false;
-        var snapshot = AtmosphereService.snapshot(level);
-        return snapshot != null && VortexEntityEffects.healthAllows(snapshot.health());
-    }
-
     private static double wrapSide(ServerLevel level) {
         return level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator g
                 && g.model().config.topology() == org.realisticworldgen.planet.PlanetConfig.Topology.WRAPPED
                 ? g.model().config.side() : 0;
     }
 
-    private static List<Funnel> funnels(ServerLevel level) {
+    private static List<Funnel> funnels(ServerLevel level, AtmosphereWeatherAdapter.FramePair storms) {
         Map<Long, Funnel> out = new LinkedHashMap<>();
         double wrap = wrapSide(level);
         long seed = level.getSeed();
         for (ServerPlayer p : level.players()) {
             if (!p.isAlive() || p.isRemoved()) continue;
-            for (VortexView v : AtmosphereService.vortices(level, p.getX(), p.getZ())) {
+            for (VortexView v : storms.vortices(p.getX(), p.getZ())) {
                 if (v.isCyclone() || v.kind == VortexRec.KIND_WATERSPOUT || !v.touchdown || !(v.radius > 0)
                         || !(v.presence > 0.05f) || out.containsKey(v.id)) continue;
                 double vPeak = v.vmax * v.presence;
@@ -173,7 +168,7 @@ public final class StormBlockDamageService {
                 double cx = p.getX() + dx, cz = p.getZ() + dz;
                 // Core recovers physical wind from the motion scale of each contributing frame.
                 double tx = v.carryX, tz = v.carryZ;
-                double[] base = baseWind(level, cx, cz, tx * v.presence, tz * v.presence);
+                double[] base = baseWind(level, storms, cx, cz, tx * v.presence, tz * v.presence);
                 out.put(v.id, new Funnel(new StormDamageEngine.Shot(v.id, cx, cz, vPeak, v.radius, v.sense, v.presence, tx, tz,
                         base[0], base[1], seed, StormDamagePolicy.DEFAULT_KEEPER), v.id));
             }
@@ -182,11 +177,12 @@ public final class StormBlockDamageService {
     }
 
     /** The base wind (not the tornado's own) at the storm's centre, sampled once per tornado per tick; 0 on any failure. */
-    private static double[] baseWind(ServerLevel level, double cx, double cz, double ownX, double ownZ) {
+    private static double[] baseWind(ServerLevel level, AtmosphereWeatherAdapter.FramePair storms,
+                                     double cx, double cz, double ownX, double ownZ) {
         try {
             if (!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator g)) return new double[2];
-            var sample = AtmosphereWeatherAdapter.at(level, g.model(), WeatherClockService.observe(level), cx, cz);
-            return new double[] {sample.windXMps() - ownX, sample.windZMps() - ownZ};
+            var sample = AtmosphereWeatherAdapter.nearGround(level, g.model(), storms, cx, cz);
+            return AtmosphereWeatherAdapter.baseWind(sample, ownX, ownZ);
         } catch (RuntimeException e) {
             return new double[2];
         }

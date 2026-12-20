@@ -45,7 +45,7 @@ public final class RiverMarginLife {
 
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(server->{
-            if(server.getTickCount()%LOOK_EVERY!=0) return;
+            if(!SupplementalSpawns.custom()||server.getTickCount()%LOOK_EVERY!=0) return;
             for(var player:server.getPlayerList().getPlayers()) {
                 if(!player.isAlive()||player.isSpectator()) continue;
                 if(player.level() instanceof ServerLevel level) lay(level,player.blockPosition());
@@ -55,6 +55,7 @@ public final class RiverMarginLife {
 
     /** Lays one clutch on the best still margin water round a position, or nothing, which is the usual answer. */
     static void lay(ServerLevel level,BlockPos at) {
+        if(!SupplementalSpawns.stock(level)) return;
         float season=RiverMargins.spawningSeason(org.realisticworldgen.fabric.season.Seasons.localPhase(level,at));
         if(season<=0) return;
         var planet=MobSpawns.planet(level);

@@ -120,12 +120,13 @@ public final class VortexEntityEffects {
         st.ledger.beginTick(now);
         st.cooldown.values().removeIf(until -> until <= now);
         updateThrown(level, st);
-        if (!enabled(level)) {
+        var storms = StormGameRules.tornadoLift(level.getServer()) ? AtmosphereWeatherAdapter.liveStorms(level) : null;
+        if (storms == null) {
             releaseAll(st);
             return;
         }
         double wrap = wrapSide(level);
-        List<Funnel> funnels = funnels(level, wrap);
+        List<Funnel> funnels = funnels(level, wrap, storms);
         Map<Long, Funnel> byId = new HashMap<>();
         for (Funnel f : funnels) byId.put(f.id(), f);
         updateCaptured(level, st, byId, wrap, now);
@@ -134,13 +135,6 @@ public final class VortexEntityEffects {
             if (StormGameRules.stormAnimalsFlee(level.getServer()))
                 StormAnimalFlee.tick(level, funnels, wrap, now, st.caps.keySet(), st.thrown.keySet());
         }
-    }
-
-    /** The lift rule, and an atmosphere that is running: never while it catches up, pauses or failed. */
-    private static boolean enabled(ServerLevel level) {
-        if (!StormGameRules.tornadoLift(level.getServer()) || !AtmosphereGate.served(level)) return false;
-        var snapshot = AtmosphereService.snapshot(level);
-        return snapshot != null && healthAllows(snapshot.health());
     }
 
     /** Nothing lifts while the atmosphere catches up (after a sleep or a reload), pauses or has failed. */
@@ -161,11 +155,11 @@ public final class VortexEntityEffects {
         return d;
     }
 
-    private static List<Funnel> funnels(ServerLevel level, double wrap) {
+    private static List<Funnel> funnels(ServerLevel level, double wrap, AtmosphereWeatherAdapter.FramePair storms) {
         Map<Long, Funnel> out = new LinkedHashMap<>();
         for (ServerPlayer p : level.players()) {
             if (!p.isAlive() || p.isRemoved()) continue;
-            for (VortexView v : AtmosphereService.vortices(level, p.getX(), p.getZ())) {
+            for (VortexView v : storms.vortices(p.getX(), p.getZ())) {
                 if (v.isCyclone() || !v.touchdown || !(v.radius > 0) || !(v.presence > 0.05f)) continue;
                 double dx = delta(v.cx, p.getX(), wrap), dz = delta(v.cz, p.getZ(), wrap);
                 if (Math.hypot(dx, dz) > PLAYER_RANGE + TornadoLiftPolicy.CAPTURE_RADIUS_RC * v.radius) continue;

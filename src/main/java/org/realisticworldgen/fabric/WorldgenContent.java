@@ -150,7 +150,7 @@ public final class WorldgenContent {
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     public static final net.minecraft.world.level.block.entity.BlockEntityType<TermiteNestBlockEntity> TERMITE_NEST_ENTITY=
             new net.minecraft.world.level.block.entity.BlockEntityType<>(TermiteNestBlockEntity::new,java.util.Set.of(TERMITE_NEST));
-    /** R274, R321, R225. The deep dark soil of a mound's apron, a beaver's pond floor and a spent salmon's bed: see
+    /** R274, R321, R225. The deep dark soil of a mound's apron and a beaver's pond floor: see
      *  {@link RichEarthBlock}. ONE block for every maker, because it is one soil made by one process. */
     public static final RichEarthBlock RICH_EARTH=new RichEarthBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("rich_earth")))
@@ -520,8 +520,6 @@ public final class WorldgenContent {
     }
     // ---------------------------------------------------------------- R304, R310: what the bear and the run leave
 
-    /** R310, R225. Spent salmon on the bank ({@link SpentSalmonBlock}): the litter a run leaves behind it, which is what
-     *  a player finds on a headwater a week after the fish are gone. Instantly broken, no collision, and it rots away. */
     /** R297, R225. GUANO: the white a seabird cliff is caked in below its ledges.
      *
      *  It is a FULL BLOCK and not a layer or a face decoration, and the reason is what R297 asks for at the end: it
@@ -533,10 +531,6 @@ public final class WorldgenContent {
     public static final Block GUANO=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("guano")))
             .mapColor(MapColor.TERRACOTTA_WHITE).strength(.6F).sound(BlockSoundSets.SAND));
-    public static final SpentSalmonBlock SPENT_SALMON=new SpentSalmonBlock(BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK,id("spent_salmon")))
-            .mapColor(MapColor.COLOR_ORANGE).instabreak().noOcclusion().noCollision()
-            .sound(BlockSoundSets.SLIME_BLOCK).randomTicks().pushReaction(PushReaction.POPPED));
     /** R397, R225. THE REDD ({@link ReddBlock}): the nest a salmon cut in the bed of a headwater, and the eggs in it.
      *
      *  Nothing vanilla is this (R225). Frogspawn is a raft of jelly laid on the surface of still water and is the one
@@ -696,8 +690,6 @@ public final class WorldgenContent {
         // R303, R306, R307. The living wood's blocks -- the hollow, the chips and the midden an animal's work leaves, the
         // squirrel's buried nut -- and the acorns, cones and chips a player takes out of them.
         org.realisticworldgen.fabric.wood.WoodlandContent.register();
-        // BD-5. The blocks of a bear's den: bedding, the nest, scattered bones and the rest, and the rakes in the rock.
-        BearDenContent.register();
         // DECO-BLOCKS DB-2. The five decoration blocks (rock lichen, beach wrack, loose pebbles, fallen branches, cave pearls).
         DecoContent.register();
         // VOLCANIC-UNDERWORLD VU-K1. Pele's hair (basalt diamond ore is a host ore, registered by HostOreContent).
@@ -723,7 +715,6 @@ public final class WorldgenContent {
         Registry.register(BuiltInRegistries.ITEM,id("guano"),guano);
         guano.registerBlocks(net.minecraft.world.item.Item.BY_BLOCK,guano);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(guano));
-        var spentSalmon=registerBlockItem("spent_salmon",SPENT_SALMON);
         var churnedEarth=registerBlockItem("churned_earth",CHURNED_EARTH);
         var clawMarks=registerBlockItem("bear_claw_marks",CLAW_MARKS);
         // R397. The redd and the roe a player digs out of one.
@@ -732,7 +723,7 @@ public final class WorldgenContent {
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(springVent));
         Registry.register(BuiltInRegistries.ITEM,id("salmon_roe"),SALMON_ROE);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
-            entries.accept(spentSalmon);entries.accept(churnedEarth);entries.accept(clawMarks);entries.accept(redd);
+            entries.accept(churnedEarth);entries.accept(clawMarks);entries.accept(redd);
         });
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FOOD_AND_DRINKS).register(entries->entries.accept(SALMON_ROE));
         var sulfide=registerBlockItem("sulfide",SULFIDE);

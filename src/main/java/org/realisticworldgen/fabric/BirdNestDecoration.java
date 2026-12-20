@@ -41,8 +41,8 @@ final class BirdNestDecoration {
     /** What this run has placed, for a census line. */
     static final AtomicLong CUPS=new AtomicLong(),BURROWS=new AtomicLong(),MOUNDS=new AtomicLong();
 
-    /** Whether a species' chick type is registered; a generated clutch is only laid for a bird that can hatch. */
-    static boolean exists(Species species) {return LevelClock.chickType(species)!=null;}
+    /** Empty nests still generate and can be used for breeding in either mode. */
+    static boolean exists(Species species) {return SupplementalSpawns.custom()&&LevelClock.chickType(species)!=null;}
 
     static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();

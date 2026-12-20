@@ -51,8 +51,12 @@ class SoundRegistryTests {
         var events = JsonParser.parseString(Files.readString(ASSETS.resolve("sounds.json"))).getAsJsonObject();
         var clamp = events.getAsJsonObject("mob.freshwater_mussel.clamp").getAsJsonArray("sounds");
         for (var take : clamp) assertEquals(8, take.getAsJsonObject().get("attenuation_distance").getAsInt());
-        var step = events.getAsJsonObject("mob.lava_lizard.step").getAsJsonArray("sounds").get(0).getAsJsonObject();
-        assertEquals("minecraft:block.basalt.step", step.get("name").getAsString());
-        assertEquals(.5, step.get("volume").getAsDouble());
+        var steps = events.getAsJsonObject("mob.lava_lizard.step").getAsJsonArray("sounds");
+        assertEquals(3, steps.size());
+        for (var take : steps) {
+            var step = take.getAsJsonObject();
+            assertTrue(step.get("name").getAsString().startsWith("realistic_worldgen:ambient/mob_lava_lizard_step"));
+            assertEquals(.5, step.get("volume").getAsDouble());
+        }
     }
 }

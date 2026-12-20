@@ -10,14 +10,6 @@
     "#realistic_worldgen:rocks",
     "#realistic_worldgen:gravels",
     "realistic_worldgen:black_sand",
-    {
-      "id": "realistic_worldgen:molehill",
-      "required": false
-    },
-    {
-      "id": "realistic_worldgen:gopher_mound",
-      "required": false
-    },
     "realistic_worldgen:olivine_sand",
     "realistic_worldgen:coral_sand",
     "realistic_worldgen:pink_sand",
@@ -138,7 +130,6 @@
     "realistic_worldgen:gilded_clay",
     "realistic_worldgen:gilded_cobblestone",
     "realistic_worldgen:gilded_black_sand",
-    "realistic_worldgen:den_bedding",
     "realistic_worldgen:basalt_diamond_ore",
     "realistic_worldgen:bronze_lantern",
     "realistic_worldgen:lead_lined_chest",

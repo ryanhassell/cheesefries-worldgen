@@ -185,6 +185,9 @@ public final class PlanetClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AtmospherePackets.MotionWindow.TYPE,(packet,context)->{
             var level=context.client().level;if(level!=null)ClientAtmosphereGuard.run("AtmosphereView.receiveWindow",()->AtmosphereView.receiveWindow(packet,level));
         });
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AtmospherePackets.WindWindow.TYPE,(packet,context)->{
+            var level=context.client().level;if(level!=null)ClientAtmosphereGuard.run("AtmosphereView.receiveWindow",()->AtmosphereView.receiveWindow(packet,level));
+        });
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.AtmospherePackets.Point.TYPE,(packet,context)->{
             var level=context.client().level;if(level!=null)ClientAtmosphereGuard.run("AtmosphereView.receivePoint",()->AtmosphereView.receivePoint(packet,level));
         });

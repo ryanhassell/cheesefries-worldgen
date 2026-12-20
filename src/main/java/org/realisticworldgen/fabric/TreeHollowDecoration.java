@@ -204,7 +204,8 @@ final class TreeHollowDecoration {
      *  hole -- a rot hole low on a living trunk or a woodpecker's hole high on a snag -- its wood, whether the wood
      *  feeds a squirrel, and how wet it is. */
     static TreeHollowBlock.Held content(RandomSource random,boolean nutWood,Wood wood,boolean high,double wet) {
-        return HollowTable.pick(random,new HollowTable.Where(wood==null?Wood.OAK:wood,nutWood,high,wet));
+        var held=HollowTable.pick(random,new HollowTable.Where(wood==null?Wood.OAK:wood,nutWood,high,wet));
+        return !SupplementalSpawns.custom()&&held.eggs()>0?held.withEggs(0):held;
     }
 
     /** BN-13. WHERE A CLUTCH IS LAID, for deciding whose it is: the model (open water within a wood duck's reach) and the
@@ -289,7 +290,7 @@ final class TreeHollowDecoration {
         if(hollow!=null) {level.setBlock(at,hollow,2);counted(hollow);}
     }
     /** R303, from play. A WILD BEES' NEST IN A TRUNK: vanilla's own block, facing out of the wood, with a colony
-     *  already in it. Nothing here is this mod's idea of a bee nest -- the block, the block entity, the occupants and
+     *  already in it in custom spawn mode. The block, the block entity, the occupants and
      *  everything that happens afterwards are the game's, which is what "so bees behave normally" asks for. Returns
      *  whether one went in.
      *
@@ -297,12 +298,19 @@ final class TreeHollowDecoration {
      *  chunk that loads at dawn does not empty every nest in it on the same tick. */
     static boolean bees(WorldGenLevel level,BlockPos at,Direction face,RandomSource random) {
         if(!level.setBlock(at,Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.FACING,face),2)) return false;
-        if(level.getBlockEntity(at) instanceof BeehiveBlockEntity hive) {
-            int n=BEES_LEAST+random.nextInt(BEES_MORE);
-            for(int i=0;i<n;i++) hive.storeBee(BeehiveBlockEntity.Occupant.create(random.nextInt(599)));
-        }
+        if(level.getBlockEntity(at) instanceof BeehiveBlockEntity hive)
+            seedBees(random,ticks->hive.storeBee(BeehiveBlockEntity.Occupant.create(ticks)));
         BEES.incrementAndGet();
         return true;
+    }
+
+    static void seedBees(RandomSource random,java.util.function.IntConsumer store) {
+        int n=BEES_LEAST+random.nextInt(BEES_MORE);
+        for(int i=0;i<n;i++) {
+            // Keep the decoration stream identical for the rest of the wood in both modes.
+            int ticks=random.nextInt(599);
+            if(SupplementalSpawns.custom()) store.accept(ticks);
+        }
     }
 
     /** Whether a block is a trunk this decoration would cut into, for the in-memory test. */

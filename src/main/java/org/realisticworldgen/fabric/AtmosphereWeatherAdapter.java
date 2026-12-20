@@ -6,11 +6,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.WeatherEventState;
+import org.realisticworldgen.planet.atmosphere.VortexParams;
+import org.realisticworldgen.planet.atmosphere.VortexView;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -108,16 +112,60 @@ public final class AtmosphereWeatherAdapter {
         return h.surface;
     }
 
-    /** The sample at a point from the snapshot's frames, or null when the snapshot has no frames yet. */
-    static WeatherSample sampleAt(AtmosphereService.AtmosphereSnapshot s, double x, double y, double z, double ground,
-                                  long weatherTick, WeatherSampler.Surface surface) {
+    /** Pin the pair and the sample time together. A worker publication cannot split a storm from its wind. */
+    record FramePair(WeatherFrame a, WeatherFrame b, double tick, boolean held) {
+        WeatherSample sample(double x, double y, double z, double ground, WeatherSampler.Surface surface) {
+            return WeatherSampler.sample(a, b, x, y, z, ground, tick, surface, null);
+        }
+
+        List<VortexView> vortices(double x, double z) {
+            List<VortexView> out = new ArrayList<>();
+            try {
+                WeatherSampler.vortices(a, b, x, z, VortexParams.PACKET_CYCLONE_REACH, tick, out);
+            } catch (RuntimeException e) {
+                RealisticWorldgen.LOGGER.warn("[atmosphere] vortex sampling failed", e);
+                out.clear();
+            }
+            return out;
+        }
+    }
+
+    static FramePair framesAt(AtmosphereService.AtmosphereSnapshot s, long weatherTick) {
         if (s == null || s.frameA() == null || s.frameB() == null) return null;
         WeatherFrame a = s.frameA(), b = s.frameB(), ahead = s.frameAhead();
         boolean useAhead = ahead != null && ahead.sourceId() == b.sourceId() && ahead.step() > b.step();
         Selection sel = select(a.tick(), b.tick(), useAhead ? ahead.tick() : b.tick(), useAhead, weatherTick);
         return sel.segment() == 0
-                ? WeatherSampler.sample(a, b, x, y, z, ground, sel.tick(), surface, null)
-                : WeatherSampler.sample(b, ahead, x, y, z, ground, sel.tick(), surface, null);
+                ? new FramePair(a, b, sel.tick(), sel.held())
+                : new FramePair(b, ahead, sel.tick(), sel.held());
+    }
+
+    /** Once per level pass. The worker can wait a whole bracket after publishing its target tick. */
+    static FramePair liveStorms(ServerLevel level) {
+        if (!AtmosphereGate.served(level)) return null;
+        var snapshot = AtmosphereService.snapshot(level);
+        if (snapshot == null) return null;
+        return liveStorms(snapshot, WeatherClockService.observe(level).targetWeatherTick());
+    }
+
+    /** A hold is useful for point packets, but must not repeat damage, capture or warnings at an old centre. */
+    static FramePair liveStorms(AtmosphereService.AtmosphereSnapshot s, long weatherTick) {
+        if (s == null || !VortexEntityEffects.healthAllows(s.health())) return null;
+        FramePair pair = framesAt(s, weatherTick);
+        return pair == null || pair.held() ? null : pair;
+    }
+
+    /** Live storms never need stale fading. Keep the normal wind cap and remove the storm's own contribution once. */
+    static double[] baseWind(WeatherSample atCentre, double ownX, double ownZ) {
+        Natural n = natural(atCentre, 1);
+        return new double[] {n.windX() - ownX, n.windZ() - ownZ};
+    }
+
+    /** The sample at a point from the snapshot's frames, or null when the snapshot has no frames yet. */
+    static WeatherSample sampleAt(AtmosphereService.AtmosphereSnapshot s, double x, double y, double z, double ground,
+                                  long weatherTick, WeatherSampler.Surface surface) {
+        FramePair pair = framesAt(s, weatherTick);
+        return pair == null ? null : pair.sample(x, y, z, ground, surface);
     }
 
     // ---- mapping --------------------------------------------------------------------------------------------------------
@@ -318,9 +366,7 @@ public final class AtmosphereWeatherAdapter {
                                             double x, double z) {
         long game = level.getGameTime();
         var snapshot = AtmosphereService.snapshot(level);
-        double ground = ground(level, x, z);
-        double y = Double.isNaN(ground) ? model.config.seaLevel() + 1 : ground + 1;
-        WeatherSample sample = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model));
+        WeatherSample sample = nearGround(level, model, framesAt(snapshot, clock.targetWeatherTick()), x, z);
         Natural n = naturalOf(sample, snapshot, game);
         double dust = AeolianDustLiveService.intensity(level, model, model.grid.cellAt(x, z));
         Classified c = classify(n, dust, null, game);
@@ -340,6 +386,13 @@ public final class AtmosphereWeatherAdapter {
         WeatherSample sample = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model));
         Natural n = naturalOf(sample, snapshot, game);
         return classify(n, AeolianDustLiveService.intensity(level, model, cell), null, game).event();
+    }
+
+    static WeatherSample nearGround(ServerLevel level, PlanetModel model, FramePair pair, double x, double z) {
+        if (pair == null) return null;
+        double ground = ground(level, x, z);
+        double y = Double.isNaN(ground) ? model.config.seaLevel() + 1 : ground + 1;
+        return pair.sample(x, y, z, ground, surface(model));
     }
 
     /** The motion-blocking ground at a column, or NaN (the frame's mean surface) where the chunk is not loaded. */

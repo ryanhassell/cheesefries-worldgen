@@ -70,9 +70,14 @@ public final class WispRenderer {
         return switch(status) {case ALL->WispTuning.SCALE_ALL;case DECREASED->WispTuning.SCALE_DECREASED;case MINIMAL->WispTuning.SCALE_MINIMAL;};
     }
 
+    /** The path, turbulence and density curves all use AirWind's visual scale. */
+    static WindAir.ParticleWind ribbonWind(Air.State s) {
+        return WindAir.ParticleWind.of(s.localWeather,s.windX,s.windZ);
+    }
+
     /** Once per weather tick: advances every head, retires the finished and the far, and spawns the new. */
     static void tick(Air.State s) {
-        if(reset(!ParticleSettings.windWispEnabled(),level!=s.level,ticked,s.time)) {
+        if(reset(!ParticleSettings.windWispEnabled()||DebugSky.current()!=null,level!=s.level,ticked,s.time)) {
             ACTIVE.clear();
             if(level!=s.level||field==null) {
                 level=s.level;
@@ -85,21 +90,23 @@ public final class WispRenderer {
         if(ticked==s.time)return;
         ticked=s.time;
         if(s.underwater) {ACTIVE.clear();return;}
-        field.advance(s.windX,s.windZ);
+        var wind=ribbonWind(s);
+        double speed=Math.hypot(wind.x(),wind.z());
+        field.advance(wind.x(),wind.z());
         boolean sheltered=WindAir.leafShelter();
         double speedScale=sheltered?WispTuning.SHELTER_SPEED:1;
         double far=WispTuning.DESPAWN*WispTuning.DESPAWN;
         for(int i=ACTIVE.size()-1;i>=0;i--) {
             var wisp=ACTIVE.get(i);
-            if(!wisp.path.step(field,s.windX,s.windZ,s.x,s.y,s.z,s.time,speedScale,SOLID)) {ACTIVE.remove(i);continue;}
+            if(!wisp.path.step(field,wind.x(),wind.z(),s.x,s.y,s.z,s.time,speedScale,SOLID)) {ACTIVE.remove(i);continue;}
             if(s.distanceSqr(wisp.path.headX(),wisp.path.headY(),wisp.path.headZ())>far) {ACTIVE.remove(i);continue;}
             // Never under a roof: a head that has drifted under one fades out.
             POS.set(wisp.path.headX(),wisp.path.headY(),wisp.path.headZ());
             if(level.canSeeSky(POS))wisp.roof=0;
             else if(++wisp.roof>WispTuning.ROOF_TICKS)wisp.path.fadeOut();
         }
-        if(s.wind<=1e-4)return;
-        double target=WispSpawner.target(s.wind,particleScale(s.particles));
+        if(speed<=1e-4)return;
+        double target=WispSpawner.target(speed,particleScale(s.particles));
         double pulse=WispSpawner.pulse(AirWind.gust(s.x,s.z,s.time));
         double weather=WispSignal.weatherFactor(s.rain,s.snow,Math.max(AirSky.bank(),AirSky.groundMist()));
         int count=WispSpawner.count(target,ACTIVE.size(),pulse,weather,sheltered?WispTuning.SHELTER_RATE:1,WispTuning.unit(seed,s.time,0,1));
@@ -108,13 +115,13 @@ public final class WispRenderer {
         for(int i=0;i<count;i++) {
             for(int attempt=0;attempt<4;attempt++) {
                 int index=1+i*8+attempt;
-                WispSpawner.offset(look.x,look.z,s.windX,s.windZ,WispTuning.unit(seed,s.time,index,2),WispTuning.unit(seed,s.time,index,3),
+                WispSpawner.offset(look.x,look.z,wind.x(),wind.z(),WispTuning.unit(seed,s.time,index,2),WispTuning.unit(seed,s.time,index,3),
                         WispTuning.unit(seed,s.time,index,4),WispTuning.unit(seed,s.time,index,5),WispTuning.unit(seed,s.time,index,6),OFFSET);
                 double x=s.x+OFFSET[0],y=s.y+OFFSET[1],z=s.z+OFFSET[2];
                 // Only loaded, open air with sky above it: never under a roof or a canopy, never in water.
                 POS.set(x,y,z);
                 if(!level.hasChunkAt(POS)||!level.getBlockState(POS).isAir()||!level.canSeeSky(POS))continue;
-                var path=new WispPath(Noise.mix(seed+s.time*131+index),x,y,z,s.wind,field.turbulence(x,y,z,s.time));
+                var path=new WispPath(Noise.mix(seed+s.time*131+index),x,y,z,speed,field.turbulence(x,y,z,s.time));
                 ACTIVE.add(new Wisp(path));
                 break;
             }

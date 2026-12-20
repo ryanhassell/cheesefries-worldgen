@@ -105,6 +105,36 @@ public final class AtmospherePackets {
         return supportsMotion ? new MotionWindow((int) Math.round(100 * frameScale), window) : window;
     }
 
+    /** V4 adds a physical velocity for each visible vortex. It reuses the v3 envelope. */
+    public record WindWindow(MotionWindow motion) implements CustomPacketPayload {
+        public static final Type<WindWindow> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atmosphere_window_v4"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, WindWindow> CODEC = StreamCodec.of(
+                (b, p) -> MotionWindow.CODEC.encode(b, p.motion),
+                b -> new WindWindow(MotionWindow.CODEC.decode(b)));
+
+        public WindowCodec.Window decode() {
+            return WindowCodec.decodeWind(motion.window().data(), AtmosMotion.fromPercent(motion.percent()));
+        }
+
+        @Override
+        public Type<WindWindow> type() {
+            return TYPE;
+        }
+    }
+
+    static CustomPacketPayload windowForPeer(WeatherFrame full, WeatherFrame near, FarWindow far,
+                                              WindowCodec.Clock clock, boolean motion, boolean wind) {
+        if (wind) {
+            byte[] data = WindowCodec.encodeWind(full, near, far, clock);
+            if (data != null) {
+                int percent = (int) Math.round(100 * near.motionScale());
+                return new WindWindow(new MotionWindow(percent, new Window(data)));
+            }
+        }
+        return forPeer(new Window(WindowCodec.encode(near, far, clock)), motion, near.motionScale());
+    }
+
     /** The point packet: the bytes {@link WindowCodec#encodePoint} wrote. */
     public record Point(byte[] data) implements CustomPacketPayload {
         public static final Type<Point> TYPE =
@@ -153,6 +183,7 @@ public final class AtmospherePackets {
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Window.TYPE, Window.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(MotionWindow.TYPE, MotionWindow.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WindWindow.TYPE, WindWindow.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Point.TYPE, Point.CODEC);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> PLAYERS.remove(handler.player.getUUID()));
         // A respawn or a world change must send the triple again (plan section 1): forget the player's send state.
@@ -191,7 +222,8 @@ public final class AtmospherePackets {
                     var state = PLAYERS.computeIfAbsent(id, k -> new WindowSchedule.State());
                     var plan = WindowSchedule.plan(state, level.dimension().identifier().toString(), ahead.sourceId(),
                             ahead.step(), game, WindowSchedule.stagger(hash), player.getX(), player.getZ());
-                    if (plan.send()) sendFrames(player, snapshot, state, plan, clock, supportsMotion);
+                    if (plan.send()) state.deliver(() ->
+                            sendFrames(player, snapshot, state, plan, clock, supportsMotion));
                 }
                 if (canPoint && WindowSchedule.pointDue(game, hash)) {
                     if (surface == null) surface = WeatherSampler.surfaceOf(generator.model());
@@ -248,6 +280,8 @@ public final class AtmospherePackets {
     private static void sendFrames(ServerPlayer player, AtmosphereService.AtmosphereSnapshot s, WindowSchedule.State state,
                                    WindowSchedule.Plan plan, WindowCodec.Clock clock, boolean supportsMotion) {
         WeatherFrame ahead = s.frameAhead();
+        // Only negotiate the optional extension on scheduled updates, not every tick.
+        boolean supportsWind = supportsMotion && ServerPlayNetworking.canSend(player, WindWindow.TYPE);
         // The published triple, oldest first, one per distinct step of this source that the plan still needs.
         List<WeatherFrame> frames = new ArrayList<>(3);
         for (WeatherFrame f : new WeatherFrame[] {s.frameA(), s.frameB(), ahead}) {
@@ -259,8 +293,7 @@ public final class AtmospherePackets {
         for (WeatherFrame f : frames) {
             WeatherFrame near = state.packetWindow(f, cx, cz);
             FarWindow far = plan.far() ? FarWindow.of(f, cx, cz) : null;
-            Window window = new Window(WindowCodec.encode(near, far, clock));
-            ServerPlayNetworking.send(player, forPeer(window, supportsMotion, near.motionScale()));
+            ServerPlayNetworking.send(player, windowForPeer(f, near, far, clock, supportsMotion, supportsWind));
             state.sentWindow(near);
         }
     }
@@ -269,8 +302,13 @@ public final class AtmospherePackets {
                                            WeatherSampler.Surface surface, ServerPlayer player, WindowCodec.Clock clock) {
         double x = player.getX(), y = player.getY(), z = player.getZ();
         double ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
-        WeatherSample sample = WeatherSampler.sample(s.frameA(), s.frameB(), x, y, z, ground, clock.targetWeatherTick(),
-                surface, null);
+        return pointAt(s, surface, clock, x, y, z, ground);
+    }
+
+    static WindowCodec.Point pointAt(AtmosphereService.AtmosphereSnapshot s, WeatherSampler.Surface surface,
+                                     WindowCodec.Clock clock, double x, double y, double z, double ground) {
+        // A point still carries health and the real clock when the surface sample must hold at an endpoint.
+        WeatherSample sample = AtmosphereWeatherAdapter.sampleAt(s, x, y, z, ground, clock.targetWeatherTick(), surface);
         double heading = Math.atan2(sample.windZ, sample.windX);
         float factor = 1f, moisture = 0.5f, water = 0f, sky = 1f;
         boolean valid = false;
@@ -283,7 +321,7 @@ public final class AtmospherePackets {
         } catch (RuntimeException e) {
             // Neutral values, flagged invalid: the client's Surface then stays neutral too.
         }
-        return new WindowCodec.Point((int) s.frameAhead().sourceId(), s.health().code, staleTicks(s, level.getGameTime()),
+        return new WindowCodec.Point((int) s.frameAhead().sourceId(), s.health().code, staleTicks(s, clock.serverGameTime()),
                 clock, valid, factor, moisture, water, sky, true, sample.rainIntensity, sample.windX, sample.windZ,
                 (int) Math.floor(x), (int) Math.floor(z));
     }

@@ -8,6 +8,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -15,6 +16,7 @@ import org.realisticworldgen.client.season.SeasonClient;
 import org.realisticworldgen.client.season.SeasonalLeafColors;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 
 /** Leaves shed from loaded crowns. Deciduous trees lose a few colored leaves in autumn; fresh modeled gales shed
@@ -99,8 +101,16 @@ final class AutumnLeaves implements AirEffect {
             int y=org.realisticworldgen.fabric.Heights.top(s.level,Heightmap.Types.MOTION_BLOCKING,x,z);
             pos.set(x,y,z);var state=s.level.getBlockState(pos);
             if(!galeLeaf(state)||!s.level.canSeeSky(pos.above()))continue;
-            Direction face=exposedFace(s,pos);
-            if(face==null)continue;
+            var exposed=EnumSet.noneOf(Direction.class);
+            for(var face:Direction.values()) {
+                var outside=pos.relative(face);
+                if(s.level.hasChunkAt(outside)&&s.level.getBlockState(outside).isAir())exposed.add(face);
+            }
+            if(exposed.isEmpty())continue;
+            // A sunlit upper face counts for the bank survey, even if the crown
+            // has no free edge from which a falling particle can leave.
+            exposed.removeIf(face->!freeDrop(s,pos.relative(face),face));
+            Direction face=releaseFace(exposed,s.windX,s.windZ,s.random);
             // At most 14 crowns per survey, one column underneath and up to 16 along the rays.
             boolean near=crowns.size()<MAX_ROUTED_CROWNS
                     &&nearWater(x,y,z,s.windX,s.windZ,(px,pz,lo,hi)->waterSurfaceIn(s.level,px,pz,lo,hi));
@@ -113,6 +123,8 @@ final class AutumnLeaves implements AirEffect {
         double fallSum=0;int nearCount=0;var colours=new ArrayList<ParticleOptions>();
         for(var crown:crowns)if(crown.nearWater){nearCount++;fallSum+=crown.fall;if(crown.river!=null)colours.add(crown.river);}
         canopyFall=nearCount==0?0:fallSum/nearCount;canopyRiver=colours;
+        // Keep the river seeder's survey above intact. Only viable releases bid for particles.
+        crowns.removeIf(crown->crown.face==null);
     }
 
     private static double share(List<Crown> crowns) {
@@ -186,13 +198,26 @@ final class AutumnLeaves implements AirEffect {
         return state!=null&&state.is(BlockTags.LEAVES);
     }
 
-    private static Direction exposedFace(Air.State s,BlockPos source) {
-        Direction chosen=null;int count=0;
-        for(var face:Direction.values()) {
-            var outside=source.relative(face);
-            if(s.level.hasChunkAt(outside)&&s.level.getBlockState(outside).isAir()
-                    &&s.random.nextInt(++count)==0)chosen=face;
+    /** The outside cell is loaded air. A side needs room to descend, including onto water. */
+    private static boolean freeDrop(Air.State s,BlockPos outside,Direction face) {
+        if(face==Direction.UP)return false;
+        if(face==Direction.DOWN)return true;
+        var below=s.level.getBlockState(outside.below());
+        return below.isAir()||below.is(Blocks.WATER);
+    }
+
+    /** Never drop onto the crown itself. Prefer the downwind edge, then the
+     *  underside. Randomize ties so a calm crown can shed from any free edge. */
+    static Direction releaseFace(EnumSet<Direction> open,double windX,double windZ,RandomSource random) {
+        Direction chosen=null;int count=0;double best=0;
+        for(var face:open) {
+            if(face==Direction.UP)continue;
+            double score=windX*face.getStepX()+windZ*face.getStepZ();
+            if(score<best)continue;
+            if(score>best){best=score;count=0;}
+            if(random.nextInt(++count)==0)chosen=face;
         }
+        if(best==0&&(windX!=0||windZ!=0)&&open.contains(Direction.DOWN))return Direction.DOWN;
         return chosen;
     }
 
@@ -220,10 +245,12 @@ final class AutumnLeaves implements AirEffect {
     }
 
     static Point emissionPoint(BlockPos source,Direction face,double firstTangent,double secondTangent) {
-        double a=Math.clamp(firstTangent,-.36,.36),b=Math.clamp(secondTangent,-.36,.36);
-        double x=source.getX()+.5+face.getStepX()*.56;
-        double y=source.getY()+.5+face.getStepY()*.56;
-        double z=source.getZ()+.5+face.getStepZ()*.56;
+        // The largest 26.3 falling leaves are .15 wide and tall. Clear the
+        // source even underneath it and keep the whole particle in the opening.
+        double a=Math.clamp(firstTangent,-.32,.32),b=Math.clamp(secondTangent,-.32,.32);
+        double x=source.getX()+.5+face.getStepX()*.68;
+        double y=source.getY()+.5+face.getStepY()*.68;
+        double z=source.getZ()+.5+face.getStepZ()*.68;
         return switch(face.getAxis()) {
             case X->new Point(x,y+a,z+b);
             case Y->new Point(x+a,y,z+b);
@@ -248,8 +275,10 @@ final class AutumnLeaves implements AirEffect {
             var source=BlockPos.of(crown.source);var outside=source.relative(crown.face);
             if(!s.level.hasChunkAt(source)||!s.level.hasChunkAt(outside)
                     ||!s.level.getBlockState(source).equals(crown.state)
-                    ||!s.level.getBlockState(outside).isAir()||!s.level.canSeeSky(source.above()))continue;
-            var point=emissionPoint(source,crown.face,s.random.nextDouble()*.72-.36,s.random.nextDouble()*.72-.36);
+                    ||!s.level.getBlockState(outside).isAir()||!freeDrop(s,outside,crown.face)
+                    ||s.windX*crown.face.getStepX()+s.windZ*crown.face.getStepZ()<0
+                    ||!s.level.canSeeSky(source.above()))continue;
+            var point=emissionPoint(source,crown.face,s.random.nextDouble()*.64-.32,s.random.nextDouble()*.64-.32);
             if(!Air.inSight(s,point.x,point.y,point.z))continue;
             ParticleOptions option=autumn?crown.autumn:galeParticle(s,crown.state,source);
             double gale=WindGroundDebris.windStrength(s.wind);

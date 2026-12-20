@@ -87,10 +87,7 @@ public final class PlanetSites {
     static final double RIVER_REACH=1024*Math.sqrt(2)+900;
     /** Blocks an obsidian flow can lay glass from its vent, for ranking: the longest tongue and its widest lobe, generously. */
     static final double OBSIDIAN_REACH=ObsidianFlows.MAX_LENGTH+2*ObsidianFlows.MAX_HALF;
-    private static final Map<Sands.Kind,String> SUPPLY=Map.of(Sands.Kind.BLACK,"enough basaltic grain to make black sand",
-            Sands.Kind.OLIVINE,"basaltic grain from a young cone, which makes olivine sand",Sands.Kind.CORAL,"enough reef carbonate to make coral sand",
-            Sands.Kind.PINK,"carbonate from an exposed reef flat, which makes pink sand",Sands.Kind.QUARTZ,"sand mature enough to be pure quartz",
-            Sands.Kind.PEBBLE,"vein-quartz pebbles by a river out of crystalline country");
+    private static final Map<String,Sands.Kind> BEACHES=new HashMap<>();
 
     // ---- The registrations: one line per biome or landform. ----
     static {
@@ -298,11 +295,6 @@ public final class PlanetSites {
         register(new Kind("mercury_caves","mercury caves","realistic_worldgen:mercury_caves",Ground.CAVE,sites(m->m.mercuryCaves().chambers(),(m,c)->new double[]{c.x,c.z},
                 PlanetSites::mercurySite,0,
                 m->"it has no cinnabar province with a fault gallery buried deep enough ("+m.mercuryCaves().census()+")")));
-        // BD-13 (BEAR-DENS 7.1). The bear dens have no biome of their own (a den is a dug hollow in whatever the hill is made of), so the kind
-        // carries none and `/planet locate bear_dens` is the way in; `/planet locate cave bear_den` answers from the census type. Both read the dens
-        // WITHOUT building them (bearDensIfBuilt): the siting takes minutes on a big planet and a command must never wait for it.
-        register(new Kind("bear_dens","bear dens",null,Ground.CAVE,sites(PlanetSites::bearDenList,(m,d)->new double[]{d.mouthX+.5,d.mouthZ+.5},
-                PlanetSites::bearDenSite,0,PlanetSites::bearDenAbsence)));
         register(new Kind("lava_tubes","lava tubes","realistic_worldgen:lava_tubes",Ground.CAVE,sites(m->m.lavaTubes().networks(),(m,n)->new double[]{n.x,n.z},
                 PlanetSites::lavaSite,LAVA_REACH,
                 m->funnel(m.lavaTubes().siting(),m.lavaTubes().networks().size(),new int[]{2,3,4},
@@ -410,9 +402,11 @@ public final class PlanetSites {
                     (m,c)->riverCavernProbe(m,c,habitat),RIVER_REACH,PlanetSites::tileGroup,
                     m->"no accepted river chamber has this habitat and a supported two-block-high landing in the searched area")));
         }
-        for(var sand:new Sands.Kind[]{Sands.Kind.BLACK,Sands.Kind.OLIVINE,Sands.Kind.CORAL,Sands.Kind.PINK,Sands.Kind.QUARTZ,Sands.Kind.PEBBLE})
+        for(var sand:new Sands.Kind[]{Sands.Kind.BLACK,Sands.Kind.OLIVINE,Sands.Kind.CORAL,Sands.Kind.PINK,Sands.Kind.QUARTZ,Sands.Kind.PEBBLE}) {
+            BEACHES.put(beachId(sand),sand);
             register(new Kind(beachId(sand),beachLabel(sand),null,Ground.SURFACE,cells((m,c)->beachGate(m,c,sand),(m,c)->beachProbe(m,c,sand),
-                    m->"no coast is fed "+SUPPLY.get(sand))));
+                    m->"no coastal cell matched the sampled supply criteria")));
+        }
     }
 
     // ---- The two builders. ----
@@ -1470,60 +1464,6 @@ public final class PlanetSites {
         }
         return List.of();
     }
-    /** The dens the planet has sited, or none while the siting is still running (never builds it, 3.4 rule 3). */
-    static List<BearDens.Den> bearDenList(PlanetModel m) {
-        var dens=m.bearDensIfBuilt();
-        return dens==null?List.of():dens.dens();
-    }
-    /** The standing place of a den: the cell the mouth opens on, with its size and the length of its passage. */
-    static List<Site> bearDenSite(PlanetModel m,BearDens.Den d) {
-        int[] at=d.mouthStand();
-        return List.of(new Site(at[0],at[1],at[2],String.format(Locale.ROOT,"%s den, %.0f m of passage; the mouth faces downhill, the living chamber lies %.0f m in",
-                d.size.name().toLowerCase(Locale.ROOT),d.pathLength,d.bedPathDistance)));
-    }
-    static final String BEAR_DENS_SITING="its bear dens are still being sited (the siting runs once, in the background; ask again in a minute)";
-    /** What each turn-away of the siting means to a player, in the words of the card ("no forested cold hillside", "no slope", "no cover"). */
-    static String bearDenReason(BearDens.Reject r) {
-        return switch(r) {
-            case OCEAN->"no dry ground";
-            case WATER->"no hillside clear of water";
-            case DRY->"no forested hillside wet enough";
-            case COLD->"no forested hillside warm enough to forage";
-            case WARM->"no forested cold hillside";
-            case SEASONLESS->"no winter to sleep through";
-            case FLAT->"no slope to dig into";
-            case STEEP->"no slope gentle enough to dig into";
-            case ICE->"no ice-free ground";
-            case VOLCANIC->"no ground clear of volcanoes";
-            case RIVER_LOW->"no hillside standing over its river";
-            case LOW->"no hillside high enough over the sea";
-            case COVER->"no cover over the slope";
-            case CAVE->"no hillside clear of other caves";
-            case FOOTPRINT->"no room for a den's footprint";
-            case LAYOUT->"no hillside a den's passage fits";
-            case SHORT->"no hillside that holds a long enough passage";
-            case ZONES->"no hillside deep enough for the deep zones";
-            case SPACING->"no hillside clear of another den";
-            case CHANCE->"no hillside that drew a den";
-        };
-    }
-    /** Why a planet holds no bear den, from the siting's own census: the still-running siting, no ground at all, or the most common turn-aways. */
-    static String bearDenAbsence(PlanetModel m) {return bearDenAbsence(m.bearDensIfBuilt());}
-    static String bearDenAbsence(BearDens dens) {
-        if(dens==null) return BEAR_DENS_SITING;
-        if(!dens.dens().isEmpty()) return null;
-        return bearDenAbsence(dens.candidateNodes(),dens.rejected(),dens.census());
-    }
-    /** The funnel on its numbers alone (the lattice nodes scored, the turn-aways by reason, the census line), so a test can hand it any counts. */
-    static String bearDenAbsence(int candidates,Map<BearDens.Reject,Integer> rejected,String census) {
-        if(candidates==0) return "it has no land inside its playable layout to site a den on";
-        var top=rejected.entrySet().stream().filter(e->e.getValue()>0)
-                .sorted(Map.Entry.<BearDens.Reject,Integer>comparingByValue().reversed().thenComparing(e->e.getKey().ordinal()))
-                .limit(2).toList();
-        if(top.isEmpty()) return "its siting census reads: "+census;
-        return "every hillside it tried was turned away, most often as "+String.join(" or ",
-                top.stream().map(e->bearDenReason(e.getKey())+" ("+e.getValue()+")").toList());
-    }
     /** A block of the fault gallery's own air, over a solid floor (never over the mercury pools), at the middle of a fracture. */
     static List<Site> mercurySite(PlanetModel m,MercuryCaves.Chamber c) {
         var cell=c.locateCell();   // planet side since MC-13: the dress keeps this cell and the one above clear
@@ -1694,6 +1634,7 @@ public final class PlanetSites {
     // ---- Beaches by sand: Shores decides the beach, the surf grade is sand, and Sands decides its make-up. ----
     static String beachId(Sands.Kind kind) {return kind==Sands.Kind.PEBBLE?"quartz_pebble_beach":kind.name().toLowerCase(Locale.ROOT)+"_sand_beach";}
     static String beachLabel(Sands.Kind kind) {return kind==Sands.Kind.PEBBLE?"quartz pebble beaches":kind.name().toLowerCase(Locale.ROOT)+" sand beaches";}
+    static Sands.Kind beachKind(Kind kind) {return BEACHES.get(kind.id());}
     /** A coastal cell whose supply at its centre comes within a generous margin of the sand's bar; the dither moves a bar by
      *  at most .07, and a share interpolates across the cell. */
     private static boolean beachGate(PlanetModel m,int c,Sands.Kind kind) {
@@ -1723,9 +1664,51 @@ public final class PlanetSites {
             var grade=Shores.sediment(m,p[0],p[1],s);
             if(grade!=Sediment.SAND&&grade!=Sediment.CARBONATE) continue;
             if(GroundCover.sand(sands,sea,p[0],p[1],s)!=kind) continue;
-            return List.of(new Site(p[0],(int)Math.floor(s.height())+1,p[1],shore==Shores.Kind.SNOWY_BEACH?"snowy beach":"beach"));
+            return List.of(new Site(p[0],s.top(sea)+1,p[1],"estimated beach area"));
         }
         return List.of();
+    }
+
+    // Only refine the returned sites, after wrapping and ranking. A radius of eight covers the
+    // nearby shore across a quart boundary and bounds the work at 197 columns per returned hit.
+    private record Offset(int dx,int dz) {int distance2(){return dx*dx+dz*dz;}}
+    private static final List<Offset> BEACH_OFFSETS=beachOffsets();
+    private static List<Offset> beachOffsets() {
+        var offsets=new ArrayList<Offset>();
+        for(int z=-8;z<=8;z++) for(int x=-8;x<=8;x++) if(x*x+z*z<=64) offsets.add(new Offset(x,z));
+        offsets.sort(Comparator.comparingInt(Offset::distance2));
+        return List.copyOf(offsets);
+    }
+    @FunctionalInterface interface BeachTop {int at(int x,int z);}
+    static final int NO_TOP=Integer.MIN_VALUE;
+
+    /** Top Y is the material block. A command coordinate is one block above it. */
+    static Hit nearbySand(double originX,double originZ,double radius,int x,int z,BeachTop top,String note) {
+        for(var offset:BEACH_OFFSETS) {
+            int px=x+offset.dx(),pz=z+offset.dz();
+            double d=Math.hypot(px+.5-originX,pz+.5-originZ);
+            if(d>radius) continue;
+            int y=top.at(px,pz);
+            if(y!=NO_TOP) return new Hit(new Site(px,y+1,pz,note),d);
+        }
+        return null;
+    }
+
+    /** Use the same seeded block biome as dry ground cover. The actual height and surface
+     *  material still depend on generation, so this is a hint even when all checks pass. */
+    static Hit beachEstimate(Query q,Hit hit,Sands.Kind kind,Voxel shore) {
+        var m=q.model();var site=hit.site();int sea=m.config.seaLevel();
+        var sands=Sands.of(m);
+        var adjusted=nearbySand(q.x(),q.z(),q.radius(),site.x(),site.z(),(x,z)->{
+            if(System.nanoTime()>q.deadline()||sands.at(x,z,0)!=kind) return NO_TOP;
+            var c=m.column(x,z);
+            if(Double.isFinite(c.water())||c.height()<=sea||c.height()>sea+Shores.BERM) return NO_TOP;
+            var grade=Shores.sediment(m,x,z,c);
+            if(grade!=Sediment.SAND&&grade!=Sediment.CARBONATE) return NO_TOP;
+            int y=c.top(sea);
+            return GroundCover.sand(sands,sea,x,z,c)==kind&&shore.at(x,y,z)?y:NO_TOP;
+        },"estimated shore, sand unverified");
+        return adjusted==null?hit:adjusted;
     }
 
     // ---- Kelp forests: KelpForests.forest. The gate is the cause's coarse clauses over the cells a column's reading can reach

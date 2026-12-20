@@ -1171,54 +1171,12 @@ public final class PlanetBiomeSource extends BiomeSource {
         // Built after every other authored cave and selected after their named biomes for the same reason: an overlap keeps
         // the established cave's identity, while the final block preflight preserves its cells.
         if(mercuryCaves.isPresent()&&y+2<=s.height()-MercuryCaves.ROOF_MIN&&MercuryCaves.of(p).claims(x+2,y+2,z+2)) return mercuryCaves.get();
-        // BD-12. The still hall takes the deep lake biome. Cold reaches keep the local biome.
-        // Behind the CHEAP depth gate -- the quart must lie CLAIM_DEPTH under its corner column -- so a surface
-        // query, the world-creation spawn search included, never builds the den model (bearDens() can take minutes). Only a quart whose centre lies in a
-        // zone's own volume is claimed.
-        // BD-12 fix (advisor): the den claim belongs to worldgen workers ALONE (the BIOMES step that stores the chunk biomes, and the carvers). Every other
-        // caller -- structure starts, /locate biome, the server thread's own getNoiseBiome -- gets the base biome whether or not the dens are built, so an
-        // answer never depends on whether the siting has finished. Structure starts are deliberately NOT marked as workers.
-        var bear=bearDenBiome(base,bearDenSource(()->p.bearDens()),x,y,z,s.height(),named(Named.DEEP_CAVE_LAKE));
-        if(bear!=base) return bear;
         return base;
     }
     /** The Volcanic Depths claim of a quart (its corner column's ground {@code height}, its lowest block {@code y}): the depth gate first, then the
      *  cheap reach gate, then the model, each asked only when the one before holds. Pure, so the order is tested without a planet. */
     static boolean volcanicDepthsClaim(int y,double height,java.util.function.BooleanSupplier mayTouch,java.util.function.BooleanSupplier claims) {
         return y+2<=height-VolcanicDepths.CLAIM_DEPTH&&mayTouch.getAsBoolean()&&claims.getAsBoolean();
-    }
-    private static final ThreadLocal<int[]> WORKER=ThreadLocal.withInitial(()->new int[1]);
-    /** Whether this thread is inside a {@link #asWorker} resolver, i.e. a worldgen worker filling or carving a chunk, which may wait for the den siting. */
-    static boolean onWorker() {return WORKER.get()[0]>0;}
-    /** The den model a biome query may ask for: the building supplier on a marked worldgen worker, and on every other thread a supplier of null, so the claim
-     *  is never applied (the base biome stands) and the model is never built or read. */
-    static java.util.function.Supplier<BearDens> bearDenSource(java.util.function.Supplier<BearDens> build) {return onWorker()?build:()->null;}
-
-    public static net.minecraft.world.level.biome.NoiseBiomeResolver asWorker(net.minecraft.world.level.biome.NoiseBiomeResolver inner) {
-        return (x,y,z)->{var depth=WORKER.get();depth[0]++;try {return inner.getNoiseBiome(x,y,z);} finally {depth[0]--;}};
-    }
-    /** The bear den claim of {@link #selectCaveBiome}, taking the den model as a supplier so a test can prove a surface query never asks for it: behind the
-     *  cheap depth gate, the zone at the quart's centre -- the still hall takes the deep cave lake biome. Returns {@code base} (the
-     *  same object) when nothing claims the quart. */
-    static <T> T bearDenBiome(T base,java.util.function.Supplier<BearDens> dens,int x,int y,int z,double groundHeight,java.util.Optional<T> still) {
-        if(!bearDenClaimDepth(y,groundHeight)||still.isEmpty()) return base;
-        var built=dens.get();
-        if(built==null) return base;
-        var zone=bearDenZone(built,x+2,y+2,z+2);
-        if(zone==BearDens.Zone.STILL) return still.get();
-        return base;
-    }
-    /** The cheap gate of the bear den claim: the quart's top block (y + 3) lies at least {@link BearDens#CLAIM_DEPTH} under its corner column's ground, so no
-     *  surface quart is ever asked and no surface query builds the den model. */
-    static boolean bearDenClaimDepth(int quartCornerY,double groundHeight) {return quartCornerY+2<=groundHeight-BearDens.CLAIM_DEPTH;}
-    /** The deep zone a block lies in: the zone of the best-ranked den shape there, NONE in rock or ordinary den void. */
-    static BearDens.Zone bearDenZone(BearDens dens,int x,int y,int z) {
-        for(var den:dens.in(Math.floorDiv(x,16)*16,Math.floorDiv(z,16)*16)) {
-            if(!den.contains(x,y,z)) continue;
-            var zone=den.zone(x,y,z);
-            if(zone!=BearDens.Zone.NONE&&den.code(x,y,z)!=BearDens.Code.KEEP) return zone;
-        }
-        return BearDens.Zone.NONE;
     }
     /** The river biome if this quart is mostly a carved channel with water in it, or a lake's water, else null.
      *

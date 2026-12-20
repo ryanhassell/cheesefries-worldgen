@@ -2,6 +2,10 @@ package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.animal.fish.AbstractFish;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.realisticworldgen.fabric.season.Seasons;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -15,12 +19,14 @@ import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.SalmonRuns;
 
+import java.util.function.Predicate;
+
 /** R310, R335. THE RUN, as an event in a world rather than as a number in a spawn table.
  *
  *  This class is the event's three halves: WHEN it is on, WHERE it is, and the thing that actually puts fish in a
  *  river while it is. The fish's own behaviour is {@link org.realisticworldgen.fabric.mob.SalmonRunGoal}, added to
  *  VANILLA'S OWN SALMON by {@link org.realisticworldgen.mixin.PlanetSalmonMixin}; the drainage walk that says which
- *  rivers carry a run is {@link SalmonRuns}; and what a spent fish leaves on the bank is {@link SpentSalmonBlock}.
+ *  rivers carry a run is {@link SalmonRuns}.
  *
  *  <h2>All year, and the revision that says so</h2>
  *  R310 was REVISED from play, and the revision reverses the thing this class was first built on: "instead of the
@@ -132,7 +138,7 @@ public final class SalmonRun {
      *  that runs at all, which is one cell lookup and one array read; everything else is behind that. */
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(server->{
-            if(server.getTickCount()%LOOK_EVERY!=0) return;
+            if(!SupplementalSpawns.custom()||server.getTickCount()%LOOK_EVERY!=0) return;
             for(var player:server.getPlayerList().getPlayers()) {
                 if(!player.isAlive()||player.isSpectator()) continue;
                 if(player.level() instanceof ServerLevel level) stock(level,player.blockPosition());
@@ -143,11 +149,6 @@ public final class SalmonRun {
         });
     }
 
-    /* R311, R397. THE RIVER'S HALF OF A CARCASS SEAM lived here, and briefly moved into R311's Carrion. The carcass is
-     * gone (scrapped from play on 2026-09-23 as "too uncanny for minecraft") and so is the seam: a spent fish is laid
-     * on the bank by litter below and nothing else asks about it. What the scavengers eat is dropped meat items
-     * (org.realisticworldgen.fabric.mob.Meat), and a heap of spent salmon thins by the rot alone or by a player. */
-
     /** Keeps the reach round a position stocked to the number THIS river carries at THIS time of year.
      *
      *  R473. The river the fish are put in is the strongest run river ANY of the nine cells round the stocking box is
@@ -156,6 +157,7 @@ public final class SalmonRun {
      *  asking only the player's own cell left a player standing on the bank of a run river, in the cell next door, with
      *  an empty river in front of them -- which is the whole of "salmon swim the rivers the run reaches, all year". */
     static void stock(ServerLevel level,BlockPos at) {
+        if(!SupplementalSpawns.stock(level)) return;
         var runs=runs(level);
         var planet=MobSpawns.planet(level);
         if(runs==null||planet==null) return;
@@ -197,32 +199,37 @@ public final class SalmonRun {
         }
     }
 
-    /** R310, R302. What a spent fish leaves: a body on the gravel. Laid on the nearest bank block rather than dropped
-     *  in the water, because "leaving the banks littered" is the thing a player who never sees a live fish still finds,
-     *  and because a carcass in a current would wash away and leave nothing.
-     *
-     *  Returns whether anything was laid, so a caller can drop an item instead where there is no bank. */
-    public static boolean litter(ServerLevel level,BlockPos from) {
-        var cursor=new BlockPos.MutableBlockPos();
-        BlockPos best=null;double closest=Double.MAX_VALUE;
-        for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) for(int dy=-2;dy<=2;dy++) {
-            cursor.set(from.getX()+dx,from.getY()+dy,from.getZ()+dz);
-            if(!level.getBlockState(cursor).isAir()&&!level.getBlockState(cursor).canBeReplaced()) continue;
-            var under=level.getBlockState(cursor.below());
-            if(!under.isFaceSturdy(level,cursor.below(),net.minecraft.core.Direction.UP)) continue;
-            // A bank, not a river bed: the block under it must not be standing in water.
-            if(level.getFluidState(cursor).is(FluidTags.WATER)) continue;
-            if(under.is(Blocks.WATER)) continue;
-            double d=cursor.distSqr(from);
-            if(d<closest) {closest=d;best=cursor.immutable();}
+    /** A small burst in the water marks the end of the run. The nutrients can green one patch of bare bank. */
+    public static void finish(ServerLevel level,AbstractFish fish) {
+        if(!fish.isInWater()) return;
+        level.sendParticles(ParticleTypes.BUBBLE,fish.getX(),fish.getY()+.1,fish.getZ(),5,.15,.05,.15,.02);
+        if(!level.getGameRules().get(GameRules.MOB_GRIEFING)||fish.getRandom().nextInt(4)!=0) return;
+        var bank=bareBank(fish.blockPosition(),level::isLoaded,
+                pos->level.getFluidState(pos).is(FluidTags.WATER),
+                pos->level.getBlockState(pos).is(Blocks.DIRT)&&level.getBlockState(pos.above()).isAir()
+                        &&level.canSeeSky(pos.above())&&level.getWorldBorder().isWithinBounds(pos));
+        if(bank!=null) level.setBlock(bank,Blocks.GRASS_BLOCK.defaultBlockState(),3);
+    }
+
+    /** Follow water to the nearest exposed edge. Never search behind a barrier or load a neighbouring chunk. */
+    static BlockPos bareBank(BlockPos from,Predicate<BlockPos> loaded,Predicate<BlockPos> water,Predicate<BlockPos> bare) {
+        if(!loaded.test(from)||!water.test(from)) return null;
+        BlockPos nearest=null;
+        int limit=3;
+        for(var edge:Direction.Plane.HORIZONTAL) {
+            for(int i=1;i<=limit;i++) {
+                var cell=from.relative(edge,i);
+                if(!loaded.test(cell)) break;
+                if(water.test(cell)) continue;
+                if(bare.test(cell)) {
+                    if(i==1) return cell;
+                    nearest=cell;
+                    limit=i-1;
+                }
+                break;
+            }
         }
-        if(best==null) return false;
-        var here=level.getBlockState(best);
-        int had=here.is(WorldgenContent.SPENT_SALMON)?here.getValue(SpentSalmonBlock.FISH):0;
-        if(had>=SpentSalmonBlock.MAX) return true;
-        level.setBlock(best,WorldgenContent.SPENT_SALMON.defaultBlockState()
-                .setValue(SpentSalmonBlock.FISH,had+1),3);
-        return true;
+        return nearest;
     }
 
     /** Whether a given salmon is one the run applies to at all: alive, in water, on a planet, in a river that runs.

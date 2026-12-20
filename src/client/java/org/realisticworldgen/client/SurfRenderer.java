@@ -85,20 +85,10 @@ public final class SurfRenderer {
         pose.translate(-camera.x(),-camera.y(),-camera.z());
         overWater(out,pose,type(),(at,buffer)->{
             SurfMesh.Tiles tiles=(x0,z0,x1,z1)->frustum.isVisible(new AABB(x0,lo,z0,x1,hi,z1));
-            SurfMesh.Sink sink=new SurfMesh.Sink() {
-                @Override public void quad(float x0,float z0,float x1,float z1,float y,int c00,int c10,int c11,int c01) {
-                    quad(x0,z0,x1,z1,y,c00,c10,c11,c01,240<<8,240<<8,240<<8,240<<8);
-                }
-                @Override public void quad(float x0,float z0,float x1,float z1,float y,int c00,int c10,int c11,int c01,
-                                           int l00,int l10,int l11,int l01) {
-                    int turn=SurfMesh.turn((int)Math.floor(x0),(int)Math.floor(z0)),variant=SurfMesh.variant((int)Math.floor(x0),(int)Math.floor(z0));
+            SurfMesh.Sink sink=new SurfHeights.Sheet(sea.heights()) {
+                @Override void point(float x,float y,float z,int colour,int turn,int variant,float u,float v,int packed) {
                     float v0=variant/(float)SurfMesh.VARIANTS,v1=(variant+1F)/SurfMesh.VARIANTS;
-                    // The entity shadow's own winding for a face pointing up, so the surf is never the one quad in
-                    // the frame that is culled from the side a player is standing on.
-                    vertex(buffer,at,x0,y,z0,c00,turn,0,0,v0,v1,light(l00),0,1,0);
-                    vertex(buffer,at,x0,y,z1,c01,turn,0,1,v0,v1,light(l01),0,1,0);
-                    vertex(buffer,at,x1,y,z1,c11,turn,1,1,v0,v1,light(l11),0,1,0);
-                    vertex(buffer,at,x1,y,z0,c10,turn,1,0,v0,v1,light(l10),0,1,0);
+                    vertex(buffer,at,x,y,z,colour,turn,u,v,v0,v1,light(packed),0,1,0);
                 }
                 @Override public void wall(float x0,float z0,float x1,float z1,float y0,float y1,int c00,int c10,int c11,int c01) {
                     wall(x0,z0,x1,z1,y0,y1,c00,c10,c11,c01,240<<8);
@@ -142,7 +132,7 @@ public final class SurfRenderer {
 
     /** One vertex, with the tile turned into one of its eight orientations: flip u, flip v, swap the two. */
     private static void vertex(VertexConsumer buffer,PoseStack.Pose pose,float x,float y,float z,int colour,
-                               int turn,int u,int v,float v0,float v1,int light,float nx,float ny,float nz) {
+                               int turn,float u,float v,float v0,float v1,int light,float nx,float ny,float nz) {
         float a=SurfMesh.turnedU(turn,u,v),b=SurfMesh.turnedV(turn,u,v);
         buffer.addVertex(pose,x,y,z).setColor(colour).setUv(a,v0+(v1-v0)*b)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose,nx,ny,nz);

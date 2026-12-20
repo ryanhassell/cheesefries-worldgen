@@ -12,8 +12,10 @@ import org.realisticworldgen.fabric.GeyserContent;
 import org.realisticworldgen.fabric.WorldgenContent;
 import org.realisticworldgen.planet.Geysers;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** R222, R231. The jet: the column of water an erupting geyser throws, drawn EVERY TICK while it is up.
  *
@@ -48,20 +50,30 @@ final class GeyserJet {
     private static int gate,sweep;
     private static boolean active;
     private static final List<BlockPos> vents=new ArrayList<>();
+    private static WeakReference<ClientLevel> surveyed=new WeakReference<>(null);
+    private static long lastTick=Long.MIN_VALUE;
 
     static void tick(ClientLevel level) {
         var player=Minecraft.getInstance().player;
-        if(player==null||player.level()!=level) {vents.clear();return;}
+        if(player==null||player.level()!=level) {vents.clear();gate=sweep=0;return;}
+        long time=level.getGameTime();
+        if(surveyed.get()!=level||time<lastTick) {
+            surveyed=new WeakReference<>(level);
+            vents.clear();gate=sweep=0;
+        }
+        lastTick=time;
         var random=level.getRandom();
         int px=player.getBlockX(),py=player.getBlockY(),pz=player.getBlockZ();
         var pos=new BlockPos.MutableBlockPos();
         if(--gate<=0) {
             gate=GATE;active=false;
             for(int dz=-1;dz<=1&&!active;dz++) for(int dx=-1;dx<=1&&!active;dx++) {
-                var biome=level.getBiome(pos.set(px+dx*RADIUS,py,pz+dz*RADIUS));
+                pos.set(px+dx*RADIUS,py,pz+dz*RADIUS);
+                if(!level.hasChunkAt(pos))continue;
+                var biome=level.getBiome(pos);
                 active=biome.is(GeyserContent.GEYSER_BASINS_BIOME)||biome.is(WorldgenContent.HOT_SPRINGS_BIOME);
             }
-            if(!active) vents.clear();
+            if(!active) {vents.clear();sweep=0;}
         }
         if(!active) return;
         if(--sweep<=0) {
@@ -69,18 +81,30 @@ final class GeyserJet {
             for(int dz=-RADIUS;dz<=RADIUS&&vents.size()<VENTS;dz++) for(int dx=-RADIUS;dx<=RADIUS&&vents.size()<VENTS;dx++) {
                 if(dx*dx+dz*dz>RADIUS*RADIUS) continue;
                 int x=px+dx,z=pz+dz;
+                if(!level.hasChunk(x>>4,z>>4))continue;
                 // R399: past the canopy, so a pool with a branch over it is still a pool.
                 int surface=org.realisticworldgen.fabric.Heights.top(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
                 if(level.getBlockState(pos.set(x,surface,z)).is(GeyserContent.GEYSER_VENT)) vents.add(new BlockPos(x,surface,z));
             }
         }
-        long time=level.getGameTime();
-        for(var vent:vents) {
+        drive(vents,time,vent->level.hasChunkAt(vent)&&level.getBlockState(vent).is(GeyserContent.GEYSER_VENT),
+                (vent,tall)->{
+                    double height=Math.min(tall,headroom(level,pos,vent));
+                    if(height>=1)throwWater(level,random,vent,height);
+                });
+    }
+
+    interface Jet {void emit(BlockPos vent,double height);}
+
+    /** A scan is good for 40 ticks. A removed or unloaded throat cannot drive
+     *  another spray, splash or sound while we wait for the next scan. */
+    static void drive(List<BlockPos> vents,long time,Predicate<BlockPos> present,Jet jet) {
+        for(var it=vents.iterator();it.hasNext();) {
+            var vent=it.next();
             double through=Geysers.erupting(vent.getX(),vent.getY(),vent.getZ(),time);
             if(through<0) continue;
-            double tall=Math.min(Geysers.plume(vent.getX(),vent.getY(),vent.getZ(),through),headroom(level,pos,vent));
-            if(tall<1) continue;
-            throwWater(level,random,vent,tall);
+            if(!present.test(vent)){it.remove();continue;}
+            jet.emit(vent,Geysers.plume(vent.getX(),vent.getY(),vent.getZ(),through));
         }
     }
     /** One tick of one throat. */

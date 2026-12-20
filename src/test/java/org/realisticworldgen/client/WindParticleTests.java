@@ -3,10 +3,43 @@ package org.realisticworldgen.client;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.client.GroundParticle.Puff;
 import org.realisticworldgen.client.WindAir.ParticleWind;
+import org.realisticworldgen.client.WindGroundDebris.DebrisWind;
+import org.realisticworldgen.client.WindGroundDebris.Material;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class WindParticleTests {
+    @Test void looseGroundUsesTheSamePhysicalWindScaleAsCrestsButKeepsItsOwnThreshold() {
+        for(double speed:new double[]{0,1.5,4,5.76,12,20,24,45}) {
+            var wind=DebrisWind.of(true,speed/20,0);
+            var crest=ParticleWind.of(true,speed/20,0);
+            double strength=WindGroundDebris.windStrength(Math.hypot(crest.x(),crest.z()));
+            assertEquals(strength,wind.strength(),1e-9);
+            if(speed<=5.76)assertEquals(0,wind.strength(),1e-9);
+            if(speed>=24)assertEquals(1,wind.strength(),1e-9);
+        }
+        var wind=DebrisWind.of(true,.6,0);
+        assertEquals(.0375,wind.x(),1e-9);
+        assertEquals(.195,wind.x()*Material.SAND.carry,1e-9);
+        double dry=WindGroundDebris.rate(Material.SAND,wind.strength(),0);
+        assertEquals(.158,dry,.001);
+        assertEquals(.15*dry,WindGroundDebris.rate(Material.SAND,wind.strength(),1),1e-9);
+        assertEquals(0,WindGroundDebris.rate(Material.STONE,wind.strength(),0));
+    }
+
+    @Test void groundCarryIsBoundedWithoutChangingTheLeafWind() {
+        var wind=DebrisWind.of(true,1,0);
+        assertEquals(.325,wind.x()*Material.SAND.carry,1e-9);
+        assertEquals(.2,wind.x()*Material.STONE.carry,1e-9);
+        var diagonal=DebrisWind.of(true,-1.2,1.6);
+        assertEquals(-.234,diagonal.x()*Material.SAND.carry,1e-9);
+        assertEquals(.312,diagonal.z()*Material.SAND.carry,1e-9);
+        assertEquals(0,DebrisWind.of(false,.075,0).strength());
+        assertEquals(0,DebrisWind.of(true,Double.NaN,0).strength());
+        assertEquals(0,DebrisWind.of(true,0,Double.POSITIVE_INFINITY).strength());
+        assertEquals(1,WindGroundDebris.windStrength(.075));
+    }
+
     @Test void liveWindUsesTheCrestScaleWhileFallbackAlreadyHasThatScale() {
         assertEquals(0, ParticleWind.of(true, .075, 0).stream());
         assertEquals(1, ParticleWind.of(false, .075, 0).stream());

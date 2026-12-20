@@ -181,7 +181,7 @@ public final class VolcanicDepthsAmbience {
             if(ParticleSettings.enabled(AtmosphereContent.EMBER)) level.addParticle(AtmosphereContent.EMBER, x, y, z, dx, dy, dz);
         }
         @Override public void spatter(double x, double y, double z, double dx, double dy, double dz) {
-            if(ParticleSettings.enabled(AtmosphereContent.EMBER)) level.addParticle(AtmosphereContent.LAVA_SPATTER, x, y, z, dx, dy, dz);
+            if(ParticleSettings.enabled(AtmosphereContent.LAVA_SPATTER)) level.addParticle(AtmosphereContent.LAVA_SPATTER, x, y, z, dx, dy, dz);
         }
         @Override public void steam(double x, double y, double z, double dx, double dy, double dz) {
             if(ParticleSettings.enabled(WorldgenContent.SPRING_STEAM)) level.addParticle(WorldgenContent.SPRING_STEAM, x, y, z, dx, dy, dz);

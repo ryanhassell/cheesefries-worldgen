@@ -64,12 +64,19 @@ public final class AtmosphereView {
         receiveWindow(packet.window(), level, AtmosMotion.fromPercent(packet.percent()));
     }
 
+    public static void receiveWindow(AtmospherePackets.WindWindow packet, ClientLevel level) {
+        receiveWindow(level, packet::decode);
+    }
+
     private static void receiveWindow(AtmospherePackets.Window packet, ClientLevel level, double frameScale) {
+        receiveWindow(level, () -> WindowCodec.decode(packet.data(), frameScale));
+    }
+
+    private static void receiveWindow(ClientLevel level, java.util.function.Supplier<WindowCodec.Window> decode) {
         try {
-            WindowCodec.Window w = WindowCodec.decode(packet.data(), frameScale);
+            WindowCodec.Window w = decode.get();
             checkDimension(level);
-            TIMELINE.offerWindow(level.getGameTime(), w);
-            HEALTH.onWindow(level.getGameTime());
+            HEALTH.acceptWindow(TIMELINE, level.getGameTime(), w);
         } catch (IllegalArgumentException e) {
             drop(level, "window", e);
         }
@@ -80,8 +87,7 @@ public final class AtmosphereView {
         try {
             WindowCodec.Point p = WindowCodec.decodePoint(packet.data());
             checkDimension(level);
-            TIMELINE.offerPoint(level.getGameTime(), p);
-            HEALTH.onPoint(level.getGameTime(), p.health(), p.staleTicks());
+            HEALTH.acceptPoint(TIMELINE, level.getGameTime(), p);
         } catch (IllegalArgumentException e) {
             drop(level, "point", e);
         }

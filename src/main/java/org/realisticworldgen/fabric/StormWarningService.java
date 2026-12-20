@@ -49,14 +49,15 @@ public final class StormWarningService {
             states.clear();
             return;
         }
-        boolean enabled = enabled(level);
+        var storms = StormGameRules.stormWarnings(level.getServer()) ? AtmosphereWeatherAdapter.liveStorms(level) : null;
+        boolean enabled = storms != null;
         double wrap = enabled ? VortexEntityEffects.wrapSide(level) : 0;
         long now = level.getGameTime();
         states.keySet().removeIf(id -> level.getPlayerByUUID(id) == null);
         for (ServerPlayer p : level.players()) {
             PlayerState st = states.computeIfAbsent(p.getUUID(), id -> new PlayerState());
             boolean live = enabled && p.isAlive() && !p.isRemoved();
-            Threat threat = live ? nearestThreat(level, p, wrap) : null;
+            Threat threat = live ? nearestThreat(storms, p, wrap) : null;
             Decision d = StormWarningPolicy.decide(st, live, threat, now);
             if (d.action() == StormWarningPolicy.Action.NONE) continue;
             var m = d.message();
@@ -65,16 +66,9 @@ public final class StormWarningService {
         }
     }
 
-    /** The rule is on, the level serves an atmosphere and it is running (never while it catches up, pauses or failed). */
-    private static boolean enabled(ServerLevel level) {
-        if (!StormGameRules.stormWarnings(level.getServer()) || !AtmosphereGate.served(level)) return false;
-        var snapshot = AtmosphereService.snapshot(level);
-        return snapshot != null && VortexEntityEffects.healthAllows(snapshot.health());
-    }
-
-    private static Threat nearestThreat(ServerLevel level, ServerPlayer p, double wrap) {
+    private static Threat nearestThreat(AtmosphereWeatherAdapter.FramePair storms, ServerPlayer p, double wrap) {
         List<Threat> threats = new ArrayList<>();
-        for (VortexView v : AtmosphereService.vortices(level, p.getX(), p.getZ())) {
+        for (VortexView v : storms.vortices(p.getX(), p.getZ())) {
             if (!(v.presence >= 0.5f)) continue;
             double x = v.isCyclone() ? v.x : v.cx, z = v.isCyclone() ? v.z : v.cz;
             threats.add(StormWarningPolicy.assess(v.kind, v.vmax, VortexEntityEffects.delta(x, p.getX(), wrap),

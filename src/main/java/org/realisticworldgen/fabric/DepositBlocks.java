@@ -90,13 +90,14 @@ final class DepositBlocks {
             case KIMBERLITE_PIPE->serpentinite;
             case BANDED_IRON->d.province==Geology.Province.CRATON?JaspiliteContent.JASPILITE:quartzite;      // RK-1: banded iron on a craton is jaspilite; on metamorphic ground it is itabirite, quartzite here
             case LATERITE_IRON->LateriteContent.LATERITE;      // RK-2
-            case SKARN_IRON,SKARN_COPPER->SpeleoContent.SKARN;
+            case SKARN_IRON,SKARN_COPPER,SKARN_LEAD_ZINC->SpeleoContent.SKARN;
             case PORPHYRY_COPPER->Blocks.DIORITE;
             case GOLD_LODE,EPITHERMAL_GOLD,FLUORITE_VEIN->Blocks.CALCITE;      // NO-5a: the fluorite vein's GANGUE is calcite; its ORE sits in the country rock (see oreRock)
             case GREISEN_TIN->GreisenContent.GREISEN;      // NO-5a: gangue and ore are both greisen (RK-3), the pair greisen_tin_ore
             case GRANITE_URANIUM->Blocks.GRANITE;      // NO-5a: vein uranium in granite
             case CINNABAR_STOCKWORK->Blocks.CINNABAR;
-            case MARBLE_LAPIS->marble;
+            case MARBLE_LAPIS,MARBLE_RUBY->marble;
+            case SERPENTINE_JADE->serpentinite;
             default->null;
         };
     }
@@ -119,7 +120,7 @@ final class DepositBlocks {
         return laid==null?block:laid;
     }
 
-    /** The SECOND block of a body (NO-4): the second ore in the vein rock, silver in the calcite of an epithermal vein. A pair the table does not
+    /** The secondary ore uses the same host as the primary, including country rock for carbonate lead-zinc pods. A pair the table does not
      *  lay falls back to the vein rock itself, as a GANGUE cell would be, so a missing row never leaves a hole in the vein. AMBER lays nothing
      *  until NO-27 gives it a block (the default arm keeps the rock). */
     private static Block second(Deposit d,Block block) {

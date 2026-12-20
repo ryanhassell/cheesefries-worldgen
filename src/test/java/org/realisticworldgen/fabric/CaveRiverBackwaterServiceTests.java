@@ -15,9 +15,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CaveRiverBackwaterServiceTests {
     private static final class Fixture {
-        static final PlanetModel MODEL=new PlanetModel(847,PlanetConfig.Size.SMALL.config());
-        static final CaveRiverStages.Body BODY=CaveRiverStages.of(MODEL).bodiesInTiles(0,5,13,5,13).stream()
-                .filter(b->b.id()==-3091834599024534634L).findFirst().orElseThrow();
+        // Medium seed 847. A single layer crosses 3 chunks and drains through one lip.
+        static final int CELLS=48,HEAD=130354;
+        static final PlanetModel MODEL=new PlanetModel(847,PlanetConfig.Size.MEDIUM.config());
+        static final CaveRiverStages.Body BODY=CaveRiverStages.of(MODEL).bodiesInTiles(0,38,31,38,31).stream()
+                .filter(b->b.id()==-8917387981069969968L).findFirst().orElseThrow();
         static final CaveRiverBackwaterState.Authority KEY=CaveRiverBackwaterState.authority(MODEL,BODY,33);
     }
     private static final class World implements CaveRiverBackwaterRuntimeBoundary.LoadedChunk,CaveRiverBackwaterService.Outlets {
@@ -69,7 +71,7 @@ class CaveRiverBackwaterServiceTests {
         var w=new World();
         var edge=CaveRiverBackwaterOutlets.survey(Fixture.MODEL,Fixture.BODY).edges().getFirst();
         try(var service=w.openWithOutlet()) {
-            assertEquals(45,w.mutations.watchedCells());
+            assertEquals(Fixture.CELLS+1,w.mutations.watchedCells());
             assertFalse(service.spread(edge.from(),edge.to(),1));
             service.advance(60000,1);
             assertFalse(service.spread(edge.from(),edge.to(),0));
@@ -89,10 +91,10 @@ class CaveRiverBackwaterServiceTests {
             w.failDrain=true;
             assertEquals(Status.FAILED_ROLLED_BACK,service.advance(160000,0).status());
             assertEquals(saved,w.data.get(Fixture.BODY.id()));
-            assertEquals(44,w.water.size());
+            assertEquals(Fixture.CELLS,w.water.size());
             assertEquals(Map.of(edge.to(),3),w.levels);
             w.failDrain=false;
-            assertEquals(45,service.advance(160000,0).writes());
+            assertEquals(Fixture.CELLS+1,service.advance(160000,0).writes());
             assertTrue(w.water.isEmpty()&&w.levels.isEmpty());
             assertTrue(service.snapshot().flow().snapshot().generatedFlow().isEmpty());
         }
@@ -110,7 +112,7 @@ class CaveRiverBackwaterServiceTests {
             w.mutations.changed(edge.to());
         }
         try(var service=w.openWithOutlet()) {
-            assertEquals(44,service.advance(160000,0).writes());
+            assertEquals(Fixture.CELLS,service.advance(160000,0).writes());
             assertEquals(Map.of(edge.to(),1),w.levels);
             assertEquals(Set.of(edge.to()),service.snapshot().flow().snapshot().externalTombstones());
             w.levels.clear();
@@ -121,7 +123,7 @@ class CaveRiverBackwaterServiceTests {
 
     @Test void delayedLiquidRainCrossesTheLayerThenDrainsWithNoSyntheticWaterFromSnowOrGaps() {
         var w=new World();
-        var survey=new CaveRiverStages.Survey(Fixture.BODY,53590,
+        var survey=new CaveRiverStages.Survey(Fixture.BODY,Fixture.HEAD,
                 CaveRiverBackwaterOutlets.survey(Fixture.MODEL,Fixture.BODY));
         var router=PrecipitationRouter.ledgerFromZero(1);
         var sampled=new ArrayList<Long>();
@@ -149,7 +151,7 @@ class CaveRiverBackwaterServiceTests {
             assertEquals(0,service.snapshot().reservoir().storage());
             for(int end=120;end<=60000;end+=40)
                 CaveRiverBackwaterCoordinator.sample(service,survey,router,lag+end,true);
-            assertEquals(44,w.water.size());
+            assertEquals(Fixture.CELLS,w.water.size());
             assertEquals(1500,sampled.size());
             assertEquals(59960L,sampled.getLast().longValue());
             assertThrows(IllegalArgumentException.class,()->CaveRiverBackwaterCoordinator.sample(
@@ -158,7 +160,7 @@ class CaveRiverBackwaterServiceTests {
                 CaveRiverBackwaterCoordinator.sample(service,survey,router,lag+end,true);
             assertEquals(4000,sampled.size());
             assertTrue(w.water.isEmpty());
-            assertEquals(88,w.writes);
+            assertEquals(2*Fixture.CELLS,w.writes);
         }
     }
 
@@ -166,7 +168,7 @@ class CaveRiverBackwaterServiceTests {
         var w=new World();
         try(var service=w.openWithOutlet()) {
             service.advance(60000,1,false);
-            assertEquals(44,service.snapshot().reservoir().storage());
+            assertEquals(Fixture.CELLS,service.snapshot().reservoir().storage());
             assertEquals(0,w.writes);
             assertTrue(w.water.isEmpty());
         }
@@ -177,7 +179,7 @@ class CaveRiverBackwaterServiceTests {
             service.advance(220000,1,false);
             assertEquals(0,w.writes);
             service.advance(220040,1,true);
-            assertEquals(44,w.writes);
+            assertEquals(Fixture.CELLS,w.writes);
         }
     }
 
@@ -207,7 +209,7 @@ class CaveRiverBackwaterServiceTests {
         assertEquals(40,CaveRiverBackwaterCoordinator.due(3124,3084));
         assertEquals(80,CaveRiverBackwaterCoordinator.due(3164,3084));
         assertThrows(IllegalArgumentException.class,()->CaveRiverBackwaterCoordinator.due(40,-1));
-        assertTrue(CaveRiverBackwaterCoordinator.near(Fixture.BODY,-162,321));
+        assertTrue(CaveRiverBackwaterCoordinator.near(Fixture.BODY,397,-13));
         assertFalse(CaveRiverBackwaterCoordinator.near(Fixture.BODY,0,0));
     }
 
@@ -216,7 +218,7 @@ class CaveRiverBackwaterServiceTests {
         for(long chunk:Fixture.BODY.chunks()) {
             var nearby=stages.prepareChunk((int)(chunk>>32),(int)chunk);
             var survey=nearby.stream().filter(s->s.body().id()==Fixture.BODY.id()).findFirst().orElseThrow();
-            assertEquals(53590,survey.head());
+            assertEquals(Fixture.HEAD,survey.head());
             assertEquals(Fixture.BODY,survey.body());
             assertEquals(CaveRiverBackwaterOutlets.survey(Fixture.MODEL,Fixture.BODY),survey.graph());
         }
@@ -225,7 +227,7 @@ class CaveRiverBackwaterServiceTests {
     @Test void surveyedSpillHasOneStableParentEvenWhenSourceOrderChanges() {
         var body=Fixture.BODY;
         var graph=CaveRiverBackwaterOutlets.survey(Fixture.MODEL,body);
-        assertEquals(44,graph.sources().size());
+        assertEquals(Fixture.CELLS,graph.sources().size());
         assertEquals(1,graph.flowCells().size());
         var edge=graph.edges().getFirst();
         assertTrue(Fixture.MODEL.caveRivers().column(edge.to().x(),edge.to().z()).stageOutlet(edge.to().y()));
@@ -240,22 +242,22 @@ class CaveRiverBackwaterServiceTests {
         assertThrows(IllegalArgumentException.class,()->CaveRiverBackwaterOutlets.survey(Fixture.MODEL,mismatch));
     }
 
-    @Test void realBasinFillsThenDrainsAcrossFourChunksAfterReopen() {
+    @Test void realBasinFillsThenDrainsAcrossAllChunksAfterReopen() {
         var w=new World();
-        assertEquals(4,Fixture.BODY.chunks().size());
+        assertEquals(3,Fixture.BODY.chunks().size());
         try(var service=w.open()) {
-            assertEquals(44,w.mutations.watchedCells());
+            assertEquals(Fixture.CELLS,w.mutations.watchedCells());
             var fill=service.advance(60000,1);
             assertEquals(Status.APPLIED,fill.status());
-            assertEquals(44,fill.writes());
-            assertEquals(44,w.water.size());
+            assertEquals(Fixture.CELLS,fill.writes());
+            assertEquals(Fixture.CELLS,w.water.size());
             assertEquals(Fixture.BODY.chunks(),w.touched);
             assertEquals(0,service.advance(60040,1).writes());
         }
         assertEquals(0,w.mutations.watchedCells());
         try(var service=w.open()) {
             var drain=service.advance(160000,0);
-            assertEquals(44,drain.writes());
+            assertEquals(Fixture.CELLS,drain.writes());
             assertTrue(w.water.isEmpty());
             assertTrue(service.snapshot().ownership().generated().isEmpty());
         }
@@ -270,9 +272,47 @@ class CaveRiverBackwaterServiceTests {
             assertEquals(Set.of(w.nested),service.snapshot().ownership().playerModified());
         }
         try(var service=w.open()) {
-            assertEquals(43,service.advance(60000,1).writes());
-            assertEquals(43,service.advance(160000,0).writes());
+            assertEquals(Fixture.CELLS-1,service.advance(60000,1).writes());
+            assertEquals(Fixture.CELLS-1,service.advance(160000,0).writes());
             assertEquals(Map.of(w.nested,Block.SOURCE_WATER),w.water);
+        }
+    }
+
+    @Test void lastChunkFailureRollsBackAcrossBothChunkBoundaries() {
+        // A controlled 8 x 6 stage split evenly across four chunks at the origin.
+        // Use the real basin's hydraulic inputs, including its discharge and lag.
+        var w=new World();
+        var real=Fixture.BODY;
+        int level=real.stages().getFirst().level();
+        var cells=new ArrayList<Cell>();
+        var chunks=new HashSet<Long>();
+        for(int x=-4;x<4;x++)for(int z=-3;z<3;z++) {
+            var cell=new Cell(x,level,z);
+            cells.add(cell);
+            chunks.add(w.chunk(cell));
+        }
+        assertEquals(4,chunks.size());
+        var body=new CaveRiverStages.Body(real.id(),real.riverId(),real.courseId(),real.arc(),real.discharge(),
+                real.outletRecharge(),real.lagTicks(),real.spillCells(),
+                List.of(new CaveRiverStages.Stage(level,cells,real.spillCells())),chunks);
+        var key=CaveRiverBackwaterState.authority(Fixture.MODEL,body,33);
+        try(var service=new CaveRiverBackwaterService(body,key,0,w.data,w,w.mutations::watch)) {
+            service.advance(40,0);
+            var prior=service.snapshot();
+            var saved=w.data.get(body.id());
+            w.failAt=37;
+            assertEquals(Status.FAILED_ROLLED_BACK,service.advance(60000,1).status());
+            assertEquals(chunks,w.touched);
+            assertEquals(prior,service.snapshot());
+            assertEquals(saved,w.data.get(body.id()));
+            assertTrue(w.water.isEmpty());
+            assertEquals(cells.size(),service.advance(60000,1).writes());
+        }
+        try(var service=new CaveRiverBackwaterService(body,key,0,w.data,w,w.mutations::watch)) {
+            w.touched.clear();
+            assertEquals(cells.size(),service.advance(160000,0).writes());
+            assertEquals(chunks,w.touched);
+            assertTrue(w.water.isEmpty());
         }
     }
 
@@ -289,7 +329,7 @@ class CaveRiverBackwaterServiceTests {
             assertTrue(w.water.isEmpty());
             assertSame(prior,service.snapshot());
             assertSame(saved,w.data.get(Fixture.BODY.id()));
-            assertEquals(44,service.advance(60000,1).writes());
+            assertEquals(Fixture.CELLS,service.advance(60000,1).writes());
         }
     }
 
@@ -301,7 +341,7 @@ class CaveRiverBackwaterServiceTests {
             assertEquals(Status.UNLOADED,service.advance(60000,1).status());
             assertEquals(0,w.writes);
             w.unloaded=null;
-            assertEquals(44,service.advance(60040,1).writes());
+            assertEquals(Fixture.CELLS,service.advance(60040,1).writes());
             w.unloaded=missing;
             assertEquals(Status.UNLOADED,service.advance(160000,0).status());
             assertFalse(w.water.isEmpty());
@@ -347,7 +387,7 @@ class CaveRiverBackwaterServiceTests {
         }
         try(var service=w.open()) {
             assertTrue(service.snapshot().ownership().playerModified().contains(cell));
-            assertEquals(43,service.advance(160000,0).writes());
+            assertEquals(Fixture.CELLS-1,service.advance(160000,0).writes());
             assertEquals(Map.of(cell,Block.SOURCE_WATER),w.water);
         }
     }

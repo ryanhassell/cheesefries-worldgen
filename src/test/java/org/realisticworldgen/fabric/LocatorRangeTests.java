@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.BlockFields;
+import org.realisticworldgen.planet.PeatBogs;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 
@@ -71,33 +72,58 @@ class LocatorRangeTests {
         assertTrue(fields.weight(model.column(s.x(),s.z()),s.x(),s.z())>0);
     }
 
-    @Test void aSingleWinningQuartOffTheOriginIsFoundAndTheRangeIsEnforced() {
-        int x=2950,z=4666;
+    private record BogTarget(int x,int z,PeatBogs.Column column) {}
+
+    /** Pick dry peat independently of the locator. The last spoke ends at 80% of the
+     *  radius. Leave a full query radius plus a block for rounding beyond it. */
+    private BogTarget dryBogEdge() {
         var bogs=model.peatBogs();
+        for(var b:bogs.bogs()) for(int a=0;a<16;a++) {
+            double angle=a*Math.PI/8,r=.8*b.radius()+20;
+            int x=PlanetSites.centre((int)Math.floor(b.x()+r*Math.cos(angle)));
+            int z=PlanetSites.centre((int)Math.floor(b.z()+r*Math.sin(angle)));
+            if(Math.hypot(x+.5-b.x(),z+.5-b.z())<=.8*b.radius()+17) continue;
+            var c=bogs.column(x,z);
+            if(c!=null&&c.bog.id()==b.id()&&!c.pool()&&bogs.claims(x,PlanetSites.centre(c.top+1),z))
+                return new BogTarget(x,z,c);
+        }
+        return fail("SMALL 99 has no dry, claimed quart beyond the outer peat sampling ring");
+    }
+
+    @Test void aSingleWinningQuartOffTheOriginIsFoundAndTheRangeIsEnforced() {
+        var target=dryBogEdge();
+        int x=target.x(),z=target.z(),y=target.column().top+1;
         var search=PlanetSites.kind("peat_bogs").search();
-        PlanetSites.Claim claim=(qx,qy,qz)->qx==(x>>2)&&qz==(z>>2)&&bogs.claims(qx*4+2,qy*4+2,qz*4+2);
+        PlanetSites.Claim claim=(qx,qy,qz)->qx==(x>>2)&&qy==(y>>2)&&qz==(z>>2);
         var in=search.find(new PlanetSites.Query(model,x+12.5,z+.5,16,3,Long.MAX_VALUE,claim));
+        assertTrue(in.complete());
         assertEquals(1,in.hits().size());
         var hit=in.hits().getFirst();
-        assertEquals(x>>2,hit.site().x()>>2);
-        assertEquals(z>>2,hit.site().z()>>2);
-        assertTrue(hit.distance()>0&&hit.distance()<=16);
+        assertEquals(x,hit.site().x());
+        assertEquals(z,hit.site().z());
+        assertEquals(y,hit.site().y());
+        assertEquals(12,hit.distance());
         var out=search.find(new PlanetSites.Query(model,x+20.5,z+.5,16,3,Long.MAX_VALUE,claim));
         assertTrue(out.complete());
         assertTrue(out.hits().isEmpty());
     }
 
     @Test void dryPeatBeyondTheLastSamplingSpokeStillCounts() {
-        int x=2950,z=4666;
+        var target=dryBogEdge();
         var bogs=model.peatBogs();
-        assertFalse(bogs.column(x,z).pool());
-        var q=new PlanetSites.Query(model,x+.5,z+.5,16,3,Long.MAX_VALUE,
+        var q=new PlanetSites.Query(model,target.x()+.5,target.z()+.5,16,3,Long.MAX_VALUE,
                 (qx,qy,qz)->bogs.claims(qx*4+2,qy*4+2,qz*4+2));
-        var hit=PlanetSites.kind("peat_bogs").search().find(q).hits().getFirst();
+        var result=PlanetSites.kind("peat_bogs").search().find(q);
+        assertTrue(result.complete());
+        assertFalse(result.hits().isEmpty());
+        var hit=result.hits().getFirst();
         assertTrue(hit.distance()<=16);
         var s=hit.site();var col=bogs.column(s.x(),s.z());
+        assertNotNull(col);
+        assertEquals(target.column().bog.id(),col.bog.id());
         assertFalse(col.pool());
         assertEquals(col.top+1,s.y());
+        assertTrue(q.matches(s.x(),s.y(),s.z()));
     }
 
     private void checkLocalLanding(String kind,int x,int y,int z) {

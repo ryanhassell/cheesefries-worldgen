@@ -41,8 +41,8 @@ public final class WispTuning {
     /** Share of spawns put in the view cone, the cone half angle, and the chance a downwind spawn is flipped upwind. */
     public static final double CONE_SHARE=.7,CONE_HALF_ANGLE=Math.toRadians(55),UPWIND_FLIP=.45;
 
-    /** VISUAL SPEED. A head advects at (SPEED_BASE + SPEED_GAIN * v) blocks per second, v being the real wind in blocks per
-     *  tick (so 15 m/s, v 0.05, crosses 9.5 blocks per second, not 1). The base fades out below TINY_SPEED so dead calm stays still. */
+    /** A head advects at (SPEED_BASE + SPEED_GAIN * v) blocks per second using the particle wind scale.
+     *  At 16 m/s, v is .05 and a head crosses 9.5 blocks per second. The base fades below TINY_SPEED. */
     public static final double SPEED_BASE=2.5,SPEED_GAIN=140,TICKS_PER_SECOND=20;
     /** Trail length in blocks: TRAIL_BASE + TRAIL_GAIN * v, shown as the last WINDOW_MIN..TRAIL_TICKS ticks of the head. */
     public static final double TRAIL_BASE=3,TRAIL_GAIN=40;

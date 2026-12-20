@@ -1,9 +1,0 @@
-{
-  "parent": "minecraft:block/cube_bottom_top",
-  "textures": {
-    "top": "realistic_worldgen:block/den_bedding_top",
-    "side": "realistic_worldgen:block/den_bedding_side",
-    "bottom": "realistic_worldgen:block/den_bedding_side",
-    "particle": "realistic_worldgen:block/den_bedding_side"
-  }
-}

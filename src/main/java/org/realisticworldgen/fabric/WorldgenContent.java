@@ -690,8 +690,6 @@ public final class WorldgenContent {
         // R303, R306, R307. The living wood's blocks -- the hollow, the chips and the midden an animal's work leaves, the
         // squirrel's buried nut -- and the acorns, cones and chips a player takes out of them.
         org.realisticworldgen.fabric.wood.WoodlandContent.register();
-        // BD-5. The blocks of a bear's den: bedding, the nest, scattered bones and the rest, and the rakes in the rock.
-        BearDenContent.register();
         // DECO-BLOCKS DB-2. The five decoration blocks (rock lichen, beach wrack, loose pebbles, fallen branches, cave pearls).
         DecoContent.register();
         // VOLCANIC-UNDERWORLD VU-K1. Pele's hair (basalt diamond ore is a host ore, registered by HostOreContent).

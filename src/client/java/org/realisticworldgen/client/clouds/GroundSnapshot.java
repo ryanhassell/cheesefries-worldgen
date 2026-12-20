@@ -1,6 +1,7 @@
 package org.realisticworldgen.client.clouds;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -14,9 +15,8 @@ import java.util.Map;
  * outside the window or was not loaded. NaN is the "use your own default" value of {@link CloudSource#layers}.
  *
  * <p>Snapshots are made by a {@link Cache} on the render thread, which reads at most {@link Cache#CHUNKS_PER_CAPTURE}
- * chunks per capture: unknown chunks nearest first (up to three quarters of the budget), then known ones round-robin so
- * an edited chunk is picked up within a few captures. Everything else is copied from the previous reads, so a capture costs a bounded
- * amount whatever the render distance.
+ * chunks per capture. Unknown chunks get nearest-first priority. A rotating pass also covers the entire window,
+ * including edits and unloaded chunks that may have become available.
  *
  * <p>Pure: no Minecraft types. The level is read through {@link ChunkHeights}, which the client implements over its
  * {@code ClientLevel} ({@code LevelChunkHeights}). Out-of-range inputs are clamped and counted, never thrown on.
@@ -98,6 +98,7 @@ public final class GroundSnapshot {
         /** Chunk key to height (NaN for a chunk read as missing). Pruned to the window at each capture. */
         private final Map<Long, Float> heights = new HashMap<>();
         private int[] order = new int[0];
+        private final BitSet sampled = new BitSet();
         private int orderRadius = -1;
         private int refreshCursor;
         private long reads;
@@ -114,7 +115,7 @@ public final class GroundSnapshot {
 
         /**
          * Captures the window of {@code radiusChunks} around the camera's chunk. Reads unknown (never read, or read as
-         * missing) chunks nearest first, then refreshes known ones round-robin, {@code budget} reads in all. A radius
+         * missing) chunks nearest first, then sweeps all positions round-robin, at most {@code budget} reads in all. A radius
          * outside 0 to {@link #MAX_RADIUS_CHUNKS}, or a non-finite camera, is clamped and counted. A lookup that throws
          * counts as a missing chunk.
          */
@@ -149,9 +150,9 @@ public final class GroundSnapshot {
                 return kx < minX || kz < minZ || kx >= minX + side || kz >= minZ + side;
             });
 
-            // Unknown chunks first, nearest first, with at most three quarters of the budget, so chunks that stay
-            // unloaded never starve the refresh of known ones.
-            int unknownBudget = Math.max(1, budget - budget / 4);
+            // Nearby misses can consume the priority pass every frame. Reserve at least one rotating read.
+            sampled.clear();
+            int unknownBudget = budget - Math.max(1, budget / 4);
             int left = budget;
             for (int i = 0; i < order.length && unknownBudget > 0; i++) {
                 int cx = minX + order[i] % side;
@@ -159,20 +160,21 @@ public final class GroundSnapshot {
                 Float h = heights.get(key(cx, cz));
                 if (h == null || h.isNaN()) {
                     heights.put(key(cx, cz), read(lookup, cx, cz));
+                    sampled.set(i);
                     unknownBudget--;
                     left--;
                 }
             }
-            // Then refresh known chunks round-robin with the rest.
+            // Advance even over priority reads. A stable window gets a full sweep within ceil(area / reserve)
+            // captures, including far chunks that the priority pass has never reached.
             for (int n = 0; n < order.length && left > 0; n++) {
+                int i = refreshCursor;
                 refreshCursor = (refreshCursor + 1) % order.length;
-                int cx = minX + order[refreshCursor] % side;
-                int cz = minZ + order[refreshCursor] / side;
-                Float h = heights.get(key(cx, cz));
-                if (h != null && !h.isNaN()) {
-                    heights.put(key(cx, cz), read(lookup, cx, cz));
-                    left--;
-                }
+                if (sampled.get(i)) continue;
+                int cx = minX + order[i] % side;
+                int cz = minZ + order[i] / side;
+                heights.put(key(cx, cz), read(lookup, cx, cz));
+                left--;
             }
 
             float[] grid = new float[side * side];

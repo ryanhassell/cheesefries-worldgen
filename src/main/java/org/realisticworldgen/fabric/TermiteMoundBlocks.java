@@ -6,6 +6,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.TermiteMounds;
 
@@ -69,6 +70,10 @@ final class TermiteMoundBlocks {
         boolean[] built=new boolean[256];
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) surfaces[z*16+x]=ground.applyAsInt(minX+x,minZ+z);
         mounds=new java.util.ArrayList<>(mounds);
+        // top() is already an absolute Y. Exclude a crest too close to the ceiling
+        // before either pass so it leaves no worn ground or apron without a mound.
+        mounds.removeIf(m->m.top()+4>=maxY);
+        if(mounds.isEmpty()) return;
         // The mounds first, tallest first, so where two aprons overlap the bigger colony's body is never cut into by
         // the smaller one's skirt.
         mounds.sort(java.util.Comparator.comparingDouble(TermiteMounds.Mound::height).reversed());
@@ -85,7 +90,7 @@ final class TermiteMoundBlocks {
             for(int bz=Math.max(minZ,m.minZ());bz<=Math.min(minZ+15,m.maxZ());bz++)
                 for(int bx=Math.max(minX,m.minX());bx<=Math.min(minX+15,m.maxX());bx++) {
                     int slot=(bz-minZ)*16+bx-minX,surface=surfaces[slot];
-                    if(surface<=minY+4||surface+m.top()+4>=maxY) continue;
+                    if(surface<=minY+4||surface>=maxY-4) continue;
                     if(!store.get(bx,surface+1,bz).getFluidState().isEmpty()) continue;
                     double r=TermiteMounds.rise(m,bx+.5,bz+.5);
                     if(r<=0) continue;
@@ -177,6 +182,13 @@ final class TermiteMoundBlocks {
             if(worn) continue;
             double u=Noise.unit(Noise.mix(seed^0x7A11L^((long)bx*0x9E3779B97F4A7C15L)^((long)bz*0x632BE59BD9B4E019L)));
             if(u>=apron*.9) continue;
+            // Both replacements are one block tall. Retire the matching upper half
+            // only once the apron has actually chosen to replace this plant.
+            if(over.getBlock() instanceof DoublePlantBlock&&over.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.LOWER) {
+                var upper=store.get(bx,surface+2,bz);
+                if(upper.is(over.getBlock())&&upper.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.UPPER)
+                    store.set(bx,surface+2,bz,upper.getFluidState().createLegacyBlock());
+            }
             // Tall dry grass is ONE block on 26.3, with no upper and lower half -- it is not a double plant, and asking it
             // for a half threw from inside chunk generation and took the client down beside every strong apron.
             if(u<apron*TALL_BAR) store.set(bx,surface+1,bz,Blocks.TALL_DRY_GRASS.defaultBlockState());

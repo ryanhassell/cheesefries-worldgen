@@ -1,0 +1,83 @@
+package org.realisticworldgen.client;
+
+import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.WeatherFrame;
+
+/** Client-thread visibility of liquid at the camera. Raw precipitation and block phase are independent. */
+final class CameraRain {
+    private static final double ENTER = .15, LEAVE = .10;
+    // Use one chunk as the cutoff for a discontinuous move of the local streak and splash volume.
+    private static final double JUMP = 16;
+    private Object world, viewer;
+    private long source, game;
+    private double weather, x, y, z;
+    private boolean initialized, wet;
+
+    void clear() {
+        world = viewer = null;
+        initialized = wet = false;
+    }
+
+    boolean visible(Object level) {
+        return wet && level == world;
+    }
+
+    /** Called after the timeline and health corrections, never from a render pass or particle. */
+    void update(AtmosphereNow now, Object level, Object player, double cx, double cy, double cz, boolean covered) {
+        if (!covered || !now.ready() || !(now.staleFactor() > 0) || !Double.isFinite(now.weatherTick())
+                || !Double.isFinite(cx) || !Double.isFinite(cy) || !Double.isFinite(cz)
+                || !Float.isFinite(now.camera().rain())) {
+            clear();
+            return;
+        }
+        // A same-source hold ending can change generation during a blend. Only a real discontinuity resets us.
+        boolean continued = initialized && level == world && viewer == player && source == now.sourceId()
+                && now.gameTime() >= game && now.weatherTick() >= weather && !jumped(now.frameB(), cx, cy, cz);
+        if (continued && now.gameTime() == game) return;
+        var p = now.camera();
+        boolean hazard = p.lightningPotential() > 0 || p.hailMm() > 0 || p.freezingRain() > 0;
+        double threshold = hazard ? AtmosphereWeatherAdapter.PHASE_MIN
+                : continued && wet ? LEAVE : ENTER;
+        wet = p.rain() > threshold;
+        world = level;
+        viewer = player;
+        source = now.sourceId();
+        game = now.gameTime();
+        weather = now.weatherTick();
+        x = cx;
+        y = cy;
+        z = cz;
+        initialized = true;
+    }
+
+    private boolean jumped(WeatherFrame frame, double cx, double cy, double cz) {
+        double dx = cx - x, dy = cy - y, dz = cz - z;
+        if (frame != null && frame.topology() == PlanetConfig.Topology.WRAPPED) {
+            dx = Math.IEEEremainder(dx, frame.globalCellsX() * frame.cellWidth());
+            dz = Math.IEEEremainder(dz, frame.globalCellsZ() * frame.cellWidth());
+        }
+        return dx * dx + dy * dy + dz * dz > JUMP * JUMP;
+    }
+
+    /** The sampler clamps to packet edges. Only trust frames actually covering this camera. */
+    static boolean covered(AtmosphereNow now, double x, double z) {
+        if (!now.ready() || !Double.isFinite(now.alpha())) return false;
+        return (now.alpha() >= 1 || covers(now.frameA(), now.sourceId(), x, z))
+                && (now.alpha() <= 0 || covers(now.frameB(), now.sourceId(), x, z));
+    }
+
+    private static boolean covers(WeatherFrame f, long source, double x, double z) {
+        if (f == null || f.sourceId() != source || !(f.cellWidth() > 0) || !Double.isFinite(f.cellWidth())) return false;
+        double w = f.cellWidth();
+        double dx = x - (f.blockX(f.originX()) - .5 * w);
+        double dz = z - (f.blockZ(f.originZ()) - .5 * w);
+        if (f.topology() == PlanetConfig.Topology.WRAPPED) {
+            double sx = f.globalCellsX() * w, sz = f.globalCellsZ() * w;
+            dx -= Math.floor(dx / sx) * sx;
+            dz -= Math.floor(dz / sz) * sz;
+        }
+        return dx >= 0 && dz >= 0 && dx < f.cellsX() * w && dz < f.cellsZ() * w;
+    }
+}

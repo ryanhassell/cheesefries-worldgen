@@ -82,6 +82,10 @@ final class AfterRain implements AirEffect {
         }
     }
 
+    static double landingRain(Air.State s) {
+        return s.localWeather&&!AtmosphereView.rainVisible(s.level)?0:s.rain;
+    }
+
     @Override public double want(Air.State s) {
         beginTick(s);
         if(s.rain>.4F) wetUntil=s.time+WET;
@@ -92,7 +96,8 @@ final class AfterRain implements AirEffect {
         // A hollow started with the runoff off everything round it and drains last, so it is still going when the
         // ground beside it has dried: the same curve, run slower.
         pooling=s.time<wetUntil?AirStorm.drying(elapsed/AirStorm.HOLLOW):0;
-        landing=s.rain;
+        // Suppress direct impacts with the streaks. Stored canopy water and drying keep their own history.
+        landing=landingRain(s);
         var canopy=CanopyInterception.step(canopyWater,s.rain,canopyCover);
         canopyWater=canopy.storage();throughfall=canopy.throughfall();
         // A rise wants the last of the light or the first of it, and water that is not being beaten by weather.

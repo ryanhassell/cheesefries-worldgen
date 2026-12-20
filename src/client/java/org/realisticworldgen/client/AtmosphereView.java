@@ -43,6 +43,7 @@ public final class AtmosphereView {
 
     private static final Logger LOG = LogUtils.getLogger();
     private static final AtmosphereTimeline TIMELINE = new AtmosphereTimeline();
+    private static final CameraRain CAMERA_RAIN = new CameraRain();
     private static volatile AtmosphereNow now = AtmosphereNow.EMPTY;
     private static String dimension = "";
     private static long lastLogTick = Long.MIN_VALUE;
@@ -92,6 +93,7 @@ public final class AtmosphereView {
         String dim = level.dimension().identifier().toString();
         if (!dim.equals(dimension)) {
             TIMELINE.forget();
+            CAMERA_RAIN.clear();
             HEALTH.reset();
             fade = 1;
             now = AtmosphereNow.EMPTY;
@@ -102,6 +104,7 @@ public final class AtmosphereView {
     /** Forgets everything: on disconnect (next to {@code LocalWeatherView.forget()}). */
     public static void forget() {
         TIMELINE.forget();
+        CAMERA_RAIN.clear();
         HEALTH.reset();
         fade = 1;
         now = AtmosphereNow.EMPTY;
@@ -116,7 +119,10 @@ public final class AtmosphereView {
     /** Once per client level tick. */
     public static void tick(ClientLevel level) {
         var player = Minecraft.getInstance().player;
-        if (player == null) return;
+        if (player == null) {
+            CAMERA_RAIN.clear();
+            return;
+        }
         checkDimension(level);
         Vec3 eye = player.getEyePosition();
         double cx = eye.x, cz = eye.z;
@@ -129,7 +135,9 @@ public final class AtmosphereView {
         HEALTH.observe(game);
         double f = HEALTH.factor(game);
         fade = f;
-        now = AtmosphereHealthFade.apply(TIMELINE.advance(game, camera, feet), f);
+        var state = AtmosphereHealthFade.apply(TIMELINE.advance(game, camera, feet), f);
+        CAMERA_RAIN.update(state, level, player, cx, eye.y, cz, CameraRain.covered(state, cx, cz));
+        now = state;
         if (game % 20 == 0) {
             WeatherFrame newest = TIMELINE.pair().b();
             if (newest != null) {
@@ -169,8 +177,14 @@ public final class AtmosphereView {
         return ClientAtmosphereGuard.disabled() ? AtmosphereNow.EMPTY : now;
     }
 
-    /** Tests only: publishes a hand-built state as the per-tick state. */
+    /** Liquid display only. All callers on the client thread share the last completed camera tick. */
+    static boolean rainVisible(ClientLevel level) {
+        return ready() && CAMERA_RAIN.visible(level);
+    }
+
+    /** Hand-built, locally covered test samples have no level, player or packet frames. */
     static void publishForTest(AtmosphereNow state) {
+        CAMERA_RAIN.update(state, null, null, 0, 0, 0, true);
         now = state;
     }
 

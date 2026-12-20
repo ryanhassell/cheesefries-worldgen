@@ -707,7 +707,8 @@ public final class AtmosphereService {
             RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere ignored ({}); spinning up", name, data.discarded());
         }
         Input first = new Input(clock.targetWeatherTick(), level.getDefaultClockTime(), clock.observation(),
-                level.getGameTime(), clock.targetWeatherTick());
+                level.getGameTime(), clock.targetWeatherTick(),
+                StormGameRules.naturalGenesisAllowed(level.getServer()), WeatherSpeedRules.scale(level.getServer()));
         Engine engine = new Engine(name, model, model.seed, sourceId(clock.source()), data.payload(), first);
         in.runs.put(level, new Run(level, data, engine, true));
     }
@@ -865,9 +866,8 @@ public final class AtmosphereService {
         Engine engine = run.engine();
         var clock = WeatherClockService.observe(level);
         long game = level.getGameTime();
-        engine.offer(clock.targetWeatherTick(), level.getDefaultClockTime(), clock.observation(), game);
-        engine.setNaturalGenesis(StormGameRules.naturalGenesisAllowed(level.getServer()));
-        engine.setMotionScale(WeatherSpeedRules.scale(level.getServer()));
+        engine.offer(clock.targetWeatherTick(), level.getDefaultClockTime(), clock.observation(), game,
+                StormGameRules.naturalGenesisAllowed(level.getServer()), WeatherSpeedRules.scale(level.getServer()));
         if (Math.floorMod(game, SAVE_REQUEST_TICKS) == 0) engine.requestSaveAt(game);
         byte[] payload = engine.takePayload();
         if (payload != null) run.data().setPayload(payload);
@@ -977,7 +977,19 @@ public final class AtmosphereService {
      * seen at a forward jump or at the start, below which a lag is an expected catch-up and is not warned about.
      */
     record Input(long targetWeatherTick, long observedDayTime, WeatherClock.Observation observation, long gameTick,
-                 long catchUpUntil) {
+                 long catchUpUntil, boolean naturalGenesis, double motionScale) {
+        Input(long targetWeatherTick, long observedDayTime, WeatherClock.Observation observation, long gameTick,
+              long catchUpUntil) {
+            this(targetWeatherTick, observedDayTime, observation, gameTick, catchUpUntil, false,
+                    org.realisticworldgen.planet.atmosphere.AtmosMotion.UNSCALED);
+        }
+
+        // Saved steps carry the commands and their original timing. Rules belong to the live world.
+        StepInput restoreRules(StepInput saved) {
+            return new StepInput(saved.step(), saved.span(), saved.sunTick(), saved.newPerturbations(),
+                    naturalGenesis, motionScale);
+        }
+
         AtmosphereScheduler.Input scheduler() {
             return new AtmosphereScheduler.Input(targetWeatherTick, observedDayTime, observation, gameTick);
         }
@@ -1009,15 +1021,8 @@ public final class AtmosphereService {
         private final int requestedThreads;
 
         // Cross-thread hand-offs.
+        // Publish the clock and its live rules together, including on the first turn of a replacement engine.
         private volatile Input latest;
-        /**
-         * Whether the steps this engine takes may run natural vortex genesis (SV-20): the server thread writes
-         * {@code VortexParams.NATURAL_SHIPPED && severe_weather} each tick ({@link #setNaturalGenesis}); the worker reads it
-         * into every new {@link StepInput}. Spin-up steps never carry it.
-         */
-        private volatile boolean naturalGenesis;
-        /** The weather_speed rule as a scale ({@link org.realisticworldgen.planet.atmosphere.AtmosMotion}); the worker reads it into every live StepInput. Spin-up steps never carry it. */
-        private volatile double motionScale = org.realisticworldgen.planet.atmosphere.AtmosMotion.UNSCALED;
         private volatile boolean saveRequested;
         /** The game tick of the last periodic save request (server thread only). */
         private long lastSaveRequestGameTick = Long.MIN_VALUE;
@@ -1128,24 +1133,34 @@ public final class AtmosphereService {
         // ---- any thread ----
 
         /** The server thread's newest observation; a forward jump raises the catch-up mark (no lag warning below it). */
-        void offer(long target, long dayTime, WeatherClock.Observation observation, long gameTick) {
+        void offer(long target, long dayTime, WeatherClock.Observation observation, long gameTick,
+                   boolean naturalGenesis, double motionScale) {
             Input prev = latest;
             long mark = prev == null ? target : prev.catchUpUntil();
             if (observation == WeatherClock.Observation.JUMPED) mark = Math.max(mark, target);
-            latest = new Input(target, dayTime, observation, gameTick, mark);
+            latest = new Input(target, dayTime, observation, gameTick, mark, naturalGenesis, motionScale);
         }
 
-        /** SV-20: the server thread's newest answer to "may natural vortices be born now" (shipped constant AND game rule). */
+        // Standalone engine drivers offer a clock without a server or game rules.
+        void offer(long target, long dayTime, WeatherClock.Observation observation, long gameTick) {
+            Input in = latest;
+            offer(target, dayTime, observation, gameTick, in.naturalGenesis(), in.motionScale());
+        }
+
         void setMotionScale(double scale) {
-            motionScale = scale;
+            Input in = latest;
+            latest = new Input(in.targetWeatherTick(), in.observedDayTime(), in.observation(), in.gameTick(),
+                    in.catchUpUntil(), in.naturalGenesis(), scale);
         }
 
         void setNaturalGenesis(boolean allowed) {
-            naturalGenesis = allowed;
+            Input in = latest;
+            latest = new Input(in.targetWeatherTick(), in.observedDayTime(), in.observation(), in.gameTick(),
+                    in.catchUpUntil(), allowed, in.motionScale());
         }
 
         boolean naturalGenesis() {
-            return naturalGenesis;
+            return latest.naturalGenesis();
         }
 
         void requestSave() {
@@ -1652,6 +1667,8 @@ public final class AtmosphereService {
             long frameTick = state.step * AtmosState.STEP_TICKS;
             sched = AtmosphereScheduler.State.start(state.step, frameTick);
             frames.clear();
+            // Spin-up physics is unchanged. Its first displayed velocities follow the server rule.
+            if (spinDiag != null) spinDiag.motionScale = latest.motionScale();
             frames.put(state.step, spinDiag != null
                     ? frame(state, spinDiag, Health.RUNNING)
                     : calmFrame(state, frameTick, spinSun(frameTick), Health.SPINNING_UP));
@@ -1705,9 +1722,9 @@ public final class AtmosphereService {
             if (retryInput != null && retryInput.step() == k) {
                 input = retryInput;
             } else if (savedNext != null && savedNext.step() == k && savedNext.span() == span) {
-                input = savedNext;
+                input = in.restoreRules(savedNext);
             } else {
-                input = new StepInput(k, span, a.sunTick(), journalFor(k, span), naturalGenesis, motionScale);
+                input = new StepInput(k, span, a.sunTick(), journalFor(k, span), in.naturalGenesis(), in.motionScale());
             }
             savedNext = null;
             long started = System.nanoTime();
@@ -1921,6 +1938,7 @@ public final class AtmosphereService {
             }
             d.step = s.step;
             d.sunTick = sunTick;
+            d.motionScale = latest.motionScale();
             return FrameQuantizer.build(s, d, grid, sourceId, season(tick),
                     Math.floorMod(sunTick, (long) Year.TICKS_A_DAY) / (float) Year.TICKS_A_DAY, h.code);
         }
@@ -2022,13 +2040,13 @@ public final class AtmosphereService {
         StepInput nextInput(Input in) {
             long k = state.step;
             if (retryInput != null && retryInput.step() == k) return retryInput;
-            if (savedNext != null && savedNext.step() == k) return savedNext;
+            if (savedNext != null && savedNext.step() == k) return in.restoreRules(savedNext);
             long frameTick = k * AtmosState.STEP_TICKS;
             long target = Math.max(0, in.targetWeatherTick());
             boolean fast = target - frameTick > AtmosphereScheduler.FAST_BACKLOG_TICKS
                     && Math.floorMod(frameTick, AtmosphereScheduler.FAST_SPAN) == 0;
             int span = (int) (fast ? AtmosphereScheduler.FAST_SPAN : AtmosphereScheduler.NORMAL_SPAN);
-            return new StepInput(k, span, sunNow(in, frameTick), journalFor(k, span), naturalGenesis, motionScale);
+            return new StepInput(k, span, sunNow(in, frameTick), journalFor(k, span), in.naturalGenesis(), in.motionScale());
         }
 
         private static String digestHex(AtmosState s) {

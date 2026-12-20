@@ -315,7 +315,7 @@ public final class NestSites {
         private BlockState at(BlockPos p) {return level.getBlockState(p);}
         @Override public boolean air(BlockPos p) {
             var s=at(p);
-            return (s.isAir()||s.canBeReplaced())&&s.getFluidState().isEmpty();
+            return org.realisticworldgen.fabric.NestPlacement.open(level,p,s,false);
         }
         @Override public boolean solid(BlockPos p) {
             var s=at(p);

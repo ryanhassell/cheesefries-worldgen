@@ -11,6 +11,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.fabric.mob.MobSpawns;
+import org.realisticworldgen.fabric.wood.Hollows;
 import org.realisticworldgen.fabric.wood.TreeHollowBlock;
 
 import java.util.ArrayList;
@@ -221,6 +222,7 @@ public final class Nests {
      *  that proves the rule: it does not stand IN a space, it is cut INTO wood, so the place that holds one is a log a
      *  hole can be cut in -- or a hollow standing open and empty, which a bird moves straight into. */
     public static boolean holds(LevelReader level,BlockPos at,BirdNestBlock.Kind kind) {
+        if(!level.hasChunkAt(at)) return false;
         var here=level.getBlockState(at);
         if(kind==BirdNestBlock.Kind.BURROW) {
             // An abandoned burrow is reused; else earth with a legal mouth (a bank face over water, or open level ground).
@@ -241,10 +243,10 @@ public final class Nests {
                 // lays -- so it counts beside a bare cavity and a drift of the tree's own litter.
                 return held==TreeHollowBlock.Held.EMPTY||held==TreeHollowBlock.Held.NEST||held.litter();
             }
-            return org.realisticworldgen.fabric.wood.Hollows.boreable(level,at);
+            return Hollows.mayBore(level)&&Hollows.boreable(level,at);
         }
         if(!kind.onBlock()) return false;
-        if(!here.isAir()&&!here.canBeReplaced()) return false;
+        if(!org.realisticworldgen.fabric.NestPlacement.open(level,at,here,false)) return false;
         return nest(kind).canSurvive(level,at);
     }
 
@@ -305,10 +307,11 @@ public final class Nests {
     /** A new nest of a kind at a place: the framework's own block for everything that is built, and for a hollow, the
      *  first stroke of the bore in the log that is there -- or, if a hollow already stands open and empty, that hollow. */
     public static BlockState fresh(LevelReader level,BlockPos at,BirdNestBlock.Kind kind,BirdEggs.Species species) {
+        if(!level.hasChunkAt(at)) return null;
         if(kind==BirdNestBlock.Kind.HOLLOW) {
             var here=level.getBlockState(at);
             if(here.getBlock() instanceof TreeHollowBlock) return here;
-            return org.realisticworldgen.fabric.wood.Hollows.bored(level,at);
+            return Hollows.bored(level,at);
         }
         if(kind==BirdNestBlock.Kind.BURROW) {
             var here=level.getBlockState(at);
@@ -327,7 +330,7 @@ public final class Nests {
             return wall==null?null:BirdContent.WALL_NEST.defaultBlockState().setValue(WallNestBlock.FACING,wall)
                     .setValue(WallNestBlock.EGGS,0).setValue(WallNestBlock.BUILT,0).setValue(WallNestBlock.HATCH,0);
         }
-        return kind.onBlock()?nest(kind,species):null;
+        return kind.onBlock()&&holds(level,at,kind)?nest(kind,species):null;
     }
     /** One stage further along the building: a nest's next stage, or a hollow cut deeper -- bore, cavity, bed of chips.
      *  The chips a woodpecker throws out of the hole land at the foot of the tree, so the work shows from the ground. */

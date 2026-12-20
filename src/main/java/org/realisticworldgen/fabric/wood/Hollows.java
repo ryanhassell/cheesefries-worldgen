@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import org.realisticworldgen.fabric.NestPlacement;
 import org.realisticworldgen.fabric.mob.Spots;
 
 import java.util.function.Predicate;
@@ -119,15 +120,25 @@ public final class Hollows {
     public static boolean boreable(LevelReader level,BlockPos pos) {
         if(!level.hasChunkAt(pos)) return false;
         var state=level.getBlockState(pos);
-        if(state.getBlock() instanceof TreeHollowBlock||Wood.of(state)==null||!trunk(state)) return false;
+        if(state.getBlock() instanceof TreeHollowBlock||Wood.of(state)==null||!trunk(state)||NestPlacement.protectedBlock(state)) return false;
         if(!trunk(level.getBlockState(pos.above()))||!trunk(level.getBlockState(pos.below()))) return false;
         var base=base(level,pos);
         if(base==null||pos.getY()-base.getY()<1) return false;
+        // A stripped post under a roof looks just like dead wood. Check both ends of
+        // this column before a bird, generated hollow or bee colony cuts into it.
+        if(NestPlacement.protectedBlock(level.getBlockState(base.below()))
+                ||NestPlacement.protectedBlock(level.getBlockState(base.above(height(level,base))))) return false;
         return openFace(level,pos)!=null;
     }
+    /** Only live excavation is governed by mobGriefing. Generation and reuse of an existing cavity are separate. */
+    public static boolean mayBore(LevelReader level) {
+        return !(level instanceof net.minecraft.server.level.ServerLevel server)
+                ||server.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING);
+    }
+
     /** A hole just begun in a log, facing the side there is room on: the first stroke of a woodpecker's work. */
     public static BlockState bored(LevelReader level,BlockPos pos) {
-        if(!level.hasChunkAt(pos)) return null;
+        if(!mayBore(level)||!boreable(level,pos)) return null;
         var face=openFace(level,pos);
         return face==null?null:TreeHollowBlock.of(level.getBlockState(pos),face,TreeHollowBlock.Held.BORE);
     }
@@ -137,6 +148,7 @@ public final class Hollows {
      *  few blocks, because a woodpecker holds a territory round its tree. Random samples out to {@link #TRUNK_LOOK}, the
      *  first that fits. */
     public static BlockPos nestSite(LevelReader level,BlockPos from,RandomSource random) {
+        if(!mayBore(level)) return null;
         var cursor=new BlockPos.MutableBlockPos();
         for(int tries=0;tries<40;tries++) {
             int x=from.getX()+random.nextInt(TRUNK_LOOK*2+1)-TRUNK_LOOK,z=from.getZ()+random.nextInt(TRUNK_LOOK*2+1)-TRUNK_LOOK;

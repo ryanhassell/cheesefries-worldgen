@@ -83,7 +83,15 @@ public final class SlotCanyonFlood {
     public static final float DROWN=2F;
 
     /** How long each thing in the surge has had it over its head, in ticks. Weak, so a dead or unloaded one is gone. */
-    private static final Map<LivingEntity,Integer> UNDER=new WeakHashMap<>();
+    private static final Map<LivingEntity,Immersion> UNDER=new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+    record Immersion(long at,int ticks) {
+        // Leaving the observer radius or disabling the flood can skip the dry pass entirely.
+        static Immersion next(Immersion previous,long now) {
+            int prior=previous!=null&&now-previous.at==EVERY?previous.ticks:0;
+            return new Immersion(now,prior+EVERY);
+        }
+    }
 
     /** The storm over one canyon's catchment: the seam between this class and whatever says where it rains.
      *  {@code now} is in the clock the implementation reads (server ticks for the legacy one, weather ticks for a
@@ -262,6 +270,7 @@ public final class SlotCanyonFlood {
         ServerTickEvents.END_SERVER_TICK.register(server->{
             int tick=server.getTickCount();
             if(tick%EVERY!=0) return;
+            var pass=new FloodEffects.Pass<LivingEntity>();
             for(ServerPlayer player:server.getPlayerList().getPlayers()) {
                 if(!player.isAlive()||!(player.level() instanceof ServerLevel level)) continue;
                 if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) continue;
@@ -281,7 +290,7 @@ public final class SlotCanyonFlood {
                     FloodEffects.roar(level,player.blockPosition(),
                             (float)(.25+.75*(1-ahead/HEARD)),.6F);
                 surge(level,canyons,player.getBlockX(),player.getBlockY(),player.getBlockZ(),age,storm.raining(),since,
-                        FloodToggles.pushEnabled(level));
+                        FloodToggles.pushEnabled(level),pass,here.canyon);
             }
         });
     }
@@ -294,13 +303,18 @@ public final class SlotCanyonFlood {
     /** As above; with {@code pushing} false (the {@link FloodToggles} seam) the spray stays and the living are left alone:
      *  no carrying and no drowning, so returns 0. */
     static int surge(ServerLevel level,SlotCanyons canyons,int atX,int atY,int atZ,int age,boolean raining,int since,boolean pushing) {
+        var here=canyons.column(atX,atZ);
+        return surge(level,canyons,atX,atY,atZ,age,raining,since,pushing,new FloodEffects.Pass<>(),here==null?null:here.canyon);
+    }
+    private static int surge(ServerLevel level,SlotCanyons canyons,int atX,int atY,int atZ,int age,boolean raining,int since,
+                             boolean pushing,FloodEffects.Pass<LivingEntity> pass,SlotCanyons.Canyon source) {
         // The spray: a sample of the corridor's columns a pass, so the white water moves rather than standing in a
         // lattice, and a corridor's worth of packets is not sent every quarter second.
         var random=level.getRandom();
         for(int n=0;n<24;n++) {
             int bx=atX+random.nextInt(2*REACH+1)-REACH,bz=atZ+random.nextInt(2*REACH+1)-REACH;
             var column=canyons.column(bx,bz);
-            if(column==null||!column.inside) continue;
+            if(column==null||!column.inside||(source!=null&&column.canyon.id!=source.id)) continue;
             var flood=SlotCanyons.flood(column.canyon,column.along,age,raining,since);
             if(flood.level()<SHALLOWEST) continue;
             double top=surface(column,flood);
@@ -314,18 +328,24 @@ public final class SlotCanyonFlood {
             if(living instanceof ServerPlayer p&&(p.getAbilities().flying||p.isCreative())) continue;
             var column=canyons.column(living.getBlockX(),living.getBlockZ());
             if(column==null||!column.inside) {UNDER.remove(living);continue;}
+            // A nearby canyon has its own storm clock. Only its own pass may affect it.
+            if(source!=null&&column.canyon.id!=source.id) continue;
             var flood=SlotCanyons.flood(column.canyon,column.along,age,raining,since);
             double top=surface(column,flood);
             if(flood.level()<SHALLOWEST||living.getY()>=top) {UNDER.remove(living);continue;}
+            if(!pass.enter(living,living.getY(),living.getBoundingBox().maxY,column.floorY+1,top)) continue;
             // Carried DOWN the canyon: the way its own along-canyon distance grows, read off the columns either side.
             double[] down=downstream(canyons,column);
             double depth=Math.min(top-living.getY(),SlotCanyons.DEPTH_CAP);
             double push=Math.min(CARRY_MOST,CARRY*depth);
             FloodEffects.carry(living,FloodEffects.along(down[0],down[1],push,.02),true);
-            carried++;
+            if(!living.isPassenger()) carried++;
             // And under it, drowning.
-            if(living.getEyeY()<top&&!living.canBreatheUnderwater()) {
-                int under=UNDER.merge(living,EVERY,Integer::sum);
+            double eyes=living.getEyeY();
+            if(eyes>=column.floorY+1&&eyes<top&&!living.canBreatheUnderwater()) {
+                var exposure=Immersion.next(UNDER.get(living),level.getGameTime());
+                UNDER.put(living,exposure);
+                int under=exposure.ticks();
                 if(under>BREATH&&(under-BREATH)%20<EVERY) living.hurtServer(level,level.damageSources().drown(),DROWN);
             } else UNDER.remove(living);
         }

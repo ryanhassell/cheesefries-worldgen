@@ -188,6 +188,7 @@ public final class DryWashFlood {
         ServerTickEvents.END_SERVER_TICK.register(server->{
             int tick=server.getTickCount();
             if(tick%EVERY!=0) return;
+            var pass=new FloodEffects.Pass<LivingEntity>();
             for(ServerPlayer player:server.getPlayerList().getPlayers()) {
                 if(!player.isAlive()||!(player.level() instanceof ServerLevel level)) continue;
                 if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) continue;
@@ -195,13 +196,13 @@ public final class DryWashFlood {
                 var desert=StonyDesert.of(model);
                 // The gate: stony desert within two cells. A planet's other million columns cost nothing.
                 if(!mayFlood(model,desert,player.getBlockX(),player.getBlockZ())) continue;
-                pass(level,model,desert,player,tick);
+                pass(level,model,desert,player,tick,pass);
             }
         });
     }
 
     /** One pass for one player: roar, spray, and the push on what stands in a flooding wash near them. */
-    private static void pass(ServerLevel level,PlanetModel model,StonyDesert desert,ServerPlayer player,int tick) {
+    private static void pass(ServerLevel level,PlanetModel model,StonyDesert desert,ServerPlayer player,int tick,FloodEffects.Pass<LivingEntity> pass) {
         var rain=washRain(level,model.grid);
         // The level over a catchment, worked out once a pass for each catchment centre it is asked about.
         Map<Integer,Double> levels=new HashMap<>();
@@ -240,6 +241,7 @@ public final class DryWashFlood {
             if(lv<DryWashSurge.SHALLOWEST||!level.hasChunk(bx>>4,bz>>4)) continue;
             boolean exempt=living.isSpectator()||living instanceof ServerPlayer p&&(p.getAbilities().flying||p.isCreative());
             double floor=floorY(level,bx,bz);
+            if(!pass.enter(living,living.getY(),living.getBoundingBox().maxY,floor,floor+lv)) continue;
             double[] flow=DryWashSurge.downhill((x,z)->heightAt(level,(int)x,(int)z),bx,bz);
             var push=DryWashSurge.carry(floods(model,desert,bx,bz),exempt,floor+lv,living.getY(),lv,flow);
             if(push==null) continue;

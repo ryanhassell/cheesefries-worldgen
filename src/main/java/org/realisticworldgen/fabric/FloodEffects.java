@@ -8,6 +8,10 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+
 /** Shared server effects. Each flood owns its eligibility, water depth and damage rules. */
 final class FloodEffects {
     private FloodEffects() {}
@@ -27,16 +31,30 @@ final class FloodEffects {
 
     record Impulse(double x,double y,double z) {}
 
+    /** One server pass can visit a body from several players' search boxes. A flood fills
+     *  only the space above its bed, even when the search box extends into a cave below. */
+    static final class Pass<T> {
+        private final Set<T> affected=Collections.newSetFromMap(new IdentityHashMap<>());
+
+        boolean enter(T body,double feet,double head,double bed,double surface) {
+            return feet<surface&&head>bed&&affected.add(body);
+        }
+    }
+
     static Impulse along(double x,double z,double magnitude,double lift) {
         return new Impulse(x*magnitude,lift,z*magnitude);
     }
 
     static void carry(LivingEntity living,Impulse push,boolean immersed) {
-        living.push(push.x(),push.y(),push.z());
+        // A passenger follows the vehicle. It can still be immersed, but a separate
+        // velocity packet would push the rider independently of its mount.
+        if(!living.isPassenger()) {
+            living.push(push.x(),push.y(),push.z());
+            if(living instanceof ServerPlayer)living.syncVelocity=true;
+        }
         if(immersed) {
             living.resetFallDistance();
             living.clearFire();
         }
-        if(living instanceof ServerPlayer)living.syncVelocity=true;
     }
 }

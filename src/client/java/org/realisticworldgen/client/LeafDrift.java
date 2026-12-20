@@ -24,6 +24,8 @@ final class LeafDrift {
     /** FLOAT: v += (u + W wind - v) K. */
     static final double K=.15,W=.03;
     static final double HOLD_BELOW_SURFACE=.02;
+    /** One flowing water level per tick at most, even at a source-to-trickle boundary. */
+    private static final double MAX_FLOAT_STEP=1.0/9;
     /** A leaf is still when the current is under this ({@link RiverLifeSpeeds#LEAF_STILL}) and its own speed under {@link #V_STILL}. */
     static final double LEAF_STILL=RiverLifeSpeeds.LEAF_STILL,V_STILL=.006;
     static final int LODGE_TICKS=40,SNAG_MIN=60,SNAG_MAX=400,SNAG_RELEASE_EVERY=20,SINK_TICKS=60;
@@ -94,15 +96,14 @@ final class LeafDrift {
     }
 
     /**
-     * Decides this tick's velocity. {@code y} is the leaf's height. In FLOAT the vertical velocity puts the leaf exactly
-     * at {@code surface - .02}.
+     * Decides this tick's velocity. In FLOAT, approach the surface from the actual height after collision.
      */
     static void step(State s,double y,Sample w,RandomGenerator rnd) {
         s.age++;
         if(s.mode!=Mode.SINK&&s.age>=s.lifeEnd)s.startSink();
         switch(s.mode) {
             case FALL->fall(s,y,w,rnd);
-            case FLOAT->floatStep(s,y,w,rnd);
+            case FLOAT->floatStep(s,y,w,rnd,false);
             case SINK->sink(s);
         }
         if(s.fadeIn&&s.mode!=Mode.SINK) {
@@ -115,7 +116,7 @@ final class LeafDrift {
         if(w.wet()&&y<=w.surface()) {
             // The hand-off from air to water: keep the horizontal velocity, then the FLOAT law takes over.
             s.enterFloat(rnd);
-            floatStep(s,y,w,rnd);
+            floatStep(s,y,w,rnd,true);
             return;
         }
         double tx=s.windX*s.fallGain,tz=s.windZ*s.fallGain;
@@ -128,7 +129,7 @@ final class LeafDrift {
     /** The sway added to the move of a falling leaf (not stored in the eased velocity). */
     static double swayX(State s) {return s.mode==Mode.FALL?SWAY*Math.sin(s.age*SWAY_RATE+s.phi):0;}
 
-    private static void floatStep(State s,double y,Sample w,RandomGenerator rnd) {
+    private static void floatStep(State s,double y,Sample w,RandomGenerator rnd,boolean landing) {
         if(!w.wet()) {
             // The water is gone from under the leaf (it drifted off a bank): it falls again.
             s.mode=Mode.FALL;s.vy=0;s.lodged=false;s.snagged=false;
@@ -137,7 +138,11 @@ final class LeafDrift {
         }
         double ux=w.ux(),uz=w.uz();
         double u=Math.hypot(ux,uz);
-        s.vy=w.surface()-HOLD_BELOW_SURFACE-y;
+        // Keep an ordinary landing exact. Once afloat, ease the last two levels.
+        // Recompute from the delivered position so a blocked move never builds up a later jump.
+        double gap=w.surface()-HOLD_BELOW_SURFACE-y;
+        double limit=landing?MAX_FLOAT_STEP:Math.min(MAX_FLOAT_STEP,.5*(Math.abs(gap)+HOLD_BELOW_SURFACE));
+        s.vy=Math.clamp(gap,-limit,limit);
         if(s.snagged) {
             s.vx=0;s.vz=0;
             if(s.snagHold>0)s.snagHold--;

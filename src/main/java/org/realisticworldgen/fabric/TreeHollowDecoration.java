@@ -256,9 +256,7 @@ final class TreeHollowDecoration {
             var state=level.getBlockState(cursor);
             if(state.is(BlockTags.LOGS)) return false;
             if(dx==0&&dz==0) {
-                // Fluids and waterlogged leaves can be replaceable. Leave a wet column intact.
-                if(!state.getFluidState().isEmpty()) return false;
-                if(!state.isAir()&&!state.canBeReplaced()&&!state.is(BlockTags.LEAVES)) return false;
+                if(!NestPlacement.open(level,cursor,state,true)) return false;
             }
         }
         var log=wood.log().defaultBlockState();

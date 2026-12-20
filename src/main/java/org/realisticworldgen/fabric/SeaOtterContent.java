@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -25,11 +25,11 @@ public final class SeaOtterContent {
      *  is the closest honest thing there is). */
     public static final SeaShellsBlock SEA_SHELLS=new SeaShellsBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("sea_shells")))
-            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(SoundType.BONE_BLOCK).pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(BlockSoundSets.BONE_BLOCK).pushReaction(PushReaction.POPPED));
     /** R296, R225. Shell-sand path ({@link ShellSandPathBlock}): pale, hard, and laid rather than found. */
     public static final ShellSandPathBlock SHELL_SAND_PATH=new ShellSandPathBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("shell_sand_path")))
-            .mapColor(MapColor.SAND).strength(.6F).sound(SoundType.SAND));
+            .mapColor(MapColor.SAND).strength(.6F).sound(BlockSoundSets.SAND));
 
     /** R296, R302, the use. One empty shell, picked up off the floor or off the beach. Three of anything made of shell take
      *  one, which is bone's own ratio. */

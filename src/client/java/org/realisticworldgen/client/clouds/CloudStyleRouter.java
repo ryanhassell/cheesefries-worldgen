@@ -5,14 +5,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.DeviceType;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -39,7 +36,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * The cloud style router (CLOUD-RENDERER.md 1.1, 2.1, 2.5 and 3; CR9 skeleton, CR20 router). The four CloudRenderer
+ * The cloud style router (CLOUD-RENDERER.md 1.1, 2.1, 2.5 and 3; CR9 skeleton, CR20 router). The three CloudRenderer
  * hooks ({@code CloudRendererHookMixin}) call it, and it owns the GPU state every style shares: the {@code CloudFrame}
  * uniform ring, the {@link TileStore} of cached tile meshes with its per-frame upload budget, and the spike probe.
  *
@@ -139,7 +136,7 @@ public final class CloudStyleRouter {
     private static CloudStyleSwitch.Device device;
     private static boolean warned, fast;
     /** Diagnostics for the real-client fixtures: how often vanilla's cloud hooks reached the router (render thread writes). */
-    public static volatile long diagPrepareCalls, diagRenderCalls, diagRenderOitCalls;
+    public static volatile long diagPrepareCalls, diagRenderCalls;
 
     /**
      * Wires the router to the game once, at client start: the cloud source's id (a change tears the backends down), and
@@ -316,7 +313,7 @@ public final class CloudStyleRouter {
         }
     }
 
-    /** CloudRenderer.render HEAD, classic transparency, inside the main pass. Returns true to cancel vanilla. */
+    /** CloudRenderer.render HEAD, inside the active cloud pass. Returns true to cancel vanilla. */
     public static boolean render(CloudStatus status, RenderPass pass) {
         diagRenderCalls++;
         Frame f = frame;
@@ -329,22 +326,6 @@ public final class CloudStyleRouter {
             }
         }
         if (suppressVanilla()) DustWallRenderer.drawAfterCloudsGuarded(pass);
-        return suppressVanilla();
-    }
-
-    /** CloudRenderer.renderOit HEAD, improved transparency, once per stage. Returns true to cancel vanilla. */
-    public static boolean renderOit(CloudStatus status, OitStage stage, GpuTextureView mainDepth, OitRenderPassProvider.Parameters params) {
-        diagRenderOitCalls++;
-        Frame f = frame;
-        if (f != null && params != null) {
-            if (probe != null) {
-                guardedProbe(() -> probe.renderOit(stage, mainDepth, params, STORE, UNIFORMS, f.cameraX(), f.cameraY(), f.cameraZ()));
-            }
-            if (owns()) {
-                guardedBackend(SWITCH.active(), b -> b.renderOit(stage, mainDepth, params, f));
-            }
-        }
-        if (stage == OitStage.DEPTH_BOUNDS && suppressVanilla()) DustWallRenderer.drawOwnPassGuarded();
         return suppressVanilla();
     }
 

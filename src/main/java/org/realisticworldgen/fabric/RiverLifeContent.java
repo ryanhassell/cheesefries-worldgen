@@ -1,6 +1,6 @@
 package org.realisticworldgen.fabric;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
 import com.mojang.serialization.Codec;
 import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.core.Registry;
@@ -14,7 +14,7 @@ import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -51,7 +51,7 @@ public final class RiverLifeContent {
      *  (javap GameRules.registerBoolean), so it needs no Fabric API. Building it touches no registry; only register()
      *  does. */
     public static final GameRule<Boolean> BEAVER_FORESTRY=new GameRule<>(GameRuleCategory.MOBS,GameRuleType.BOOL,
-            BoolArgumentType.bool(),GameRuleTypeVisitor::visitBoolean,Codec.BOOL,flag->flag?1:0,true,FeatureFlagSet.of());
+            BooleanArgument.INSTANCE,GameRuleTypeVisitor::visitBoolean,Codec.BOOL,flag->flag?1:0,true,FeatureFlagSet.of());
 
     /** RL-12: a leaf on the river. Typed like vanilla's tinted leaves; the option's alpha byte picks the sprite family. */
     public static final ParticleType<ColorParticleOption> RIVER_LEAF=
@@ -63,11 +63,11 @@ public final class RiverLifeContent {
         /** Algae on the faces of a rock standing in water: a waterlogged multiface film, no collision, breaks at once. */
         public static final RiverAlgaeBlock RIVER_ALGAE=new RiverAlgaeBlock(BlockBehaviour.Properties.of()
                 .setId(ResourceKey.create(Registries.BLOCK,id("river_algae"))).mapColor(MapColor.PLANT)
-                .sound(SoundType.WET_GRASS).noCollision().noOcclusion().strength(.2F).pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.WET_GRASS).noCollision().noOcclusion().strength(.2F).pushReaction(PushReaction.POPPED));
         /** Dry moss on the vertical faces of a rock above the water. */
         public static final RockMossBlock ROCK_MOSS=new RockMossBlock(BlockBehaviour.Properties.of()
                 .setId(ResourceKey.create(Registries.BLOCK,id("rock_moss"))).mapColor(MapColor.GRASS)
-                .sound(SoundType.MOSS_CARPET).noCollision().noOcclusion().strength(.2F).pushReaction(PushReaction.POPPED));
+                .sound(BlockSoundSets.MOSS_CARPET).noCollision().noOcclusion().strength(.2F).pushReaction(PushReaction.POPPED));
 
         private Dressing() {}
     }

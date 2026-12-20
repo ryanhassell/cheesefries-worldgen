@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,7 +20,7 @@ final class WeatherTickGuardReports implements WeatherTickGuard.Reporter {
         if (!(levelKey instanceof ServerLevel level)) return;
         try {
             var line = Component.literal("Realistic weather: " + service + " failed repeatedly and is paused for 5 minutes.");
-            var operator = Commands.hasPermission(Commands.LEVEL_GAMEMASTERS);
+            var operator = Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS);
             for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
                 if (operator.test(player.createCommandSourceStack())) player.sendSystemMessage(line);
             }

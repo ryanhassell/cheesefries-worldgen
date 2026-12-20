@@ -161,7 +161,7 @@ public final class VolcanicOres {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         if(!reaches(model,minX,minZ)) return;
         var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
-                .filter(StructureStart::isValid).map(StructureStart::getBoundingBox).toList();
+                .filter(start -> !start.getPieces().isEmpty()).map(StructureStart::getBoundingBox).toList();
         var ground=DecoDecoration.groundOf(level,chunk,boxes);
         run(of(ground),of(model),model.seed,minX,minZ);
     }

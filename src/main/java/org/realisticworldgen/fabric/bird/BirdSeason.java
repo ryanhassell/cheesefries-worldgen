@@ -91,7 +91,7 @@ public final class BirdSeason {
         var planet=MobSpawns.planet(level);
         if(planet==null) return WIDE;
         double warmth=planet.column(pos.getX(),pos.getZ()).temperature();
-        return Mth.lerp((float)Mth.clamp(warmth/WARM,0,1),NARROW,WIDE);
+        return Mth.lerp((float)Math.clamp(warmth/WARM,0,1),NARROW,WIDE);
     }
     /** R306. THE FOUR SEASONS, for an animal whose year is not a breeding window but a round of work: a squirrel gathers
      *  and buries in autumn, digs up in winter, and its forgotten caches come up in spring. Cut from the same year and the

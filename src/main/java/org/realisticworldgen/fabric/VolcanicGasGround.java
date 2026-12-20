@@ -144,7 +144,7 @@ public final class VolcanicGasGround {
         var gc=gas.chunk(cx,cz);
         if(gc.top()==null) return;
         var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
-                .filter(StructureStart::isValid).map(StructureStart::getBoundingBox).toList();
+                .filter(start -> !start.getPieces().isEmpty()).map(StructureStart::getBoundingBox).toList();
         var ground=DecoDecoration.groundOf(level,chunk,boxes);
         run(ground,(x,y,z)->VolcanicGas.co2(gc,x,y,z),model.seed,chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ());
     }

@@ -139,7 +139,7 @@ final class LandBoulderBlocks {
         var refusals=structures(cx,cz,
                 (x,z)->level.getChunk(x,z,ChunkStatus.STRUCTURE_REFERENCES).getAllReferences(),
                 (structure,x,z)->structures.getStartForStructure(structure,level.getChunk(x,z,ChunkStatus.STRUCTURE_STARTS)),
-                (net.minecraft.world.level.levelgen.structure.StructureStart start)->start.isValid()?start.getBoundingBox():null);
+                (net.minecraft.world.level.levelgen.structure.StructureStart start)->!start.getPieces().isEmpty()?start.getBoundingBox():null);
         var pos=new BlockPos.MutableBlockPos();
         build(model,(unit,seed,x,y,z)->materials.lithology(unit,seed,x,y,z),minX,minZ,level.getMinY()+6,level.getMaxY(),
                 (x,z)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x-minX,z-minZ),refusals,new Store() {

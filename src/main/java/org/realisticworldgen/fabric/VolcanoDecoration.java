@@ -163,7 +163,7 @@ public final class VolcanoDecoration {
         boolean reached=false;
         for(int dz=0;dz<=15&&!reached;dz+=15) for(int dx=0;dx<=15&&!reached;dx+=15) reached=v.reaches(model.grid.cellAt(minX+dx,minZ+dz));
         if(!reached) return;
-        var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),s->true).stream().filter(StructureStart::isValid).map(StructureStart::getBoundingBox).toList();
+        var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),s->true).stream().filter(start -> !start.getPieces().isEmpty()).map(StructureStart::getBoundingBox).toList();
         var ground=DecoDecoration.groundOf(level,chunk,boxes);
         run(ground,new OfPlanet(model),minX,minZ);
     }

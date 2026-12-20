@@ -1,17 +1,11 @@
 package org.realisticworldgen.client.clouds.style.a;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -34,8 +28,6 @@ import org.realisticworldgen.client.clouds.gpu.TileStore;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalDouble;
 
 /**
  * Style A, "Vanilla, evolved", on the GPU (CLOUD-RENDERER.md 2.1 and 2.2, task CR12): the real sky tiles and storm
@@ -47,12 +39,10 @@ import java.util.OptionalDouble;
  * and frees what ended), and computes this frame's draws: tiles with their drift, storms with their motion and the far
  * exaggeration E(d) in the model matrix, all with their dissolve level.
  *
- * <p><b>Render</b> (classic transparency, inside the main pass) draws the bodies, those wholly inside 0.75 of their edge end with {@code MESH_OPAQUE} and those reaching the far-edge band with the blended {@code MESH_EDGE} (CLOUD-EDGE-FADE.md): one
+ * <p><b>Render</b> (inside the cloud pass) draws the bodies, those wholly inside 0.75 of their edge end with {@code MESH_OPAQUE} and those reaching the far-edge band with the blended {@code MESH_EDGE} (CLOUD-EDGE-FADE.md): one
  * {@code DynamicTransforms} write per part ({@code TextureMat} the model matrix, {@code ColorModulator.a} the fade
  * level), then one instanced draw per run of direction ranges, addressed by vertex-buffer slice (never
- * {@code firstInstance}). Under improved transparency the same bodies go into an own pass on the main colour and depth at
- * the {@code DEPTH_BOUNDS} stage, as the probe does, so every later stage's translucents test against them. Style A has no
- * rims, so the other OIT stages draw nothing.
+ * {@code firstInstance}). Vanilla composites the resulting cloud layer in improved transparency mode.
  *
  * <p>Shading is baked at build from the snapshot's sun, moon and camera, and every tile and storm is rebuilt by the worker
  * at least every 30 s (the near ring every 2 s), inside the design's 60 s rebake bound. A Cloud Detail change re-meshes
@@ -252,22 +242,6 @@ public final class StyleABackend implements CloudBackend {
     @Override
     public void render(RenderPass pass, CloudStyleRouter.Frame frame) {
         drawBodies(pass, frame);
-    }
-
-    @Override
-    public void renderOit(OitStage stage, GpuTextureView mainDepth, OitRenderPassProvider.Parameters params,
-                          CloudStyleRouter.Frame frame) {
-        if (stage != OitStage.DEPTH_BOUNDS || draws.isEmpty()) {
-            return;
-        }
-        // The main pass is closed by now: the opaque bodies go into an own pass on the main colour and depth, before
-        // the later stages and the OIT composite, which then test their translucents against them (spike U6).
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        try (RenderPass pass = encoder.createRenderPass(() -> "rwg clouds style A (opaque, OIT frame)",
-                main.getColorTextureView(), Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty())) {
-            drawBodies(pass, frame);
-        }
     }
 
     private void drawBodies(RenderPass pass, CloudStyleRouter.Frame frame) {

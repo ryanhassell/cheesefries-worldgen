@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * RAPIDS-SPEED RS-3: draws river water with its speed-class sprite. A Fabric {@link FluidRenderHandler} on
- * {@code Fluids.WATER} and {@code Fluids.FLOWING_WATER}, built like {@link LavaLookRender}: one vanilla {@link FluidRenderer}
+ * {@code Fluids.WATER} (both source and flowing states), built like {@link LavaLookRender}: one vanilla {@link FluidRenderer}
  * per class, over a copy of vanilla's water {@link FluidModel} whose still and flowing sprites are the class sprite and whose
  * tint comes from the biome. The optional layer can accent breaking water at the surface. The handler hands the class
  * renderer to the default vanilla path. Water outside a river column, any view that is not a chunk-mesh region, and any
@@ -63,7 +63,7 @@ public final class RiverWaterRender {
         var vanilla = new FluidModel.Unbaked(new Material(Identifier.withDefaultNamespace("block/water_still")),
                 new Material(Identifier.withDefaultNamespace("block/water_flow")),
                 new Material(Identifier.withDefaultNamespace("block/water_overlay")), BlockTintSources.water());
-        FluidRenderingRegistry.register(Fluids.WATER, Fluids.FLOWING_WATER, vanilla, new Handler());
+        FluidRenderingRegistry.register(Fluids.WATER, vanilla, new Handler());
     }
 
     private static final class Handler implements FluidRenderHandler {
@@ -144,7 +144,6 @@ public final class RiverWaterRender {
                 var model = new FluidModel(water.layer(), sprite, sprite, water.overlayMaterial(), tint);
                 Map<Fluid, FluidModel> map = new IdentityHashMap<>();
                 map.put(Fluids.WATER, model);
-                map.put(Fluids.FLOWING_WATER, model);
                 renderers[i + CLASSES * band] = new FluidRenderer(new FluidStateModelSet(map, model));
             }
             built = b = new Built(set, renderers);

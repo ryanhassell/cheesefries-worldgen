@@ -12,7 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RotatedPillarBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -36,11 +36,11 @@ public final class OasisContent {
     public static final RotatedPillarBlock DATE_PALM_LOG=new RotatedPillarBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("date_palm_log"))).mapColor(MapColor.TERRACOTTA_BROWN)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASS)
-            .strength(2F).sound(SoundType.WOOD).ignitedByLava());
+            .strength(2F).sound(BlockSoundSets.WOOD).ignitedByLava());
     /** R386. A cluster of dates hanging under the crown. See {@link DateClusterBlock}. */
     public static final DateClusterBlock DATES=new DateClusterBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("dates"))).mapColor(MapColor.COLOR_ORANGE)
-            .noCollision().instabreak().sound(SoundType.CAVE_VINES).noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
+            .noCollision().instabreak().sound(BlockSoundSets.CAVE_VINES).noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
 
     /** R386. The oasis's biome: the water, its salt rim and its green. */
     public static final ResourceKey<Biome> OASIS_BIOME=ResourceKey.create(Registries.BIOME,id("oasis"));

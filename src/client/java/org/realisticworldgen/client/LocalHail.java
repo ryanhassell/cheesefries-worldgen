@@ -10,7 +10,9 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.fabric.AtmosphereContent;
@@ -131,26 +133,26 @@ final class LocalHail implements AirEffect {
     static HailAudio.Surface surface(BlockState state) {
         if(state.getFluidState().is(FluidTags.WATER))return HailAudio.Surface.WATER;
         if(state.is(BlockTags.LEAVES))return HailAudio.Surface.LEAVES;
-        var type=state.getSoundType();
-        if(type==SoundType.SNOW)return HailAudio.Surface.SNOW;
-        if(type==SoundType.GLASS)return HailAudio.Surface.GLASS;
-        if(type==SoundType.METAL)return HailAudio.Surface.METAL;
+        var type=state.getSounds().orElse(null);
+        if(type==BlockSoundSets.SNOW)return HailAudio.Surface.SNOW;
+        if(type==BlockSoundSets.GLASS)return HailAudio.Surface.GLASS;
+        if(type==BlockSoundSets.METAL)return HailAudio.Surface.METAL;
         if(isWood(type))return HailAudio.Surface.WOOD;
         if(isSoft(type))return HailAudio.Surface.SOFT;
         return HailAudio.Surface.STONE;
     }
     /** Every wood sound type vanilla declares for a block, bamboo and the cherry and nether woods included. These are
      *  predicates rather than static sets: a static set would load vanilla's sound registry when this class loads. */
-    private static boolean isWood(SoundType t) {
-        return t==SoundType.WOOD||t==SoundType.BAMBOO||t==SoundType.BAMBOO_WOOD||t==SoundType.CHERRY_WOOD
-            ||t==SoundType.NETHER_WOOD;
+    private static boolean isWood(ResourceKey<BlockSoundSet> t) {
+        return t==BlockSoundSets.WOOD||t==BlockSoundSets.BAMBOO||t==BlockSoundSets.BAMBOO_WOOD||t==BlockSoundSets.CHERRY_WOOD
+            ||t==BlockSoundSets.NETHER_WOOD;
     }
     /** Soft ground and fabric, which a stone thuds into rather than rings off. Dirt uses vanilla's gravel sound. */
-    private static boolean isSoft(SoundType t) {
-        return t==SoundType.GRAVEL||t==SoundType.GRASS||t==SoundType.WET_GRASS||t==SoundType.SAND||t==SoundType.MOSS
-            ||t==SoundType.ROOTED_DIRT||t==SoundType.MUD||t==SoundType.MUDDY_MANGROVE_ROOTS||t==SoundType.PACKED_MUD
-            ||t==SoundType.POWDER_SNOW||t==SoundType.WOOL||t==SoundType.SOUL_SAND||t==SoundType.SOUL_SOIL
-            ||t==SoundType.NYLIUM||t==SoundType.ROOTS;
+    private static boolean isSoft(ResourceKey<BlockSoundSet> t) {
+        return t==BlockSoundSets.GRAVEL||t==BlockSoundSets.GRASS||t==BlockSoundSets.WET_GRASS||t==BlockSoundSets.SAND||t==BlockSoundSets.MOSS
+            ||t==BlockSoundSets.ROOTED_DIRT||t==BlockSoundSets.MUD||t==BlockSoundSets.MUDDY_MANGROVE_ROOTS||t==BlockSoundSets.PACKED_MUD
+            ||t==BlockSoundSets.POWDER_SNOW||t==BlockSoundSets.WOOL||t==BlockSoundSets.SOUL_SAND||t==BlockSoundSets.SOUL_SOIL
+            ||t==BlockSoundSets.NYLIUM||t==BlockSoundSets.ROOTS;
     }
 
     static boolean candidateVisible(boolean loaded,int firstOpenY,double spawnY) {

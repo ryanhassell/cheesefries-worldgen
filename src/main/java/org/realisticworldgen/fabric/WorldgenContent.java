@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.entity.BlockEntityTypes;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityType;
 import net.minecraft.world.level.block.SandBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.Block;
 import org.realisticworldgen.planet.Sands;
@@ -32,11 +32,11 @@ public final class WorldgenContent {
     private static final Identifier SALT_ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"salt");
     public static final SaltPileBlock SALT_PILE=new SaltPileBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,PILE_ID)).mapColor(MapColor.SNOW)
-            .strength(.15F).sound(SoundType.SAND).noOcclusion().pushReaction(PushReaction.POPPED));
+            .strength(.15F).sound(BlockSoundSets.SAND).noOcclusion().pushReaction(PushReaction.POPPED));
     public static final BlockItem SALT=new BlockItem(SALT_PILE,new Item.Properties()
             .setId(ResourceKey.create(Registries.ITEM,SALT_ID)).useItemDescriptionPrefix());
     public static final GlowWormBlock GLOW_WORMS=new GlowWormBlock(properties("glow_worms")
-            .instabreak().sound(SoundType.CAVE_VINES).noCollision().noOcclusion());// no light: the glow is drawn emissive
+            .instabreak().sound(BlockSoundSets.CAVE_VINES).noCollision().noOcclusion());// no light: the glow is drawn emissive
     /** The three stages of a glowing drop falling from a glow-worm thread: it hangs, falls, and lies briefly where it
      *  lands. Registered here because the registry is shared; drawn by the client's GlowWormDripParticle. */
     public static final SimpleParticleType GLOW_WORM_DRIP_HANG=FabricParticleTypes.simple(),
@@ -46,29 +46,29 @@ public final class WorldgenContent {
      *  Softer than stone because it is mostly pore space, and it sounds like the calcite it is made of. */
     /** Duckweed on calm river water. Instant to break, no collision, broken by pistons; randomly ticked, because the film washes out and creeps (RL-11, {@link DuckweedLife}). */
     public static final DuckweedBlock DUCKWEED=new DuckweedBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("duckweed")))
-            .mapColor(MapColor.PLANT).instabreak().sound(SoundType.LILY_PAD).noOcclusion().noCollision().randomTicks().pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.PLANT).instabreak().sound(BlockSoundSets.LILY_PAD).noOcclusion().noCollision().randomTicks().pushReaction(PushReaction.POPPED));
     /** R474. A flowering lily pad ({@link FloweringLilyPadBlock}): vanilla's own lily pad with a water lily standing on
      *  it. Vanilla's lily pad's own properties, to the letter -- a plant, instantly broken, the lily pad's sound, a
      *  piston pops it -- so that it behaves as one; and randomly ticked, because the flower opens and shuts with the
      *  year. Vanilla's own {@code LilyPadBlock} keeps the collision that lets a player stand on it. */
     public static final FloweringLilyPadBlock FLOWERING_LILY_PAD=new FloweringLilyPadBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("flowering_lily_pad")))
-            .mapColor(MapColor.PLANT).instabreak().sound(SoundType.LILY_PAD).noOcclusion().randomTicks()
+            .mapColor(MapColor.PLANT).instabreak().sound(BlockSoundSets.LILY_PAD).noOcclusion().randomTicks()
             .pushReaction(PushReaction.POPPED));
     public static final Block TUFA=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("tufa")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.CALCITE).strength(.9F,3F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.CALCITE).strength(.9F,3F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R229. A spring vent in a soda lake's bed: tufa round an orifice the water comes up through. Its own block, as tufa's
      *  hardness and sound, that drops plain tufa unless taken with Silk Touch. */
     public static final TufaVentBlock TUFA_VENT=new TufaVentBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("tufa_vent")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.CALCITE).strength(.9F,3F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.CALCITE).strength(.9F,3F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R229. Sand tufa: the columns a spring leaves when it rose through a sandy shore instead of the lake, carbonate
      *  cement around the vent binding the sand, dug out by the wind. Neither tufa, which grew in open water and is a
      *  porous limestone, nor sandstone, which is bedded sand cemented by burial and draws strata stripes down every
      *  wall, is that rock: it is paler, grainy and lumpy, and it crumbles. So it is its own block, softer than tufa. */
     public static final Block SAND_TUFA=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("sand_tufa")))
-            .mapColor(MapColor.SAND).sound(SoundType.CALCITE).strength(.6F,2F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.SAND).sound(BlockSoundSets.CALCITE).strength(.6F,2F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R249. Halite, rock salt: the white to pale grey crystalline salt, faintly pink, that a salt pan is made of, a sabkha's
      *  dry crust and a soda lake's strandlines with it, and the rock R213's halite caves are to be cut in. Named for the rock,
@@ -76,7 +76,7 @@ public final class WorldgenContent {
      *  pan, though a good-looking one, so the salt flat keeps it in patches. Salt is soft (Mohs two and a half), a little
      *  softer than calcite, and brittle, and it rings like the calcite family. */
     public static final Block HALITE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("halite")))
-            .mapColor(MapColor.SNOW).sound(SoundType.CALCITE).strength(.6F,.6F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.CALCITE).strength(.6F,.6F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R249. Gypsum: the pale, powdery, very soft evaporite rock, calcium sulfate, white to buff with faint bedding, that a
      *  drying brine lays down beside and under its salt: the pale ground of the sulfur flats between vanilla's sulfur and
@@ -84,7 +84,7 @@ public final class WorldgenContent {
      *  rock grown clear. A fingernail scratches it, so it breaks faster than halite and crumbles rather than rings. Its
      *  beds show on its sides only; the top is the same powder seen across them. */
     public static final Block GYPSUM=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gypsum")))
-            .mapColor(MapColor.QUARTZ).sound(SoundType.TUFF).strength(.4F,.5F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.QUARTZ).sound(BlockSoundSets.TUFF).strength(.4F,.5F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R205. A wisp of steam leaving a fumarole's orifice, a hot spring or hot sulfur ground, drawn by the client's
      *  SulfurSteamParticle and spawned there, and only there, by SulfurSteam. */
@@ -98,7 +98,7 @@ public final class WorldgenContent {
      *  carbonate (limestone and marble here are massive rocks, sandstone is bedded sand). Harder than tufa, whose pores are
      *  most of it, softer than stone, and it rings like the calcite it is made of. */
     public static final Block TRAVERTINE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("travertine")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.CALCITE).strength(1.2F,4F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.CALCITE).strength(1.2F,4F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R206. The travertine terraces' biome, for what has to know the terraces from their biome rather than from the model:
      *  the decoration where only the zoomed biome holds. */
@@ -108,7 +108,7 @@ public final class WorldgenContent {
      *  white vein mineral, white terracotta is fired clay with no grain and smooth sandstone is yellow sand, so none of them is this
      *  rock (R225). Soft enough to carve a house into with hand tools, so it breaks quicker than tuff, and it sounds like tuff. */
     public static final Block IGNIMBRITE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("ignimbrite")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.TUFF).strength(1.1F,4F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.TUFF).strength(1.1F,4F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R219. The fairy chimneys' biome. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> FAIRY_CHIMNEYS_BIOME=ResourceKey.create(Registries.BIOME,id("fairy_chimneys"));
@@ -118,7 +118,7 @@ public final class WorldgenContent {
      *  band, and mud is wet grey clay that never freezes. Frozen through, so it is firmer than mud and duller than ice, and
      *  it digs with a shovel. */
     public static final Block FROZEN_PEAT=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("frozen_peat")))
-            .mapColor(MapColor.COLOR_BROWN).sound(SoundType.ROOTED_DIRT).strength(.65F)
+            .mapColor(MapColor.COLOR_BROWN).sound(BlockSoundSets.ROOTED_DIRT).strength(.65F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R274, R225. TERMITE MOUND: the wall of a cathedral mound, and it is not fired clay however much it looks like
      *  it. A mound is subsoil carried up grain by grain and cemented with saliva and dung into something that sets as
@@ -128,25 +128,25 @@ public final class WorldgenContent {
      *  stone, quicker with a pickaxe, and it smelts to terracotta -- which is R274's "mined for its baked clay", and
      *  is also what actually happens to a lump of mound clay in a kiln. */
     public static final Block TERMITE_MOUND=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("termite_mound")))
-            .mapColor(MapColor.COLOR_ORANGE).sound(SoundType.PACKED_MUD).strength(1.15F,3F)
+            .mapColor(MapColor.COLOR_ORANGE).sound(BlockSoundSets.PACKED_MUD).strength(1.15F,3F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R274, R318, R225. TERMITE COMB: the fragile fungus-comb nursery in the base of a mound, which is what the mound
      *  is FOR and what a mound-breaker tears the wall open to reach. Soft, papery and broken by hand, so a player who
      *  has cut through the wall gets the inside easily; it drops the termites themselves. It seals a breach on a random tick
      *  ({@link TermiteCombBlock}), which is what makes a mound alive: leave any comb and it heals itself. */
     public static final TermiteCombBlock TERMITE_COMB=new TermiteCombBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("termite_comb")))
-            .mapColor(MapColor.COLOR_BROWN).sound(SoundType.NETHER_WART).strength(.35F).randomTicks());
+            .mapColor(MapColor.COLOR_BROWN).sound(BlockSoundSets.NETHER_WART).strength(.35F).randomTicks());
     /** R318, R225. The torn wall of a mound and the clay the colony is rebuilding over it: see {@link TermiteScarBlock}
      *  for why the healing is a walk through the world rather than a countdown. Softer than the wall, because fresh
      *  mound clay has not cured. */
     public static final TermiteScarBlock TERMITE_SCAR=new TermiteScarBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("termite_scar")))
-            .mapColor(MapColor.COLOR_BROWN).sound(SoundType.PACKED_MUD).strength(.55F,2F).randomTicks());
+            .mapColor(MapColor.COLOR_BROWN).sound(BlockSoundSets.PACKED_MUD).strength(.55F,2F).randomTicks());
     /** TM-5. THE NEST: the mouth in the flank of a big mound that holds its three termites as a number: see
      *  {@link TermiteNestBlock}. Wall-hard, a little softer than the wall; it is none of the three blocks the animals eat. */
     public static final TermiteNestBlock TERMITE_NEST=new TermiteNestBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("termite_nest")))
-            .mapColor(MapColor.COLOR_ORANGE).sound(SoundType.PACKED_MUD).strength(.9F,2.5F)
+            .mapColor(MapColor.COLOR_ORANGE).sound(BlockSoundSets.PACKED_MUD).strength(.9F,2.5F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     public static final net.minecraft.world.level.block.entity.BlockEntityType<TermiteNestBlockEntity> TERMITE_NEST_ENTITY=
             new net.minecraft.world.level.block.entity.BlockEntityType<>(TermiteNestBlockEntity::new,java.util.Set.of(TERMITE_NEST));
@@ -154,7 +154,7 @@ public final class WorldgenContent {
      *  {@link RichEarthBlock}. ONE block for every maker, because it is one soil made by one process. */
     public static final RichEarthBlock RICH_EARTH=new RichEarthBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("rich_earth")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.ROOTED_DIRT).strength(.55F).randomTicks()
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.ROOTED_DIRT).strength(.55F).randomTicks()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R274, R318, R302. The termites themselves, out of a broken comb: the one thing a mound actually contains that
      *  is worth carrying away, and the food a mound-breaker is after. Chickens take them: the item is in vanilla's
@@ -176,12 +176,12 @@ public final class WorldgenContent {
     /** R224. Grey mud ({@link GreyMudBlock}): the cool grey mud a mud volcano erupts, which its cones, pools and tongues are
      *  made of. Soft, wet ground: it digs with a shovel as fast as vanilla mud and it squelches like it. */
     public static final GreyMudBlock GREY_MUD=new GreyMudBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("grey_mud")))
-            .mapColor(MapColor.STONE).sound(SoundType.MUD).strength(.5F)
+            .mapColor(MapColor.STONE).sound(BlockSoundSets.MUD).strength(.5F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R224. Dried mud crust: the pale, cracked skin an old mud flow dries into, over most of a field's ground and along the
      *  margins and toes of every tongue. Harder than the wet mud under it, and it sounds like the packed mud it is. */
     public static final Block DRIED_MUD=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("dried_mud")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.PACKED_MUD).strength(.8F)
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.PACKED_MUD).strength(.8F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R224. The mud volcanoes' biome. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> MUD_VOLCANOES_BIOME=ResourceKey.create(Registries.BIOME,id("mud_volcanoes"));
@@ -189,27 +189,27 @@ public final class WorldgenContent {
     /** R209. Selenite, the clear gypsum of a crystal cave's beams ({@link SeleniteBlock}): translucent and milky, soft enough to
      *  break by hand, and nothing spawns on it. */
     public static final SeleniteBlock SELENITE=new SeleniteBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("selenite")))
-            .mapColor(MapColor.QUARTZ).sound(SoundType.CALCITE).strength(.6F,1F).noOcclusion()
+            .mapColor(MapColor.QUARTZ).sound(BlockSoundSets.CALCITE).strength(.6F,1F).noOcclusion()
             .isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never).isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.HAT));
     /** R209. A cluster of young selenite blades on a crystal cave's rock ({@link SeleniteClusterBlock}). */
     public static final SeleniteClusterBlock SELENITE_CLUSTER=new SeleniteClusterBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("selenite_cluster")))
-            .mapColor(MapColor.QUARTZ).forceSolidOn().noOcclusion().sound(SoundType.CALCITE).strength(.4F).pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.QUARTZ).forceSolidOn().noOcclusion().sound(BlockSoundSets.CALCITE).strength(.4F).pushReaction(PushReaction.POPPED));
     /** A dry, fibrous gypsum rosette on a sulfate cave wall. */
     public static final GypsumFlowerBlock GYPSUM_FLOWER=new GypsumFlowerBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gypsum_flower")))
-            .mapColor(MapColor.QUARTZ).forceSolidOn().noOcclusion().sound(SoundType.CALCITE).strength(.25F).pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.QUARTZ).forceSolidOn().noOcclusion().sound(BlockSoundSets.CALCITE).strength(.25F).pushReaction(PushReaction.POPPED));
     /** CB-A1. The cream aragonite bush of the aragonite gardens ({@link AragoniteBushBlock}): a cross plant on a sturdy floor. */
     public static final AragoniteBushBlock ARAGONITE_BUSH=new AragoniteBushBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("aragonite_bush")))
-            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(SoundType.CALCITE).pushReaction(PushReaction.POPPED),false);
+            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(BlockSoundSets.CALCITE).pushReaction(PushReaction.POPPED),false);
     /** CB-A1. The anthodite tuft ({@link AragoniteBushBlock}): the same mineral hung from a sturdy roof. */
     public static final AragoniteBushBlock ANTHODITE_TUFT=new AragoniteBushBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("anthodite_tuft")))
-            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(SoundType.CALCITE).pushReaction(PushReaction.POPPED),true);
+            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(BlockSoundSets.CALCITE).pushReaction(PushReaction.POPPED),true);
     /** WN-C2. The gypsum blade of a chandelier ({@link HangingCrystalBlock}): a flat cross sprite hung under a gypsum tier. */
     public static final HangingCrystalBlock GYPSUM_BLADE=new HangingCrystalBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gypsum_blade")))
-            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(SoundType.CALCITE).pushReaction(PushReaction.POPPED),false);
+            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(BlockSoundSets.CALCITE).pushReaction(PushReaction.POPPED),false);
     /** WN-C2. The helictite strand of a chandelier ({@link HangingCrystalBlock}): a thin twisted calcite strand, a flat cross sprite. */
     public static final HangingCrystalBlock HELICTITE=new HangingCrystalBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("helictite")))
-            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(SoundType.CALCITE).pushReaction(PushReaction.POPPED),true);
+            .mapColor(MapColor.QUARTZ).noCollision().noOcclusion().instabreak().sound(BlockSoundSets.CALCITE).pushReaction(PushReaction.POPPED),true);
     /** R209. The crystal caves' biome, for what has to know a crystal chamber from its biome rather than from the model. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> CRYSTAL_CAVES_BIOME=ResourceKey.create(Registries.BIOME,id("crystal_caves"));
     /** R383. The slot canyons' biome, for what has to know a canyon from its biome rather than from the model: the
@@ -221,54 +221,54 @@ public final class WorldgenContent {
     /** Weather-owned surface frost. */
     public static final SurfaceFrostBlock SURFACE_FROST=new SurfaceFrostBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("surface_frost")))
-            .mapColor(MapColor.SNOW).sound(SoundType.POWDER_SNOW).replaceable().noCollision().strength(.05F).noOcclusion().randomTicks()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.POWDER_SNOW).replaceable().noCollision().strength(.05F).noOcclusion().randomTicks()
             .pushReaction(PushReaction.POPPED));
     /** Natural generated and weather-owned surface snow, distinct from player-placed vanilla snow. SX-7: it props like vanilla
      *  {@code minecraft:snow} (layered collision, you stand ON deep snow; default occlusion; {@code forceSolidOff};
      *  shovel-gated drops; view blocking at 8 layers). Declared exception: NO {@code randomTicks} (see {@link SurfaceSnowBlock}). */
     public static final SurfaceSnowBlock SURFACE_SNOW=new SurfaceSnowBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("surface_snow")))
-            .mapColor(MapColor.SNOW).sound(SoundType.SNOW).replaceable().forceSolidOff().strength(.1F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.SNOW).replaceable().forceSolidOff().strength(.1F).requiresCorrectToolForDrops()
             .isViewBlocking((state,level,pos,box)->state.getValue(SnowLayerBlock.LAYERS)>=8)
             .pushReaction(PushReaction.POPPED));
     /** Loose storm snow retains one-to-eight-layer geometry and can accumulate in several stacked blocks. */
     public static final PowderSnowLayerBlock POWDER_SNOW_LAYER=new PowderSnowLayerBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("powder_snow_layer")))
-            .mapColor(MapColor.SNOW).sound(SoundType.POWDER_SNOW).replaceable().strength(.1F).noOcclusion()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.POWDER_SNOW).replaceable().strength(.1F).noOcclusion()
             .isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never).isSuffocating(Blocks::never)
             .isViewBlocking((state,level,pos,box)->false).noLootTable().pushReaction(PushReaction.POPPED));
     /** One to eight snow layers retain the original grass, fern or flower beneath them. */
     public static final SnowloggedVegetationBlock SNOWLOGGED_VEGETATION=new SnowloggedVegetationBlock(BlockBehaviour.Properties.of()
             .setId(SnowloggedVegetationBlock.KEY)
-            .mapColor(MapColor.SNOW).sound(SoundType.SNOW).replaceable().strength(.1F).noOcclusion()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.SNOW).replaceable().strength(.1F).noOcclusion()
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false)
             .noLootTable().pushReaction(PushReaction.POPPED));
     /** Thin rain cover with no free-flowing fluid; wetness remains owned by the weather simulation. */
     public static final RainPuddleBlock RAIN_PUDDLE=new RainPuddleBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("rain_puddle")))
-            .mapColor(MapColor.WATER).sound(SoundType.WET_SPONGE).replaceable().noCollision().strength(0).noOcclusion()
+            .mapColor(MapColor.WATER).sound(BlockSoundSets.WET_SPONGE).replaceable().noCollision().strength(0).noOcclusion()
             .noLootTable().pushReaction(PushReaction.POPPED));
     /** Shallow rain cover preserves the plant and its original state for drying or a transition to snow. */
     public static final PuddleloggedVegetationBlock PUDDLELOGGED_VEGETATION=new PuddleloggedVegetationBlock(BlockBehaviour.Properties.of()
             .setId(PuddleloggedVegetationBlock.KEY)
-            .mapColor(MapColor.WATER).sound(SoundType.WET_SPONGE).replaceable().strength(0).noOcclusion().friction(.98F)
+            .mapColor(MapColor.WATER).sound(BlockSoundSets.WET_SPONGE).replaceable().strength(0).noOcclusion().friction(.98F)
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false)
             .noLootTable().pushReaction(PushReaction.POPPED));
     /** Thin slippery glaze from freezing rain, also stackable by players in sixteenth-block layers. */
     public static final IceSheetBlock ICE_SHEET=new IceSheetBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("ice_sheet")))
-            .mapColor(MapColor.ICE).sound(SoundType.GLASS).strength(.5F).friction(.98F).noOcclusion()
+            .mapColor(MapColor.ICE).sound(BlockSoundSets.GLASS).strength(.5F).friction(.98F).noOcclusion()
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false)
             .pushReaction(PushReaction.POPPED));
     /** A wall-mounted local-temperature gauge crafted with the mercury collected from cinnabar fault galleries. */
     public static final ThermometerBlock THERMOMETER=new ThermometerBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("thermometer")))
-            .mapColor(MapColor.QUARTZ).sound(SoundType.GLASS).strength(.3F).noOcclusion().noCollision()
+            .mapColor(MapColor.QUARTZ).sound(BlockSoundSets.GLASS).strength(.3F).noOcclusion().noCollision()
             .pushReaction(PushReaction.POPPED));
     /** Seasonal frozen source water, separate from player-placed ice and permanent ice features. */
     public static final SeasonalIceBlock SEASONAL_ICE=new SeasonalIceBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("seasonal_ice")))
-            .mapColor(MapColor.ICE).sound(SoundType.GLASS).strength(.5F).friction(.98F).noOcclusion()
+            .mapColor(MapColor.ICE).sound(BlockSoundSets.GLASS).strength(.5F).friction(.98F).noOcclusion()
             .randomTicks().noLootTable());
     /** Registered provenance identity only; no live service currently places generated flood water. */
     public static final SurfaceFloodWaterBlock SURFACE_FLOOD_WATER=new SurfaceFloodWaterBlock(BlockBehaviour.Properties.of()
@@ -278,18 +278,18 @@ public final class WorldgenContent {
     /** R211. A lavacicle ({@link LavacicleBlock}): a drip of remelted basaltic glaze hanging from a lava tube's roof, or the drip
      *  cone standing under one. Brittle glass, so it breaks fast, but a pickaxe keeps it. */
     public static final LavacicleBlock LAVACICLE=new LavacicleBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("lavacicle")))
-            .mapColor(MapColor.COLOR_BLACK).forceSolidOn().noOcclusion().sound(SoundType.BASALT).strength(.8F,2F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.COLOR_BLACK).forceSolidOn().noOcclusion().sound(BlockSoundSets.BASALT).strength(.8F,2F).requiresCorrectToolForDrops()
             .pushReaction(PushReaction.POPPED).isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never).isSuffocating(Blocks::never));
     /** R211. The lava tubes' biome, for what has to know a tube from its biome rather than from the model. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> LAVA_TUBES_BIOME=ResourceKey.create(Registries.BIOME,id("lava_tubes"));
     /** R213. Pointed halite ({@link PointedHaliteBlock}): a salt stalactite hanging from a salt cave's roof, or the salt stalagmite
      *  under one. Brittle salt: it breaks fast and needs no tool to keep. */
     public static final PointedHaliteBlock POINTED_HALITE=new PointedHaliteBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("pointed_halite")))
-            .mapColor(MapColor.SNOW).forceSolidOn().noOcclusion().sound(SoundType.CALCITE).strength(.3F,.5F).pushReaction(PushReaction.POPPED)
+            .mapColor(MapColor.SNOW).forceSolidOn().noOcclusion().sound(BlockSoundSets.CALCITE).strength(.3F,.5F).pushReaction(PushReaction.POPPED)
             .isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never).isSuffocating(Blocks::never));
     /** R213. A halite cluster ({@link HaliteClusterBlock}): cubes of salt grown where brine evaporates in a salt cave. */
     public static final HaliteClusterBlock HALITE_CLUSTER=new HaliteClusterBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("halite_cluster")))
-            .mapColor(MapColor.SNOW).forceSolidOn().noOcclusion().sound(SoundType.CALCITE).strength(.3F).pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.SNOW).forceSolidOn().noOcclusion().sound(BlockSoundSets.CALCITE).strength(.3F).pushReaction(PushReaction.POPPED));
     /** R213. The salt caves' biome, for what has to know a salt cave from its biome rather than from the model. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> SALT_CAVES_BIOME=ResourceKey.create(Registries.BIOME,id("salt_caves"));
     /** R212. One flash of a bioluminescent bay's plankton, where something moved through the water in the dark: drawn full
@@ -300,7 +300,7 @@ public final class WorldgenContent {
     /** R212. Mangrove oysters ({@link MangroveOysterBlock}): a crust of oysters and barnacles on a mangrove's prop roots at a bay's
      *  waterline, face by face. Breaks at once, sounds like the shelly coral it is closest to, no collision, no light. */
     public static final MangroveOysterBlock MANGROVE_OYSTERS=new MangroveOysterBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("mangrove_oysters")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).sound(SoundType.CORAL_BLOCK).noCollision().strength(.3F).noOcclusion()
+            .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.CORAL_BLOCK).noCollision().strength(.3F).noOcclusion()
             .pushReaction(PushReaction.POPPED));
 
     /** R216. Sulfide: the massive sulfide of a black smoker's chimney and the rubble of its mound, pyrite, chalcopyrite and
@@ -308,16 +308,16 @@ public final class WorldgenContent {
      *  blackstone is a Nether rock veined with gold, and the ores are veins in stone, not a chimney built on the sea floor. So
      *  its own block, heavy and brittle, rather softer than basalt, and it sounds like the stone it breaks like. */
     public static final Block SULFIDE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("sulfide")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.DEEPSLATE).strength(1.8F,4F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.DEEPSLATE).strength(1.8F,4F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R216. A black smoker's orifice ({@link SulfideVentBlock}), sulfide's hardness and sound, that drops sulfide unless taken
      *  with Silk Touch. */
     public static final SulfideVentBlock SULFIDE_VENT=new SulfideVentBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("sulfide_vent")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.DEEPSLATE).strength(1.8F,4F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.DEEPSLATE).strength(1.8F,4F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R216. Tube worms at a vent's warm seep ({@link TubeWormBlock}): seagrass's properties, a water creature's bush. */
     public static final TubeWormBlock TUBE_WORMS=new TubeWormBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("tube_worms")))
-            .mapColor(MapColor.COLOR_RED).replaceable().noCollision().instabreak().sound(SoundType.WET_GRASS).pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.COLOR_RED).replaceable().noCollision().instabreak().sound(BlockSoundSets.WET_GRASS).pushReaction(PushReaction.POPPED));
     /** R216. The black plume leaving a smoker's orifice, and the shimmer of warm water over a vent's seeps: drawn by the client's
      *  VentSmokeParticle and VentShimmerParticle and spawned only by the orifice's display tick. */
     public static final SimpleParticleType VENT_SMOKE=FabricParticleTypes.simple(),VENT_SHIMMER=FabricParticleTypes.simple();
@@ -327,21 +327,21 @@ public final class WorldgenContent {
      *  like water, walked and swum through, dropping nothing, and moved by nothing but a bucket; no item, as water has none. */
     public static final BrineBlock BRINE=new BrineBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("brine")))
             .mapColor(MapColor.WATER).replaceable().noCollision().noOcclusion().strength(100F).pushReaction(PushReaction.POPPED)
-            .noLootTable().liquid().sound(SoundType.EMPTY).isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never)
+            .noLootTable().liquid().noSound().isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never)
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false));
     /** R220. Banded obsidian: the black volcanic glass of a rhyolite flow streaked with the grey, half-frothed bands the lava
      *  was folded into as it crept. Vanilla obsidian IS the dense glass and is what the flow's body is built of; nothing
      *  vanilla is the banded rock beside it, so this is its own block. Obsidian's own strength and sound, so a flow breaks
      *  the way a flow should. Like vanilla obsidian it sits in #minecraft:needs_diamond_tool, because it is the same glass. */
     public static final Block BANDED_OBSIDIAN=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("banded_obsidian")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.STONE).strength(50F,1200F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.STONE).strength(50F,1200F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R220. Pumice: the frothy grey glass of a rhyolite flow's carapace and of the rubble in its troughs, so full of gas
      *  bubbles it floats. No vanilla block is one -- tuff is a welded ash, calcite and diorite are crystalline, and vanilla's
      *  only foamed rock is the Nether's -- so its own block: light, soft enough to break by hand in a moment, and it grates
      *  like the froth it is. */
     public static final Block PUMICE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("pumice")))
-            .mapColor(MapColor.STONE).sound(SoundType.TUFF).strength(.8F,1.5F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.STONE).sound(BlockSoundSets.TUFF).strength(.8F,1.5F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R270. Dirty ice: the bare surface of a glacier below its firn line, grey with the dust and rock flour the ice
      *  carries and the wind lays on it. Vanilla's three ices are all CLEAN -- packed ice is a snowfield turned to ice,
@@ -352,7 +352,7 @@ public final class WorldgenContent {
      *  Deliberately NOT slippery-and-frictionless in the way ordinary ice is: a glacier surface below the firn line is
      *  rough weathered ice with grit in it, which is why one can walk up it at all. */
     public static final Block DIRTY_ICE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("dirty_ice")))
-            .mapColor(MapColor.COLOR_LIGHT_GRAY).sound(SoundType.GLASS).strength(.5F)
+            .mapColor(MapColor.COLOR_LIGHT_GRAY).sound(BlockSoundSets.GLASS).strength(.5F)
             .friction(.85F).instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.CHIME));
     /** R270. Glacial flour: the rock a glacier has ground to powder under itself, laid out below its snout as the bed
      *  of the meltwater and the flats it braids over, and the reason a glacier's river is milky. Nothing vanilla is it
@@ -360,7 +360,7 @@ public final class WorldgenContent {
      *  one, clay is plastic lake-bottom that was never ground by anything, and the concrete powders are made things.
      *  Soft, matt and dug with a shovel. */
     public static final Block GLACIAL_FLOUR=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("glacial_flour")))
-            .mapColor(MapColor.COLOR_LIGHT_GRAY).sound(SoundType.SAND).strength(.5F)
+            .mapColor(MapColor.COLOR_LIGHT_GRAY).sound(BlockSoundSets.SAND).strength(.5F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.SNARE));
     /** R270. The valley glaciers' biome: the ice itself, its moraines, the ground it has lately left and the meltwater
      *  running off it. */
@@ -373,27 +373,27 @@ public final class WorldgenContent {
      *  It does not burn. Wet peat is nine tenths water, which is why every peat-cutting country in the world stacks it
      *  to dry before it goes near a fire; that is what the furnace does to it, and {@link #PEAT_BRICK} is the result. */
     public static final Block PEAT=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("peat")))
-            .mapColor(MapColor.TERRACOTTA_BROWN).sound(SoundType.MUD).strength(.6F)
+            .mapColor(MapColor.TERRACOTTA_BROWN).sound(BlockSoundSets.MUD).strength(.6F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R232. The sphagnum lawn: the living surface of a bog, a carpet of capitula in ochre, gold and olive. Vanilla's
      *  moss block is a bright green forest-floor moss and is tinted nothing like this; a bog lawn is the colour of old
      *  brass, which is the single thing that makes a bog read as a bog from the air. Its own block, soft and quiet. */
     public static final Block SPHAGNUM_MOSS=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("sphagnum_moss")))
-            .mapColor(MapColor.TERRACOTTA_YELLOW).sound(SoundType.MOSS).strength(.1F));
+            .mapColor(MapColor.TERRACOTTA_YELLOW).sound(BlockSoundSets.MOSS).strength(.1F));
     /** R232. The red hummock moss, sphagnum capillifolium and rubellum, which builds the tussocks between the lawns and
      *  turns them crimson. The lawn's block in the other colour the moss comes in; the two together are what a bog's
      *  hummock-and-hollow surface looks like. */
     public static final Block RED_SPHAGNUM=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("red_sphagnum")))
-            .mapColor(MapColor.COLOR_RED).sound(SoundType.MOSS).strength(.1F));
+            .mapColor(MapColor.COLOR_RED).sound(BlockSoundSets.MOSS).strength(.1F));
     /** R232. Cotton grass ({@link CottonGrassBlock}). */
     public static final CottonGrassBlock COTTON_GRASS=new CottonGrassBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("cotton_grass"))).mapColor(MapColor.PLANT)
-            .replaceable().noCollision().instabreak().sound(SoundType.GRASS).offsetType(BlockBehaviour.OffsetType.XZ)
+            .replaceable().noCollision().instabreak().sound(BlockSoundSets.GRASS).offsetType(BlockBehaviour.OffsetType.XZ)
             .pushReaction(PushReaction.POPPED));
     /** R391, R225. Bulrush ({@link BulrushBlock}): the emergent reed that rings a prairie pothole. */
     public static final BulrushBlock BULRUSH=new BulrushBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("bulrush"))).mapColor(MapColor.PLANT)
-            .replaceable().noCollision().instabreak().sound(SoundType.WET_GRASS)
+            .replaceable().noCollision().instabreak().sound(BlockSoundSets.WET_GRASS)
             .offsetType(BlockBehaviour.OffsetType.XZ).pushReaction(PushReaction.POPPED));
     /** R391. The prairie potholes' biome: the kettle-pocked till plain, its ponds, its reed beds and its open grass. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> PRAIRIE_POTHOLES_BIOME=
@@ -409,7 +409,7 @@ public final class WorldgenContent {
      *  peat behind, and it sounds like sand rather than gravel because peat is soft. */
     public static final BrushableBlock SUSPICIOUS_PEAT=new BrushableBlock(PEAT,SoundEvents.BRUSH_SAND,SoundEvents.BRUSH_SAND_COMPLETED,
             BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("suspicious_peat")))
-                    .mapColor(MapColor.TERRACOTTA_BROWN).sound(SoundType.MUD).strength(.35F).pushReaction(PushReaction.POPPED));
+                    .mapColor(MapColor.TERRACOTTA_BROWN).sound(BlockSoundSets.MUD).strength(.35F).pushReaction(PushReaction.POPPED));
     /** How long a dried peat brick burns, in ticks: six items smelted, against coal's eight and a plank's one and a half. */
     public static final int PEAT_BURN=1200;
     /** R232. A dried peat brick, the sod a bog is cut into and stacked to dry -- the fuel half the north Atlantic burned
@@ -437,7 +437,7 @@ public final class WorldgenContent {
      *  is the wet sand, and set down anywhere it is the same wet sand again. */
     public static final QuicksandBlock QUICKSAND=new QuicksandBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("quicksand")))
-            .mapColor(MapColor.TERRACOTTA_GRAY).sound(SoundType.MUD).strength(.5F)
+            .mapColor(MapColor.TERRACOTTA_GRAY).sound(BlockSoundSets.MUD).strength(.5F)
             // SOLID to everything that asks whether the ground is there, and only the collision shape says it is not.
             // Without this the block is legally a hole: water beside a river bar or over a tidal flat would spread
             // into it and wash a patch away the moment its chunk ticked, and rain, snow and the motion-blocking
@@ -447,7 +447,7 @@ public final class WorldgenContent {
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R217. Seep mussels ({@link SeepMusselsBlock}): live mussels heaped on the bed and thinning out past it. */
     public static final SeepMusselsBlock SEEP_MUSSELS=new SeepMusselsBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("seep_mussels")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.CORAL_BLOCK).strength(.3F).noOcclusion().pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.CORAL_BLOCK).strength(.3F).noOcclusion().pushReaction(PushReaction.POPPED));
     /** R217. THE SEEP MUSSEL BED: the band round a brine pool's shore where Bathymodiolus lives packed shell to shell on the
      *  brine's methane, as the Gulf of Mexico's brine pools are rimmed. A full block of mussels -- the shore's own ground,
      *  made of shell -- laid in a band that wanders in width along the shore and is widest toward the seep
@@ -455,7 +455,7 @@ public final class WorldgenContent {
      *  shell, coral is a warm reef, and gravel is stone. Shovel-dug, coral's shelly sound, and it gives itself back. */
     public static final net.minecraft.world.level.block.Block MUSSEL_BED=new net.minecraft.world.level.block.Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("mussel_bed")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.CORAL_BLOCK).strength(.8F)
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.CORAL_BLOCK).strength(.8F)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R217. The brine pools' biome, for what has to know a brine pool from its biome rather than from the model. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> BRINE_POOL_BIOME=ResourceKey.create(Registries.BIOME,id("brine_pool"));
@@ -495,7 +495,7 @@ public final class WorldgenContent {
     private static SandBlock sand(String name,int dust,MapColor color) {
         return new SandBlock(new ColorRGBA(dust),BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id(name)))
                 .mapColor(color).instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.SNARE)
-                .strength(.5F).sound(SoundType.SAND));
+                .strength(.5F).sound(BlockSoundSets.SAND));
     }
     /** The block a provenance sand is laid as: vanilla's sand for ordinary tan sand. */
     public static Block sand(Sands.Kind kind) {
@@ -530,7 +530,7 @@ public final class WorldgenContent {
      *  Soft: a shovel takes it faster than a pick, because it is not stone however much of a cliff it is part of. */
     public static final Block GUANO=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("guano")))
-            .mapColor(MapColor.TERRACOTTA_WHITE).strength(.6F).sound(SoundType.SAND));
+            .mapColor(MapColor.TERRACOTTA_WHITE).strength(.6F).sound(BlockSoundSets.SAND));
     /** R397, R225. THE REDD ({@link ReddBlock}): the nest a salmon cut in the bed of a headwater, and the eggs in it.
      *
      *  Nothing vanilla is this (R225). Frogspawn is a raft of jelly laid on the surface of still water and is the one
@@ -544,7 +544,7 @@ public final class WorldgenContent {
     public static final ReddBlock REDD=new ReddBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("redd")))
             .mapColor(MapColor.SAND).strength(.6F).noOcclusion()
-            .sound(SoundType.GRAVEL).randomTicks());
+            .sound(BlockSoundSets.GRAVEL).randomTicks());
     /** R397. Salmon roe: what a player gets for digging a redd out, at the cost of the fish that would have come from
      *  it. A food -- rich, and eaten raw, which is what roe is -- and the game's best bait ({@link Roe}). */
     public static final net.minecraft.world.item.Item SALMON_ROE=new net.minecraft.world.item.Item(
@@ -555,31 +555,31 @@ public final class WorldgenContent {
      *  Soft, dirt's own sound, and it grows back over. */
     public static final ChurnedEarthBlock CHURNED_EARTH=new ChurnedEarthBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("churned_earth")))
-            .mapColor(MapColor.DIRT).strength(.5F).sound(SoundType.ROOTED_DIRT).randomTicks());
+            .mapColor(MapColor.DIRT).strength(.5F).sound(BlockSoundSets.ROOTED_DIRT).randomTicks());
     /** R304, R225. Claw marks on a trunk ({@link ClawMarksBlock}): the mark a bear leaves on the tree it keeps coming
      *  back to. A thin plate on the face it was cut into, no collision, and it falls if the log goes. */
     public static final ClawMarksBlock CLAW_MARKS=new ClawMarksBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("bear_claw_marks")))
             .mapColor(MapColor.WOOD).strength(.3F).noOcclusion().noCollision()
-            .sound(SoundType.WOOD).pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.WOOD).pushReaction(PushReaction.POPPED));
 
     /** RR-8c. The spring vent ({@link SpringVentBlock}): the bed of a spring pool where the water comes up, an upward bubble
      *  column source through the vanilla tag minecraft:enables_bubble_column_push_up (no soul sand in the overworld). Gravel's
      *  own sound and a shovel's hardness; random-ticked so it heals the column above it. */
     public static final SpringVentBlock SPRING_VENT=new SpringVentBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("spring_vent")))
-            .mapColor(MapColor.SAND).strength(.6F).sound(SoundType.GRAVEL).randomTicks());
+            .mapColor(MapColor.SAND).strength(.6F).sound(BlockSoundSets.GRAVEL).randomTicks());
 
     /** R301. The chips: instabreak, no collision, and they lie in water. */
     public static final WoodChipsBlock WOOD_CHIPS=new WoodChipsBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("wood_chips")))
-            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(SoundType.WOOD)
+            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(BlockSoundSets.WOOD)
             .pushReaction(PushReaction.POPPED));
     /** R363, R225. The ploughed sea bed ({@link SeabedFurrowsBlock}). Sand's own sound and colour, instant to
      *  break, no collision: it is a mark in the ground and not a thing in the way. */
     public static final SeabedFurrowsBlock SEABED_FURROWS=new SeabedFurrowsBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("seabed_furrows")))
-            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(SoundType.SAND)
+            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(BlockSoundSets.SAND)
             .pushReaction(PushReaction.POPPED));
 
     private static Identifier id(String path) {return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,path);}
@@ -617,11 +617,11 @@ public final class WorldgenContent {
         Registry.register(BuiltInRegistries.PARTICLE_TYPE,id("glow_worm_drip_fall"),GLOW_WORM_DRIP_FALL);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE,id("glow_worm_drip_land"),GLOW_WORM_DRIP_LAND);
         Registry.register(BuiltInRegistries.BLOCK,id("duckweed"),DUCKWEED);
-        var duckweed=new net.minecraft.world.item.PlaceOnWaterBlockItem(DUCKWEED,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id("duckweed"))).useBlockDescriptionPrefix());
+        var duckweed=new net.minecraft.world.item.PlaceOnFluidBlockItem(DUCKWEED,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id("duckweed"))).useBlockDescriptionPrefix());
         Registry.register(BuiltInRegistries.ITEM,id("duckweed"),duckweed);duckweed.registerBlocks(Item.BY_BLOCK,duckweed);
         // R474. On water, as vanilla's lily pad is: the item is the one that may be used on the water's surface.
         Registry.register(BuiltInRegistries.BLOCK,id("flowering_lily_pad"),FLOWERING_LILY_PAD);
-        var floweringLily=new net.minecraft.world.item.PlaceOnWaterBlockItem(FLOWERING_LILY_PAD,
+        var floweringLily=new net.minecraft.world.item.PlaceOnFluidBlockItem(FLOWERING_LILY_PAD,
                 new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id("flowering_lily_pad"))).useBlockDescriptionPrefix());
         Registry.register(BuiltInRegistries.ITEM,id("flowering_lily_pad"),floweringLily);floweringLily.registerBlocks(Item.BY_BLOCK,floweringLily);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE,id("alkali_fly"),ALKALI_FLY);

@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -29,12 +29,12 @@ public final class OphioliteContent {
     /** Sheared, waxy, dark green: most of what is left at the surface of an ophiolite. */
     public static final Block SERPENTINITE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("serpentinite"))).mapColor(MapColor.COLOR_GREEN)
-            .sound(SoundType.TUFF).strength(1.3F,5F).requiresCorrectToolForDrops()
+            .sound(BlockSoundSets.TUFF).strength(1.3F,5F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
     /** Coarse, granular, olive-brown: the unaltered mantle rock in the core of a body. */
     public static final Block PERIDOTITE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("peridotite"))).mapColor(MapColor.TERRACOTTA_GREEN)
-            .sound(SoundType.DEEPSLATE).strength(2.2F,7F).requiresCorrectToolForDrops()
+            .sound(BlockSoundSets.DEEPSLATE).strength(2.2F,7F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
 
     static void register() {

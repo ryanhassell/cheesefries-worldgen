@@ -38,7 +38,7 @@ public final class SeepMusselsBlock extends CarpetBlock implements SimpleWaterlo
     @Override protected VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context) {return SHAPE;}
     @Override public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
         var state=super.getStateForPlacement(context);
-        return state==null?null:state.setValue(WATERLOGGED,context.getLevel().getFluidState(context.getClickedPos()).is(Fluids.WATER));
+        return state==null?null:state.setValue(WATERLOGGED,context.getLevel().getFluidState(context.getClickedPos()).isSourceOfType(Fluids.WATER));
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,Direction direction,
                                                BlockPos neighbourPos,BlockState neighbourState,RandomSource random) {
@@ -49,6 +49,6 @@ public final class SeepMusselsBlock extends CarpetBlock implements SimpleWaterlo
         return shaped.isAir()&&state.getValue(WATERLOGGED)?net.minecraft.world.level.block.Blocks.WATER.defaultBlockState():shaped;
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
 }

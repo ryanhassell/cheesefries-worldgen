@@ -54,7 +54,7 @@ final class BirdNestDecoration {
         boolean karst=false,river=false,brine=false;
         for(int qz=0;qz<4;qz++) for(int qx=0;qx<4;qx++) {
             int x=minX+qx*4+2,z=minZ+qz*4+2;
-            var key=chunk.getNoiseBiome(x>>2,top.applyAsInt(x,z)>>2,z>>2).unwrapKey().orElse(null);
+            var key=chunk.getBiome(x,top.applyAsInt(x,z),z).unwrapKey().orElse(null);
             if(key==null) continue;
             karst|=KARST.contains(key);river|=RIVERS.contains(key);brine|=BRINE.contains(key);
         }
@@ -72,7 +72,7 @@ final class BirdNestDecoration {
         }
     }
     private static boolean inKeys(ChunkAccess chunk,IntBinaryOperator top,int x,int z,Set<ResourceKey<Biome>> keys) {
-        var key=chunk.getNoiseBiome(x>>2,top.applyAsInt(x,z)>>2,z>>2).unwrapKey().orElse(null);
+        var key=chunk.getBiome(x,top.applyAsInt(x,z),z).unwrapKey().orElse(null);
         return key!=null&&keys.contains(key);
     }
 

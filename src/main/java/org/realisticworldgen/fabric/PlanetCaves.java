@@ -111,7 +111,7 @@ final class PlanetCaves {
         DensityFunction caves=DensityFunctions.rangeChoice(sloped,-1000000,1.5625F,near,underground);
         caves=DensityFunctions.lerp(DensityFunctions.yClampedGradient(PlanetChunkGenerator.WORLD_MIN_Y,PlanetChunkGenerator.WORLD_MIN_Y+24,0,1),
             .1171875F,caves);
-        return DensityFunctions.interpolated(belowSurface(depth,DensityFunctions.mul(caves,DensityFunctions.constant(.64F)),1),CELL_XZ,CELL_Y).squeeze();
+        return DensityFunctions.linearUpscale(belowSurface(depth,DensityFunctions.mul(caves,DensityFunctions.constant(.64F)),1),CELL_XZ,CELL_Y).squeeze();
     }
     /** Diagnostic-only reconstruction of the pre-192 bridge, for bounded identical-seed section comparisons. */
     static DensityFunction buildLegacyWithNoodles(PlanetModel model,HolderGetter<DensityFunction> functions,HolderGetter<NormalNoise> noises,int topY) {
@@ -130,7 +130,7 @@ final class PlanetCaves {
         // vanilla's 384-block column and is not carried over: at Y 240 to 304 it would put a ceiling in every mountain.
         caves=DensityFunctions.lerp(DensityFunctions.yClampedGradient(PlanetChunkGenerator.WORLD_MIN_Y,PlanetChunkGenerator.WORLD_MIN_Y+24,0,1),
                 0.1171875F,caves);
-        caves=DensityFunctions.interpolated(belowSurface(depth,DensityFunctions.mul(caves,DensityFunctions.constant(.64F)),1),CELL_XZ,CELL_Y).squeeze();
+        caves=DensityFunctions.linearUpscale(belowSurface(depth,DensityFunctions.mul(caves,DensityFunctions.constant(.64F)),1),CELL_XZ,CELL_Y).squeeze();
         return legacyNoodles?composeBridge(caves,noodle(depth,functions,noises,topY),true):composeBridge(caves,null,false);
     }
     /** Production keeps the broader vanilla bridge but no longer adds the unsupported block-scale noodle morphology. */
@@ -153,7 +153,7 @@ final class PlanetCaves {
         return DensityFunctions.rangeChoice(toggle,-1000000,0,DensityFunctions.constant(64),DensityFunctions.add(thickness,ridged));
     }
     private static DensityFunction limited(DensityFunction y,DensityFunction depth,DensityFunction inRange,int topY,int outOfRange) {
-        return DensityFunctions.interpolated(DensityFunctions.rangeChoice(y,-60,topY+1,
+        return DensityFunctions.linearUpscale(DensityFunctions.rangeChoice(y,-60,topY+1,
                 belowSurface(depth,inRange,outOfRange),DensityFunctions.constant(outOfRange)),CELL_XZ,CELL_Y);
     }
 

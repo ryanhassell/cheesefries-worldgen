@@ -341,7 +341,7 @@ public final class SeepStart {
     public record Put(int x, int y, int z, BlockState state, boolean cut) {}
 
     static long key(int x, int z) {return ((long) x << 32) ^ (z & 0xFFFFFFFFL);}
-    static boolean isWater(BlockState s) {return !s.getFluidState().isEmpty() && s.getFluidState().getType().isSame(Fluids.WATER);}
+    static boolean isWater(BlockState s) {return !s.getFluidState().isEmpty() && s.getFluidState().is(Fluids.WATER);}
     /** Falling water as a fall column holds it: the state vanilla gives a source's water over a drop. */
     public static BlockState falling() {return Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);}
 

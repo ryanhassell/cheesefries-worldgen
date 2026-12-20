@@ -69,7 +69,7 @@ public final class WhaleFallBlock extends Block {
      *  something still being eaten rather than as a dark block. Client side, near a player, and nowhere else. */
     @Override public void animateTick(BlockState state,Level level,BlockPos pos,RandomSource random) {
         if(random.nextInt(6)!=0||!level.getFluidState(pos.above()).is(FluidTags.WATER)) return;
-        level.addParticle(net.minecraft.core.particles.ParticleTypes.BUBBLE_COLUMN_UP,
+        level.addParticle(net.minecraft.core.particles.BubbleColumnUpParticleOptions.HALF_POP,
                 pos.getX()+random.nextDouble(),pos.getY()+1,pos.getZ()+random.nextDouble(),0,.02,0);
     }
 }

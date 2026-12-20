@@ -1,9 +1,10 @@
 package org.realisticworldgen.fabric.wood;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
@@ -101,7 +102,8 @@ public final class NutCacheBlock extends Block {
         if(!level.isClientSide()) {
             level.removeBlock(pos,false);
             popResource(level,pos,new ItemStack(item(state.getValue(NUT))));
-            level.playSound(null,pos,SoundEvents.ROOTED_DIRT_BREAK,SoundSource.BLOCKS,.5F,1.3F);
+            MaterialSounds.get(level,BlockSoundSets.ROOTED_DIRT).breakSound().ifPresent(sound->
+                    level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.3F));
             level.gameEvent(player,GameEvent.BLOCK_DESTROY,pos);
         }
         return InteractionResult.SUCCESS;
@@ -115,7 +117,8 @@ public final class NutCacheBlock extends Block {
         if(!soil(level,pos.below())) return false;
         if(level.getBlockState(pos).getFluidState().isEmpty()==false) return false;
         level.setBlock(pos,WoodlandContent.NUT_CACHE.defaultBlockState().setValue(NUT,nut),3);
-        level.playSound(null,pos,SoundEvents.ROOTED_DIRT_PLACE,SoundSource.BLOCKS,.45F,1.4F);
+        MaterialSounds.get(level,BlockSoundSets.ROOTED_DIRT).placeSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.45F,1.4F));
         return true;
     }
 }

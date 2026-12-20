@@ -1,9 +1,9 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
@@ -36,8 +36,9 @@ final class WeatherLoggedCoverItems {
                 if(level.isClientSide())return InteractionResult.SUCCESS;
                 if(!(level instanceof ServerLevel server)||!WeatherLoggedCoverAccess.put(server,pos,target))return InteractionResult.FAIL;
                 if(!player.getAbilities().instabuild)stack.shrink(1);
-                level.playSound(null,pos,kind==WeatherLoggedCoverData.Kind.ICE?SoundEvents.GLASS_PLACE:SoundEvents.SNOW_PLACE,
-                        SoundSource.BLOCKS,1,1);
+                var material=kind==WeatherLoggedCoverData.Kind.ICE?BlockSoundSets.GLASS:BlockSoundSets.SNOW;
+                MaterialSounds.get(level,material).placeSound().ifPresent(sound->
+                        level.playSound(null,pos,sound,SoundSource.BLOCKS,1,1));
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;

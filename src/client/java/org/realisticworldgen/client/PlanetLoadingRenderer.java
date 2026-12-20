@@ -6,8 +6,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.atlas.LoadingMap;
@@ -50,7 +49,7 @@ public final class PlanetLoadingRenderer {
     private static final long MESSAGE_MILLIS=4000;
     private static final ExecutorService WORKER=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"planet-loading-map");t.setDaemon(true);return t;});
     private static PlanetProgress bound;
-    private static DynamicTexture texture;
+    private static PlanetTexture texture;
     private static boolean shown;
     private static CompletableFuture<RenderedFrame> frame;
     private static volatile LoadingMap.Prepared prepared;
@@ -85,8 +84,7 @@ public final class PlanetLoadingRenderer {
         var minecraft=Minecraft.getInstance();
         if(progress!=bound) {bound=progress;reset();}
         if(texture==null) {
-            texture=new DynamicTexture("Realistic Worldgen planet loading map",SIZE,SIZE,true);
-            minecraft.getTextureManager().register(TEXTURE,texture);
+            texture=new PlanetTexture(minecraft.getTextureManager(),TEXTURE,"Realistic Worldgen planet loading map",SIZE,SIZE);
         }
         schedule(progress);
         // The client's own last stage, from vanilla's tracker, once the spawn is found: before that its fraction is the
@@ -116,7 +114,7 @@ public final class PlanetLoadingRenderer {
         var progress=PlanetProgress.current();
         if(progress!=null) progress.close();
         bound=null;reset();
-        if(texture!=null) {Minecraft.getInstance().getTextureManager().release(TEXTURE);texture=null;}
+        if(texture!=null) {texture.close();texture=null;}
     }
     private static void reset() {
         frame=null;prepared=null;shown=false;lastFrame=0;shownCamera=null;words=null;heldYaw=null;heldPitch=0;zoom=LoadingMap.DEFAULT_ZOOM;
@@ -176,7 +174,7 @@ public final class PlanetLoadingRenderer {
         @Override public void text(String text,int x,int y,int argb) {g.text(font,text,x,y,argb,false);}
         @Override public int width(String text) {return font.width(text);}
         @Override public void map(int x,int y,int size) {
-            if(mapShown) g.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,x,y,0,0,size,size,SIZE,SIZE,SIZE,SIZE);
+            if(mapShown) g.blit(GuiPipeline.TEXTURED,TEXTURE,x,y,0,0,size,size,SIZE,SIZE,SIZE,SIZE);
         }
     }
 }

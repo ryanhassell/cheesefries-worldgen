@@ -19,7 +19,7 @@ import net.minecraft.world.item.equipment.ArmorMaterial;
 import net.minecraft.world.item.equipment.ArmorType;
 import net.minecraft.world.item.equipment.EquipmentAsset;
 import net.minecraft.world.item.equipment.EquipmentAssets;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -82,7 +82,7 @@ public final class LeadContent {
 
     public static final Identifier CHEST_ID=id("lead_lined_chest");
     public static final LeadLinedChestBlock CHEST=new LeadLinedChestBlock(BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK,CHEST_ID)).mapColor(MapColor.COLOR_GRAY).strength(3F,6F).sound(SoundType.METAL));
+            .setId(ResourceKey.create(Registries.BLOCK,CHEST_ID)).mapColor(MapColor.COLOR_GRAY).strength(3F,6F).sound(BlockSoundSets.METAL));
     public static final BlockEntityType<LeadLinedChestBlockEntity> CHEST_ENTITY=new BlockEntityType<>(LeadLinedChestBlockEntity::new,Set.of(CHEST));
     /** The block item: its tooltip says the chest is lined with lead. It stacks to 1 like the shulker box: two chests holding different
      *  things would otherwise be one stack with one CONTAINER component. */

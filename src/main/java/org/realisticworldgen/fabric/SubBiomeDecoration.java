@@ -34,7 +34,7 @@ final class SubBiomeDecoration {
     static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
         // ChunkStatusTasks already supplies a manager bound to this generation region.
         var protectedBoxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
-                .filter(start->start.isValid()).map(start->start.getBoundingBox()).toList();
+                .filter(start->!start.getPieces().isEmpty()).map(start->start.getBoundingBox()).toList();
         int sea=model.config.seaLevel();
         var terraces=TravertineTerraces.of(model);
         var springs=HotSprings.of(model);

@@ -11,7 +11,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -36,11 +36,11 @@ public final class ParamoContent {
     /** The shaggy sleeve of dead leaves a frailejón stands on. */
     public static final FrailejonTrunkBlock FRAILEJON_TRUNK=new FrailejonTrunkBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("frailejon_trunk"))).mapColor(MapColor.TERRACOTTA_BROWN).strength(.4F)
-            .sound(SoundType.WOOD).noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.WOOD).noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
     /** The white felted rosette on top of it. */
     public static final FrailejonBlock FRAILEJON=new FrailejonBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("frailejon"))).mapColor(MapColor.TERRACOTTA_LIGHT_GREEN)
-            .noCollision().instabreak().sound(SoundType.AZALEA_LEAVES).noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
+            .noCollision().instabreak().sound(BlockSoundSets.AZALEA_LEAVES).noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
     /** The páramo's biome, for what has to know one from its biome rather than from the model — the atmosphere lane's
      *  mist among them. */
     public static final ResourceKey<Biome> PARAMO_BIOME=ResourceKey.create(Registries.BIOME,id("paramo"));

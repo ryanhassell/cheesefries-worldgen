@@ -11,7 +11,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -39,12 +39,12 @@ public final class AtacamaContent {
      *  cannot say. It takes a pickaxe, because it is cemented, and it does not fall. */
     public static final Block DESERT_PAVEMENT=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("desert_pavement")))
-            .mapColor(MapColor.TERRACOTTA_BROWN).sound(SoundType.TUFF).strength(1.1F,3F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_BROWN).sound(BlockSoundSets.TUFF).strength(1.1F,3F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R388. The rootless fog plant. See {@link TillandsiaBlock}. */
     public static final TillandsiaBlock TILLANDSIA=new TillandsiaBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("tillandsia")))
-            .mapColor(MapColor.TERRACOTTA_LIGHT_GRAY).noCollision().instabreak().sound(SoundType.AZALEA_LEAVES)
+            .mapColor(MapColor.TERRACOTTA_LIGHT_GRAY).noCollision().instabreak().sound(BlockSoundSets.AZALEA_LEAVES)
             .noOcclusion().ignitedByLava().pushReaction(PushReaction.POPPED));
 
     /** R387. The hyperarid desert's biome, for what has to know one from its biome rather than from the model. */

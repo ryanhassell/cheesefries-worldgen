@@ -44,7 +44,7 @@ public final class SeaUrchinBlock extends VegetationBlock implements SimpleWater
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
         FluidState fluid=context.getLevel().getFluidState(context.getClickedPos());
         BlockState state=super.getStateForPlacement(context);
-        return state==null?null:state.setValue(WATERLOGGED,fluid.is(Fluids.WATER));
+        return state==null?null:state.setValue(WATERLOGGED,fluid.isSourceOfType(Fluids.WATER));
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,Direction direction,
                                                BlockPos neighbourPos,BlockState neighbour,RandomSource random) {
@@ -53,7 +53,7 @@ public final class SeaUrchinBlock extends VegetationBlock implements SimpleWater
         return super.updateShape(state,level,ticks,pos,direction,neighbourPos,neighbour,random);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     @Override protected boolean isPathfindable(BlockState state,PathComputationType type) {return false;}
 }

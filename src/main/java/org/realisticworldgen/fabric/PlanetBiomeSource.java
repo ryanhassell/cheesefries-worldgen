@@ -419,7 +419,7 @@ public final class PlanetBiomeSource extends BiomeSource {
     private volatile boolean riversResolved;
     /** 26.3 (R267): a biome source hands out resolvers bound to a climate sampler. The planet's biomes are the model's and
      *  never read the sampler, so every resolver is this source's own lookup. */
-    @Override public BiomeResolver createResolver(Climate.Sampler sampler) {return (x,y,z)->getNoiseBiome(x,y,z,sampler);}
+    @Override public NoiseBiomeResolver createResolver(Climate.Sampler sampler) {return (x,y,z)->getNoiseBiome(x,y,z,sampler);}
     /** Vanilla's search for a biome over a square, which is how the stronghold rings are placed: 128 squares of 57 by 57
      *  quarts scattered over the planet, each read at its quart corners. Every such column in new ground computes a fine
      *  erosion tile, and the biome claims it goes on to ask wait on the landforms (PlanetModel.warmUp); so the ground under

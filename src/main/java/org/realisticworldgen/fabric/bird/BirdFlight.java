@@ -112,7 +112,7 @@ public final class BirdFlight {
      *  client {@link #phase()} is GROUNDED for ever -- a bird sends this and its model reads {@link #phase(byte)}. */
     public byte code() {return (byte)phase.ordinal();}
     /** The phase a synced byte names. */
-    public static Phase phase(byte code) {return Phase.values()[Mth.clamp(code,0,Phase.values().length-1)];}
+    public static Phase phase(byte code) {return Phase.values()[Math.clamp(code,0,Phase.values().length-1)];}
     public boolean flying() {return phase!=Phase.GROUNDED;}
     /** True for the one tick the flight finished on. */
     public boolean arrived() {return arrived;}
@@ -478,6 +478,6 @@ public final class BirdFlight {
         if(flat<.01) return;
         float yaw=(float)(Mth.atan2(v.z,v.x)*Mth.RAD_TO_DEG)-90;
         bird.setYRot(yaw);bird.yBodyRot=yaw;bird.yHeadRot=yaw;
-        bird.setXRot((float)Mth.clamp(-v.y*90,-35,35));
+        bird.setXRot((float)Math.clamp(-v.y*90,-35,35));
     }
 }

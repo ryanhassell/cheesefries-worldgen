@@ -3,10 +3,11 @@ package org.realisticworldgen.fabric;
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.world.level.GameType;
 import net.minecraft.core.BlockPos;
@@ -137,25 +138,25 @@ public final class AtlasService implements AutoCloseable {
             .then(Commands.literal("atlas")
                 .then(Commands.literal("resurvey").executes(c->resurvey(c.getSource())))
                 .then(Commands.literal("rebuild").executes(c->rebuild(c.getSource(),false))
-                    .then(Commands.literal("shared").requires(Commands.hasPermission(Commands.LEVEL_OWNERS)).executes(c->rebuild(c.getSource(),true))))
-                .then(Commands.literal("shared").requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                    .then(Commands.literal("shared").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS)).executes(c->rebuild(c.getSource(),true))))
+                .then(Commands.literal("shared").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                     .then(Commands.literal("on").executes(c->setShared(c.getSource(),true)))
                     .then(Commands.literal("off").executes(c->setShared(c.getSource(),false))))
-                .then(Commands.literal("players").requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                .then(Commands.literal("players").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                     .then(Commands.literal("self").executes(c->setTracking(c.getSource(),Tracking.SELF)))
                     .then(Commands.literal("operators").executes(c->setTracking(c.getSource(),Tracking.OPERATORS)))
                     .then(Commands.literal("explored").executes(c->setTracking(c.getSource(),Tracking.EXPLORED))))
                 // R248. Reveal: the caller's atlas (the shared one while sharing is on), a square around the caller, named
                 // players, or every atlas; and back to explored-only.
                 .then(Commands.literal("fill").executes(c->fill(c.getSource(),0))
-                    .then(Commands.argument("radius",IntegerArgumentType.integer(16,MAX_FILL_RADIUS)).executes(c->fill(c.getSource(),IntegerArgumentType.getInteger(c,"radius"))))
+                    .then(Commands.argument("radius",IntegerArgument.integer(16,MAX_FILL_RADIUS)).executes(c->fill(c.getSource(),IntegerArgument.getInteger(c,"radius"))))
                     .then(Commands.literal("player").then(Commands.argument("targets",EntityArgument.players())
                         .executes(c->grantPlayers(c.getSource(),EntityArgument.getPlayers(c,"targets"),true))))
-                    .then(Commands.literal("everyone").requires(Commands.hasPermission(Commands.LEVEL_OWNERS)).executes(c->setRevealAll(c.getSource(),true))))
+                    .then(Commands.literal("everyone").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS)).executes(c->setRevealAll(c.getSource(),true))))
                 .then(Commands.literal("unfill").executes(c->unfill(c.getSource()))
                     .then(Commands.literal("player").then(Commands.argument("targets",EntityArgument.players())
                         .executes(c->grantPlayers(c.getSource(),EntityArgument.getPlayers(c,"targets"),false))))
-                    .then(Commands.literal("everyone").requires(Commands.hasPermission(Commands.LEVEL_OWNERS)).executes(c->setRevealAll(c.getSource(),false)))));
+                    .then(Commands.literal("everyone").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS)).executes(c->setRevealAll(c.getSource(),false)))));
     }
     /** Every player may repair their own atlas: rebuilding reads only what that player already recorded. */
     public static LiteralArgumentBuilder<CommandSourceStack> planetmapTree() {
@@ -436,7 +437,7 @@ public final class AtlasService implements AutoCloseable {
         })) lastVisit.put(player.getUUID(),visit);
         return true;
     }
-    private static boolean debugAllowed(ServerPlayer player) {return Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());}
+    private static boolean debugAllowed(ServerPlayer player) {return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());}
     private record Candidate(String name,int x,int z,double distance) {}
     private void request(ServerPlayer player,AtlasPackets.Request request) {
         if(!ServerPlayNetworking.canSend(player,AtlasPackets.View.TYPE)||request.level()>16) return;

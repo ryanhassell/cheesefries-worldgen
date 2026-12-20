@@ -72,7 +72,7 @@ public final class HangingRootBlock extends Block implements SimpleWaterloggedBl
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {builder.add(PART,WATERLOGGED);}
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     @Override protected boolean canSurvive(BlockState state,LevelReader level,BlockPos pos) {
         return survives(solidAbove(level,pos),level.getBlockState(pos.above()).is(this));
@@ -80,7 +80,7 @@ public final class HangingRootBlock extends Block implements SimpleWaterloggedBl
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
         var level=context.getLevel();var pos=context.getClickedPos();
         var state=defaultBlockState().setValue(PART,part(level,pos))
-                .setValue(WATERLOGGED,level.getFluidState(pos).getType()==Fluids.WATER);
+                .setValue(WATERLOGGED,level.getFluidState(pos).isSourceOfType(Fluids.WATER));
         return state.canSurvive(level,pos)?state:null;
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,Direction direction,

@@ -43,7 +43,7 @@ import java.util.Optional;
 public final class HaloclineBlock extends Block implements BucketPickup {
 
     public HaloclineBlock(Properties properties) {super(properties);}
-    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource(false);}
+    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource();}
     /** Nothing to aim at or bump into: the layer is swum through. */
     @Override protected VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context) {return Shapes.empty();}
     /** Only the faces between two blocks of the layer are dropped, so the sheet has a top and an underside and the water

@@ -18,8 +18,6 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
@@ -40,8 +38,6 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.OptionalLong;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -72,11 +68,8 @@ import java.util.function.Supplier;
  *       then quarter resolution, then {@link #fallbackReason()}).</li>
  * </ol>
  *
- * <p><b>Classic transparency</b> ({@link #render}): the {@code COMPOSITE} pass inside vanilla's main pass at the cloud
- * slot: nearest-neighbour upsample, premultiplied blend, {@code gl_FragDepth} from the hit distance through the far-plane
- * rule, depth-tested against the scene. <b>Improved transparency</b> ({@link #renderOit}): at {@code DEPTH_BOUNDS} the
- * same composite in an own pass on the main colour and depth (the main pass is closed by then), so later stages' and the
- * OIT composite's translucents test against the clouds (design 2.6; spike U6, unverified in game). Style C has no rims.
+ * <p>Both modes composite into the vanilla cloud pass with premultiplied alpha and
+ * {@code gl_FragDepth} from the hit distance. Vanilla supplies the OIT blit when enabled.
  *
  * <p>Render thread only. Nothing here throws out of a hook on a numeric range; a GPU failure propagates to the router,
  * which drops the backend and falls back (design 2.5).
@@ -588,11 +581,10 @@ public final class StyleCBackend implements CloudBackend {
         }
         GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         GpuSampler repeat = RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST);
-        RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "rwg clouds style C march")
-                .withColorAttachment(marchColorView, Optional.of(new Vector4f(0, 0, 0, 0)))
-                .withColorAttachment(marchHitView, Optional.of(new Vector4f(0, 0, 0, 0)))
-                .build();
-        try (RenderPass pass = encoder.createRenderPass(descriptor)) {
+        var descriptor = RenderPassDescriptor.builder(() -> "rwg clouds style C march", CloudPipelines.MARCH_LAYOUT);
+        descriptor.withAttachment(marchColorView, new Vector4f());
+        descriptor.withAttachment(marchHitView, new Vector4f());
+        try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
             pass.setPipeline(pipeline);
             pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
             pass.setUniform(CloudMarchUniform.BLOCK, marchUbo.currentBuffer());
@@ -745,22 +737,6 @@ public final class StyleCBackend implements CloudBackend {
     @Override
     public void render(RenderPass pass, CloudStyleRouter.Frame frame) {
         composite(pass, frame);
-    }
-
-    @Override
-    public void renderOit(OitStage stage, GpuTextureView mainDepth, OitRenderPassProvider.Parameters params,
-                          CloudStyleRouter.Frame frame) {
-        if (stage != OitStage.DEPTH_BOUNDS || !marched) {
-            return;
-        }
-        // The main pass is closed by now: the composite goes into an own pass on the main colour and depth, before the
-        // later stages and the OIT composite, which then test their translucents against the clouds (spike U6).
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        try (RenderPass pass = encoder.createRenderPass(() -> "rwg clouds style C (composite, OIT frame)",
-                main.getColorTextureView(), Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty())) {
-            composite(pass, frame);
-        }
     }
 
     private void composite(RenderPass pass, CloudStyleRouter.Frame frame) {

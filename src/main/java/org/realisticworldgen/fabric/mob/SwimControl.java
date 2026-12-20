@@ -81,7 +81,7 @@ public class SwimControl<T extends Mob> extends MoveControl<T> {
             double flat=Math.sqrt(xd*xd+zd*zd);
             if(Math.abs(yd)>1e-5||flat>1e-5) {
                 float xRotD=-(float)(Mth.atan2(yd,flat)*Mth.RAD_TO_DEG);
-                xRotD=Mth.clamp(Mth.wrapDegrees(xRotD),-maxTurnX,maxTurnX);
+                xRotD=Math.clamp(Mth.wrapDegrees(xRotD),-maxTurnX,maxTurnX);
                 mob.setXRot(rotateTowards(mob.getXRot(),xRotD,5));
             }
             // A UNIT input, and the speed is all in setSpeed. Vanilla's swim control puts the speed in BOTH, which for a
@@ -92,7 +92,7 @@ public class SwimControl<T extends Mob> extends MoveControl<T> {
             mob.yya=-sin;
         } else {
             float left=Math.abs(Mth.wrapDegrees(mob.getYRot()-yRotD));
-            mob.setSpeed(speed*outOfWater*(1-Mth.clamp((left-10)/50,0,1)));
+            mob.setSpeed(speed*outOfWater*(1-Math.clamp((left-10)/50,0,1)));
         }
     }
     private void stopped() {

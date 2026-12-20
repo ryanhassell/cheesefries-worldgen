@@ -7,7 +7,6 @@ import net.minecraft.core.particles.GeyserBaseParticleOptions;
 import net.minecraft.core.particles.GeyserParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.surf.SprayRules;
 import java.util.ArrayList;
@@ -152,12 +151,12 @@ final class WaterfallSpray {
         boolean fed=false;
         for(int[] d:SIDES) if(level.getFluidState(pos.set(x+d[0],top,z+d[1])).is(FluidTags.WATER)) {fed=true;break;}
         if(!fed) return null;
-        int y=top-1,drop=1,falling=fluid.getValue(FlowingFluid.FALLING)?1:0;boolean landed=false;
+        int y=top-1,drop=1,falling=fluid.isFalling()?1:0;boolean landed=false;
         for(;y>=low;y--) {
             var below=level.getFluidState(pos.set(x,y,z));
             if(!below.is(FluidTags.WATER)) return null;
             // A fall ends in its pool; a step of one or two blocks lands on the river still running below it and is no fall.
-            if(below.isSource()||!below.getValue(FlowingFluid.FALLING)) {landed=true;break;}
+            if(below.isSource()||!below.isFalling()) {landed=true;break;}
             drop++;falling++;
         }
         if(!landed||!SprayRules.isFoot(drop,falling)) return null;

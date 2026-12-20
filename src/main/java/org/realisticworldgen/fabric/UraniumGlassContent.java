@@ -18,7 +18,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.IronBarsBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -46,7 +46,7 @@ public final class UraniumGlassContent {
     private static BlockBehaviour.Properties properties(Identifier id) {
         // no lightLevel: the default is 0, in every state
         return BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id)).mapColor(MapColor.COLOR_LIGHT_GREEN).strength(.3F)
-                .sound(SoundType.GLASS).noOcclusion().isValidSpawn((s,l,p,t)->false).isRedstoneConductor((s,l,p)->false)
+                .sound(BlockSoundSets.GLASS).noOcclusion().isValidSpawn((s,l,p,t)->false).isRedstoneConductor((s,l,p)->false)
                 .isSuffocating((s,l,p)->false).isViewBlocking((s,l,p,a)->false).emissiveRendering(s->s.getValue(FLUORESCING));
     }
 

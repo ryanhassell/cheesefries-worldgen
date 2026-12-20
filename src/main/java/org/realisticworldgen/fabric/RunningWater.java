@@ -50,7 +50,7 @@ public final class RunningWater {
         boolean container=toState.getBlock() instanceof LiquidBlockContainer;
         if(!container&&!toState.is(BlockTags.WASHED_AWAY_BY_FLUIDS)) return false;
         if(!wallOpen(dir,level,from,fromState,to,toState)) return false;
-        return !container||((LiquidBlockContainer)toState.getBlock()).canPlaceLiquid(null,level,to,toState,Fluids.FLOWING_WATER);
+        return !container||((LiquidBlockContainer)toState.getBlock()).canPlaceLiquid(null,level,to,toState,Fluids.WATER.getFlowing(dir==Direction.DOWN?8:7));
     }
     /** 26.3's {@code canPassThroughWall}: a full collision box on either side closes the face; two empty ones leave it
      *  open; anything else is the game's own face-occlusion test. */

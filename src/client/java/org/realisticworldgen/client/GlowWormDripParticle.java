@@ -12,7 +12,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.realisticworldgen.fabric.WorldgenContent;
 
 /** A drop falling from a glow-worm thread: vanilla's water drip in the worms' colour, at full brightness. The drop
- *  hangs, falls, and lies a moment where it lands, and is lost in any water it reaches. Vanilla's drip stages are
+ *  hangs, falls, and lies a moment where it lands, and is lost in source water. Vanilla's drip stages are
  *  private classes, so their numbers are copied from DripParticle rather than inherited: a hanging drop keeps 2% of
  *  the fall's gravity and lives 40 ticks, a falling one up to 64/(0.2..1.0) ticks, a landed one up to 16/(0.2..1.0).
  *  It glows the way an obsidian tear does, lighting itself and nothing around it. */
@@ -55,6 +55,6 @@ final class GlowWormDripParticle extends SingleQuadParticle {
         xd*=.98F;yd*=.98F;zd*=.98F;
         var pos=BlockPos.containing(x,y,z);
         var fluid=level.getFluidState(pos);
-        if(fluid.is(Fluids.WATER)&&y<pos.getY()+fluid.getHeight(level,pos)) remove();
+        if(fluid.isSourceOfType(Fluids.WATER)&&y<pos.getY()+fluid.getHeight(level,pos)) remove();
     }
 }

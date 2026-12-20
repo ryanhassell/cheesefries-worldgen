@@ -1,4 +1,6 @@
-# Cheesefries' World Generator
+# Cheesefries’ World Generator 0.15.0
+
+For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 Create a planet with a coastline, river network and its own seasons. The terrain model links tectonic plates to mountains and basins, then follows water downhill through rivers, lakes and caves.
 
@@ -7,6 +9,27 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 - Play with the vanilla biome palette or add Biomes. Add Mobs separately for wildlife.
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
+
+## Install
+
+Use Core 0.14.0. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+
+Place `cheesefries-worldgen-0.15.0.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+
+## Build from source
+
+Build Core first. Place the matching dependency JARs together and run `./gradlew build -PlocalMods=/absolute/path/to/jars`. On Windows use `.\gradlew.bat build "-PlocalMods=C:\path\to\jars"` with JDK 25. The resulting JAR is in `build/libs/`.
+
+## Compatibility
+
+Allow extra time for the first world load, especially for large planets. Start with Small on slower machines. This release supports bounded worlds only. The project’s separate atmosphere audit has unresolved weather and canopy checks.
+
+## Matching versions for 26.4.1
+
+Core 0.14.0 · World Generator 0.15.0 · Biomes 0.6.0 · Mobs 0.62.0 · Weather & Effects 0.1.0
+
+<details>
+<summary>Previous release notes and historical version requirements</summary>
 
 ## Winter terrain and snow updates in 0.14.0
 
@@ -155,28 +178,6 @@ This patch keeps the terrain generator and biome selection unchanged.
 
 </details>
 
-## Install 0.14.0
-
-**Start a new generation 243 planet.** This set still targets Minecraft Java 26.3. It removes custom content and does not add the vanilla 26.4 biome. Keep generation 242 worlds on Core 0.12.0 and World Generator 0.13.0, with Biomes 0.4.3 and Mobs 0.56.0 if installed. Keep older worlds on their original versions. Back up saves and use matching client and server versions.
-
-Download [`cheesefries-worldgen-0.14.0.jar`](https://github.com/ryanhassell/cheesefries-worldgen/releases/download/v0.14.0/cheesefries-worldgen-0.14.0.jar) and place it in the instance’s `mods` folder. Remove the previous jar and any old combined Realistic Worldgen jar.
-
-Requires [Core 0.13.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.13.0). [Biomes 0.5.0](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.5.0) and [Mobs 0.57.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.57.0) are optional. Use Minecraft Java Edition **26.3**, Java **25**, Fabric Loader **0.19.5** and Fabric API **0.160.5+26.3**.
-
-Open **Create New World → World** and choose a Planet type. Medium is the default. For a dedicated server use a fresh level name and set `level-type=realistic_worldgen:small` in `server.properties`. The other supported suffixes are `medium`, `large` and `very_large`.
-
-## Compatibility
-
-Allow extra time for the first world load, especially for large planets. Start with Small on slower machines. This release supports bounded worlds only. The project’s separate atmosphere audit has unresolved weather and canopy checks.
-
-## Build from source
-
-With JDK 25, run `./gradlew build` or `.\gradlew.bat build` on Windows. The installable jar is in `build/libs/`. The build runs the tests and checks the packaged Fabric metadata.
-
-Gradle fetches the matching Cheesefries dependencies from their GitHub releases. For local development, put their versioned jars in one folder and pass `-PlocalMods=/absolute/path/to/jars` to Gradle.
-
-## Related mods
-
-[Core 0.13.0](https://github.com/ryanhassell/cheesefries-core/releases/tag/v0.13.0) · [Biomes 0.5.0](https://github.com/ryanhassell/cheesefries-biomes/releases/tag/v0.5.0) · [Mobs 0.57.0](https://github.com/ryanhassell/cheesefries-mobs/releases/tag/v0.57.0)
+</details>
 
 Released under the [MIT license](LICENSE).

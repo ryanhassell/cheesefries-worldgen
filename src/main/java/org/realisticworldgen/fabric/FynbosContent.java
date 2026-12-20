@@ -11,7 +11,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -36,27 +36,27 @@ public final class FynbosContent {
     /** The reed-like ground layer, a seeder: killed outright by a fire and back from seed the fire opened. */
     public static final FynbosPlantBlock RESTIO=new FynbosPlantBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("restio"))).mapColor(MapColor.PLANT)
-            .noCollision().instabreak().sound(SoundType.GRASS).noOcclusion().ignitedByLava()
+            .noCollision().instabreak().sound(BlockSoundSets.GRASS).noOcclusion().ignitedByLava()
             .pushReaction(PushReaction.POPPED).randomTicks(),false);
     /** The fine-leaved heath, a sprouter: the top burns off and the burl under it puts up new shoots. */
     public static final EricaBlock ERICA=new EricaBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("erica"))).mapColor(MapColor.COLOR_PINK)
-            .noCollision().instabreak().sound(SoundType.SWEET_BERRY_BUSH).noOcclusion().ignitedByLava()
+            .noCollision().instabreak().sound(BlockSoundSets.SWEET_BERRY_BUSH).noOcclusion().ignitedByLava()
             .pushReaction(PushReaction.POPPED).randomTicks());
     /** The king protea: base, stem and head, two or three blocks of plant. */
     public static final ProteaBlock PROTEA=new ProteaBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("protea"))).mapColor(MapColor.TERRACOTTA_PINK)
-            .noCollision().strength(.2F).sound(SoundType.AZALEA).noOcclusion().ignitedByLava()
+            .noCollision().strength(.2F).sound(BlockSoundSets.AZALEA).noOcclusion().ignitedByLava()
             .pushReaction(PushReaction.POPPED).randomTicks());
     /** The lignotuber a sprouting shrub comes back from. */
     public static final FynbosRootstockBlock ROOTSTOCK=new FynbosRootstockBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("fynbos_rootstock"))).mapColor(MapColor.COLOR_BLACK)
-            .strength(.6F).sound(SoundType.WOOD).noOcclusion().ignitedByLava()
+            .strength(.6F).sound(BlockSoundSets.WOOD).noOcclusion().ignitedByLava()
             .pushReaction(PushReaction.POPPED).randomTicks());
     /** The ash a burn leaves, and the fire while it is still on the ground. */
     public static final FynbosAshBlock ASH=new FynbosAshBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("fynbos_ash"))).mapColor(MapColor.COLOR_GRAY)
-            .noCollision().instabreak().sound(SoundType.SAND).noOcclusion().noLootTable()
+            .noCollision().instabreak().sound(BlockSoundSets.SAND).noOcclusion().noLootTable()
             .lightLevel(FynbosAshBlock::light).pushReaction(PushReaction.POPPED).randomTicks());
     /** The fynbos biome, for what has to know one from its biome rather than from the model. */
     public static final ResourceKey<Biome> FYNBOS_BIOME=ResourceKey.create(Registries.BIOME,id("fynbos"));

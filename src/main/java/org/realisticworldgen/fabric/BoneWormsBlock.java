@@ -55,7 +55,7 @@ public final class BoneWormsBlock extends Block implements SimpleWaterloggedBloc
     }
     @Override public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
         return defaultBlockState().setValue(WATERLOGGED,
-                context.getLevel().getFluidState(context.getClickedPos()).is(Fluids.WATER));
+                context.getLevel().getFluidState(context.getClickedPos()).isSourceOfType(Fluids.WATER));
     }
     @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,
                                                Direction direction,BlockPos neighbourPos,BlockState neighbourState,RandomSource random) {
@@ -66,7 +66,7 @@ public final class BoneWormsBlock extends Block implements SimpleWaterloggedBloc
         return super.updateShape(state,level,ticks,pos,direction,neighbourPos,neighbourState,random);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     /** The plumes wave. A worm's crown is a gill and it moves in the water all the time, so a still one would read as
      *  a plastic flower: a speck drifts off a crown now and then, client side and near a player. */

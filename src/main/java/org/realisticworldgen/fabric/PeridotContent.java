@@ -37,7 +37,7 @@ public final class PeridotContent {
         var host=OphioliteContent.PERIDOTITE.defaultBlockState();
         var props=BlockBehaviour.Properties.ofFullCopy(BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:diamond_ore")))
                 .setId(ResourceKey.create(Registries.BLOCK,id(ORE_ID)))
-                .sound(host.getSoundType()).mapColor(host.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
+                .sound(host.getSounds().orElseThrow()).mapColor(host.getMapColor(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));
         return new DropExperienceBlock(UniformInt.of(3,7),props);
     }
 

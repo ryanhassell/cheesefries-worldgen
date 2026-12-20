@@ -1,11 +1,11 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
@@ -239,8 +239,9 @@ public final class QuicksandBlock extends Block {
         // water particles on it". A patch is saturated sand, not open water, and nothing on its surface is blue; the
         // specks of its own wet sand above are the bubble breaking, and the slap below is what it sounds like.
         if(random.nextInt(5)==0) {
-            level.playLocalSound(pos.getX()+.5,pos.getY()+1,pos.getZ()+.5,SoundEvents.MUD_PLACE,SoundSource.BLOCKS,
-                    .16F+random.nextFloat()*.14F,.6F+random.nextFloat()*.2F,false);
+            MaterialSounds.get(level,BlockSoundSets.MUD).placeSound().ifPresent(sound->
+                level.playLocalSound(pos.getX()+.5,pos.getY()+1,pos.getZ()+.5,sound.value(),SoundSource.BLOCKS,
+                            .16F+random.nextFloat()*.14F,.6F+random.nextFloat()*.2F,false));
         }
     }
 }

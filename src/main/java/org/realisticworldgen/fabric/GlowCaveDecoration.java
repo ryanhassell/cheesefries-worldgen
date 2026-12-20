@@ -43,7 +43,7 @@ final class GlowCaveDecoration {
             var sample=model.column(x,z);
             if(!GlowCaves.climate(sample.height(),sample.temperature(),sample.moisture(),sea)) continue;
             if(boxes==null) boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
-                    .filter(start->start.isValid()).map(start->start.getBoundingBox()).toList();
+                    .filter(start->!start.getPieces().isEmpty()).map(start->start.getBoundingBox()).toList();
             if(ordinary) decorateColumn(level,column,model.seed,x,z,boxes);
             if(featureBounds.length>0) decorateLakeColumn(level,features,model,x,z,featureBounds,boxes);
         }

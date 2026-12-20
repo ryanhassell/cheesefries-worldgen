@@ -93,7 +93,7 @@ final class ShoreDeco {
 
     /** Water, still or flowing: asked of the fluid type, not of a tag (a tag is only bound in a running game). */
     static boolean water(net.minecraft.world.level.material.FluidState f) {
-        return f.getType().isSame(net.minecraft.world.level.material.Fluids.WATER);
+        return f.is(net.minecraft.world.level.material.Fluids.WATER);
     }
     /** Sea water or the ice it froze into: the freeze pass of a cold coast runs per chunk, so an undecorated neighbour reads water and a decorated one ice. */
     static boolean seaSurface(DecoGround g,int x,int y,int z) {

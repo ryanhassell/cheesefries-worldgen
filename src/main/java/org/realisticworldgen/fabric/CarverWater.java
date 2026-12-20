@@ -49,8 +49,23 @@ final class CarverWater {
     /** The blocks the carvers marked that the replacement pass is allowed to replace: what counts as carved. */
     static BitSet carved(ChunkAccess chunk,CarvingMask mask,CarvingMask.Filter filter) {
         var carved=new BitSet();int minY=chunk.getMinY();
-        mask.visit((x,z,bottom,top)->{for(int y=bottom;y<=top;y++) if(y>=minY&&filter.test(x,y,z)) carved.set(x|z<<4|(y-minY)<<8);});
+        visitRuns(mask,(x,z,bottom,top)->{for(int y=bottom;y<=top;y++) if(y>=minY&&filter.test(x,y,z)) carved.set(x|z<<4|(y-minY)<<8);});
         return carved;
+    }
+    @FunctionalInterface
+    interface Run { void visit(int x,int z,int bottom,int top); }
+
+    /** The mask now exposes columns. Keep separate runs so exposed-grass state never crosses solid gaps. */
+    static void visitRuns(CarvingMask mask,Run consumer) {
+        for(int x=0;x<16;x++) for(int z=0;z<16;z++) {
+            var column=mask.getColumn(x,z);
+            for(int y=mask.maxY();y>=mask.minY();y--) {
+                if(!column.isCarved(y)) continue;
+                int top=y;
+                while(y>mask.minY()&&column.isCarved(y-1)) y--;
+                consumer.visit(x,z,y,top);
+            }
+        }
     }
     static Before before(ChunkAccess chunk) {
         var water=new BitSet();var flowing=new HashMap<Integer,BlockState>();

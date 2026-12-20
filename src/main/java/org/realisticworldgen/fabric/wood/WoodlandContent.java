@@ -12,7 +12,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.CookingFuel;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -44,20 +44,20 @@ public final class WoodlandContent {
     /** R303. A hollow is a log with a hole in it and is exactly as hard, as flammable and as loud as the log. */
     public static final TreeHollowBlock TREE_HOLLOW=new TreeHollowBlock(BlockBehaviour.Properties.of()
             .setId(blockKey("tree_hollow")).mapColor(MapColor.WOOD).instrument(NoteBlockInstrument.BASS)
-            .strength(2.0F).sound(SoundType.WOOD).ignitedByLava());
+            .strength(2.0F).sound(BlockSoundSets.WOOD).ignitedByLava());
     /** R306. The stripped scales of a squirrel's cones beside the stump it eats them on. */
     public static final LitterBlock CONE_MIDDEN=new LitterBlock(BlockBehaviour.Properties.of()
             .setId(blockKey("cone_midden")).mapColor(MapColor.TERRACOTTA_BROWN).strength(.1F).noOcclusion()
-            .sound(SoundType.AZALEA_LEAVES).pushReaction(PushReaction.POPPED).ignitedByLava().replaceable());
+            .sound(BlockSoundSets.AZALEA_LEAVES).pushReaction(PushReaction.POPPED).ignitedByLava().replaceable());
     /** R306. One buried nut. */
     public static final NutCacheBlock NUT_CACHE=new NutCacheBlock(BlockBehaviour.Properties.of()
             .setId(blockKey("nut_cache")).mapColor(MapColor.DIRT).instabreak().noOcclusion().noCollision()
-            .sound(SoundType.ROOTED_DIRT).randomTicks().pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.ROOTED_DIRT).randomTicks().pushReaction(PushReaction.POPPED));
 
     /** R307, R401. A woodpecker's sap well on a living trunk: no collision, the bark's own sound, gone with the tree. */
     public static final SapWellBlock SAP_WELL=new SapWellBlock(BlockBehaviour.Properties.of()
             .setId(blockKey("sap_well")).mapColor(MapColor.WOOD).strength(.4F).noOcclusion().noCollision()
-            .sound(SoundType.WOOD).randomTicks().pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.WOOD).randomTicks().pushReaction(PushReaction.POPPED));
 
     /** An acorn: a mouthful, and an oak. Bitter raw, which is why it is so little. */
     public static final NutItem ACORN=new NutItem(Wood.Nut.ACORN,new Item.Properties().setId(itemKey("acorn"))

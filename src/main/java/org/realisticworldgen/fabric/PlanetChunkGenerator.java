@@ -188,7 +188,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 new PlanetDensity(model,PlanetDensity.Field.TEMPERATURE,null),
                 new PlanetDensity(model,PlanetDensity.Field.MOISTURE,null),
                 new PlanetDensity(model,PlanetDensity.Field.CONTINENTS,null),r.erosion(),r.depth(),r.ridges(),
-                DensityFunctions.interpolated(height,16,1),density);
+                DensityFunctions.linearUpscale(height,16,1),density);
         // The aquifers keep vanilla's barrier, floodedness, spread and lava noises and its deep-dark exclusion (vanilla's
         // erosion and depth, which the planet's router also keeps); only the surface they measure from is the planet's.
         var vanillaAquifers=original.aquifers().get();
@@ -201,10 +201,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         var tall=NoiseSettings.create(WORLD_MIN_Y,WORLD_HEIGHT);
         // Ore veins are no longer a flag here: 26.3 lays them in the Overworld material rule this borrows, and the rule is taken
         // without them (OreVeinFilter): the ore is the deposits'.
-        var settings=new NoiseGeneratorSettings(tall,original.defaultBlock(),original.defaultFluid(),router,
+        var settings=new NoiseGeneratorSettings(tall,original.defaultFluid(),router,
                 OreVeinFilter.without(original.materialRule()),original.spawnTarget(),config.seaLevel(),false,Optional.of(aquifers),false,
                 NoiseGeneratorSettings.DebugFunctions.EMPTY);
-        var state=RandomState.create(noises,seed,settings);
+        var state=new RandomState(noises,seed,settings.useLegacyRandomSource(),router,
+                new VerticalAnchor.Context(tall.minY(),tall.height(),settings.seaLevel()));
         var materials=new WorldgenMaterials(rockStrata);
         try {materials.verifyOrCreate(manifestPath,existingWorld);}catch(java.io.IOException e) {throw new java.io.UncheckedIOException("Cannot change saved worldgen materials",e);}
         var delegate=new NoiseBasedChunkGenerator(planetBiomes,Holder.direct(settings));
@@ -230,8 +231,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     public PlanetModel model() { return ready().model; }
     public PlanetChunkGenerator withConfig(PlanetConfig replacement) {return new PlanetChunkGenerator(replacement,planetBiomes.unboundCopy(),baseSettings,subBiomes,rockStrata,glowCaveDetails,noises,functions);}
     /** As NoiseBasedChunkGenerator decorates its biomes: old-chunk blending, then below-zero retrogeneration. */
-    @Override protected BiomeResolver decorateBiomeResolver(Blender blender,ChunkAccess chunk,BiomeResolver resolver) {
-        return BelowZeroRetrogen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk);
+    @Override protected NoiseBiomeResolver decorateBiomeResolver(Blender blender,ProtoChunk chunk,NoiseBiomeResolver resolver) {
+        return RetroGen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk);
     }
     /** 26.3 (R267) made the noise fill, the surface and the carvers one chunk status, TERRAIN, and one generator call.
      *  NoiseBasedChunkGenerator runs the three back to back inside one noise chunk; the planet runs the same three steps in
@@ -240,27 +241,35 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
      *  rules, then the planet's own surface pass ({@link #buildSurface}); the carver shields, the carvers, and the carved
      *  water settled ({@link #applyCarvers}). All of it on the planet's RandomState, never the level's placeholder. */
     @Override public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk,Blender blender,RandomState random,StructureManager structures,
-                                                              BiomeManager biomes,@Nullable WorldGenRegion carverBiomeRegion,Set<Holder<Biome>> possibleBiomes) {
+                                                              @Nullable WorldGenRegion carverBiomeRegion,Set<Holder<Biome>> possibleBiomes) {
         var r=ready();
         return CompletableFuture.supplyAsync(()->{
             var pos=chunk.getPos();
             var volume=new DensityVolume(16,WORLD_HEIGHT,16,pos.getMinBlockX(),WORLD_MIN_Y,pos.getMinBlockZ());
-            try(var noise=new NoiseChunk(r.random,Beardifier.forStructuresInChunk(structures,pos),r.settings,r.fluids,blender,volume)) {
-                fill(chunk,noise,r.extent.fillHeight(chunk,blender),r);
+            var fields=net.minecraft.util.context.ContextMap.builder()
+                    .set(Beardifier.CONTEXT_KEY,Beardifier.forStructuresInChunk(structures,pos));
+            if(!blender.isEmpty()) {
+                var blend=blender.blendOffsetAndFactor(volume);
+                fields.set(Blender.CONTEXT_KEY,blender).set(Blender.ALPHA_KEY,blend.createAlphaSampler())
+                        .set(Blender.OFFSET_KEY,blend.createOffsetSampler());
+            }
+            try(var noise=new NoiseChunk(r.random,volume,fields.build(),r.settings.noiseRouter().finalDensity(),
+                    r.settings.aquifers().orElse(null),r.fluids)) {
+                fill(chunk,noise,r.extent.fillHeight(chunk,blender));
                 fillSurfaceWater(chunk);
-                buildSurface(chunk,noise,biomes,possibleBiomes,r);
+                buildSurface(chunk,noise,possibleBiomes,r);
                 // R386. An oasis's pond, its bed, its rim and the salt on it, laid with the ground: after the surface pass, so
                 // what it lays is not painted over, and before the carvers, which are shielded from it.
                 if(planetBiomes.has(PlanetBiomeSource.Named.OASIS)) buildOases(chunk,r);
-                applyCarvers(chunk,noise,blender,biomes,carverBiomeRegion,r);
+                applyCarvers(chunk,noise,blender,carverBiomeRegion,r);
                 // The ore: every deposit reaching this chunk, in the rock it belongs in, over the carved ground (Deposits).
                 buildDeposits(chunk,r);
             }
             return chunk;
         },Util.backgroundExecutor().forName("buildTerrain"));
     }
-    /** NoiseBasedChunkGenerator.doFill, over the column {@link NoiseExtent} proves is all this chunk's fill can place. */
-    private void fill(ChunkAccess chunk,NoiseChunk noise,int height,Runtime r) {
+    /** Fill the column {@link NoiseExtent} proves is all this chunk's fill can place. */
+    private void fill(ChunkAccess chunk,NoiseChunk noise,int height) {
         var full=noise.volume();
         var volume=height==full.sizeY()?full:new DensityVolume(16,height,16,full.minBlockX(),full.minBlockY(),full.minBlockZ());
         var sections=new java.util.HashSet<LevelChunkSection>();
@@ -270,19 +279,19 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         try {
             var oceanFloor=chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
             var worldSurface=chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
-            var aquifer=noise.aquifer();var pos=new BlockPos.MutableBlockPos();
-            var defaultBlock=r.settings.defaultBlock();var air=Blocks.AIR.defaultBlockState();
-            try(var density=noise.cachingSamplers().get(r.settings.noiseRouter().finalDensity()).sampleVolume(volume)) {
-                for(int z=0;z<16;z++) for(int x=0;x<16;x++) for(int y=volume.sizeY()-1;y>=0;y--) {
-                    int bx=volume.blockX(x),by=volume.blockY(y),bz=volume.blockZ(z);
-                    var section=chunk.getSection(chunk.getSectionIndex(by));
-                    BlockState state=aquifer.computeSubstance(bx,by,bz,density.get(volume.indexUnchecked(x,y,z)));
-                    if(state==null) state=defaultBlock;
-                    if(state!=air) {
-                        section.setBlockState(x,SectionPos.sectionRelative(by),z,state,false);
-                        oceanFloor.update(x,by,z,state);worldSurface.update(x,by,z,state);
-                        if(aquifer.shouldScheduleFluidUpdate()&&!state.getFluidState().isEmpty()) chunk.markPosForPostProcessing(pos.set(bx,by,bz));
-                    }
+            var pos=new BlockPos.MutableBlockPos();
+            // NoiseChunk now owns the density buffer. Read its columns once, retaining our bounded fill.
+            for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+                var column=noise.prepareColumn(x,z);
+                for(int y=Math.min(column.topIndexY(),height-1);y>=0;y--) {
+                    var state=column.getBlockForIndex(y);
+                    if(state==NoiseColumn.AIR) continue;
+                    if(state==NoiseColumn.SOLID) state=Blocks.STONE.defaultBlockState();
+                    int by=column.blockY(y);
+                    chunk.getSection(chunk.getSectionIndex(by)).setBlockState(x,SectionPos.sectionRelative(by),z,state,false);
+                    oceanFloor.update(x,by,z,state);worldSurface.update(x,by,z,state);
+                    if(column.scheduleFluidUpdateForIndex(y))
+                        chunk.markPosForPostProcessing(pos.set(volume.blockX(x),by,volume.blockZ(z)));
                 }
             }
         } finally {
@@ -320,7 +329,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 for(int y=Math.max(getMinY()+6,bed-12);y<=top;y++) {
                     pos.set(bx,y,bz);var old=chunk.getBlockState(pos);
                     if(y<=bed) {
-                        if(old.isAir()||!old.getFluidState().isEmpty())chunk.setBlockState(pos,baseSettings.value().defaultBlock());
+                        if(old.isAir()||!old.getFluidState().isEmpty())chunk.setBlockState(pos,Blocks.STONE.defaultBlockState());
                     } else if(!old.isAir())chunk.setBlockState(pos,Blocks.AIR.defaultBlockState());
                 }
             }
@@ -354,7 +363,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 if(present.isAir()||falling&&present.is(Blocks.WATER)) {
                     chunk.setBlockState(pos,Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,falling?8:0));
                     if(falling)chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(
-                            net.minecraft.world.level.material.Fluids.FLOWING_WATER,pos.immutable(),0,0));
+                            net.minecraft.world.level.material.Fluids.WATER,pos.immutable(),0,0));
                 }
             }
             layFall(chunk,pos,bx,bz);
@@ -431,7 +440,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 if(!chunk.getBlockState(pos.set(bx,y,bz)).isAir()) break;
                 chunk.setBlockState(pos,Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,y<need?8:1));
                 chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(
-                        net.minecraft.world.level.material.Fluids.FLOWING_WATER,pos.immutable(),0,0));
+                        net.minecraft.world.level.material.Fluids.WATER,pos.immutable(),0,0));
             }
         }
     }
@@ -449,7 +458,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             pos.set(bx,y,bz);var old=chunk.getBlockState(pos);
             BlockState state=switch(code) {
                 case FallBlocks.AIR -> Blocks.AIR.defaultBlockState();
-                case FallBlocks.ROCK -> old.isAir()||!old.getFluidState().isEmpty()?baseSettings.value().defaultBlock():old;
+                case FallBlocks.ROCK -> old.isAir()||!old.getFluidState().isEmpty()?Blocks.STONE.defaultBlockState():old;
                 case FallBlocks.SOURCE -> Blocks.WATER.defaultBlockState();
                 case FallBlocks.FALL -> Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8);
                 case FallBlocks.ICE -> Blocks.ICE.defaultBlockState();
@@ -463,7 +472,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             };
             if(state!=old) chunk.setBlockState(pos,state);
             if(code==FallBlocks.FALL||FallBlocks.water(code)&&code>FallBlocks.FLOW) chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(
-                    net.minecraft.world.level.material.Fluids.FLOWING_WATER,pos.immutable(),0,0));
+                    net.minecraft.world.level.material.Fluids.WATER,pos.immutable(),0,0));
         }
     }
     /** One cave system's carve into the chunk, for the registry's order: each is gated by whether this source names its biome,
@@ -530,7 +539,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     case WATER -> {if(!old.is(Blocks.WATER)||!old.getFluidState().isSource()) chunk.setBlockState(pos,Blocks.WATER.defaultBlockState());}
                     case FALLING -> {
                         chunk.setBlockState(pos,Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8));
-                        chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(net.minecraft.world.level.material.Fluids.FLOWING_WATER,pos.immutable(),0,0));
+                        chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(net.minecraft.world.level.material.Fluids.WATER,pos.immutable(),0,0));
                     }
                     case RIM -> chunk.setBlockState(pos,Blocks.CALCITE.defaultBlockState());
                     case CLAY -> chunk.setBlockState(pos,Blocks.CLAY.defaultBlockState());
@@ -558,7 +567,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public void set(int x,int y,int z,BlockState state) {
                 chunk.setBlockState(pos.set(x,y,z),state);
                 if(state.is(Blocks.WATER)&&!state.getFluidState().isSource())
-                    chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(net.minecraft.world.level.material.Fluids.FLOWING_WATER,pos.immutable(),0,0));
+                    chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(net.minecraft.world.level.material.Fluids.WATER,pos.immutable(),0,0));
             }
         });
         RiverCaveDeltaBlocks.place(RiverCaveDeltas.of(r.model),x0,z0,getMinY()+6,topY(),(x,y,z)->false,new RiverCaveDeltaBlocks.Store() {
@@ -771,7 +780,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private void carveBlueHoles(ChunkAccess chunk) {
         var r=ready();var pos=new BlockPos.MutableBlockPos();
         BlueHoleBlocks.carve(BlueHoles.of(r.model),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ(),getMinY()+6,topY(),
-                config.seaLevel(),baseSettings.value().defaultBlock(),store(chunk,pos));
+                config.seaLevel(),Blocks.STONE.defaultBlockState(),store(chunk,pos));
     }
     /** R217. Lays the brine pools into the chunk ({@link BrinePoolBlocks#carve}): the collapse bowl cut into the sea floor, brine
      *  to its surface, and rock laid on the first blocks of shore wherever the fill left the ground under that surface. After
@@ -780,7 +789,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private void carveBrinePools(ChunkAccess chunk) {
         var r=ready();var pos=new BlockPos.MutableBlockPos();
         BrinePoolBlocks.carve(BrinePools.of(r.model),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ(),getMinY()+6,topY(),
-                config.seaLevel(),baseSettings.value().defaultBlock(),new BrinePoolBlocks.Store() {
+                config.seaLevel(),Blocks.STONE.defaultBlockState(),new BrinePoolBlocks.Store() {
                     @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
                     @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
                 });
@@ -1116,7 +1125,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
             @Override public void flow(int x,int y,int z) {
                 chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(
-                        net.minecraft.world.level.material.Fluids.FLOWING_WATER,new BlockPos(x,y,z),0,0));
+                        net.minecraft.world.level.material.Fluids.WATER,new BlockPos(x,y,z),0,0));
             }
         };
     }
@@ -1210,7 +1219,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         java.util.function.IntBinaryOperator ground=(bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ);
         GaleSteppeBlocks.build(r.model,gale,minX,minZ,getMinY()+6,topY(),ground,
-                (bx,bz)->chunk.getNoiseBiome(QuartPos.fromBlock(bx),QuartPos.fromBlock(ground.applyAsInt(bx,bz)),QuartPos.fromBlock(bz))
+                (bx,bz)->chunk.getBiome(bx,ground.applyAsInt(bx,bz),bz)
                         .unwrapKey().map(k->k.identifier().getPath().equals("gale_steppe")).orElse(false),
                 new GaleSteppeBlocks.Store() {
                     @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
@@ -1238,11 +1247,59 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         };
     }
     /** Vanilla's material rules over the chunk, on the stone the fill left only (see {@link DefaultBlockOnly}). */
-    private void vanillaSurface(ChunkAccess chunk,NoiseChunk noise,BiomeManager biomes,Set<Holder<Biome>> possibleBiomes,Runtime r) {
+    private void vanillaSurface(ChunkAccess chunk,NoiseChunk noise,Set<Holder<Biome>> possibleBiomes,Runtime r) {
         if(SharedConstants.debugVoidTerrain(chunk.getPos())||SharedConstants.DEBUG_DISABLE_SURFACE) return;
-        var context=new WorldGenerationContext(this,chunk.getHeightAccessorForGeneration());
-        r.random.surfaceSystem().buildSurface(r.random,biomes,context,chunk,noise,
-                new DefaultBlockOnly(r.settings.materialRule().value(),chunk,r.settings.defaultBlock(),r.model),possibleBiomes);
+        // 26.4 normally combines fill and material selection. Reconstruct the depth inputs AFTER
+        // authored channels are placed, keeping their clay, calcite, cave shells and water intact.
+        var system=r.random.materialSystem();
+        var context=new MaterialRuleContext(system,r.random,noise.volume(),noise.cachingSamplers(),chunk,possibleBiomes);
+        var stone=Blocks.STONE.defaultBlockState();
+        var rule=new DefaultBlockOnly(r.settings.materialRule().value(),chunk,stone,r.model).compile(context);
+        var pos=new BlockPos.MutableBlockPos();
+        int[] tops=new int[256];
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++)
+            tops[x+16*z]=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x,z);
+        for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
+            int bx=chunk.getPos().getBlockX(x),bz=chunk.getPos().getBlockZ(z),top=tops[x+16*z];
+            var biome=chunk.getBiome(bx,top+1,bz);
+            var column=new NoiseColumn(chunk.getMinY(),chunk.getHeight());
+            for(int y=top;y>=chunk.getMinY();y--) {
+                var block=chunk.getBlockState(pos.set(bx,y,bz));
+                if(block.isAir()) continue;
+                if(block.getFluidState().isEmpty()) column.setSolid(y);
+                else column.setFluid(y,block);
+            }
+            if(biome.is(Biomes.ERODED_BADLANDS)) {
+                system.surfaceExtensions().extendErodedBadlands(column,bx,bz);
+                for(int y=column.topBlockY();y>top;y--) if(column.isSolid(y)) chunk.setBlockState(pos.set(bx,y,bz),stone);
+            }
+            context.updateXZ(bx,bz,tops[Math.min(x+1,15)+16*z]-tops[Math.max(x-1,0)+16*z],
+                    tops[x+16*Math.min(z+1,15)]-tops[x+16*Math.max(z-1,0)]);
+            int above=0,water=Integer.MIN_VALUE,bottom=Integer.MAX_VALUE;
+            for(int i=column.topIndexY();i>=0;i--) {
+                var block=column.getBlockForIndex(i);
+                if(block==NoiseColumn.AIR) {above=0;water=Integer.MIN_VALUE;continue;}
+                int y=column.blockY(i);
+                if(block!=NoiseColumn.SOLID) {if(water==Integer.MIN_VALUE) water=y+1;continue;}
+                if(i<=bottom) bottom=column.getCeilingBelowIndex(i);
+                context.updateY(++above,i-bottom+1,water,y);
+                var selected=rule.tryApply(bx,y,bz);
+                if(selected!=null&&selected!=stone) {
+                    chunk.setBlockState(pos.set(bx,y,bz),selected);
+                    if(!selected.getFluidState().isEmpty()) chunk.markPosForPostProcessing(pos);
+                }
+            }
+            if(biome.is(Biomes.FROZEN_OCEAN)||biome.is(Biomes.DEEP_FROZEN_OCEAN)) {
+                system.surfaceExtensions().extendFrozenOcean(context.getMinSurfaceLevel(),biome.value(),new BlockColumn() {
+                    public BlockState getBlock(int y) {return chunk.getBlockState(pos.set(bx,y,bz));}
+                    public void setBlock(int y,BlockState state) {
+                        if(chunk.getHeightAccessorForGeneration().isOutsideBuildHeight(y)) return;
+                        chunk.setBlockState(pos.set(bx,y,bz),state);
+                        if(!state.getFluidState().isEmpty()) chunk.markPosForPostProcessing(pos);
+                    }
+                },bx,bz,top+1);
+            }
+        }
     }
     /** 26.3's material system offers its rules every solid block of a column; 26.2's surface system offered them only the
      *  default block, stone, which is what the noise fill writes. Between the fill and the surface this generator lays its
@@ -1258,7 +1315,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 // Frozen falls and other pre-surface features never enter the filter.
                 if(chunk.getBlockState(pos.set(x,y,z))!=defaultBlock)return null;
                 var selected=inner.tryApply(x,y,z);
-                if(!GroundCover.frozenSurface(selected))return selected;
+                // A cliff can reach deep enough to overlap an Ice Caves band. The mountain
+                // snow filter must never turn the vanilla cave's packed ice back into stone.
+                if(!GroundCover.frozenSurface(selected)||context.getBiome().is(Biomes.ICE_CAVES))return selected;
                 int slot=(x&15)+16*(z&15);
                 if(!visited[slot]) {
                     visited[slot]=true;var s=model.column(x,z);
@@ -1280,9 +1339,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         }
         @Override public MapCodec<? extends MaterialRule> codec() {throw new UnsupportedOperationException("Runtime-only material rule");}
     }
-    private void buildSurface(ChunkAccess chunk,NoiseChunk noise,BiomeManager biomes,Set<Holder<Biome>> possibleBiomes,Runtime r) {
-        vanillaSurface(chunk,noise,biomes,possibleBiomes,r);
-        var pos=new BlockPos.MutableBlockPos();var biomeAt=new BlockPos.MutableBlockPos();
+    private void buildSurface(ChunkAccess chunk,NoiseChunk noise,Set<Holder<Biome>> possibleBiomes,Runtime r) {
+        vanillaSurface(chunk,noise,possibleBiomes,r);
+        var pos=new BlockPos.MutableBlockPos();
         int sea=config.seaLevel();
         // One-entry memo of the last block state this pass classified. Classifying costs a tag-set probe, and a
         // column read downwards is long runs of one state — stone under stone under stone — so after the first
@@ -1364,7 +1423,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             // surface rule has laid its beach sand and this pass would otherwise leave it plain.
             boolean dry=!Double.isFinite(s.water());
             Holder<Biome> biome=GroundCover.margin(sea,s.height(),s.water())||dry&&s.height()<=sea+Fumaroles.SHORE_MARGIN+GroundCover.FRINGE&&s.height()>sea
-                    ?biomes.getBiome(biomeAt.set(bx,y,bz)):null;
+                    ?chunk.getBiome(bx,y,bz):null;
             boolean wet=GroundCover.sedimented(sea,s.height(),s.water(),biome);
             boolean fringe=GroundCover.fringe(sea,s.height(),s.water(),biome);
             // Sediment THICKNESS is a continuous quantity, so it comes from the interpolated cover field and
@@ -2148,7 +2207,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public void set(int x,int y,int z,BlockState state) {
                 chunk.setBlockState(pos.set(x,y,z),state);
                 if(state.is(Blocks.WATER)&&!state.getFluidState().isSource())
-                    chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(net.minecraft.world.level.material.Fluids.FLOWING_WATER,pos.immutable(),0,0));
+                    chunk.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(net.minecraft.world.level.material.Fluids.WATER,pos.immutable(),0,0));
             }
         });
     }
@@ -2180,7 +2239,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
      *  block it was meant to protect. The shields are therefore a set of their own, and the replacement pass is told to pass
      *  over them exactly as it is told to pass over old chunks' blending margins. Otherwise this is NoiseBasedChunkGenerator's
      *  generateCarvers and applyCarvingMask, step for step. */
-    private void applyCarvers(ChunkAccess chunk,NoiseChunk noise,Blender blender,BiomeManager biomes,@Nullable WorldGenRegion carverBiomeRegion,Runtime r) {
+    private void applyCarvers(ChunkAccess chunk,NoiseChunk noise,Blender blender,@Nullable WorldGenRegion carverBiomeRegion,Runtime r) {
         if(SharedConstants.DEBUG_DISABLE_CARVERS||SharedConstants.debugVoidTerrain(chunk.getPos())) return;
         var shield=new CarverWater.Shield(chunk.getMinY());
         {
@@ -2610,9 +2669,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         var resolver=biomeSource.createUncachedResolver(r.random);
         var random=new WorldgenRandom(new LegacyRandomSource(RandomSupport.generateUniqueSeed()));
         var pos=chunk.getPos();
-        var context=new WorldGenerationContext(this,chunk.getHeightAccessorForGeneration());
+        var context=VerticalAnchor.Context.from(this,chunk.getHeightAccessorForGeneration());
         int protectedBlocksOnTop=chunk.isUpgrading()?0:7;
-        var mask=new CarvingMask(context.getMinGenY()+1,context.getMinGenY()+context.getGenDepth()-1-protectedBlocksOnTop);
+        var mask=new CarvingMask(context.minY()+1,context.maxY()-protectedBlocksOnTop);
         // PLAN-subsurface 11b: the columns of this chunk the rock lets the caves' carvers cut (null: all of them, as before).
         var rock=RockCaves.of(r.model);boolean[] allowed=null;
         if(!RockCaves.OFF) {
@@ -2651,7 +2710,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // the blocks the carvers themselves marked and were allowed to replace count as carved.
         var water=CarverWater.before(chunk);
         var carved=CarverWater.carved(chunk,mask,filter);
-        applyCarvingMask(chunk,mask,r,context,noise,biomes.withDifferentSource(resolver)::getBiome,filter);
+        applyCarvingMask(chunk,mask,r,noise,filter);
         CarverWater.after(chunk,water,carved);
     }
     /** Whether a carver is vanilla's canyon (the ravine), the one carver that is a surface form. */
@@ -2664,16 +2723,17 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         @Override public int minY() {return mask.minY();}
         @Override public int maxY() {return mask.maxY();}
     }
-    private BiomeGenerationSettings carverSettings(BiomeResolver resolver,ChunkPos source) {
+    private BiomeGenerationSettings carverSettings(NoiseBiomeResolver resolver,ChunkPos source) {
         return getBiomeGenerationSettings(resolver.getNoiseBiome(QuartPos.fromBlock(source.getMinBlockX()),0,QuartPos.fromBlock(source.getMinBlockZ())));
     }
-    /** NoiseBasedChunkGenerator.applyCarvingMask: each marked block the filter allows and bedrock does not refuse becomes what
+    /** After the planet's material pass, each marked block the filter allows and bedrock does not refuse becomes what
      *  the aquifer holds there, and grass exposed over dirt has the dirt re-covered by the material rules. */
-    private void applyCarvingMask(ChunkAccess chunk,CarvingMask mask,Runtime r,WorldGenerationContext context,NoiseChunk noise,
-                                  java.util.function.Function<BlockPos,Holder<Biome>> biomeGetter,CarvingMask.Filter filter) {
+    private void applyCarvingMask(ChunkAccess chunk,CarvingMask mask,Runtime r,NoiseChunk noise,CarvingMask.Filter filter) {
         var chunkPos=chunk.getPos();var blockPos=new BlockPos.MutableBlockPos();var helperPos=new BlockPos.MutableBlockPos();
-        var aquifer=noise.aquifer();var rule=r.settings.materialRule().value();
-        mask.visit((x,z,bottomY,topY)->{
+        var aquifer=noise.aquifer();
+        var context=new MaterialRuleContext(r.random.materialSystem(),r.random,noise.volume(),noise.cachingSamplers(),chunk,null);
+        var rule=r.settings.materialRule().value().compile(context);
+        CarverWater.visitRuns(mask,(x,z,bottomY,topY)->{
             boolean hasGrass=false;
             int worldX=chunkPos.getBlockX(x),worldZ=chunkPos.getBlockZ(z);
             for(int worldY=topY;worldY>=bottomY;worldY--) {
@@ -2688,12 +2748,15 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 if(aquifer.shouldScheduleFluidUpdate()&&!state.getFluidState().isEmpty()) chunk.markPosForPostProcessing(blockPos);
                 if(hasGrass) {
                     helperPos.setWithOffset(blockPos,Direction.DOWN);
-                    if(chunk.getBlockState(helperPos).is(Blocks.DIRT)) r.random.surfaceSystem()
-                            .topMaterial(rule,r.random,context,biomeGetter,chunk,noise.cachingSamplers(),helperPos,!state.getFluidState().isEmpty())
-                            .ifPresent(top->{
-                                chunk.setBlockState(helperPos,top);
-                                if(!top.getFluidState().isEmpty()) chunk.markPosForPostProcessing(helperPos);
-                            });
+                    if(chunk.getBlockState(helperPos).is(Blocks.DIRT)) {
+                        context.updateXZ(worldX,worldZ,0,0);
+                        context.updateY(1,1,state.getFluidState().isEmpty()?Integer.MIN_VALUE:worldY+1,worldY-1);
+                        var top=rule.tryApply(worldX,worldY-1,worldZ);
+                        if(top!=null) {
+                            chunk.setBlockState(helperPos,top);
+                            if(!top.getFluidState().isEmpty()) chunk.markPosForPostProcessing(helperPos);
+                        }
+                    }
                 }
             }
         });
@@ -3033,7 +3096,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public void set(int x,int y,int z,BlockState state) {
                 level.setBlock(pos.set(x,y,z),state,2);
                 if(state.is(Blocks.WATER)&&!state.getFluidState().isSource())
-                    level.scheduleTick(pos.immutable(),net.minecraft.world.level.material.Fluids.FLOWING_WATER,1);
+                    level.scheduleTick(pos.immutable(),net.minecraft.world.level.material.Fluids.WATER,1);
             }
         });
         RiverCaveDeltaBlocks.place(deltas,x0,z0,getMinY()+6,topY(),(x,y,z)->ownedBy(later,x,y,z),new RiverCaveDeltaBlocks.Store() {
@@ -3094,7 +3157,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public void set(int x,int y,int z,BlockState state) {
                 level.setBlock(pos.set(x,y,z),state,2);
                 if(state.is(Blocks.WATER)&&!state.getFluidState().isSource())
-                    level.scheduleTick(pos.immutable(),net.minecraft.world.level.material.Fluids.FLOWING_WATER,1);
+                    level.scheduleTick(pos.immutable(),net.minecraft.world.level.material.Fluids.WATER,1);
             }
         };
         for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++) {
@@ -3325,10 +3388,13 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         }
     }
     // TOPOLOGY: a structure may not reach past a seam or stand in ground outside the planet (PlanetSeams).
-    @Override public void createStructures(RegistryAccess access,ChunkGeneratorStructureState state,StructureManager structures,ChunkAccess chunk,
+    @Override public CompletableFuture<ChunkAccess> createStructures(HolderGetter.Provider access,ChunkGeneratorStructureState state,StructureManager structures,ChunkAccess chunk,
                                            net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager templates,
                                            net.minecraft.resources.ResourceKey<Level> level) {
-        super.createStructures(access,state,structures,chunk,templates,level);PlanetSeams.discardStructuresAcrossSeams(config,chunk);
+        return super.createStructures(access,state,structures,chunk,templates,level).thenApply(built->{
+            PlanetSeams.discardStructuresAcrossSeams(config,built);
+            return built;
+        });
     }
     @Override public void spawnOriginalMobs(WorldGenRegion region) {
         ready().delegate.spawnOriginalMobs(region);
@@ -3341,13 +3407,10 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     /** Highest buildable Y. Derive ceiling guards from this rather than writing the number in. */
     public int topY() { return WORLD_MIN_Y+WORLD_HEIGHT-1; }
     @Override public int getSeaLevel() { return config.seaLevel(); }
-    @Override public int getBaseHeight(int x,int z,Heightmap.Types type,LevelHeightAccessor accessor,RandomState random) {
-        var r=ready();return r.delegate.getBaseHeight(x,z,type,accessor,r.random);
-    }
     @Override public NoiseColumn getBaseColumn(int x,int z,LevelHeightAccessor accessor,RandomState random) {
         var r=ready();return r.delegate.getBaseColumn(x,z,accessor,r.random);
     }
-    @Override public void addDebugScreenInfo(List<String> result,RandomState random,BlockPos pos,SamplerContext context) {
-        result.add("Planet: "+model().column(pos.getX(),pos.getZ()));
+    @Override public void addDebugScreenInfo(java.util.function.BiConsumer<String,String> result,RandomState random,BlockPos pos,SamplerContext context) {
+        result.accept("Planet",model().column(pos.getX(),pos.getZ()).toString());
     }
 }

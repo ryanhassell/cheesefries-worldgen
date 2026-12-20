@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -21,7 +21,7 @@ public final class JaspiliteContent {
 
     public static final Block JASPILITE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("jaspilite"))).mapColor(MapColor.COLOR_RED)
-            .sound(SoundType.STONE).strength(1.8F,6F).requiresCorrectToolForDrops()
+            .sound(BlockSoundSets.STONE).strength(1.8F,6F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
 
     static void register() {

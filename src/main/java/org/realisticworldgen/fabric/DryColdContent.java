@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -41,30 +41,30 @@ public final class DryColdContent {
 
     /** R479. Glass: fragile (a tube a finger thick), ringing as the glass it is, and set loose by a piston. A connecting tube ({@link FulguriteBlock}). */
     public static final FulguriteBlock FULGURITE=new FulguriteBlock(props("fulgurite")
-            .mapColor(MapColor.SAND).sound(SoundType.GLASS).strength(.3F).noOcclusion().pushReaction(PushReaction.POPPED));
+            .mapColor(MapColor.SAND).sound(BlockSoundSets.GLASS).strength(.3F).noOcclusion().pushReaction(PushReaction.POPPED));
     /** R480. The country's rock under its varnish: stone's hardness, stone's tool, stone's sound. */
     public static final Block VARNISHED_ROCK=new Block(props("varnished_rock")
-            .mapColor(MapColor.TERRACOTTA_BLACK).instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE)
+            .mapColor(MapColor.TERRACOTTA_BLACK).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE)
             .strength(1.5F,6F).requiresCorrectToolForDrops());
     /** R481. Hard névé: packed snow's hardness, taken by a shovel, melting under a lamp. */
     public static final PenitenteBlock PENITENTE=new PenitenteBlock(props("penitente")
-            .mapColor(MapColor.SNOW).sound(SoundType.SNOW).strength(.4F).noOcclusion().randomTicks()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.SNOW).strength(.4F).noOcclusion().randomTicks()
             .requiresCorrectToolForDrops().pushReaction(PushReaction.POPPED));
     /** R482. Crystals a millimetre thick: no collision, gone at a touch, and ticking to melt and to grow. */
     public static final FrostFlowerBlock FROST_FLOWER=new FrostFlowerBlock(props("frost_flower")
-            .mapColor(MapColor.SNOW).sound(SoundType.POWDER_SNOW).noCollision().instabreak().noOcclusion()
+            .mapColor(MapColor.SNOW).sound(BlockSoundSets.POWDER_SNOW).noCollision().instabreak().noOcclusion()
             .randomTicks().replaceable().pushReaction(PushReaction.POPPED));
     /** R483. Sea ice grown round a falling thread of brine: brittle, ringing like glass, and set loose by a piston. */
     public static final BrinicleBlock BRINICLE=new BrinicleBlock(props("brinicle")
-            .mapColor(MapColor.ICE).sound(SoundType.GLASS).strength(.5F).noOcclusion()
+            .mapColor(MapColor.ICE).sound(BlockSoundSets.GLASS).strength(.5F).noOcclusion()
             .dynamicShape().pushReaction(PushReaction.POPPED));
     /** R484. Carbonate grown by a mat of cyanobacteria: a soft limestone. */
     public static final StromatoliteBlock STROMATOLITE=new StromatoliteBlock(props("stromatolite")
-            .mapColor(MapColor.TERRACOTTA_BROWN).instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.CALCITE)
+            .mapColor(MapColor.TERRACOTTA_BROWN).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.CALCITE)
             .strength(1.2F,5F).requiresCorrectToolForDrops());
     /** R485. A weakly cemented shell hash: softer than stone, calcite's ring. */
     public static final Block COQUINA=new Block(props("coquina")
-            .mapColor(MapColor.SAND).instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.CALCITE)
+            .mapColor(MapColor.SAND).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.CALCITE)
             .strength(1.0F,4F).requiresCorrectToolForDrops());
 
     static void register() {

@@ -26,7 +26,7 @@ public final class LeadLinedChestMenu extends ChestMenu {
         super(TYPE,id,inventory,container,3);
         for(int i=0;i<LeadLinedChestBlockEntity.SIZE;i++) {
             Slot old=slots.get(i);
-            Slot slot=new Slot(container,i,old.x,old.y) {
+            Slot slot=new Slot(container,i,old.x,old.y,old.getSection()) {
                 @Override public boolean mayPlace(ItemStack stack) {return LeadLinedChestBlockEntity.accepts(stack);}
             };
             slot.index=i;

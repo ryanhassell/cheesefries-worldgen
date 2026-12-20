@@ -29,12 +29,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class WeatherFogMixin {
     @Inject(method="setupFog",at=@At("RETURN"))
     private void realistic_worldgen$weather(Camera camera,int renderDistanceInChunks,DeltaTracker deltaTracker,
-                                            float darkenWorldAmount,ClientLevel level,
+                                            float darkenWorldAmount,ClientLevel level,boolean shouldCreateBossFog,
                                             CallbackInfoReturnable<FogData> info) {
         var fog=info.getReturnValue();
         boolean blinded=camera.entity() instanceof LivingEntity living
                 &&(living.hasEffect(MobEffects.BLINDNESS)||living.hasEffect(MobEffects.DARKNESS));
-        if(fog!=null&&!blinded) AirSky.apply(fog,camera.getFluidInCamera());
+        if(fog!=null&&!blinded) AirSky.apply(fog,camera.getFogType());
         // The voxel clouds haze toward whatever fog this frame ends with, including the vanilla fog kept under blindness.
         CloudFog.capture(fog);
     }

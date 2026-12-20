@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -31,17 +31,17 @@ public final class BirdContent {
     public static final BirdNestBlock BIRD_NEST=new BirdNestBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("bird_nest")))
             .mapColor(MapColor.WOOD).instabreak().noOcclusion().noCollision()
-            .sound(SoundType.AZALEA_LEAVES).pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.AZALEA_LEAVES).pushReaction(PushReaction.POPPED));
     /** BN-8. The burrow: a bank block carved by a kingfisher or a burrowing owl. Dirt's hardness and blast resistance and
      *  its (gravel) sound; mined, it drops the earth it was dug in. It has no item of its own. */
     public static final BirdBurrowBlock BIRD_BURROW=new BirdBurrowBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("bird_burrow")))
-            .mapColor(MapColor.DIRT).strength(.5F).sound(SoundType.GRAVEL));
+            .mapColor(MapColor.DIRT).strength(.5F).sound(BlockSoundSets.GRAVEL));
     /** BN-8. The swiftlet's saliva cup glued to a cave wall: soft, instantly broken, no collision. */
     public static final WallNestBlock WALL_NEST=new WallNestBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("wall_nest")))
             .mapColor(MapColor.TERRACOTTA_WHITE).instabreak().noOcclusion().noCollision()
-            .sound(SoundType.BONE_BLOCK).pushReaction(PushReaction.POPPED));
+            .sound(BlockSoundSets.BONE_BLOCK).pushReaction(PushReaction.POPPED));
     /** R336's egg: what a player takes out of a nest, and {@link BirdEggs#SPECIES} says whose it is. It is authored in
      *  a neutral grey so the species' own shell colour tints it; an egg with no species on it is a heron's. */
     public static final Item BIRD_EGG=new Item(new Item.Properties()

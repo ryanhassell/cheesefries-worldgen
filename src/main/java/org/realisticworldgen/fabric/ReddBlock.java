@@ -1,9 +1,9 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
@@ -122,10 +122,10 @@ public final class ReddBlock extends Block implements SimpleWaterloggedBlock {
     /** It is a bed block, so it waterlogs and is placed waterlogged: a redd out of water is not a redd. */
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
         var fluid=context.getLevel().getFluidState(context.getClickedPos());
-        return defaultBlockState().setValue(WATERLOGGED,fluid.is(Fluids.WATER));
+        return defaultBlockState().setValue(WATERLOGGED,fluid.isSourceOfType(Fluids.WATER));
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     /** Nothing floats. Mine the bed out from under a nest and the gravel it was cut in is what is left, which then
      *  falls the way any gravel does. */
@@ -155,7 +155,8 @@ public final class ReddBlock extends Block implements SimpleWaterloggedBlock {
         // reaches the next stage at all. R397: "a redd in still or muddy water does not hatch".
         if(Redds.smothered(level,pos)) {
             level.setBlock(pos,state.setValue(STAGE,Stage.SILTED),3);
-            level.playSound(null,pos,SoundEvents.MUD_PLACE,SoundSource.BLOCKS,.35F,.7F);
+            MaterialSounds.get(level,BlockSoundSets.MUD).placeSound().ifPresent(sound->
+                    level.playSound(null,pos,sound,SoundSource.BLOCKS,.35F,.7F));
             return;
         }
         if(random.nextInt(STEP_ODDS)!=0) return;
@@ -222,7 +223,8 @@ public final class ReddBlock extends Block implements SimpleWaterloggedBlock {
         level.setBlock(pos,state.setValue(STAGE,Stage.EMPTY),3);
         Redds.collapse(level,pos);
         level.levelEvent(2001,pos,Block.getId(Blocks.GRAVEL.defaultBlockState()));
-        level.playSound(null,pos,SoundEvents.GRAVEL_BREAK,SoundSource.BLOCKS,.5F,.9F);
+        MaterialSounds.get(level,BlockSoundSets.GRAVEL).breakSound().ifPresent(sound->
+                level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,.9F));
     }
 
     /** R397: "breaking one must feel like taking something". It does. The silt goes up, the pit at the head of the

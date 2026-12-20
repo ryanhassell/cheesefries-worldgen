@@ -12,14 +12,14 @@ import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
-import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.client.clouds.PackedFace;
 
@@ -29,9 +29,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The cloud renderer's pipelines, vertex format and bind group layouts (CLOUD-RENDERER.md 2.1 to 2.4), exactly as the
- * spike compiled and checked them offline ({@code rwg-harness/spike}: every shader variant through the game's
- * {@code GlslCompiler} and SPIRV-Cross, every reflected uniform named by a layout). None is registered in
+ * The cloud renderer's pipelines, vertex format and bind group layouts. None is registered in
  * {@code RenderPipelines}: {@code PipelineCache.get} compiles an unknown pipeline on first use, from
  * {@code assets/realistic_worldgen/shaders/**}, so {@link #precompile} runs them once at a quiet moment and a failure
  * returns null (the fallback signal) instead of throwing.
@@ -42,7 +40,7 @@ public final class CloudPipelines {
     private CloudPipelines() {}
 
     private static final Identifier NOISE = id("textures/environment/cloud_noise.png");
-    private static AbstractTexture noise;
+    private static TextureHandle noise;
 
     /** Resolve outside the render pass, including on the first frame after a resource reload. */
     public static void prepareNoise() {
@@ -50,7 +48,7 @@ public final class CloudPipelines {
     }
 
     public static void bindNoise(RenderPass pass) {
-        pass.setUniform("Sampler0", noise.getTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+        pass.setUniform("Sampler0", noise.textureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
     }
 
     static Identifier id(String path) {
@@ -120,43 +118,44 @@ public final class CloudPipelines {
             .withCull(true)
             .build();
 
-    /** Style B rim shell under classic transparency: blended, depth-tested, no depth write, drawn after the bodies. */
-    public static final RenderPipeline MESH_RIM = RenderPipeline.builder(MESH)
-            .withLocation(id("pipeline/cloud_mesh_rim"))
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-            .withCull(true)
-            .build();
+    /** Rims blend far to near. Only the dedicated cloud target needs their depth. Vanilla's OIT
+     * blit reads it even on pixels outside a solid body, where it would otherwise be clear depth. */
+    public static final RenderPipeline MESH_RIM = rimPipeline("pipeline/cloud_mesh_rim", false);
+    public static final RenderPipeline MESH_RIM_LAYER = rimPipeline("pipeline/cloud_mesh_rim_layer", true);
 
-    /** Style B rim shell under improved transparency (wavelet OIT): the same three stages vanilla's OIT_CLOUDS uses. */
-    public static final OitPipelineSet MESH_RIM_OIT = OitPipelineSet.builder("rwg_cloud_mesh_rim", RenderPipeline.builder()
-                    .withVertexShader(id("core/rwg_cloud_mesh"))
-                    .withFragmentShader(id("core/rwg_cloud_mesh"))
-                    .withPrimitiveTopology(PrimitiveTopology.QUADS)
-                    .withVertexBinding(0, CLOUD_FACE)
-                    .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-                    .withBindGroupLayout(BindGroupLayouts.FOG)
-                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-                    .withBindGroupLayout(CLOUD_FRAME))
-            .withDepthBoundsModifier(depthBounds -> depthBounds.withDepthStencilState(DepthStencilState.DEFAULT))
-            .build();
+    private static RenderPipeline rimPipeline(String location, boolean writeDepth) {
+        return RenderPipeline.builder(MESH)
+                .withLocation(id(location))
+                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, writeDepth))
+                .withCull(true)
+                .build();
+    }
+
+    public static RenderPipeline rim() {
+        return Minecraft.getInstance().gameRenderer.useImprovedTransparency() ? MESH_RIM_LAYER : MESH_RIM;
+    }
+
+    // The pass layout used when precompiling must match the two offscreen attachments.
+    public static final RenderPassLayout MARCH_LAYOUT =
+            RenderPassLayout.simple("rwg cloud march", GpuFormat.RGBA16_FLOAT, GpuFormat.R32_FLOAT);
 
     /** Style C march: full-screen triangle into two offscreen targets, no depth attachment. */
     public static final RenderPipeline MARCH = RenderPipeline.builder()
             .withLocation(id("pipeline/cloud_march"))
-            .withVertexShader("core/screenquad")
+            .withVertexShader("core/screentriangle")
             .withFragmentShader(id("core/rwg_cloud_march"))
             .withBindGroupLayout(CLOUD_FRAME)
             .withBindGroupLayout(CLOUD_MARCH)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-            .withColorTargetState(0, new ColorTargetState(java.util.Optional.empty(), GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALL))
-            .withColorTargetState(1, new ColorTargetState(java.util.Optional.empty(), GpuFormat.R32_FLOAT, ColorTargetState.WRITE_ALL))
+            .withColorTargetState(0, ColorTargetState.DEFAULT)
+            .withColorTargetState(1, ColorTargetState.DEFAULT)
             .build();
 
     /** Style C composite in vanilla's cloud slot: premultiplied blend, depth test and gl_FragDepth write. */
     public static final RenderPipeline COMPOSITE = RenderPipeline.builder()
             .withLocation(id("pipeline/cloud_composite"))
-            .withVertexShader("core/screenquad")
+            .withVertexShader("core/screentriangle")
             .withFragmentShader(id("core/rwg_cloud_composite"))
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
@@ -167,15 +166,13 @@ public final class CloudPipelines {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
             .build();
 
-    /** The eight pipelines (the design's seven of 2.0 and MESH_EDGE), by name, in a fixed order. */
+    /** The six pipelines, by name, in a fixed order. */
     public static Map<String, RenderPipeline> all() {
         Map<String, RenderPipeline> all = new LinkedHashMap<>();
         all.put("MESH_OPAQUE", MESH_OPAQUE);
         all.put("MESH_EDGE", MESH_EDGE);
         all.put("MESH_RIM", MESH_RIM);
-        for (OitStage stage : OitStage.values()) {
-            all.put("MESH_RIM_OIT." + stage, MESH_RIM_OIT.getPipeline(stage));
-        }
+        all.put("MESH_RIM_LAYER", MESH_RIM_LAYER);
         all.put("MARCH", MARCH);
         all.put("COMPOSITE", COMPOSITE);
         return all;
@@ -196,7 +193,8 @@ public final class CloudPipelines {
         }
         CompiledRenderPipeline compiled;
         try {
-            compiled = RenderSystem.getCompiledPipelineNullable(pipeline);
+            compiled = RenderSystem.getCompiledPipelineNullable(pipeline,
+                    (pipeline == MARCH ? MARCH_LAYOUT : RenderPassLayouts.COLOR_DEPTH).subpass(0));
         } catch (RuntimeException e) {
             compiled = null;
         }

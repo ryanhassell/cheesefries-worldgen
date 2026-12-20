@@ -1,7 +1,8 @@
 package org.realisticworldgen.fabric.wood;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.Direction;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
@@ -28,7 +29,8 @@ public final class NutItem extends Item {
         if(!sapling.canSurvive(level,at)) return super.useOn(context);
         if(!level.isClientSide()) {
             level.setBlock(at,sapling,3);
-            level.playSound(null,at,SoundEvents.ROOTED_DIRT_PLACE,SoundSource.BLOCKS,.6F,1.2F);
+            MaterialSounds.get(level,BlockSoundSets.ROOTED_DIRT).placeSound().ifPresent(sound->
+                    level.playSound(null,at,sound,SoundSource.BLOCKS,.6F,1.2F));
             level.gameEvent(context.getPlayer(),GameEvent.BLOCK_PLACE,at);
             if(context.getPlayer()==null||!context.getPlayer().getAbilities().instabuild) context.getItemInHand().shrink(1);
         }

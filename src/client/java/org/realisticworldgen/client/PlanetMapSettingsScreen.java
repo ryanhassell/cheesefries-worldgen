@@ -79,10 +79,10 @@ public final class PlanetMapSettingsScreen extends Screen {
         });
         slider.setTooltip(Tooltip.create(Component.translatable("gui.realistic_worldgen.map_settings.tooltip."+tooltip)));
     }
-    @Override public void extractBackground(GuiGraphicsExtractor g,int x,int y,float delta) {g.fill(0,0,width,height,0xff0b1924);}
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,0xff0b1924);}
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
         g.text(font,title,width/2-155,10,0xffa0e6d5,false);
-        super.extractRenderState(g,x,y,delta);
+        super.extractRenderState(g);
     }
     @Override public void onClose() {preferences.save();changed.run();minecraft.gui.setScreen(parent);}
 }

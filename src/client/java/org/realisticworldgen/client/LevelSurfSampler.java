@@ -3,7 +3,7 @@ package org.realisticworldgen.client;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.surf.SurfSampler;
@@ -42,8 +42,7 @@ final class LevelSurfSampler implements SurfSampler {
         var state=c.getBlockState(pos.set(x,y,z));
         var fluid=state.getFluidState();
         if(!fluid.is(FluidTags.WATER)) return state.isSolid()?-1:0;
-        var above=c.getBlockState(pos.set(x,y+1,z)).getFluidState();
-        return fluid.getType().isSame(above.getType())?1:fluid.getOwnHeight();
+        return fluid.getHeight(c,pos);
     }
 
     @Override public int waterTop(int x,int z) {read(x,z,true);return water;}
@@ -126,9 +125,9 @@ final class LevelSurfSampler implements SurfSampler {
      *  would have to be added to for each new one and would quietly be forgotten. */
     private int material(LevelChunk c,int y,int x,int z) {
         if(y<c.getMinY()) return ROCKY;
-        var sound=c.getBlockState(pos.set(x,y,z)).getSoundType();
-        return sound==SoundType.SAND||sound==SoundType.GRAVEL||sound==SoundType.MUD||sound==SoundType.SNOW
-                ||sound==SoundType.GRASS||sound==SoundType.ROOTED_DIRT?SANDY:ROCKY;
+        var sound=c.getBlockState(pos.set(x,y,z)).getSounds().orElse(null);
+        return sound==BlockSoundSets.SAND||sound==BlockSoundSets.GRAVEL||sound==BlockSoundSets.MUD||sound==BlockSoundSets.SNOW
+                ||sound==BlockSoundSets.GRASS||sound==BlockSoundSets.ROOTED_DIRT?SANDY:ROCKY;
     }
     private LevelChunk chunk(int cx,int cz) {
         if(cx!=chunkX||cz!=chunkZ) {chunkX=cx;chunkZ=cz;chunk=level.getChunkSource().getChunk(cx,cz,net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false);}

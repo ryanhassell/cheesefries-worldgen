@@ -82,7 +82,7 @@ public final class BulrushBlock extends VegetationBlock implements SimpleWaterlo
         for(var side:Direction.Plane.HORIZONTAL) {
             var beside=below.relative(side);
             if(!SubBiomeDecoration.sideAvailable(level,below,beside)) {unknown=true;continue;}
-            if(level.getFluidState(beside).is(Fluids.WATER)||level.getFluidState(beside.above()).is(Fluids.WATER)) return true;
+            if(level.getFluidState(beside).isSourceOfType(Fluids.WATER)||level.getFluidState(beside.above()).isSourceOfType(Fluids.WATER)) return true;
         }
         // A missing bank cannot justify a new plant or disprove an existing one's support.
         return unknown&&level.getBlockState(pos).is(this);
@@ -142,7 +142,7 @@ public final class BulrushBlock extends VegetationBlock implements SimpleWaterlo
         return super.playerWillDestroy(level,pos,state,player);
     }
     @Override protected FluidState getFluidState(BlockState state) {
-        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);
+        return state.getValue(WATERLOGGED)?Fluids.WATER.getSource():super.getFluidState(state);
     }
     /** The seed the renderer picks a model variant by, keyed on the column alone, as the XZ offset already is. The
      *  blockstate gives every part the same four variants -- the plant turned by a quarter each time, and the head in

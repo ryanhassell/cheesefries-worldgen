@@ -4,9 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -72,12 +71,10 @@ public final class StormShadowRenderer {
     }
 
     private static RenderType type(){
-        // In 26.3 BANNER_PATTERN is TRANSLUCENT with reversed-depth GREATER_THAN_OR_EQUAL and depth writes disabled.
+        // BANNER_PATTERN is TRANSLUCENT with reversed-depth GREATER_THAN_OR_EQUAL and depth writes disabled.
         // The white/transparent cloud sprite therefore masks black vertex colour and multiplies its bounded alpha;
         // terrain still occludes the overlay and the overlay cannot occlude later geometry by writing depth.
-        if(type==null)type=RenderType.create("realistic_worldgen_storm_shadow",RenderSetup.builder(RenderPipelines.BANNER_PATTERN)
-                .withTexture("Sampler0",Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/storm_cloud.png"))
-                .useLightmap().sortOnUpload().createRenderSetup());
+        if(type==null)type=RenderTypes.bannerPattern(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/storm_cloud.png"));
         return type;
     }
 

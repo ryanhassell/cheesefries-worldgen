@@ -73,7 +73,7 @@ final class StructureReach {
                 (structure,x,z)->structures.getStartForStructure(structure,level.getChunk(x,z,ChunkStatus.STRUCTURE_STARTS)),
                 new Sink<StructureStart>() {
                     @Override public void start(StructureStart start) {
-                        if(!start.isValid()) return;
+                        if(start.getPieces().isEmpty()) return;
                         if(pieces) for(var piece:start.getPieces()) boxes.add(piece.getBoundingBox());
                         else boxes.add(start.getBoundingBox());
                     }

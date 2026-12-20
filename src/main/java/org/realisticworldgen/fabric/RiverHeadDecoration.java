@@ -127,7 +127,7 @@ public final class RiverHeadDecoration {
     }
 
     // ---- block predicates ---------------------------------------------------------------------------------------------
-    static boolean water(BlockState s) {return s.getFluidState().is(Fluids.WATER);}
+    static boolean water(BlockState s) {return s.getFluidState().isSourceOfType(Fluids.WATER);}
     static boolean free(BlockState s) {return s.isAir()||(s.canBeReplaced()&&s.getFluidState().isEmpty());}
     static boolean solid(BlockState s) {
         return !s.isAir()&&s.getFluidState().isEmpty()&&s.isSolid()&&!s.is(Blocks.SNOW)&&!s.is(BlockTags.LEAVES)&&!s.is(BlockTags.LOGS);

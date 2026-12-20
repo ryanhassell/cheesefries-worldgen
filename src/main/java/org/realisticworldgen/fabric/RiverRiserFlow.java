@@ -37,7 +37,7 @@ public final class RiverRiserFlow {
     static FluidState retainFlow(BlockState state,FluidState vanilla,int profile) {
         if((!state.isAir()&&!state.is(Blocks.WATER))||!vanilla.isSourceOfType(Fluids.WATER))return vanilla;
         if(profile<0)return vanilla;
-        return profile==8?Fluids.FLOWING_WATER.getFlowing(8,true):Fluids.FLOWING_WATER.getFlowing(7,false);
+        return Fluids.WATER.getFlowing(profile==8?8:7);
     }
 
     /** LiquidBlock.LEVEL (1 at the lip, 8 in the falling sheet), or -1 where vanilla source conversion is untouched. */

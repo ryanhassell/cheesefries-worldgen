@@ -14,7 +14,7 @@ import net.minecraft.util.ColorRGBA;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ColoredFallingBlock;
 import net.minecraft.world.level.block.TallFlowerBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -26,25 +26,25 @@ public final class VolcanoContent {
 
     /** The glassy ropy surface of a fresh pahoehoe flow: smooth basalt on every side but the top, which carries a rope band. */
     public static final Block PAHOEHOE_BASALT=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("pahoehoe_basalt")))
-            .mapColor(MapColor.COLOR_BLACK).sound(SoundType.BASALT).strength(1.25F,4.2F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.BASALT).strength(1.25F,4.2F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
     /** Volcanic ash on the ground, one to eight layers. */
     public static final AshLayerBlock ASH_LAYER=new AshLayerBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("ash_layer")))
-            .mapColor(MapColor.COLOR_GRAY).sound(SoundType.SAND).strength(.2F).replaceable().forceSolidOff()
+            .mapColor(MapColor.COLOR_GRAY).sound(BlockSoundSets.SAND).strength(.2F).replaceable().forceSolidOff()
             .isViewBlocking((state,level,pos,box)->state.getValue(AshLayerBlock.LAYERS)>=AshLayerBlock.MAX_LAYERS)
             .pushReaction(PushReaction.POPPED));
     /** Weathered, iron-stained volcanic rock. */
     public static final Block OXIDE_ROCK=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("oxide_rock")))
-            .mapColor(MapColor.TERRACOTTA_ORANGE).sound(SoundType.STONE).strength(1.2F,3F).requiresCorrectToolForDrops()
+            .mapColor(MapColor.TERRACOTTA_ORANGE).sound(BlockSoundSets.STONE).strength(1.2F,3F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
     /** VO-16c. Cinder: the dark loose lapilli of cones, rims and summits, a gravel that falls (the r2 FINAL tile, derived from
      *  vanilla gravel). Its dust colour is the tile's mean, 0x3B2D2B. It drops itself; there is no red in it. */
     public static final ColoredFallingBlock CINDER=new ColoredFallingBlock(new ColorRGBA(0xFF3B2D2B),
             BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("cinder"))).mapColor(MapColor.COLOR_BLACK)
-                    .sound(SoundType.GRAVEL).strength(.6F).instrument(NoteBlockInstrument.SNARE));
+                    .sound(BlockSoundSets.GRAVEL).strength(.6F).instrument(NoteBlockInstrument.SNARE));
     /** VO-16c. Fireweed: a two-tall pink flower of burnt and ashed ground, a vanilla {@link TallFlowerBlock} like the lilac. */
     public static final TallFlowerBlock FIREWEED=new TallFlowerBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("fireweed")))
-            .mapColor(MapColor.PLANT).noCollision().instabreak().sound(SoundType.GRASS).offsetType(BlockBehaviour.OffsetType.XZ)
+            .mapColor(MapColor.PLANT).noCollision().instabreak().sound(BlockSoundSets.GRASS).offsetType(BlockBehaviour.OffsetType.XZ)
             .ignitedByLava().pushReaction(PushReaction.POPPED));
     /** The volcano biomes, for what has to know one from its biome rather than from the model: the client's steam. */
     public static final ResourceKey<Biome> VOLCANO_BIOME=ResourceKey.create(Registries.BIOME,id("volcano"));

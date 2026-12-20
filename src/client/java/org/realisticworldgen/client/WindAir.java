@@ -1,6 +1,9 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import org.realisticworldgen.fabric.MaterialSounds;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
@@ -199,7 +202,7 @@ final class WindAir implements AirEffect {
             int leafY=WindCanopyShelter.leafY(s.player.getBlockY()+1,canopy,y->{var state=s.level.getBlockState(pos.set(px,y,pz));
                 if(state.is(BlockTags.LEAVES))return WindCanopyShelter.Layer.LEAVES;
                 return org.realisticworldgen.fabric.WorldgenContent.blocksMotion(state)?WindCanopyShelter.Layer.BLOCKER:WindCanopyShelter.Layer.OPEN;});
-            if(leafY!=WindCanopyShelter.NO_LEAVES){var state=s.level.getBlockState(pos.set(px,leafY,pz));leafShelter=true;canopies.add(new Canopy(px+.5,leafY+.7,pz+.5,state.getSoundType().getStepSound()));}
+            if(leafY!=WindCanopyShelter.NO_LEAVES){var state=s.level.getBlockState(pos.set(px,leafY,pz));leafShelter=true;state.getSounds(s.level).stepSound().ifPresent(sound->canopies.add(new Canopy(px+.5,leafY+.7,pz+.5,sound.value())));}
         }
         for(int i=0;i<PROBES;i++) {
             int x=px+random.nextInt(2*RADIUS+1)-RADIUS,z=pz+random.nextInt(2*RADIUS+1)-RADIUS;
@@ -207,7 +210,7 @@ final class WindAir implements AirEffect {
             int canopy=org.realisticworldgen.fabric.Heights.top(s.level,Heightmap.Types.MOTION_BLOCKING,x,z);
             var canopyState=s.level.getBlockState(pos.set(x,canopy,z));
             if(rawCue>0&&canopyState.is(BlockTags.LEAVES))
-                canopies.add(new Canopy(x+.5,canopy+.7,z+.5,canopyState.getSoundType().getStepSound()));
+                canopyState.getSounds(s.level).stepSound().ifPresent(sound->canopies.add(new Canopy(x+.5,canopy+.7,z+.5,sound.value())));
             if(particles.stream<=0) continue;
             int top=s.top(x,z);                                  // R399: past the canopy
             var state=s.level.getBlockState(pos.set(x,top,z));
@@ -273,8 +276,9 @@ final class WindAir implements AirEffect {
     private Burst rustleAt(Air.State s,Canopy canopy,double audible,long at) {
         var sound=canopy.sound;
         float pitch=.82F+s.random.nextFloat()*.20F;
-        if(sound.equals(net.minecraft.sounds.SoundEvents.GRASS_STEP)) {
-            sound=grassTurn?net.minecraft.sounds.SoundEvents.AZALEA_LEAVES_STEP:net.minecraft.sounds.SoundEvents.GRASS_STEP;
+        if(sound.equals(MaterialSounds.get(s.level,BlockSoundSets.GRASS).stepSound().map(Holder::value).orElse(null))) {
+            if(grassTurn) sound=MaterialSounds.get(s.level,BlockSoundSets.AZALEA_LEAVES).stepSound()
+                    .map(Holder::value).orElse(sound);
             grassTurn=!grassTurn;
             pitch=.6F+s.random.nextFloat()*.25F;
         }

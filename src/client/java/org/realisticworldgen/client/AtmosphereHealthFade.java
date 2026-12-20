@@ -4,6 +4,7 @@ import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
+import org.realisticworldgen.planet.atmosphere.WindowCodec;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +22,7 @@ import java.util.List;
  * generation, a debugger) does not stop the local count: counting raw client ticks would fade the sky of a server that is
  * merely slow. A tick on which the level time moved by exactly one is therefore local and uncredited; a tick on which it
  * moved by anything else is a server sync and credits the server's own elapsed time since the last sync (a stalled server
- * resuming credits the few ticks it really ran, not the thousands the client counted). Any atmosphere packet is proof that
+ * resuming credits the few ticks it really ran, not the thousands the client counted). An accepted atmosphere packet is proof that
  * the server is alive and clears the silence.
  *
  * <p>One factor, applied once: {@link AtmosphereView} multiplies every output it publishes by {@link #factor}; consumers
@@ -50,6 +51,20 @@ final class AtmosphereHealthFade {
         silentTicks = 0;
         unhealthy = false;
         recoverFrom = 1;
+    }
+
+    void acceptWindow(AtmosphereTimeline timeline, long game, WindowCodec.Window packet) {
+        long generation = timeline.generation();
+        if (!timeline.tryOfferWindow(game, packet)) return;
+        if (timeline.generation() != generation) reset();
+        onWindow(game);
+    }
+
+    void acceptPoint(AtmosphereTimeline timeline, long game, WindowCodec.Point packet) {
+        long generation = timeline.generation();
+        if (!timeline.tryOfferPoint(game, packet)) return;
+        if (timeline.generation() != generation) reset();
+        onPoint(game, packet.health(), packet.staleTicks());
     }
 
     /** A window packet (carries no health): proof that the server is alive. */

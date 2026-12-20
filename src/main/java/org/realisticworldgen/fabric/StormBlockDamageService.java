@@ -28,7 +28,6 @@ import org.realisticworldgen.planet.StormColumnWalk.Kind;
 import org.realisticworldgen.planet.StormDamageEngine;
 import org.realisticworldgen.planet.StormDamagePolicy;
 import org.realisticworldgen.planet.StormDamagePolicy.BreakClass;
-import org.realisticworldgen.planet.atmosphere.AtmosMotion;
 import org.realisticworldgen.planet.atmosphere.VortexRec;
 import org.realisticworldgen.planet.atmosphere.VortexView;
 
@@ -156,7 +155,6 @@ public final class StormBlockDamageService {
         Map<Long, Funnel> out = new LinkedHashMap<>();
         double wrap = wrapSide(level);
         long seed = level.getSeed();
-        double real = 1.0 / AtmosMotion.scale();
         for (ServerPlayer p : level.players()) {
             if (!p.isAlive() || p.isRemoved()) continue;
             for (VortexView v : storms.vortices(p.getX(), p.getZ())) {
@@ -168,7 +166,8 @@ public final class StormBlockDamageService {
                 double dx = VortexEntityEffects.delta(v.cx, p.getX(), wrap), dz = VortexEntityEffects.delta(v.cz, p.getZ(), wrap);
                 if (Math.hypot(dx, dz) > StormDamagePolicy.PLAYER_RANGE + reach) continue;
                 double cx = p.getX() + dx, cz = p.getZ() + dz;
-                double tx = v.vx * real, tz = v.vz * real;
+                // Core recovers physical wind from the motion scale of each contributing frame.
+                double tx = v.carryX, tz = v.carryZ;
                 double[] base = baseWind(level, storms, cx, cz, tx * v.presence, tz * v.presence);
                 out.put(v.id, new Funnel(new StormDamageEngine.Shot(v.id, cx, cz, vPeak, v.radius, v.sense, v.presence, tx, tz,
                         base[0], base[1], seed, StormDamagePolicy.DEFAULT_KEEPER), v.id));

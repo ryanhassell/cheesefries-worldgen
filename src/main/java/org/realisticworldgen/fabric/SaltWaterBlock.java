@@ -51,7 +51,7 @@ public final class SaltWaterBlock extends Block implements BucketPickup {
     static final double LIFT=.012,LIFT_MAX=.045;
 
     public SaltWaterBlock(Properties properties) {super(properties);}
-    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource(false);}
+    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource();}
     /** Nothing to aim at or bump into: salt water is targeted and swum through as water is. */
     @Override protected VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context) {return Shapes.empty();}
     /** The faces between two blocks of salt water are not drawn, and neither is the one under the halocline: the layer

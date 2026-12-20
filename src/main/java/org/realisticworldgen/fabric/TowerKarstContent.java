@@ -11,7 +11,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -38,7 +38,7 @@ public final class TowerKarstContent {
     /** The mod's own limestone under its film of algae and lichen: the band at the waterline and the roof of the undercut. */
     public static final Block BLACKENED_LIMESTONE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("blackened_limestone"))).mapColor(MapColor.COLOR_BLACK)
-            .instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE).strength(1.2F,6).requiresCorrectToolForDrops());
+            .instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE).strength(1.2F,6).requiresCorrectToolForDrops());
 
     /** The two biomes, for what has to know one from its biome rather than from the model. */
     public static final ResourceKey<Biome> TOWER_KARST_BIOME=ResourceKey.create(Registries.BIOME,id("tower_karst"));

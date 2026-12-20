@@ -61,7 +61,7 @@ public final class BrineBlock extends Block implements BucketPickup {
     static final float DAMAGE=2;
 
     public BrineBlock(Properties properties) {super(properties);}
-    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource(false);}
+    @Override protected FluidState getFluidState(BlockState state) {return Fluids.WATER.getSource();}
     /** Nothing to aim at or bump into: brine is targeted and walked through as water is. */
     @Override protected VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context) {return Shapes.empty();}
     /** The faces between two brine blocks are not drawn, so a pool is one body with a surface and a shore. */

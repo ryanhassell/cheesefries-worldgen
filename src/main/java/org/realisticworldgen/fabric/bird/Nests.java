@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric.bird;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
@@ -339,7 +341,8 @@ public final class Nests {
             if(held.woven()) return;
             if(next==held) return;
             level.setBlock(at,state.setValue(TreeHollowBlock.HELD,next),3);
-            level.playSound(null,at,net.minecraft.sounds.SoundEvents.WOOD_BREAK,net.minecraft.sounds.SoundSource.BLOCKS,.5F,1.5F);
+            MaterialSounds.get(level,BlockSoundSets.WOOD).breakSound().ifPresent(sound->
+                    level.playSound(null,at,sound,net.minecraft.sounds.SoundSource.BLOCKS,.5F,1.5F));
             var foot=org.realisticworldgen.fabric.wood.LitterBlock.foot(level,at.relative(state.getValue(TreeHollowBlock.FACING)));
             if(foot!=null) org.realisticworldgen.fabric.WoodChipsBlock.lay(level,foot);
             return;

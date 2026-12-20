@@ -48,12 +48,12 @@ final class DecoDecoration {
     /** The pass for one chunk, called from {@code PlanetChunkGenerator.applyBiomeDecoration} after {@code DryColdDecoration.place}. */
     static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
         var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
-                .filter(StructureStart::isValid).map(StructureStart::getBoundingBox).toList();
+                .filter(start -> !start.getPieces().isEmpty()).map(StructureStart::getBoundingBox).toList();
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         var ground=groundOf(level,chunk,boxes);
         var site=new DecoSite.OfPlanet(model,minX,minZ,(x,z)->{
             int y=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x,z);
-            return chunk.getNoiseBiome(x>>2,y>>2,z>>2).unwrapKey().orElse(null);
+            return chunk.getBiome(x,y,z).unwrapKey().orElse(null);
         });
         run(ground,site,minX,minZ);
     }
@@ -101,7 +101,7 @@ final class DecoDecoration {
     /** Whether the block can take water into itself (a waterloggable block that is not the dry moss, which refuses it). */
     static boolean holdsWater(BlockState state) {
         return state.getBlock() instanceof SimpleWaterloggedBlock sw
-                &&sw.canPlaceLiquid(null,EmptyBlockGetter.INSTANCE,BlockPos.ZERO,state,Fluids.WATER);
+                &&sw.canPlaceLiquid(null,EmptyBlockGetter.INSTANCE,BlockPos.ZERO,state,Fluids.WATER.getSource());
     }
 
     /** Whether the cell may be the foot of a decoration: inside the chunk, not boxed, of the ground the placer accepts, and not snow or ice. */

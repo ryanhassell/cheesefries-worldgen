@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -22,12 +22,12 @@ public final class SurfaceSixContent {
     /** The moor shrub: green, flowering or old by {@link HeatherBlock#STAGE}. */
     public static final HeatherBlock HEATHER=new HeatherBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("heather"))).mapColor(MapColor.COLOR_PURPLE)
-            .noCollision().instabreak().sound(SoundType.SWEET_BERRY_BUSH).noOcclusion().ignitedByLava()
+            .noCollision().instabreak().sound(BlockSoundSets.SWEET_BERRY_BUSH).noOcclusion().ignitedByLava()
             .offsetType(BlockBehaviour.OffsetType.XZ).pushReaction(PushReaction.POPPED));
     /** Vanilla's dry tall grass leaning downwind: one of eight headings by {@link WindCombedGrassBlock#HEADING}. */
     public static final WindCombedGrassBlock WIND_COMBED_GRASS=new WindCombedGrassBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("wind_combed_grass"))).mapColor(MapColor.COLOR_YELLOW)
-            .noCollision().instabreak().sound(SoundType.GRASS).noOcclusion().ignitedByLava()
+            .noCollision().instabreak().sound(BlockSoundSets.GRASS).noOcclusion().ignitedByLava()
             .offsetType(BlockBehaviour.OffsetType.XZ).pushReaction(PushReaction.POPPED));
 
     static void register() {

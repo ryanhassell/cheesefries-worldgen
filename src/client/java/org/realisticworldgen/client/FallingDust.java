@@ -166,7 +166,8 @@ final class FallingDust implements AirEffect {
             slide.life=snow?SNOW_LIFE:ROCK_LIFE;
             slides.add(slide);
             // The material's own voice and nothing new: a sheet letting go, the way a footfall's slide says it.
-            s.level.playLocalSound(slide.x,slide.y,slide.z,ground.getSoundType().getFallSound(),SoundSource.BLOCKS,
+            var fall=ground.getSounds(s.level).fallSound();
+            if(fall.isPresent()) s.level.playLocalSound(slide.x,slide.y,slide.z,fall.get().value(),SoundSource.BLOCKS,
                     snow?.9F:.45F,snow?.55F:.75F,false);
             return;
         }

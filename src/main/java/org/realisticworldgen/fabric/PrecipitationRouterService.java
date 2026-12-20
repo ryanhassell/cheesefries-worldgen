@@ -1,6 +1,6 @@
 package org.realisticworldgen.fabric;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
 import com.mojang.serialization.Codec;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -281,7 +281,7 @@ public final class PrecipitationRouterService {
 
     /** The game rule as 26.3 builds one: a boolean in the miscellaneous category, default true. Not yet registered. */
     static GameRule<Boolean> createFlashFloodRule() {
-        return new GameRule<>(GameRuleCategory.MISC, GameRuleType.BOOL, BoolArgumentType.bool(),
+        return new GameRule<>(GameRuleCategory.MISC, GameRuleType.BOOL, BooleanArgument.INSTANCE,
                 GameRuleTypeVisitor::visitBoolean, Codec.BOOL, value -> value ? 1 : 0, Boolean.TRUE, FeatureFlagSet.of());
     }
 

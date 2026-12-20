@@ -1,8 +1,8 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
@@ -20,6 +20,7 @@ public final class TermiteCombBlock extends Block {
 
     @Override protected void randomTick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random) {
         if(TermiteLife.comb(TermiteScarBlock.grid(level),pos.getX(),pos.getY(),pos.getZ(),random)==TermiteLife.Outcome.SEALED)
-            level.playSound(null,pos,SoundEvents.PACKED_MUD_PLACE,SoundSource.BLOCKS,.3F,1.2F);
+            MaterialSounds.get(level,BlockSoundSets.PACKED_MUD).placeSound().ifPresent(sound->
+                    level.playSound(null,pos,sound,SoundSource.BLOCKS,.3F,1.2F));
     }
 }

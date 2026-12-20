@@ -3,11 +3,10 @@ package org.realisticworldgen.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -53,8 +52,7 @@ public final class SurfRenderer {
     private static RenderType type;
 
     static RenderType type() {
-        if(type==null) type=RenderType.create("realistic_worldgen_surf",RenderSetup.builder(RenderPipelines.BANNER_PATTERN)
-                .withTexture("Sampler0",FOAM).useLightmap().sortOnUpload().createRenderSetup());
+        if(type==null) type=RenderTypes.bannerPattern(FOAM);
         return type;
     }
 

@@ -1,10 +1,11 @@
 package org.realisticworldgen.fabric;
 
-import com.mojang.brigadier.arguments.DoubleArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.network.chat.Component;
 import org.realisticworldgen.planet.MagmaReservoir;
 import org.realisticworldgen.planet.VolcanicGas;
@@ -45,12 +46,12 @@ public final class VolcanoCommand {
                 .executes(c -> nearest(c.getSource(), false))
                 .then(Commands.literal("active").executes(c -> nearest(c.getSource(), true)))
                 .then(Commands.literal("gas").executes(c -> nearestGas(c.getSource()))));
-        var set = Commands.literal("set").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+        var set = Commands.literal("set").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS));
         for(State s : State.values()) {
             set.then(Commands.literal(s.name().toLowerCase(Locale.ROOT))
                     .executes(c -> set(c.getSource(), s, DEFAULT_DAYS))
-                    .then(Commands.argument("days", DoubleArgumentType.doubleArg(.01, 60))
-                            .executes(c -> set(c.getSource(), s, DoubleArgumentType.getDouble(c, "days")))));
+                    .then(Commands.argument("days", DoubleArgument.doubleArg(.01, 60))
+                            .executes(c -> set(c.getSource(), s, DoubleArgument.getDouble(c, "days")))));
         }
         set.then(Commands.literal("clear").executes(c -> clear(c.getSource())));
         root.then(set);

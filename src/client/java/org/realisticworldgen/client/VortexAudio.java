@@ -1,7 +1,8 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.sounds.SoundEvents;
+import org.realisticworldgen.fabric.MaterialSounds;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.sounds.SoundSource;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.planet.atmosphere.VortexView;
@@ -49,8 +50,10 @@ final class VortexAudio implements AirEffect {
         if(mix.debris>0&&s.time>=nextDebris) {
             nextDebris=s.time+10+s.random.nextInt(21);
             double a=s.random.nextDouble()*2*Math.PI;
-            var sound=s.random.nextBoolean()?SoundEvents.WOOD_BREAK:SoundEvents.GRAVEL_BREAK;
-            s.level.playLocalSound(s.x+4*Math.cos(a),s.y,s.z+4*Math.sin(a),sound,SoundSource.WEATHER,
+            var key=s.random.nextBoolean()?BlockSoundSets.WOOD:BlockSoundSets.GRAVEL;
+            var sound=MaterialSounds.get(s.level,key).breakSound();
+            if(sound.isEmpty())return;
+            s.level.playLocalSound(s.x+4*Math.cos(a),s.y,s.z+4*Math.sin(a),sound.get().value(),SoundSource.WEATHER,
                     (float)(.22*mix.debris),.83F+.28F*s.random.nextFloat(),false);
         }
     }

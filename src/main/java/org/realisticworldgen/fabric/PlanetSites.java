@@ -51,7 +51,9 @@ public final class PlanetSites {
         }
         boolean expired() {return System.nanoTime()>deadline;}
         boolean matches(int bx,int by,int bz) {
-            return !expired()&&(claim==null||claim.at(bx>>2,by>>2,bz>>2));
+            // Reject before selecting one landing for this feature. Otherwise rank can discard its only
+            // result even when a second landing in the same feature lies inside the requested radius.
+            return !expired()&&distance(bx+.5,bz+.5)<=radius&&(claim==null||claim.at(bx>>2,by>>2,bz>>2));
         }
         /** The planet's copy of a point nearest the origin: a wrapped planet repeats, and the answer is the nearest repeat. */
         double[] image(double px,double pz) {
@@ -97,6 +99,9 @@ public final class PlanetSites {
     static final double VOLCANO_REACH=3000;
     /** How far round a dune cell's centre a crest is looked for, in blocks: a few dune spacings. */
     static final double DUNE_REACH=DesertDunes.SPACING_LINEAR*2;
+    /** Block radius about the pan's central quart. Allow for rounding to that quart when ranking fields. */
+    private static final int SALAR_RADIUS=400;
+    private static final int BANK_RADIUS=8;
     /** The dune field a cell must carry for {@code /planet locate dunes} to consider it. LOW, and the probe does the
      *  real work: a cell only has to be dune country at all, and {@link #duneSite} then refuses it unless the sampler
      *  actually laid {@code DesertDunes.BIOME_SAND} of sand somewhere near its middle. At .35 the world smoke's SMALL
@@ -218,7 +223,7 @@ public final class PlanetSites {
                         "none of its washes runs over flat ground","none of its flat washes lies in unfolded beds",
                         "no cell of that ground reached the bar a canyon head has to clear"))));
         register(new Kind("salar","salar","realistic_worldgen:salar",Ground.SURFACE,
-                checkedSites(m->m.salars().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::salarSite,404,
+                checkedSites(m->m.salars().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::salarSite,SALAR_RADIUS+4,
                 m->funnel(m.salars().census(),m.salars().fields().size(),new int[]{1,2,3,4,5,6},
                         "it has no dry evaporite floor above the sea","its evaporite cells form no connected basin",
                         "none of its basins is big enough to be a salar rather than a salt flat",
@@ -1001,22 +1006,28 @@ public final class PlanetSites {
     private static List<Site> salarSite(Query q,Salars.Field f) {
         var m=q.model();
         var pans=m.salars();
-        int cx=(int)f.x(),cz=(int)f.z();
-        for(int r=0;r<=400;r+=8) for(int a=0;a<Math.max(1,r/8*6);a++) {
-            double angle=a*2*Math.PI/Math.max(1,r/8*6);
-            if(q.expired()) return List.of();
-            int bx=centre((int)Math.floor(cx+r*Math.cos(angle))),bz=centre((int)Math.floor(cz+r*Math.sin(angle)));
-            var s=m.column(bx,bz);
-            int top=s.top(m.config.seaLevel());
-            if(Double.isFinite(s.water())||!pans.claims(bx,top,bz)) continue;
-            var p=m.grid.facePoint(bx,bz);
-            if((float)pans.datum(p.face(),p.u(),p.v())!=(float)f.datum()) continue;
-            // A raised seam and a seasonal sheet both add one block on top of the crust.
-            int y=top+(pans.cover(bx,bz,s.height())==Salars.Cover.RIDGE||pans.wet(bx,bz)?2:1);
-            if(!pans.claims(bx,centre(y),bz)||!q.matches(bx,y,bz)) continue;
-            return List.of(new Site(bx,y,bz,String.format(Locale.ROOT,
-                    "%.2f km2 of crust at one level, %.0f m over the sea, rimmed %.0f m above its floor, %s",
-                    f.area(),f.datum()-m.config.seaLevel(),f.rim(),pans.wet(bx,bz)?"under its film of water":"dry and cracked")));
+        int cx=centre((int)Math.floor(f.x())),cz=centre((int)Math.floor(f.z()));
+        // Visit each quart once in square rings. On MEDIUM 847 a narrow strip of crust survives
+        // beside a soda lake between the old eight-block spokes. Skip off-pan cells before sampling terrain.
+        for(int r=0;r<=SALAR_RADIUS;r+=4) for(int dx=-r;dx<=r;dx+=4) {
+            int stride=Math.abs(dx)==r?4:2*r; // Entire west/east edge, otherwise just north and south.
+            for(int dz=-r;dz<=r;dz+=stride) {
+                if(q.expired()) return List.of();
+                if(dx*dx+dz*dz>SALAR_RADIUS*SALAR_RADIUS) continue;
+                int bx=cx+dx,bz=cz+dz;
+                if(q.distance(bx+.5,bz+.5)>q.radius()) continue;
+                var p=m.grid.facePoint(bx,bz);
+                if((float)pans.datum(p.face(),p.u(),p.v())!=(float)f.datum()||pans.cover(bx,bz,f.datum())==null) continue;
+                var s=m.column(bx,bz);
+                int top=s.top(m.config.seaLevel());
+                if(Double.isFinite(s.water())||!pans.claims(bx,top,bz)) continue;
+                // A raised seam and a seasonal sheet both add one block on top of the crust.
+                int y=top+(pans.cover(bx,bz,s.height())==Salars.Cover.RIDGE||pans.wet(bx,bz)?2:1);
+                if(!pans.claims(bx,centre(y),bz)||!q.matches(bx,y,bz)) continue;
+                return List.of(new Site(bx,y,bz,String.format(Locale.ROOT,
+                        "%.2f km2 of crust at one level, %.0f m over the sea, rimmed %.0f m above its floor, %s",
+                        f.area(),f.datum()-m.config.seaLevel(),f.rim(),pans.wet(bx,bz)?"under its film of water":"dry and cracked")));
+            }
         }
         return List.of();
     }
@@ -1648,32 +1659,65 @@ public final class PlanetSites {
     }
     private static List<Site> caveRiverProbe(Query q,int cell,boolean glow) {
         var m=q.model();
-        var caves=m.caveRivers();double[] at=cellCentre(m,cell);int sea=m.config.seaLevel();
+        var caves=m.caveRivers();double[] at=cellCentre(m,cell);
         var out=new ArrayList<Site>();
         for(var r:caves.tileRivers(at[0],at[1])) {
             int n=r.vertices(),step=Math.max(1,n/16);
-            // From the middle of the course outward, where the passage is furthest from daylight.
-            for(int k=0;k<=n/2;k+=step) {
-                Site found=null;
-                for(int i:new int[]{n/2+k,n/2-k}) {
-                    if(i<0||i>=n||found!=null) continue;
+            // Start in the middle of the course, furthest from daylight. Only try raised banks
+            // after the waterline has failed along the whole course.
+            Site found=null;
+            for(int pass=0;pass<=(glow?1:0)&&found==null;pass++) {
+                for(int k=0;k<=n/2&&found==null;k+=step) for(int side=1;side>=-1;side-=2) {
+                    if(q.expired()) return out;
+                    int i=n/2+k*side;
+                    if(i>=n||(side<0&&k==0)) continue;
                     double[] w=caves.world(r.face(),r.x(i),r.z(i));
                     int x=(int)Math.floor(w[0]),z=(int)Math.floor(w[1]);
-                    var column=caves.column(x,z);
-                    if(column==null) continue;
-                    int y=r.level(i)+1;
-                    if(column.at(y)!=CaveRivers.Block.AIR||column.at(y+1)!=CaveRivers.Block.AIR) continue;
-                    if(glow) {
-                        var s=m.column(x,z);
-                        if(!column.passage(y,y+2)||!GlowCaves.climate(s.height(),s.temperature(),s.moisture(),sea)) continue;
-                    } else if(!column.river(y,y)) continue;
-                    if(!q.matches(x,y,z)) continue;
-                    found=new Site(x,y,z,String.format(Locale.ROOT,"%.0f m cave river, water at Y %d",r.length(),r.level(i)));
+                    double reach=pass==0?0:BANK_RADIUS*Math.sqrt(2);
+                    if(q.distance(x+.5,z+.5)>q.radius()+reach) continue;
+                    if(pass==0) {
+                        var column=caves.column(x,z);
+                        if(column==null||column.river.id()!=r.id()) continue;
+                        found=caveLanding(q,column,x,r.level(i)+1,z,glow);
+                    } else found=glowBank(q,r,x,z);
+                    if(found!=null) break;
                 }
-                if(found!=null) {out.add(found);break;}
             }
+            if(found!=null) out.add(found);
         }
         return out;
+    }
+
+    /** The river biome often owns the waterline. A sloping bank can reach the glow quart
+     *  above it while still providing a floor. Stay within two quart widths of the sampled vertex. */
+    private static Site glowBank(Query q,CaveRivers.River river,int x,int z) {
+        var caves=q.model().caveRivers();
+        for(int dx=-BANK_RADIUS;dx<=BANK_RADIUS;dx++) for(int dz=-BANK_RADIUS;dz<=BANK_RADIUS;dz++) {
+            if(q.expired()) return null;
+            int bx=x+dx,bz=z+dz;
+            var column=caves.column(bx,bz);
+            if(column==null||column.floor<=column.level||column.river.id()!=river.id()) continue;
+            var site=caveLanding(q,column,bx,column.floor+1,bz,true);
+            if(site!=null) return site;
+        }
+        return null;
+    }
+
+    private static Site caveLanding(Query q,CaveRivers.Column column,int x,int y,int z,boolean glow) {
+        var m=q.model();
+        if(column.at(y)!=CaveRivers.Block.AIR||column.at(y+1)!=CaveRivers.Block.AIR) return null;
+        // WALL leaves existing air untouched in PlanetChunkGenerator. Require a real floor or water surface.
+        switch(column.at(y-1)) {
+            case WATER,SEAL,GRAVEL,CLAY,RIM -> {}
+            default -> {return null;}
+        }
+        if(glow) {
+            if(!column.passage(y,y+2)) return null;
+            var s=m.column(x,z);
+            if(!GlowCaves.climate(s.height(),s.temperature(),s.moisture(),m.config.seaLevel())) return null;
+        } else if(!column.river(y,y)) return null;
+        if(!q.matches(x,y,z)) return null;
+        return new Site(x,y,z,String.format(Locale.ROOT,"%.0f m cave river, water at Y %d",column.river.length(),column.level));
     }
 
     static List<Site> riverCavernProbe(PlanetModel m,int cell,RiverCaveHabitats.Type habitat) {

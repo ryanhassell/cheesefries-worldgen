@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.realisticworldgen.planet.CaveRivers;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.Salars;
@@ -77,6 +78,50 @@ class LocatorClaimTests {
         assertEquals(sea + 1, s.y());
         assertTrue(model.brinePools().column(s.x(), s.z()).brine);
         assertTrue(find("brine_pools", (x, y, z) -> false).hits().isEmpty());
+    }
+
+    @Test void narrowSalarStripBetweenSpokesIsVisitedOnce() {
+        // Actual dry crust samples on SMALL 99. Natron normally wins all thirteen. Mask every
+        // quart except one to exercise overlap resolution without changing that precedence.
+        var seen = new java.util.HashSet<Long>();
+        var masked = find("salar", (x, y, z) -> {
+            assertTrue(seen.add(((long)x << 32) ^ (z & 0xffffffffL)));
+            return false;
+        });
+        assertTrue(masked.sampledMiss());
+        assertEquals(13, seen.size());
+        var hits = find("salar", (x, y, z) -> x * 4 + 2 == -4838 && z * 4 + 2 == -214).hits();
+        assertEquals(1, hits.size());
+        var site = hits.getFirst().site();
+        assertEquals(-4838, site.x());
+        assertEquals(-214, site.z());
+    }
+
+    @Test void nearCanUseThePoolEdgeWhenItsDeepestColumnIsBeyondTheRadius() {
+        // The normal waypoint is (-871,-2921). A confirmed pool column lies on this radius.
+        var query = new PlanetSites.Query(model, -888.5, -2919.5, 16, 3, Long.MAX_VALUE,
+                (x, y, z) -> model.brinePools().claims(x * 4 + 2, y * 4 + 2, z * 4 + 2));
+        var hits = PlanetSites.kind("brine_pools").search().find(query).hits();
+        assertEquals(1, hits.size());
+        var hit = hits.getFirst();
+        assertTrue(hit.distance() <= 16);
+        assertEquals(model.config.seaLevel() + 1, hit.site().y());
+        assertTrue(model.brinePools().column(hit.site().x(), hit.site().z()).brine);
+    }
+
+    @Test void glowCaveCanLandOnTheRaisedBankAboveARiverQuart() {
+        // SMALL 99. The sampled river axis is below this confirmed luminescent biome.
+        var query = new PlanetSites.Query(model, -3803.5, -953.5, 16, 3, Long.MAX_VALUE,
+                (x, y, z) -> x == (-3804 >> 2) && y == (84 >> 2) && z == (-954 >> 2));
+        var hits = PlanetSites.kind("luminescent_caves").search().find(query).hits();
+        assertEquals(1, hits.size());
+        var s = hits.getFirst().site();
+        var c = model.caveRivers().column(s.x(), s.z());
+        assertTrue(c.floor > c.level);
+        assertEquals(c.floor + 1, s.y());
+        assertEquals(CaveRivers.Block.SEAL, c.at(s.y() - 1));
+        assertEquals(CaveRivers.Block.AIR, c.at(s.y()));
+        assertEquals(CaveRivers.Block.AIR, c.at(s.y() + 1));
     }
 
     @Test void overridingBiomesCannotLeakThroughAnAlternateOrFallbackSite() {

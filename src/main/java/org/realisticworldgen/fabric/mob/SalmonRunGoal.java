@@ -42,7 +42,7 @@ import java.util.EnumSet;
  *      {@link org.realisticworldgen.fabric.Redds#cut}), and it is done travelling.</li>
  *  <li>GUARD -- over the finished redd. It holds station on the mound and shoves any other adult off it, and while it
  *      is alive nothing robs the nest. R397's "the fish that dug it defends it", as a timer rather than a promise.</li>
- *  <li>SPENT -- it dies where it spawned, and {@link SalmonRun#litter} puts the body on the bank.</li>
+ *  <li>SPENT -- it leaves the nest unguarded and feeds the river bank.</li>
  *  </ul>
  *
  *  <h2>What makes it cheap, and what makes it vanilla elsewhere</h2>
@@ -79,7 +79,7 @@ public final class SalmonRunGoal extends Goal {
      *
      *  The guard is not decoration: {@link org.realisticworldgen.fabric.Redds#rob} refuses a nest that has its hen
      *  over it, so this timer is exactly how long a redd is safe from the bears and the herons working the same
-     *  river. When it runs out the fish dies, the body goes on the bank, and the nest is on its own. */
+     *  river. When it runs out the fish dies and the nest is on its own. */
     public static final int GUARD_TICKS=1800,CUT_EVERY=40;
     public static final double SHOVE=2.2;
     /** The share of leaps that succeed at full vigour, and at none. R310: "again and again, most of them failing and
@@ -507,19 +507,13 @@ public final class SalmonRunGoal extends Goal {
         }
     }
 
-    /** Spent: it has spawned, and it dies. Only ever called for a fish that actually finished the journey, or by
-     *  {@link org.realisticworldgen.fabric.SalmonRun} for one of its OWN fish at the end of the window -- never for a
-     *  salmon a player bred, bucketed or farmed. */
+    /** Release the redd before the normal fish death and loot handling. */
     public void spend(ServerLevel level) {
+        if(stage==Stage.SPENT||!fish.isAlive()) return;
         stage=Stage.SPENT;
-        // The nest is on its own from here, which is what makes it worth anything to a bear.
         GUARDS.remove(fish);
-        // The body goes ON THE BANK, which is where R310 says the run leaves it and where a player finds it a week
-        // later; the block drops a raw salmon when broken, so a player gets exactly what a dead salmon would have
-        // given, on the gravel instead of bobbing away downstream. Where there is no bank to lay it on the fish dies
-        // normally and drops what a salmon drops, so nothing is ever quietly lost.
-        if(SalmonRun.litter(level,fish.blockPosition())) fish.discard();
-        else fish.kill(level);
+        SalmonRun.finish(level,fish);
+        fish.kill(level);
     }
 
     // ---------------------------------------------------------------- reading the river

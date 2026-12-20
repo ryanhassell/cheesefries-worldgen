@@ -371,7 +371,7 @@ public final class Redds {
     }
 
     /** Whether a fish is standing over this nest. The hen that cut it holds station on it and drives off what comes
-     *  near, which is why a redd with its hen still alive is not robbed and one whose hen is a body on the bank is. */
+     *  near, so a predator has to wait for the guard to leave. */
     public static boolean guarded(ServerLevel level,BlockPos redd) {
         var box=new net.minecraft.world.phys.AABB(redd).inflate(GUARD_REACH);
         for(var fish:level.getEntitiesOfClass(net.minecraft.world.entity.animal.fish.Salmon.class,box)) {
@@ -388,13 +388,6 @@ public final class Redds {
                         net.minecraft.core.particles.ParticleTypes.BLOCK,Blocks.MUD.defaultBlockState()),
                 pos.getX()+random.nextDouble(),pos.getY()+1.0+random.nextDouble()*.4,pos.getZ()+random.nextDouble(),
                 (random.nextDouble()-.5)*.02,.015,(random.nextDouble()-.5)*.02);
-    }
-
-    /** R311, R397. The bank the run feeds: the ground a body lay on long enough to become part of it. Read by
-     *  {@link SpentSalmonBlock} when the last fish of a heap rots away. */
-    public static boolean feedsBank(BlockState state) {
-        return state.is(Blocks.DIRT)||state.is(Blocks.COARSE_DIRT)||state.is(Blocks.GRASS_BLOCK)
-                ||state.is(Blocks.PODZOL)||state.is(Blocks.ROOTED_DIRT)||state.is(Blocks.MOSS_BLOCK);
     }
 
     /** The most blocks of one nest the collapse will walk. The biggest mound is four and a pit is one, so this is a

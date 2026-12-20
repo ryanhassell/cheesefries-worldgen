@@ -298,8 +298,7 @@ public final class PlanetSites {
         register(new Kind("dry_valleys","dry valleys","realistic_worldgen:dry_valleys",Ground.SURFACE,
                 cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet (SB-DV1 lands the rule, then the claim)")));
         register(new Kind("malpais","malpais","realistic_worldgen:malpais",Ground.SURFACE,MoorDeltaLocator.MALPAIS));
-        register(new Kind("bubble_lakes","bubble lakes","realistic_worldgen:bubble_lakes",Ground.SURFACE,
-                cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet (SB-BL1 lands the rule, then the claim)")));
+        register(new Kind("bubble_lakes","bubble lakes","realistic_worldgen:bubble_lakes",Ground.SURFACE,MoorDeltaLocator.BUBBLE));
         register(new Kind("mud_volcanoes","mud volcanoes","realistic_worldgen:mud_volcanoes",Ground.SURFACE,checkedSites(m->m.mudVolcanoes().fields(),(m,f)->new double[]{f.x(),f.z()},
                 PlanetSites::mudVolcanoSite,MudVolcanoes.RADIUS_MAX*MudVolcanoes.REACH+2,
                 m->funnel(m.mudVolcanoes().census(),m.mudVolcanoes().fields().size(),new int[]{2,3},

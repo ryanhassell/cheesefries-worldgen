@@ -173,11 +173,6 @@ public final class BirdNestBlock extends Block {
     private static boolean replace(Level level,BlockPos pos,BlockState state,BlockState next,int flags) {
         return level.hasChunkAt(pos)&&commit(level.getBlockState(pos),state,next,value->level.setBlock(pos,value,flags));
     }
-    private static boolean canEdit(ServerLevel level,BlockPos pos,Player player) {
-        return player!=null&&player.level()==level&&player.isAlive()&&!player.isSpectator()
-                &&player.mayBuild()&&level.mayInteract(player,pos);
-    }
-
     /** Taking an egg out, one at a time, with an empty hand, or the whole clutch crouching. The CRACK STAGE stays on
      *  the eggs that are left (a stage means nothing on an empty nest, so the last egg resets it). */
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
@@ -186,7 +181,7 @@ public final class BirdNestBlock extends Block {
         if(level instanceof ServerLevel server) {
             // Nestlings are not eggs: a hand in the nest takes nothing from them.
             if(state.getValue(HATCH)==EggClock.NESTLINGS) return InteractionResult.SUCCESS;
-            if(!canEdit(server,pos,player)) return InteractionResult.FAIL;
+            if(!NestEggInteraction.canEdit(server,pos,player)) return InteractionResult.FAIL;
             int take=player.isShiftKeyDown()?eggs:1;
             var clutch=BirdEggs.egg(state.getValue(SPECIES));
             clutch.setCount(take);
@@ -211,7 +206,7 @@ public final class BirdNestBlock extends Block {
         var species=BirdEggs.speciesOf(stack);
         if(!finished(state)||state.getValue(EGGS)>=CLUTCH||!fits(state,species)) return InteractionResult.FAIL;
         if(level instanceof ServerLevel server) {
-            if(!canEdit(server,pos,player)||player.getItemInHand(hand)!=stack||!tryLay(server,pos,state,species))
+            if(!NestEggInteraction.canDeposit(server,pos,player,hand,stack)||!tryLay(server,pos,state,species))
                 return InteractionResult.FAIL;
             if(!player.getAbilities().instabuild) stack.shrink(1);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);

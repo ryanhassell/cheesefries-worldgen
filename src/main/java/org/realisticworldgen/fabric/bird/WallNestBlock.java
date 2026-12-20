@@ -115,14 +115,15 @@ public final class WallNestBlock extends Block {
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
         int eggs=state.getValue(EGGS);
         if(eggs<=0) return InteractionResult.PASS;
-        if(!level.isClientSide()) {
+        if(level instanceof ServerLevel server) {
             // Nestlings are not eggs: a hand in the cup takes nothing from them.
             if(state.getValue(HATCH)==EggClock.NESTLINGS) return InteractionResult.SUCCESS;
-            int take=player!=null&&player.isShiftKeyDown()?eggs:1;
+            if(!NestEggInteraction.canEdit(server,pos,player)) return InteractionResult.FAIL;
+            int take=player.isShiftKeyDown()?eggs:1;
             // Only pay out eggs that were removed from this clutch.
             if(!level.isLoaded(pos)||level.getBlockState(pos)!=state) return InteractionResult.FAIL;
             if(!level.setBlock(pos,withEggs(state,eggs-take),3)) return InteractionResult.FAIL;
-            for(int i=0;i<take;i++) popResource(level,pos,BirdEggs.egg(SPECIES));
+            NestEggInteraction.give(player.getInventory(),BirdEggs.egg(SPECIES),take);
             level.playSound(null,pos,SoundEvents.TURTLE_EGG_CRACK,SoundSource.BLOCKS,.6F,1.4F);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);
         }
@@ -130,12 +131,14 @@ public final class WallNestBlock extends Block {
     }
     @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,
                                                     InteractionHand hand,BlockHitResult hit) {
-        if(!stack.is(BirdContent.BIRD_EGG)||!fits(state,BirdEggs.speciesOf(stack))) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+        if(!stack.is(BirdContent.BIRD_EGG)||!fits(state,BirdEggs.speciesOf(stack)))
+            return NestEggInteraction.fallback(hand,stack,player);
         if(level instanceof ServerLevel server) {
-            if(!server.isLoaded(pos)||server.getBlockState(pos)!=state) return InteractionResult.FAIL;
+            if(!server.isLoaded(pos)||server.getBlockState(pos)!=state
+                    ||!NestEggInteraction.canDeposit(server,pos,player,hand,stack)) return InteractionResult.FAIL;
             if(!server.setBlock(pos,laid(state,BirdEggs.speciesOf(stack)),3)) return InteractionResult.FAIL;
             server.playSound(null,pos,SoundEvents.CHICKEN_EGG,SoundSource.BLOCKS,.5F,1.3F);
-            if(player==null||!player.getAbilities().instabuild) stack.shrink(1);
+            if(!player.getAbilities().instabuild) stack.shrink(1);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);
         }
         return InteractionResult.SUCCESS;

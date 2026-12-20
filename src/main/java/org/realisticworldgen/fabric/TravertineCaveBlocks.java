@@ -18,7 +18,10 @@ public final class TravertineCaveBlocks {
     private static Laid apply(TravertineCaves caves,int minX,int minZ,int minY,int maxY,Rock rock,Store store,Skip skip,boolean settle){
         if(!caves.touches(minX,minZ))return new Laid(0,0,0);int air=0,water=0,shell=0;
         for(int x=minX;x<minX+16;x++)for(int z=minZ;z<minZ+16;z++){int[] bounds=caves.bounds(x,z);if(bounds.length==0)continue;for(int y=Math.max(minY,bounds[0]);y<=Math.min(maxY,bounds[1]);y++){
-            var code=caves.code(x,y,z);if(code==TravertineCaves.Code.KEEP||skip.at(x,y,z))continue;var old=store.get(x,y,z);BlockState put=null;
+            var code=caves.code(x,y,z);if(code==TravertineCaves.Code.KEEP||skip.at(x,y,z))continue;var old=store.get(x,y,z);
+            // Waterlogging a structure chest can discard its pending loot record.
+            if(SolverBlocks.protectedCell(old))continue;
+            BlockState put=null;
             switch(code){
                 case AIR->{
                     if(!settle)put=Blocks.AIR.defaultBlockState();

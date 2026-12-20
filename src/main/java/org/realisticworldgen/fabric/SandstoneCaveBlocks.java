@@ -28,7 +28,11 @@ public final class SandstoneCaveBlocks {
         for(int x=minX;x<minX+16;x++) for(int z=minZ;z<minZ+16;z++) {
             int[] spans=caves.hollowSpans(x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
-                if(!store.get(x,y,z).isAir()) store.set(x,y,z,empty);
+                var old=store.get(x,y,z);
+                if(!old.isAir()) {
+                    if(SolverBlocks.protectedCell(old)) continue;
+                    store.set(x,y,z,empty);
+                }
                 air++;
             }
         }
@@ -43,7 +47,10 @@ public final class SandstoneCaveBlocks {
             int[] spans=caves.hollowSpans(x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
                 if(skip.at(x,y,z)) continue;
-                var old=store.get(x,y,z);BlockState laid=null;
+                var old=store.get(x,y,z);
+                // Even a waterlogging change can replace a pending block entity with a dummy.
+                if(old.isAir()||SolverBlocks.protectedCell(old)) continue;
+                BlockState laid=null;
                 if(old.getBlock() instanceof LiquidBlock) laid=empty;
                 else if(old.hasProperty(BlockStateProperties.WATERLOGGED)&&old.getValue(BlockStateProperties.WATERLOGGED))
                     laid=old.setValue(BlockStateProperties.WATERLOGGED,false);
@@ -67,7 +74,7 @@ public final class SandstoneCaveBlocks {
                         ||!caves.owns(nx,ny,nz)||caves.claims(nx,ny,nz)) continue;
                 var old=store.get(nx,ny,nz);
                 if(skip.at(nx,ny,nz)&&(!drySkipOnly||old.isAir()&&old.getFluidState().isEmpty())) continue;
-                if(old.isAir()||!old.getFluidState().isEmpty()) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
+                if((old.isAir()||!old.getFluidState().isEmpty())&&!SolverBlocks.protectedCell(old)) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
             }
         }
         return seals;

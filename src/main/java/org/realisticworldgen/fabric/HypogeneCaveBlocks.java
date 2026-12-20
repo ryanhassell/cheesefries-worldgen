@@ -39,6 +39,8 @@ public final class HypogeneCaveBlocks {
                     HypogeneCaves.Code code = caves.code(x, y, z);
                     if (code == HypogeneCaves.Code.KEEP || skip.at(x, y, z)) continue;
                     BlockState old = store.get(x, y, z);
+                    // WorldGenRegion can replace pending block entity data even on a waterlogging change.
+                    if (SolverBlocks.protectedCell(old)) continue;
                     BlockState laid = state(code, old, x, y, z, rock, repair);
                     if (laid != null && !laid.equals(old)) {
                         store.set(x, y, z, laid);

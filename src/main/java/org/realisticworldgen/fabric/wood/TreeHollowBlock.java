@@ -33,6 +33,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.realisticworldgen.fabric.bird.BirdContent;
 import org.realisticworldgen.fabric.bird.BirdEggs;
 import org.realisticworldgen.fabric.bird.LevelClock;
+import org.realisticworldgen.fabric.bird.NestEggInteraction;
 
 /** R303. A HOLLOW: a real opening in a trunk, with a real cavity behind it, and whatever is in there.
  *
@@ -341,6 +342,7 @@ public final class TreeHollowBlock extends Block {
         var held=state.getValue(HELD);
         if(!held.gives()) return InteractionResult.PASS;
         if(level instanceof ServerLevel server) {
+            if(held.eggs()>0&&!NestEggInteraction.canEdit(server,pos,player)) return InteractionResult.FAIL;
             var mouth=mouth(pos,state);
             java.util.function.BiConsumer<ServerLevel,ItemStack> out=(l,taken)->{
                 var drop=new net.minecraft.world.entity.item.ItemEntity(l,mouth.x,mouth.y,mouth.z,taken);
@@ -387,7 +389,8 @@ public final class TreeHollowBlock extends Block {
             var species=BirdEggs.speciesOf(stack);
             // A clutch is one bird's: an egg of another species does not join a clutch already begun (BN-7).
             if(!species.inHollow()||held.eggs()>0&&species!=state.getValue(SPECIES)) return InteractionResult.PASS;
-            if(!level.isClientSide()) {
+            if(level instanceof ServerLevel server) {
+                if(!NestEggInteraction.canDeposit(server,pos,player,hand,stack)) return InteractionResult.FAIL;
                 var next=state.setValue(HELD,held.withEggs(held.eggs()+1));
                 if(held.eggs()==0) next=next.setValue(SPECIES,species);
                 if(!placedOne(level.setBlock(pos,next,3),stack,player!=null&&player.getAbilities().instabuild))
@@ -398,7 +401,7 @@ public final class TreeHollowBlock extends Block {
             return InteractionResult.SUCCESS;
         }
         var next=deposit(state,stack);
-        if(next==null) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+        if(next==null) return NestEggInteraction.fallback(hand,stack,player);
         if(!level.isClientSide()) {
             if(!placedOne(level.setBlock(pos,next,3),stack,player!=null&&player.getAbilities().instabuild))
                 return InteractionResult.FAIL;

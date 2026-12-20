@@ -16,7 +16,7 @@ import static org.realisticworldgen.fabric.PlanetSites.*;
 
 /** Sparse candidate searches. Only the configured source can confirm a landing. */
 enum MoorDeltaLocator implements Search {
-    MOOR, DELTA, MALPAIS;
+    MOOR, DELTA, MALPAIS, BUBBLE;
 
     private static final Claim DISABLED = (x, y, z) -> false;
 
@@ -27,6 +27,7 @@ enum MoorDeltaLocator implements Search {
             case MOOR -> planet.moorDeltaClaimsEnabled() && planet.hasHeatherMoor();
             case DELTA -> planet.moorDeltaClaimsEnabled() && planet.hasInlandDelta();
             case MALPAIS -> planet.malpaisClaimsEnabled();
+            case BUBBLE -> planet.bubbleLakeClaimsEnabled();
         };
         if (!enabled) return DISABLED;
         var manager = new BiomeManager(planet.createResolver(null), BiomeManager.obfuscateSeed(q.model().seed));
@@ -46,6 +47,7 @@ enum MoorDeltaLocator implements Search {
         if (q.claim() == null || q.claim() == DISABLED)
             return new Result(List.of(), "this source does not enable the habitat search", 0, 0, true);
         if (this == MALPAIS) return MalpaisLocator.find(q);
+        if (this == BUBBLE) return BubbleLakes.find(q);
         var m = q.model();
         int origin = m.grid.cellAt(q.x(), q.z());
         double width = m.config.cellWidth();

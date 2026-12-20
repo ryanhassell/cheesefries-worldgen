@@ -27,7 +27,12 @@ public final class MechanicalCaveBlocks {
         for(int x=minX;x<minX+16;x++) for(int z=minZ;z<minZ+16;z++) {
             int[] spans=caves.hollowSpans(type,x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
-                if(!store.get(x,y,z).isAir()) store.set(x,y,z,state);air++;
+                var old=store.get(x,y,z);
+                if(!old.isAir()) {
+                    if(SolverBlocks.protectedCell(old)) continue;
+                    store.set(x,y,z,state);
+                }
+                air++;
             }
         }
         seals=seal(caves,type,minX,minZ,minY,maxY,rock,existingVoid,store,true);
@@ -44,8 +49,17 @@ public final class MechanicalCaveBlocks {
             int[] spans=caves.hollowSpans(type,x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
                 if(skip.at(x,y,z)) continue;
-                var old=store.get(x,y,z);BlockState laid=null;
-                if(caves.accessRoute(type,x,y,z)&&!old.isAir()) laid=air;
+                var old=store.get(x,y,z);
+                // Even a waterlogging change can replace a pending block entity with a dummy.
+                if(old.isAir()||SolverBlocks.protectedCell(old)) continue;
+                BlockState laid=null;
+                if(caves.accessRoute(type,x,y,z)) {
+                    // A solid left by a feature can be the wall holding back a protected water source.
+                    if(old.getFluidState().isEmpty()&&old.isCollisionShapeFullBlock(
+                            net.minecraft.world.level.EmptyBlockGetter.INSTANCE,net.minecraft.core.BlockPos.ZERO)
+                            &&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY)) continue;
+                    laid=air;
+                }
                 else if(old.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) laid=air;
                 else if(old.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
                         &&old.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))
@@ -70,7 +84,7 @@ public final class MechanicalCaveBlocks {
                 // During carve, an earlier DRY void remains a junction, but earlier water is sealed so it cannot drain into
                 // this dry cave. During settle the caller encodes precedence (dry earlier junctions versus later all-code owners).
                 if(skip.at(nx,ny,nz)&&(!drySkipOnly||old.isAir()&&old.getFluidState().isEmpty())) continue;
-                if(!old.getFluidState().isEmpty()||old.isAir()) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
+                if((!old.getFluidState().isEmpty()||old.isAir())&&!SolverBlocks.protectedCell(old)) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
             }
         }
         return seals;

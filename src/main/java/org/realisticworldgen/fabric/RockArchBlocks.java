@@ -29,7 +29,11 @@ public final class RockArchBlocks {
         for(int x=minX;x<minX+16;x++) for(int z=minZ;z<minZ+16;z++) {
             int[] spans=arches.hollowSpans(x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
-                if(!store.get(x,y,z).isAir()) store.set(x,y,z,empty);
+                var old=store.get(x,y,z);
+                if(!old.isAir()) {
+                    if(SolverBlocks.protectedCell(old)) continue;
+                    store.set(x,y,z,empty);
+                }
                 air++;
             }
         }
@@ -42,7 +46,10 @@ public final class RockArchBlocks {
             int[] spans=arches.hollowSpans(x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
                 if(skip.at(x,y,z)) continue;
-                var old=store.get(x,y,z);BlockState put=null;
+                var old=store.get(x,y,z);
+                // Even a waterlogging change can replace a pending block entity with a dummy.
+                if(old.isAir()||SolverBlocks.protectedCell(old)) continue;
+                BlockState put=null;
                 if(old.getBlock() instanceof LiquidBlock) put=empty;
                 else if(old.hasProperty(BlockStateProperties.WATERLOGGED)&&old.getValue(BlockStateProperties.WATERLOGGED))
                     put=old.setValue(BlockStateProperties.WATERLOGGED,false);
@@ -62,7 +69,7 @@ public final class RockArchBlocks {
                         ||!arches.owns(nx,ny,nz)||arches.claims(nx,ny,nz)) continue;
                 var old=store.get(nx,ny,nz);
                 if(skip.at(nx,ny,nz)&&(!drySkipOnly||old.isAir()&&old.getFluidState().isEmpty())) continue;
-                if(old.isAir()||!old.getFluidState().isEmpty()) {
+                if((old.isAir()||!old.getFluidState().isEmpty())&&!SolverBlocks.protectedCell(old)) {
                     store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;
                 }
             }

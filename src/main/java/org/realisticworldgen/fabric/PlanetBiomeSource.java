@@ -76,7 +76,9 @@ public final class PlanetBiomeSource extends BiomeSource {
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("moor_delta_claims",false)
                     .forGetter(s->s.moorDeltaClaims),
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("malpais_claims",false)
-                    .forGetter(s->s.malpaisClaims)
+                    .forGetter(s->s.malpaisClaims),
+            com.mojang.serialization.Codec.BOOL.optionalFieldOf("bubble_lake_claims",false)
+                    .forGetter(s->s.bubbleLakeClaims)
     ).apply(i,PlanetBiomeSource::new));
     final MultiNoiseBiomeSource delegate;
     private final List<BiomeRule> rules;
@@ -249,7 +251,7 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final Optional<Holder<Biome>> inlandDelta;
     /** SB-0. HeatherMoor: Dartmoor and the Scottish uplands: heather over acid granite, tors, bracken, hill fog. */
     private final Optional<Holder<Biome>> heatherMoor;
-    /** SB-0. BubbleLakes: Abraham Lake in winter: clear black ice with frozen methane bubbles in it. Named and present in every preset, claimed by no rule yet. */
+    /** SB-BL1. Deep seasonal freshwater lakes with organic inputs. Older worlds already name the slot. */
     private final Optional<Holder<Biome>> bubbleLakes;
     /** RT-22. Whether this source names any water-colour river biome: a river quart asks for its reach's class only where it does. */
     private final boolean riverClasses;
@@ -257,6 +259,7 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final boolean moorDeltaClaims;
     // A separate opt-in: r21 and r22 already placed moors and named malpais.
     private final boolean malpaisClaims;
+    private final boolean bubbleLakeClaims;
     private volatile PlanetModel model;
     public PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules) {
         this(delegate,rules,Map.of());
@@ -266,10 +269,11 @@ public final class PlanetBiomeSource extends BiomeSource {
         this(delegate,rules,named,false);
     }
     PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,boolean moorDeltaClaims) {
-        this(delegate,rules,named,moorDeltaClaims,false);
+        this(delegate,rules,named,moorDeltaClaims,false,false);
     }
     private PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,
-                              boolean moorDeltaClaims,boolean malpaisClaims) {
+                              boolean moorDeltaClaims,boolean malpaisClaims,boolean bubbleLakeClaims) {
+        this.bubbleLakeClaims=bubbleLakeClaims;
         this.malpaisClaims=malpaisClaims;
         this.moorDeltaClaims=moorDeltaClaims;
         habitatCache=moorDeltaClaims?new HabitatHit[4096]:null;
@@ -347,7 +351,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         this.model=model;
     }
     public MultiNoiseBiomeSource baseClimateBiomes() { return delegate; }
-    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims);}
+    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims,bubbleLakeClaims);}
     public boolean hasGlowCaves() {return glowCaves.isPresent()||named(Named.GLOWWORM_LAKE).isPresent();}
     public boolean hasSaltFlats() {return saltFlats.isPresent();}
     public boolean hasSubterraneanRiver() {return subterraneanRiver.isPresent();}
@@ -421,7 +425,8 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean hasInlandDelta() {return inlandDelta.isPresent();}
     /** SB-0. Whether this source names the heather moor biome. */
     public boolean hasHeatherMoor() {return heatherMoor.isPresent();}
-    /** SB-0. Whether this source names the bubble lakes biome (no claim reads it before its SB rule card). */
+    /** The original presets already named the holder. Placement takes a separate opt-in. */
+    boolean bubbleLakeClaimsEnabled() {return bubbleLakeClaims&&hasBubbleLakes();}
     public boolean hasBubbleLakes() {return bubbleLakes.isPresent();}
     @Override protected MapCodec<? extends BiomeSource> codec() { return CODEC; }
     @Override protected Stream<Holder<Biome>> collectPossibleBiomes() {
@@ -531,6 +536,9 @@ public final class PlanetBiomeSource extends BiomeSource {
                 if(ponds.touches(cx,cz)&&ponds.pond(cx,cz)!=Integer.MIN_VALUE&&ponds.claims(cx,y*4+2,cz))
                     return oasis.get();
             }
+            // Split only generic lake water, after the oasis and before returning the river fallback.
+            if(lake&&bubbleLakeClaimsEnabled()&&carved!=null&&carved.is(Biomes.RIVER)
+                    &&BubbleLakes.of(p).claims(p,s,x*4,z*4)) return bubbleLakes.get();
             if(carved!=null) return carved;
         }
         double c=Noise.clamp((s.height()-p.config.seaLevel())/90-.15,-1,1);

@@ -126,6 +126,8 @@ final class RiverLeafParticle extends SingleQuadParticle {
 
     private static final FacingCameraMode FLAT=(Quaternionf q,Camera camera,float partial)->q.rotationX(-(float)(Math.PI/2));
 
+    private WeatherVisuals.Flight flight;
+
     @Override public void tick() {
         xo=x;yo=y;zo=z;oRoll=roll;
         var camera=Minecraft.getInstance().gameRenderer.mainCamera();
@@ -144,12 +146,20 @@ final class RiverLeafParticle extends SingleQuadParticle {
         LeafDrift.step(drift,y,sample,rng);
         age=drift.age;
         if(drift.finished()) {remove();return;}
-        double mx=drift.vx+LeafDrift.swayX(drift),mz=drift.vz;
+        if (drift.mode == LeafDrift.Mode.FALL) {
+            if (flight == null) flight = WeatherVisuals.current().flight(drift.phi);
+            if (flight != null) {
+                flight.step();
+                drift.vx = flight.vx(); drift.vy = flight.vy(); drift.vz = flight.vz();
+            }
+        } else flight = null;
+        double mx=drift.vx+(flight==null?LeafDrift.swayX(drift):0),mz=drift.vz;
         double sx=x,sz=z;
         move(mx,drift.vy,mz);
         LeafDrift.afterMove(drift,Math.hypot(x-sx,z-sz),rng);
         if(onGround&&drift.mode==LeafDrift.Mode.FALL)LeafDrift.landed(drift);
         if(drift.mode==LeafDrift.Mode.FLOAT)roll+=(float)(.4*drift.speed());
+        else if(flight!=null)roll=flight.roll();
         else if(drift.mode==LeafDrift.Mode.FALL)roll+=.05F*(float)Math.sin(age*.1+drift.phi);
         float dark=(float)(1-drift.darken);
         setColor(baseR*dark,baseG*dark,baseB*dark);

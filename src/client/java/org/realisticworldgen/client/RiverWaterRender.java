@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
  * RAPIDS-SPEED RS-3: draws river water with its speed-class sprite. A Fabric {@link FluidRenderHandler} on
  * {@code Fluids.WATER} and {@code Fluids.FLOWING_WATER}, built like {@link LavaLookRender}: one vanilla {@link FluidRenderer}
  * per class, over a copy of vanilla's water {@link FluidModel} whose still and flowing sprites are the class sprite and whose
- * tint is vanilla's, lightened toward white on the fast classes ({@link RiverWaterLook#WHITEN}). The handler hands the class
+ * tint comes from the biome. The optional layer can accent breaking water at the surface. The handler hands the class
  * renderer to the default vanilla path. Water outside a river column, any view that is not a chunk-mesh region, and any
  * exception get vanilla's renderer unchanged. Source and flowing water of a current column alike get the class sprite.
  *
@@ -110,14 +110,20 @@ public final class RiverWaterRender {
         var b = built(Minecraft.getInstance());
         if(b == null) {once("unbuilt", "river sprites could not be built; drawing vanilla water", null); return null;}
         once("drawn", "drawing river water sprites (first cell at " + x + " " + y + " " + z + ", class " + cls + ")", null);
-        return b.byClass[cls];
+        int band = 0;
+        if (y >= range[1]) {
+            int rapid = RiverCurrentRuntime.clientRapidByte(level, x, z);
+            if (rapid != 0 && !view.getFluidState(pos.above()).is(net.minecraft.tags.FluidTags.WATER)) {
+                band = Math.clamp(WeatherVisuals.current().foamBand(rapid, x, z), 0, 3);
+            }
+        }
+        return b.byClass[cls + CLASSES * band];
     }
 
-    /** A tint source that lightens vanilla's colour toward white by {@code w}. */
-    private record Whitened(BlockTintSource base, double w) implements BlockTintSource {
-        @Override public int color(BlockState state) {return RiverWaterLook.whiten(base.color(state), w);}
+    private record SurfaceTint(BlockTintSource base, int band) implements BlockTintSource {
+        @Override public int color(BlockState state) {return base.color(state);}
         @Override public int colorInWorld(BlockState state, BlockAndTintGetter view, BlockPos pos) {
-            return RiverWaterLook.whiten(base.colorInWorld(state, view, pos), w);
+            return WeatherVisuals.current().tint(base.colorInWorld(state, view, pos), band);
         }
     }
 
@@ -130,15 +136,15 @@ public final class RiverWaterRender {
             if(b != null && b.source == set) return b;
             var atlas = mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS);
             var water = set.get(Fluids.WATER.defaultFluidState());
-            var renderers = new FluidRenderer[CLASSES];
-            for(int i = 0; i < CLASSES; i++) {
+            var renderers = new FluidRenderer[CLASSES * 4];
+            for(int band = 0; band < 4; band++) for(int i = 0; i < CLASSES; i++) {
                 var sprite = new Material.Baked(atlas.getSprite(Identifier.parse(RiverWaterLook.sprite(true, i, SLOW_SPRITES))), false);
-                var tint = RiverWaterLook.WHITEN[i] > 0 ? new Whitened(water.tintSource(), RiverWaterLook.WHITEN[i]) : water.tintSource();
+                var tint = band > 0 ? new SurfaceTint(water.tintSource(), band) : water.tintSource();
                 var model = new FluidModel(water.layer(), sprite, sprite, water.overlayMaterial(), tint);
                 Map<Fluid, FluidModel> map = new IdentityHashMap<>();
                 map.put(Fluids.WATER, model);
                 map.put(Fluids.FLOWING_WATER, model);
-                renderers[i] = new FluidRenderer(new FluidStateModelSet(map, model));
+                renderers[i + CLASSES * band] = new FluidRenderer(new FluidStateModelSet(map, model));
             }
             built = b = new Built(set, renderers);
             return b;

@@ -57,7 +57,7 @@ final class AutumnLeaves implements AirEffect {
         for(var crown:crowns)if(crown.autumn!=null&&crown.fall>0){autumnCrowns++;fallSum+=crown.fall;}
         double autumn=fallHere&&autumnCrowns>0?intensity(fallSum/autumnCrowns,s.wind,s.rain):0;
         var rates=s.underwater||s.underground?new LeafRates(0,0):leafRates(crowns.size(),autumnCrowns,autumn,gale);
-        autumnWant=rates.autumn;galeWant=rates.gale;
+        autumnWant=rates.autumn;galeWant=WeatherVisuals.current().shedding(rates.gale);
         groundWant=ground.want(s);
         return autumnWant+galeWant+groundWant;
     }
@@ -260,10 +260,11 @@ final class AutumnLeaves implements AirEffect {
                 var river=Minecraft.getInstance().particleEngine.createParticle(routed,point.x,point.y,point.z,s.windX,gale,s.windZ);
                 if(river!=null){n++;continue;}
             }
-            // Vanilla falling-leaf providers discard addParticle velocity, so apply real local wind after creation.
+            // Keep the species sprite and tint. The optional layer drives only these particles.
             var leaf=Minecraft.getInstance().particleEngine.createParticle(option,point.x,point.y,point.z,0,0,0);
             if(leaf==null)continue;
-            leaf.setParticleSpeed(s.windX*(2.2+5.5*gale),-.01,s.windZ*(2.2+5.5*gale));n++;
+            WeatherVisuals.current().carry(leaf, s.random.nextDouble() * 2 * Math.PI);
+            n++;
         }
     }
 }

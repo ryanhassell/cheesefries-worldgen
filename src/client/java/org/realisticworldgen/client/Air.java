@@ -141,6 +141,7 @@ public final class Air {
         // a player who turned particles down did not ask for the weather to stop happening. The one field it reads
         // that an effect writes -- the bank's depth, from WaterAir's own survey -- is therefore a tick old, which is a
         // twentieth of a second on a bank that takes four seconds to close in.
+        WeatherVisuals.current().wind(state.windX, state.windZ, state.rain);
         AirSky.tick(state);
         WispRenderer.tick(state);
         if(state.budget<=0) return;

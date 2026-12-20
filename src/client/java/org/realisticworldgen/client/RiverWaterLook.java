@@ -7,7 +7,7 @@ import org.realisticworldgen.planet.RiverFlowLaw.SpeedClass;
 /**
  * RAPIDS-SPEED RS-3: the pure rules of the river water look. Which speed-class sprite a river cell draws, how the class
  * frays over a boundary (a deterministic per-cell dither, because the chunk mesher is stateless and cannot use the 6 %
- * hysteresis of {@link SpeedClass#of(double, SpeedClass)}), how far the water tint is lightened toward white, and when a
+ * hysteresis of {@link SpeedClass#of(double, SpeedClass)}), how the local rapid activity changes, and when a
  * resent column needs its chunk section re-meshed. No game state; {@link RiverWaterRender} wires it to the fluid renderer.
  */
 public final class RiverWaterLook {
@@ -15,8 +15,6 @@ public final class RiverWaterLook {
 
     /** Half-width of the dithered hand-over around every class boundary, as a fraction of the boundary speed. */
     public static final double BAND = 0.12;
-    /** Tint lightening toward white by class ordinal STILL..TORRENT: the fast three read as whitewater. */
-    public static final double[] WHITEN = {0, 0, 0, 0, .12, .35, .55};
     /** Vanilla's own sprites: still water (off river only) and the flowing sprite (the rejected-slow-sprites fallback). */
     public static final String WATER_STILL = "minecraft:block/water_still";
     public static final String WATER_FLOW = "minecraft:block/water_flow";
@@ -88,16 +86,6 @@ public final class RiverWaterLook {
         return cellClass(speed, x, z);
     }
 
-    /** Per channel {@code t + round((255 - t) x w)} on the low 24 bits; the top byte is kept. */
-    public static int whiten(int rgb, double w) {
-        int out = rgb & 0xFF000000;
-        for(int shift = 0; shift <= 16; shift += 8) {
-            int t = (rgb >> shift) & 0xFF;
-            out |= (t + (int) Math.round((255 - t) * w)) << shift;
-        }
-        return out;
-    }
-
     /**
      * Whether a resent column needs its chunk section re-meshed: it appeared or vanished, its water range moved, its quantized
      * direction changed, or the class it draws (after the dither) changed. A scale resend that moves the speed within a class
@@ -107,6 +95,10 @@ public final class RiverWaterLook {
         if(old == null || now == null) return old != now;
         if(old.minY() != now.minY() || old.maxY() != now.maxY()) return true;
         if(old.directionX() != now.directionX() || old.directionZ() != now.directionZ()) return true;
+        if (old.rapid() != now.rapid()) {
+            var layer = WeatherVisuals.current();
+            if (layer.foamBand(old.rapid() & 255, x, z) != layer.foamBand(now.rapid() & 255, x, z)) return true;
+        }
         return cellClass(old.speedBlocksPerTick(), x, z) != cellClass(now.speedBlocksPerTick(), x, z);
     }
 }

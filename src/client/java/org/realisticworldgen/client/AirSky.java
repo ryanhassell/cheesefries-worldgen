@@ -49,12 +49,12 @@ public final class AirSky {
     /** How close the fog is pulled in at full gloom and at a full bank, in blocks, and where each starts. */
     static final float GLOOM_END=132,GLOOM_START=8,BANK_END=34,BANK_START=1;
     /** The flat green of a sky under an anvil, and the flat white of a sea fog, each as a colour to pull toward. */
-    static final float[] GREEN={.315F,.360F,.270F},STORM={.335F,.350F,.365F},WHITE={.780F,.800F,.815F},MIST={.690F,.735F,.755F};
+    static final float[] GREEN={.315F,.360F,.270F},STORM={.335F,.350F,.365F},WHITE={.780F,.800F,.815F};
     /** How far toward each colour the fog is taken at full strength. Neither is taken all the way: a sky that went to
      *  a flat plate of one colour would read as a bug, and what is wanted is a cast over what is already there. */
-    static final float GREEN_MIX=.62F,WHITE_MIX=.86F,MIST_MIX=.68F;
+    static final float GREEN_MIX=.62F;
 
-    private static double gloom,distantCast,bank,groundMist,mistStart=11,mistEnd=72,murk,cast,eventObscurity,eventSand,eventBlizzard,eventDust;
+    private static double gloom,distantCast,bank,groundMist,murk,cast,eventObscurity,eventSand,eventBlizzard,eventDust;
     private static ClientLevel sourceLevel;
 
     /** Read once a tick from {@link Air#tick}, with the state it has already gathered. */
@@ -96,15 +96,10 @@ public final class AirSky {
         distantCast=ease(distantCast,wantDistant);
         bank=ease(bank,wantBank);
         groundMist=ease(groundMist,wantMist);
-        mistStart=easeDistance(mistStart,LocalGroundMist.fogStart());
-        mistEnd=easeDistance(mistEnd,LocalGroundMist.fogEnd());
     }
     private static double ease(double at,double want) {
         if(want>at) return Math.min(want,at+EASE);
         return Math.max(want,at-EASE);
-    }
-    private static double easeDistance(double at,double want) {
-        return at<want?Math.min(want,at+.8):Math.max(want,at-.8);
     }
     /** R370. Whether to keep one of the game's own water specks, which {@code WaterSpeckMixin} asks for each one: all of
      *  them in water carrying something, fewer in clear. A chance, so the thinning is even over the water. */
@@ -114,7 +109,7 @@ public final class AirSky {
     }
 
     /** Forget everything on leaving a world, so a fog bank does not follow a player into the next one. */
-    public static void forget() {sourceLevel=null;gloom=0;distantCast=0;bank=0;groundMist=0;mistStart=11;mistEnd=72;murk=0;cast=0;eventObscurity=0;eventSand=0;eventBlizzard=0;WaterLight.forget();LocalGroundMist.forget();StormShadowRenderer.forget();}
+    public static void forget() {sourceLevel=null;gloom=0;distantCast=0;bank=0;groundMist=0;murk=0;cast=0;eventObscurity=0;eventSand=0;eventBlizzard=0;WaterLight.forget();LocalGroundMist.forget();StormShadowRenderer.forget();}
 
     static boolean needsLevelReset(Object owned,Object current) {return owned!=null&&owned!=current;}
 
@@ -161,7 +156,7 @@ public final class AirSky {
         // Lava and powder snow own distinct survival-critical fog. Weather may never recolour or clear either one.
         if(!weatherFogAllowed(cameraFog))return;
         // P2-6: atmosphere authority only (a no-op off a planet level): visibility, deck and fog-layer ends from the live sample.
-        AtmosphereSky.applyFog(fog);
+        AtmosphereSky.applyFog(fog, bank, groundMist);
         if(gloom<=1e-3&&bank<=1e-3&&groundMist<=1e-3&&eventObscurity<=1e-3) {if(eventDust>1e-3) SandstormFogPolicy.tint(fog,eventDust);return;}
         applyEventFog(fog,eventObscurity,eventSand,eventBlizzard);
         if(eventSand>1e-3) {
@@ -173,18 +168,6 @@ public final class AirSky {
             float[] tone={lerp(GREEN[0],STORM[0],(float)distantCast),lerp(GREEN[1],STORM[1],(float)distantCast),lerp(GREEN[2],STORM[2],(float)distantCast)};
             tint(fog,tone,(float)(GREEN_MIX*gloom));
             pull(fog,GLOOM_START,GLOOM_END,(float)gloom);
-        }
-        // Sea fog and radiation mist are two observations of condensed water in the camera's air. Let each propose a
-        // pull from the same incoming fog, then keep the denser proposal instead of serially double-crediting opacity.
-        if(bank>1e-3||groundMist>1e-3) {
-            var condensation=FogLayerComposite.compose(fog.environmentalStart,fog.environmentalEnd,bank,groundMist,
-                    (float)mistStart,(float)mistEnd);
-            float[] tone={lerp(MIST[0],WHITE[0],condensation.bankShare()),lerp(MIST[1],WHITE[1],condensation.bankShare()),
-                    lerp(MIST[2],WHITE[2],condensation.bankShare())};
-            float mix=(float)Math.max(WHITE_MIX*bank,MIST_MIX*groundMist);
-            tint(fog,tone,mix);
-            fog.environmentalStart=condensation.start();fog.environmentalEnd=condensation.end();
-            fog.skyEnd=Math.min(fog.skyEnd,Math.max(fog.environmentalEnd,fog.skyEnd*(1-condensation.strength()*.5F)));
         }
         // Blowing snow is the final atmospheric cast: other weather may make it denser, but not green or brown.
         if(eventBlizzard>1e-3)tint(fog,BlizzardFogPolicy.WHITE,BlizzardFogPolicy.colorMix(eventBlizzard));

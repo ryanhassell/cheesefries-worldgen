@@ -120,7 +120,7 @@ public final class PlanetClient implements ClientModInitializer {
         // or if one is twice: R376's haze was written, reviewed and merged without ever being added to this line, so it
         // had never once been drawn in a world; and a merge later put five effects on this line twice, which drew every
         // one of them twice over. An effect that is not in this call does not exist.
-        Air.install(new PlumeWind(),new SunShafts(),new Breath(),new Footfalls(),new Rainbows(),new RainCurtain(),new DistantStorms(),new LowFogBillboards(),new LocalRain(),new LocalSnow(),new LocalHail(),new Thunder(),
+        Air.install(new PlumeWind(),new SunShafts(),new Breath(),new Footfalls(),new Rainbows(),new RainCurtain(),new DistantStorms(),new LocalRain(),new LocalSnow(),new LocalHail(),new Thunder(),
                 new MarshGas(),new LivingAir(),new AutumnLeaves(),new HeatAir(),new WaterAir(),new ColdAir(),new WindAir(),new WindBed(),new StormRoar(),new StormAudio(),new VortexAudio(),new Shoreline(),new AfterRain(),new Aurora(),new Skeins(),
                 new GasHaze(),new VolcanicHaze(),new Glitter(),new FallingDust(),new AshFall(),new LavaFountain(),new Catchment(),new IceHalo(),new CloudRays(),
                 new VeldFire(),

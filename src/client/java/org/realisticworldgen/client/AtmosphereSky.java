@@ -97,19 +97,11 @@ public final class AtmosphereSky {
     }
 
     /** Called from {@code AirSky.apply} when weather fog is allowed: the fog may only get thicker, never clearer. */
-    static void applyFog(FogData fog) {
-        if (!running || ClientAtmosphereGuard.disabled()) return;
-        if (SMOOTHER.underWeight() > 0) {
-            fog.color.set(SMOOTHER.tint(fog.color.x(), 0), SMOOTHER.tint(fog.color.y(), 1),
-                    SMOOTHER.tint(fog.color.z(), 2), fog.color.w());
-        }
-        double end = SMOOTHER.fogEnd(), render = SMOOTHER.renderEnd();
-        if (!(end < render - .5)) return;
-        float e = (float) end;
-        float by = (float) Math.clamp(1 - end / render, 0, 1);
-        fog.environmentalEnd = Math.min(fog.environmentalEnd, e);
-        fog.environmentalStart = Math.min(fog.environmentalStart, e * (float) AtmosphereSkyMapping.START_SHARE);
-        fog.skyEnd = Math.min(fog.skyEnd, Math.max(fog.environmentalEnd, fog.skyEnd * (1 - by * .5F)));
+    static void applyFog(FogData fog, double bank, double mist) {
+        if (ClientAtmosphereGuard.disabled()) return;
+        double range = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
+        WeatherVisuals.current().mist(fog, bank, mist, running ? SMOOTHER.cloudShare() : 0,
+                running ? SMOOTHER.fogEnd() : range, range);
     }
 
     /** How deep in a cloud deck the camera is (0 clear, 1 inside), for {@link FogDensity}'s nearest-end floor. */

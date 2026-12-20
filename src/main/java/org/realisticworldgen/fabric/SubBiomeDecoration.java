@@ -326,6 +326,11 @@ final class SubBiomeDecoration {
             }
         }
     }
+    /** A pool may touch the neighbouring chunk. Never request it to test a bank. */
+    static boolean sideAvailable(WorldGenLevel level,int x,int z,int nx,int nz) {
+        return ((x>>4)==(nx>>4)&&(z>>4)==(nz>>4))||level.hasChunk(nx>>4,nz>>4);
+    }
+
     /** R231. Whether a pool column's water is really held on all four sides here. The rule already says it is — every
      *  neighbour is the same pool's water or is raised to the surface — so this only asks whether the WORLD will let each
      *  neighbour be built: a neighbour the rule raises must be one its own chunk can build (no structure in this chunk or the
@@ -335,6 +340,7 @@ final class SubBiomeDecoration {
     static boolean springHeld(WorldGenLevel level,HotSprings springs,HotSprings.Group g,List<BoundingBox> boxes,int x,int z,int top,int bed) {
         for(var side:Direction.Plane.HORIZONTAL) {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
+            if(!sideAvailable(level,x,z,nx,nz)) return false;
             var kind=springs.kind(g,nx,nz);
             int ground=springs.ground(g,nx,nz),raised=springs.top(g,nx,nz);
             // The same pool's water: water holds water, and the rule keeps two pools two blocks apart, so it can be no other --
@@ -439,6 +445,7 @@ final class SubBiomeDecoration {
     static boolean held(WorldGenLevel level,TravertineTerraces terraces,TravertineTerraces.Field f,List<BoundingBox> boxes,int x,int top,int z,int depth) {
         for(var side:Direction.Plane.HORIZONTAL) {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
+            if(!sideAvailable(level,x,z,nx,nz)) return false;
             int ground=terraces.ground(nx,nz),raised=terraces.top(f,nx,nz);
             if(raised<top) return false;
             if(raised>ground) {

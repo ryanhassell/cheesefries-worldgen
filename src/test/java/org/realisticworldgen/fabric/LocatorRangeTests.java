@@ -5,7 +5,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.BlockFields;
+import org.realisticworldgen.planet.GeyserBasins;
+import org.realisticworldgen.planet.HotSprings;
 import org.realisticworldgen.planet.PeatBogs;
+import org.realisticworldgen.planet.PrairiePotholes;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 
@@ -126,6 +129,70 @@ class LocatorRangeTests {
         assertTrue(q.matches(s.x(),s.y(),s.z()));
     }
 
+    @Test void aGeyserSearchOverWaterFindsDryGroundAndRespectsBiomeExclusions() {
+        var basins=model.geyserBasins();
+        var pool=basins.fields().stream().flatMap(b->b.geysers().stream().filter(g->
+                !g.spouter()&&Math.hypot(g.x()-b.x(),g.z()-b.z())>18
+                        &&basins.pool(b,(int)Math.floor(g.x()),(int)Math.floor(g.z()))))
+                .findFirst().orElseThrow(()->new AssertionError("No outlying wet pool in SMALL 99"));
+        int x=(int)Math.floor(pool.x()),z=(int)Math.floor(pool.z());
+        var f=basins.nearest(x,z);
+        assertTrue(basins.pool(f,x,z));
+        var search=PlanetSites.kind("geyser_basins").search();
+        var near=new PlanetSites.Query(model,x+.5,z+.5,16,1,Long.MAX_VALUE);
+        var result=search.find(near);
+        assertTrue(result.complete());
+        assertEquals(1,result.hits().size());
+        var hit=result.hits().getFirst();
+        assertTrue(hit.distance()>0&&hit.distance()<=16);
+        var s=hit.site();
+        assertSame(f,basins.nearest(s.x(),s.z()));
+        assertTrue(basins.claims(f,s.x(),s.z()));
+        var cover=basins.cover(f,s.x(),s.z());
+        assertNotEquals(GeyserBasins.Cover.POOL,cover);
+        assertNotEquals(GeyserBasins.Cover.VENT,cover);
+        assertNotEquals(GeyserBasins.Cover.SKIN,cover);
+        assertEquals(basins.top(f,s.x(),s.z())+1,s.y());
+        var denied=new PlanetSites.Query(model,near.x(),near.z(),16,1,Long.MAX_VALUE,(qx,qy,qz)->false);
+        assertTrue(search.find(denied).hits().isEmpty());
+    }
+
+    static PlanetSites.Site dryLanding(PlanetModel model,String name,int x,int z,int radius) {
+        var search=PlanetSites.kind(name).search();
+        var near=new PlanetSites.Query(model,x+.5,z+.5,radius,1,Long.MAX_VALUE);
+        var result=search.find(near);
+        assertTrue(result.complete());
+        assertEquals(1,result.hits().size());
+        var hit=result.hits().getFirst();
+        assertTrue(hit.distance()<=radius);
+        var denied=new PlanetSites.Query(model,near.x(),near.z(),radius,1,Long.MAX_VALUE,(qx,qy,qz)->false);
+        assertTrue(search.find(denied).hits().isEmpty());
+        return hit.site();
+    }
+
+    @Test void hotSpringArrivalClearsThePoolAndVent() {
+        var springs=model.hotSprings();
+        var g=springs.groups().getFirst();
+        var s=dryLanding(model,"hot_springs",g.x(),g.z(),16);
+        assertSame(g,springs.nearest(s.x(),s.z()));
+        assertTrue(springs.claims(g,s.x(),s.z()));
+        var kind=springs.kind(g,s.x(),s.z());
+        assertNotEquals(HotSprings.Kind.WATER,kind);
+        assertNotEquals(HotSprings.Kind.VENT,kind);
+        assertTrue(springs.spout(g).filter(v->v.x()==s.x()&&v.z()==s.z()).isEmpty());
+        assertEquals(springs.top(g,s.x(),s.z())+1,s.y());
+    }
+
+    @Test void mineralTreadIsDryEvenWhenTheSourceIsFlooded() {
+        var terraces=model.travertineTerraces();
+        var f=terraces.fields().stream().filter(t->terraces.pool(t,t.springX(),t.springZ())).findFirst().orElseThrow();
+        var s=dryLanding(model,"travertine_terraces",f.springX(),f.springZ(),16);
+        assertSame(f,terraces.nearest(s.x(),s.z()));
+        assertTrue(terraces.claims(f,model.column(s.x(),s.z()),s.x(),s.z()));
+        assertFalse(terraces.pool(f,s.x(),s.z()));
+        assertEquals(terraces.top(f,s.x(),s.z())+1,s.y());
+    }
+
     private void checkLocalLanding(String kind,int x,int y,int z) {
         var search=PlanetSites.kind(kind).search();
         PlanetSites.Claim onlyHere=(qx,qy,qz)->qx==(x>>2)&&qy==(y>>2)&&qz==(z>>2);
@@ -150,5 +217,23 @@ class LocatorRangeTests {
 
     @Test void insideAGlassLobeAwayFromTheMainTongueSample() {
         checkLocalLanding("obsidian_flows",-1663,84,1365);
+    }
+}
+
+// Use a separate model because not every SMALL planet contains prairie potholes.
+class PrairieLandingTests {
+    @Test void prairieLandingStaysOutsideThePondsAndReeds() {
+        var model=new PlanetModel(847,PlanetConfig.Size.SMALL.config());
+        var prairie=model.prairiePotholes();
+        var f=prairie.fields().getFirst();
+        var s=LocatorRangeTests.dryLanding(model,"prairie_potholes",(int)Math.floor(f.x()),(int)Math.floor(f.z()),16);
+        var g=prairie.ground(s.x(),s.z());
+        assertNotNull(g);
+        assertSame(f,g.field());
+        assertFalse(g.inPond());
+        assertTrue(g.water()<=g.top());
+        assertEquals(0,g.erratic());
+        assertNotEquals(PrairiePotholes.Plant.REED,g.plant());
+        assertEquals(g.top()+1,s.y());
     }
 }

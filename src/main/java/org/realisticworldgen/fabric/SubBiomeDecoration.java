@@ -216,8 +216,10 @@ final class SubBiomeDecoration {
     }
     /** Whether a block has open air beside it: the test for being on the outside of a cliff rather than inside it. */
     private static boolean exposed(WorldGenLevel level,BlockPos at) {
-        for(var side:Direction.Plane.HORIZONTAL)
-            if(level.getBlockState(at.relative(side)).isAir()) return true;
+        for(var side:Direction.Plane.HORIZONTAL) {
+            var beside=at.relative(side);
+            if(sideAvailable(level,at,beside)&&level.getBlockState(beside).isAir()) return true;
+        }
         return false;
     }
     /** Bare rock a cliff is actually made of. Soil, sand and ore are left alone: guano cakes a rock face. */
@@ -329,6 +331,10 @@ final class SubBiomeDecoration {
     /** A pool may touch the neighbouring chunk. Never request it to test a bank. */
     static boolean sideAvailable(WorldGenLevel level,int x,int z,int nx,int nz) {
         return ((x>>4)==(nx>>4)&&(z>>4)==(nz>>4))||level.hasChunk(nx>>4,nz>>4);
+    }
+
+    private static boolean sideAvailable(WorldGenLevel level,BlockPos from,BlockPos to) {
+        return sideAvailable(level,from.getX(),from.getZ(),to.getX(),to.getZ());
     }
 
     /** R231. Whether a pool column's water is really held on all four sides here. The rule already says it is — every
@@ -534,7 +540,9 @@ final class SubBiomeDecoration {
     /** Whether water at {@code pos} is held on all four sides: by ground, or by standing water at the same level. */
     static boolean holds(WorldGenLevel level,BlockPos pos) {
         for(var side:Direction.Plane.HORIZONTAL) {
-            var state=level.getBlockState(pos.relative(side));
+            var beside=pos.relative(side);
+            if(!sideAvailable(level,pos,beside)) return false;
+            var state=level.getBlockState(beside);
             if(state.getFluidState().isSourceOfType(Fluids.WATER)) continue;
             if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
         }
@@ -556,7 +564,9 @@ final class SubBiomeDecoration {
         set(level,at,crust(SulfurDressing.treadFloor(vent,x,z)));
         if(!SulfurDressing.terracePool(model,vent,x,z)) return;
         for(var side:Direction.Plane.HORIZONTAL) {
-            var n=at.relative(side);var state=level.getBlockState(n);
+            var n=at.relative(side);
+            if(!sideAvailable(level,at,n)) return;
+            var state=level.getBlockState(n);
             if(state.getFluidState().isSourceOfType(Fluids.WATER)||WorldgenContent.blocksMotion(state)&&state.getFluidState().isEmpty()) continue;
             if(!state.isAir()||SulfurDressing.terraceTop(model,vent,n.getX(),n.getZ())<top) return;
             var column=model.column(n.getX(),n.getZ());
@@ -574,7 +584,9 @@ final class SubBiomeDecoration {
     private static boolean sealed(WorldGenLevel level,BlockPos pos) {
         if(!WorldgenContent.blocksMotion(level.getBlockState(pos.below()))) return false;
         for(var side:Direction.Plane.HORIZONTAL) {
-            var state=level.getBlockState(pos.relative(side));
+            var beside=pos.relative(side);
+            if(!sideAvailable(level,pos,beside)) return false;
+            var state=level.getBlockState(beside);
             if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
         }
         return true;
@@ -926,7 +938,10 @@ final class SubBiomeDecoration {
             var under=level.getBlockState(at.below());
             if(!under.getFluidState().isEmpty()||!WorldgenContent.blocksMotion(under)) break;
             boolean wet=false;
-            for(var side:Direction.Plane.HORIZONTAL) if(!level.getFluidState(at.relative(side)).isEmpty()) {wet=true;break;}
+            for(var side:Direction.Plane.HORIZONTAL) {
+                var beside=at.relative(side);
+                if(!sideAvailable(level,at,beside)||!level.getFluidState(beside).isEmpty()) {wet=true;break;}
+            }
             if(wet) break;
             cut++;
         }

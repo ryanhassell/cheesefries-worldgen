@@ -278,8 +278,7 @@ public final class PlanetSites {
                 m->GlacialLakes.of(m).census().startsWith("0 flour")?"none of its glaciers drains into a lake whose water they can colour: "+GlacialLakes.of(m).census()
                         :"its glacier meltwater reaches no lake in a large enough share: "+GlacialLakes.of(m).census())));
         register(new Kind("block_field","block fields","realistic_worldgen:block_field",Ground.SURFACE,
-                checkedCells(PlanetSites::blockFieldGate,PlanetSites::blockFieldProbe,
-                m->"it has no high, bare, hard-rock plateau under thin snow above its treeline: "+BlockFields.of(m).census())));
+                PlanetSites::blockFieldSearch));
         register(new Kind("stony_desert","stony deserts","realistic_worldgen:stony_desert",Ground.SURFACE,
                 cells(PlanetSites::stonyGate,PlanetSites::stonyProbe,
                 m->"it has no arid, warm desert country on hard shedding rock under a deflating wind: "+StonyDesert.of(m).census())));
@@ -444,11 +443,20 @@ public final class PlanetSites {
     static Search checkedCells(Gate gate,CheckedProbe<Integer> probe,double slack,CellGroup group,Function<PlanetModel,String> none) {
         return q->cells(gate,(m,item)->probe.probe(q,item),slack,group,none).find(q);
     }
+    private static Result timedOut() {return new Result(List.of(),null,0,0,false);}
+
+    private static Result noCandidates(Query q,Function<PlanetModel,String> none) {
+        if(q.expired()) return timedOut();
+        var reason=none.apply(q.model());
+        return q.expired()?timedOut():new Result(List.of(),reason,0,0,true);
+    }
+
     /** A kind whose class lists what it placed. {@code slack} is how far a probed place can lie from the entry's position. */
     static <T> Search sites(Function<PlanetModel,List<T>> list,Position<T> at,Probe<T> probe,double slack,Function<PlanetModel,String> none) {
         return q->{
+            if(q.expired()) return timedOut();
             var items=list.apply(q.model());
-            if(items.isEmpty()) return new Result(List.of(),none.apply(q.model()),0,0,true);
+            if(items.isEmpty()) return noCandidates(q,none);
             return rank(q,items,at,probe,slack,0,null,none);
         };
     }
@@ -458,8 +466,11 @@ public final class PlanetSites {
     static Search cells(Gate gate,Probe<Integer> probe,double slack,CellGroup group,Function<PlanetModel,String> none) {
         return q->{
             var m=q.model();var cells=new ArrayList<Integer>();
-            for(int i=0;i<m.grid.count;i++) if(gate.test(m,i)) cells.add(i);
-            if(cells.isEmpty()) return new Result(List.of(),none.apply(m),0,0,true);
+            for(int i=0;i<m.grid.count;i++) {
+                if((i&63)==0&&q.expired()) return timedOut();
+                if(gate.test(m,i)) cells.add(i);
+            }
+            if(cells.isEmpty()) return noCandidates(q,none);
             double cw=m.config.cellWidth();
             double reach=slack>=0?slack:cw*Math.sqrt(.5);
             Function<Integer,Long> key=group==null?null:cell->group.key(m,cell);
@@ -474,12 +485,19 @@ public final class PlanetSites {
         var m=q.model();int n=items.size();
         double[] distance=new double[n];var order=new ArrayList<Integer>();
         for(int i=0;i<n;i++) {
+            if((i&63)==0&&q.expired()) return timedOut();
             double[] p=at.at(m,items.get(i));distance[i]=q.distance(p[0],p[1]);
             if(distance[i]-slack<=q.radius()) order.add(i);
         }
+        if(q.expired()) return timedOut();
         order.sort(Comparator.comparingDouble(i->distance[i]));
+        // Apply spacing in landing-distance order. Defer each hit until all cells that
+        // could beat it have been probed, or until the search stops with a partial result.
+        var pending=new PriorityQueue<>(Comparator.comparingDouble(Hit::distance)
+                .thenComparingInt(h->h.site().x()).thenComparingInt(h->h.site().z()));
         var hits=new ArrayList<Hit>();var probed=new HashSet<Long>();int examined=0;boolean complete=true;
         for(int i:order) {
+            if(separation>0&&q.limit()>1) selectSpaced(pending,hits,q.limit(),separation,distance[i]-slack);
             if(hits.size()>=q.limit()&&distance[i]-slack>hits.get(q.limit()-1).distance()) break;
             if(System.nanoTime()>q.deadline()) {complete=false;break;}
             var item=items.get(i);
@@ -490,20 +508,33 @@ public final class PlanetSites {
                 double d=Math.hypot(image[0]-q.x(),image[1]-q.z());
                 if(d>q.radius()) continue;
                 var placed=new Site((int)Math.floor(image[0]),site.y(),(int)Math.floor(image[1]),site.note());
-                boolean crowded=false;
-                // With a single result, a farther hit must never suppress a nearer one.
-                if(q.limit()>1) for(var h:hits) if(Math.hypot(h.site().x()-placed.x(),h.site().z()-placed.z())<separation) {crowded=true;break;}
-                if(crowded) continue;
+                if(separation>0&&q.limit()>1) {
+                    pending.add(new Hit(placed,d));
+                    continue;
+                }
                 hits.add(new Hit(placed,d));
                 hits.sort(Comparator.comparingDouble(Hit::distance));
                 if(hits.size()>q.limit()) hits.removeLast();
             }
         }
+        selectSpaced(pending,hits,q.limit(),separation,Double.POSITIVE_INFINITY);
         if(q.expired()) complete=false; // A probe can itself run out of time, even on the last candidate.
         // Every entry on the planet was ranked and none within reach held a place: say why when the reach was the whole planet.
         String absence=null;
-        if(hits.isEmpty()&&complete&&q.radius()>=wholePlanet(m)) absence=order.isEmpty()?none.apply(m):emptyAfterProbing(m,items.size());
+        if(hits.isEmpty()&&complete&&q.radius()>=wholePlanet(m)) {
+            if(order.isEmpty()) return noCandidates(q,none);
+            absence=emptyAfterProbing(m,items.size());
+        }
         return new Result(List.copyOf(hits),absence,order.size(),examined,complete);
+    }
+    private static void selectSpaced(Queue<Hit> pending,List<Hit> hits,int limit,double separation,double before) {
+        while(hits.size()<limit&&!pending.isEmpty()&&pending.peek().distance()<before) {
+            var next=pending.remove();
+            var site=next.site();
+            boolean crowded=false;
+            for(var h:hits) if(Math.hypot(h.site().x()-site.x(),h.site().z()-site.z())<separation) {crowded=true;break;}
+            if(!crowded) hits.add(next);
+        }
     }
     private static String emptyAfterProbing(PlanetModel m,int candidates) {
         return "its rule held nowhere it was checked, in all "+candidates+" candidate place"+(candidates==1?"":"s")+
@@ -611,9 +642,11 @@ public final class PlanetSites {
         return look==RiverFeatures.Kind.POOL||look==RiverFeatures.Kind.KARST_POOL||look==RiverFeatures.Kind.SEEP||look==RiverFeatures.Kind.SEEP_MEADOW;
     }
     static Result springSearch(Query q) {
+        if(q.expired()) return timedOut();
         var m=q.model();
         var index=SPRING_INDEX.computeIfAbsent(m,k->new SpringIndex());
         boolean read=index.advance(m,q.deadline());
+        if(q.expired()) return timedOut();
         var springs=index.snapshot();
         var seeps=index.seepSnapshot();
         if(springs.isEmpty()) return new Result(List.of(),read?"none of its river heads is fed by a spring":null,0,0,read);
@@ -853,21 +886,45 @@ public final class PlanetSites {
         return List.of(new Site(bx,by+1,bz,String.format(Locale.ROOT,"%s %.0f m high and %.1f km across%s%s",
                 what,e.height(),2*e.radius()/1000,summit,water)));
     }
+    @FunctionalInterface private interface LocalSite {Site at(int x,int z);}
+
+    /** A bounded fallback for irregular edges missed by the field samples. Check the origin and
+     *  four-block rings through the minimum command radius, in the feature's own wrapped copy. */
+    private static List<Site> localEdge(Query q,double cx,double cz,LocalSite probe) {
+        double[] image=q.image(cx,cz);
+        int ox=(int)Math.floor(q.x()-(image[0]-cx)),oz=(int)Math.floor(q.z()-(image[1]-cz));
+        for(int r=0;r<=16;r+=4) for(int dx=-r;dx<=r;dx+=4) for(int dz=-r;dz<=r;dz+=4) {
+            if(Math.max(Math.abs(dx),Math.abs(dz))!=r||dx*dx+dz*dz>256) continue;
+            if(q.expired()) return List.of();
+            int x=ox+dx,z=oz+dz;
+            if(q.distance(x+.5,z+.5)>q.radius()) continue;
+            var site=probe.at(x,z);
+            if(site!=null) return List.of(site);
+        }
+        return List.of();
+    }
+
     /** R232. A place to stand on a bog: a column of its own lawn, tried from the middle outwards, and never a pool,
      *  because a player teleported into one stands in water. */
     private static List<Site> peatBogSite(Query q,PeatBogs.Bog b) {
-        var m=q.model();
-        var bogs=m.peatBogs();
         for(double share:new double[]{0,.25,.45,.62,.8}) for(int a=0;a<(share==0?1:16);a++) {
+            if(q.expired()) return List.of();
             double angle=2*Math.PI*a/16+b.seed()%7;
             int x=(int)Math.floor(b.x()+b.radius()*share*Math.cos(angle)),z=(int)Math.floor(b.z()+b.radius()*share*Math.sin(angle));
-            var column=bogs.column(x,z);
-            if(column==null||column.bog.id()!=b.id()||column.pool()) continue;
-            if(!bogs.claims(centre(x),centre(column.top+1),centre(z))||!q.matches(x,column.top+1,z)) continue;
-            return List.of(new Site(x,column.top+1,z,String.format(Locale.ROOT,"%s bog %.0f m across, %d blocks of peat here%s",
-                    b.raised()?"raised":"blanket",2*b.radius(),column.depth(),b.raised()?String.format(Locale.ROOT,", domed %.1f m",b.rise()):"")));
+            if(q.distance(x+.5,z+.5)>q.radius()) continue;
+            var site=peatLanding(q,b,x,z);
+            if(site!=null) return List.of(site);
         }
-        return List.of();
+        if(q.distance(b.x(),b.z())>b.radius()*PeatBogs.REACH+17) return List.of();
+        return localEdge(q,b.x(),b.z(),(x,z)->peatLanding(q,b,x,z));
+    }
+    private static Site peatLanding(Query q,PeatBogs.Bog b,int x,int z) {
+        var bogs=q.model().peatBogs();
+        var column=bogs.column(x,z);
+        if(column==null||column.bog.id()!=b.id()||column.pool()) return null;
+        if(!bogs.claims(centre(x),centre(column.top+1),centre(z))||!q.matches(x,column.top+1,z)) return null;
+        return new Site(x,column.top+1,z,String.format(Locale.ROOT,"%s bog %.0f m across, %d blocks of peat here%s",
+                b.raised()?"raised":"blanket",2*b.radius(),column.depth(),b.raised()?String.format(Locale.ROOT,", domed %.1f m",b.rise()):""));
     }
     /** R222. A geyser basin's own site: the sinter floor at its middle, and the cone nearest it named, so a player who
      *  travels there arrives on the sheet with a spouter in sight rather than at a bare coordinate. */
@@ -1228,24 +1285,44 @@ public final class PlanetSites {
         }
         return List.of(surface(m,new double[]{x,z},note));
     }
-    /** SURFACE-1. A coarse cell is block field country when the rule's cell potential is over its bar. */
-    private static boolean blockFieldGate(PlanetModel m,int cell) {return BlockFields.of(m).cellPotential(cell)>BlockFields.BAR;}
+    private static Result blockFieldSearch(Query q) {
+        if(q.expired()) return timedOut();
+        var model=q.model();
+        var fields=BlockFields.of(model);
+        // A warped patch can spill into the query cell from a neighbour above the coarse bar.
+        int origin=model.grid.cellAt(q.x(),q.z());
+        boolean local=fields.reaches(q.x(),q.z());
+        return checkedCells((m,c)->fields.cellPotential(c)>BlockFields.BAR||c==origin&&local,
+                (query,c)->blockFieldProbe(query,c,fields,c==origin&&local),
+                m->"it has no high, bare, hard-rock plateau under thin snow above its treeline: "+fields.census()).find(q);
+    }
     /** SURFACE-1. On the rubble of the cell's lattice column of greatest weight, with how high over the sea it stands. */
-    private static List<Site> blockFieldProbe(Query q,int cell) {
+    private static List<Site> blockFieldProbe(Query q,int cell,BlockFields fields,boolean local) {
         var m=q.model();
-        var fields=BlockFields.of(m);int sea=m.config.seaLevel();
-        double best=0;int bx=0,bz=0;boolean found=false;
+        double best=0;
+        Site found=null;
         for(int[] p:lattice(m,cell)) {
-            var s=m.column(p[0],p[1]);
-            double w=fields.weight(s,p[0],p[1]);
+            if(q.expired()) break;
+            int x=p[0],z=p[1];
+            if(q.distance(x+.5,z+.5)>q.radius()) continue;
+            var s=m.column(x,z);
+            double w=fields.weight(s,x,z);
             if(w<=best) continue;
-            int y=s.top(sea)+1;
-            if(!fields.claims(centre(p[0]),centre(y),centre(p[1]))||!q.matches(p[0],y,p[1])) continue;
-            best=w;bx=p[0];bz=p[1];found=true;
+            var candidate=rubble(q,fields,x,z,s,w);
+            if(candidate!=null) {best=w;found=candidate;}
         }
-        if(!found) return List.of();
-        var s=m.column(bx,bz);
-        return List.of(new Site(bx,s.top(sea)+1,bz,String.format(Locale.ROOT,"block field weight %.2f, %d m over the sea",best,(int)Math.round(s.height()-sea))));
+        if(found!=null) return List.of(found);
+        if(!local) return List.of();
+        double[] c=cellCentre(m,cell);
+        return localEdge(q,c[0],c[1],(x,z)->{
+            var s=m.column(x,z);
+            return rubble(q,fields,x,z,s,fields.weight(s,x,z));
+        });
+    }
+    private static Site rubble(Query q,BlockFields fields,int x,int z,PlanetModel.Sample s,double weight) {
+        int sea=q.model().config.seaLevel(),y=s.top(sea)+1;
+        if(weight<=0||!fields.claims(centre(x),centre(y),centre(z))||!q.matches(x,y,z)) return null;
+        return new Site(x,y,z,String.format(Locale.ROOT,"block field weight %.2f, %d m over the sea",weight,(int)Math.round(s.height()-sea)));
     }
     /** SB-GS2. A coarse cell is gale steppe country when the law's cell potential is over its bar. */
     private static boolean galeGate(PlanetModel m,int cell) {return GaleSteppe.of(m).cellPotential(cell)>GaleSteppe.BAR;}

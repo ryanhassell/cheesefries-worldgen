@@ -17,6 +17,10 @@ import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.planet.Sands;
 import org.realisticworldgen.planet.CaveRegistry;
 import org.realisticworldgen.planet.BlueGrottos;
 import org.realisticworldgen.planet.InterlevelAvens;
@@ -423,18 +427,28 @@ public final class PlanetCommands {
             source.sendFailure(Component.literal("Other planet searches are still running; try again shortly."));return false;
         }
     }
+    private static void onServer(CommandSourceStack source,Runnable action) {
+        var server=source.getServer();
+        // During shutdown execute() can run inline on the search worker. Drop stale results
+        // rather than reading chunks or sending a reply from that thread.
+        server.execute(()->{if(server.isSameThread()) action.run();});
+    }
     private static void reply(CommandSourceStack source,Component message,boolean failure) {
-        source.getServer().execute(()->{if(failure) source.sendFailure(message);else source.sendSuccess(()->message,false);});
+        onServer(source,()->{if(failure) source.sendFailure(message);else source.sendSuccess(()->message,false);});
     }
     private static int nearest(CommandSourceStack source,PlanetSites.Kind kind) {
         var generator=planet(source);if(generator==null) return 0;
         var origin=source.getPosition();
+        var sand=PlanetSites.beachKind(kind);
+        var shore=sand==null?null:shoreLookup(source.getLevel(),generator);
         boolean accepted=submit(source,()->{
             try {
                 var model=generator.model();
                 var query=new PlanetSites.Query(model,origin.x,origin.z,PlanetSites.wholePlanet(model),1,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAREST_BUDGET));
                 var result=kind.search().find(query);
-                if(!result.hits().isEmpty()) {
+                if(sand!=null) {
+                    beachReply(source,sand,query,result,shore,true);
+                } else if(!result.hits().isEmpty()) {
                     var hit=result.hits().getFirst();
                     reply(source,Component.literal("Nearest "+kind.label()+" at ").append(hitText(hit,origin.x,origin.z,true)),false);
                 } else if(result.absence()!=null) {
@@ -449,6 +463,70 @@ public final class PlanetCommands {
             }
         });
         return accepted?1:0;
+    }
+
+    // Keep the level's zoom seed but replace its live chunk resolver before submitting work.
+    private static PlanetSites.Voxel shoreLookup(ServerLevel level,PlanetChunkGenerator generator) {
+        var resolver=generator.getBiomeSource().createUncachedResolver(level.getChunkSource().randomState());
+        var manager=level.getBiomeManager().withDifferentSource(resolver);
+        return (x,y,z)->GroundCover.shore(manager.getBiome(new BlockPos(x,y,z)));
+    }
+
+    /** Server thread only. Read each chunk at most once per reply, including misses.
+     *  Never request a chunk or build a missing heightmap to answer a locate command. */
+    static PlanetSites.BeachTop loadedSand(ServerLevel level,Sands.Kind sand) {
+        var wanted=WorldgenContent.sand(sand);
+        var chunks=new HashMap<Long,LevelChunk>();
+        var pos=new BlockPos.MutableBlockPos();
+        return (x,z)->{
+            int cx=x>>4,cz=z>>4;
+            long key=((long)cx<<32)^(cz&0xffffffffL);
+            if(!chunks.containsKey(key)) chunks.put(key,level.getChunkSource().getChunkNow(cx,cz));
+            var chunk=chunks.get(key);
+            if(chunk==null||!chunk.hasPrimedHeightmap(Heightmap.Types.WORLD_SURFACE)) return PlanetSites.NO_TOP;
+            int y=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,x,z);
+            if(y<level.getMinY()||y+2>level.getMaxY()) return PlanetSites.NO_TOP;
+            return chunk.getBlockState(pos.set(x,y,z)).is(wanted)?y:PlanetSites.NO_TOP;
+        };
+    }
+
+    // The expensive model checks run on SEARCH. On the server, inspect only the eight-block
+    // neighborhood of each original hit, never the full search area.
+    private static void beachReply(CommandSourceStack source,Sands.Kind sand,PlanetSites.Query q,PlanetSites.Result result,
+                                   PlanetSites.Voxel shore,boolean direct) {
+        var estimates=result.hits().stream().map(hit->PlanetSites.beachEstimate(q,hit,sand,shore)).toList();
+        onServer(source,()->{
+            var loaded=loadedSand(source.getLevel(),sand);
+            var hits=new ArrayList<PlanetSites.Hit>();
+            for(int i=0;i<estimates.size();i++) {
+                var site=result.hits().get(i).site();
+                var confirmed=PlanetSites.nearbySand(q.x(),q.z(),q.radius(),site.x(),site.z(),loaded,"exposed sand below");
+                hits.add(confirmed==null?estimates.get(i):confirmed);
+            }
+            // An isolated patch near the player may fall outside every sampled beach.
+            if(direct&&hits.isEmpty()) {
+                var local=PlanetSites.nearbySand(q.x(),q.z(),q.radius(),(int)Math.floor(q.x()),(int)Math.floor(q.z()),
+                        loaded,"exposed sand below, no beach confirmed");
+                if(local!=null) hits.add(local);
+            }
+            if(hits.isEmpty()) {
+                source.sendFailure(Component.literal(beachMiss(PlanetSites.beachLabel(sand),result.complete())));
+                return;
+            }
+            hits.sort(Comparator.comparingDouble(PlanetSites.Hit::distance));
+            String material=sand==Sands.Kind.PEBBLE?"quartz pebble sand":sand.name().toLowerCase(Locale.ROOT)+" sand";
+            var line=Component.literal(capital(material)+" near ");
+            for(int i=0;i<hits.size();i++) {
+                if(i>0) line.append("; ");
+                line.append(hitText(hits.get(i),q.x(),q.z(),false));
+            }
+            if(!result.complete()) line.append(" (search incomplete)");
+            source.sendSuccess(()->line,false);
+        });
+    }
+    static String beachMiss(String labels,boolean complete) {
+        return (complete?"No match in sampled locations for ":"Search timed out while sampling for ")+labels+
+                ". Smaller patches of sand may still be present.";
     }
 
     private record CaveCandidate(CaveRegistry.Body body,long chunk,int shiftX,int shiftZ,double distance2) {}
@@ -801,16 +879,26 @@ public final class PlanetCommands {
     private static int near(CommandSourceStack source,int radius) {
         var generator=planet(source);if(generator==null) return 0;
         var origin=source.getPosition();
+        var shore=shoreLookup(source.getLevel(),generator);
         boolean accepted=submit(source,()->{
             var model=generator.model();
             reply(source,Component.literal(String.format(Locale.ROOT,"Within %s of you:",distance(radius))),false);
             var absent=new ArrayList<String>();var missing=new ArrayList<String>();var cut=new ArrayList<String>();
+            var sampledBeaches=new ArrayList<String>();
             for(var kind:PlanetSites.kinds()) {
                 // RT-4: the river-type kinds answer only locate river_type <type>: 27 near lines of "every reach is a type" would bury the rest.
                 if(kind.id().startsWith(PlanetSites.RIVER_TYPE)) continue;
                 PlanetSites.Result result;
                 try {
-                    result=kind.search().find(new PlanetSites.Query(model,origin.x,origin.z,radius,NEAR_LIMIT,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAR_BUDGET)));
+                    var query=new PlanetSites.Query(model,origin.x,origin.z,radius,NEAR_LIMIT,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAR_BUDGET));
+                    result=kind.search().find(query);
+                    var sand=PlanetSites.beachKind(kind);
+                    if(sand!=null) {
+                        if(!result.hits().isEmpty()) beachReply(source,sand,query,result,shore,false);
+                        else if(result.complete()) sampledBeaches.add(kind.label());
+                        else cut.add(kind.label());
+                        continue;
+                    }
                 } catch(RuntimeException e) {
                     RealisticWorldgen.LOGGER.error("Planet locate near for {} failed",kind.id(),e);cut.add(kind.label());continue;
                 }
@@ -826,6 +914,7 @@ public final class PlanetCommands {
                 else missing.add(kind.label());
             }
             if(!missing.isEmpty()) reply(source,Component.literal("None within range: "+String.join(", ",missing)+".").withStyle(ChatFormatting.GRAY),false);
+            if(!sampledBeaches.isEmpty()) reply(source,Component.literal(beachMiss(String.join(", ",sampledBeaches),true)).withStyle(ChatFormatting.GRAY),false);
             if(!cut.isEmpty()) reply(source,Component.literal("Search budget ran out before any was confirmed: "+String.join(", ",cut)+".").withStyle(ChatFormatting.GRAY),false);
             if(!absent.isEmpty()) reply(source,Component.literal(PlanetSites.planetName(model.config)+" has none of: "+String.join("; ",absent)+".").withStyle(ChatFormatting.GRAY),false);
         });

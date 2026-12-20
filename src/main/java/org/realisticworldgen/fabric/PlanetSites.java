@@ -1452,7 +1452,11 @@ public final class PlanetSites {
         if(best==null) return List.of();
         int top=m.column(best.x(),best.z()).top(m.config.seaLevel());
         var r=rock.rock(bestSite);
-        return List.of(new Site(best.x(),top+1+Math.max(2,(int)Math.round(best.width()*.5)),best.z(),
+        // Width does not give the standing height of a flattened or tilted boulder.
+        // Read the same seeded centre column that LandBoulderBlocks seats on this foot.
+        var voxels=BoulderBody.Voxels.of(LandBoulderRock.formOf(best));
+        int rise=voxels.lowest(0,0)>LandBoulderBlocks.DRAPE+1?0:Math.max(0,voxels.highest(0,0));
+        return List.of(new Site(best.x(),top+1+rise,best.z(),
                 String.format(Locale.ROOT,"a %s boulder %d wide of %s%s",best.kind().name().toLowerCase(Locale.ROOT),best.width(),
                         r.smoothBasalt()?"smooth basalt":r.unit().name().toLowerCase(Locale.ROOT),bestSite.bodies().size()>1?", one of a group of "+bestSite.bodies().size():"")));
     }

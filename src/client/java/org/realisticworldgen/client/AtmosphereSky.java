@@ -99,7 +99,8 @@ public final class AtmosphereSky {
     /** Called from {@code AirSky.apply} when weather fog is allowed: the fog may only get thicker, never clearer. */
     static void applyFog(FogData fog, double bank, double mist) {
         if (ClientAtmosphereGuard.disabled()) return;
-        double range = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
+        // The option can change between ticks. Compare held distances with their own frame's range.
+        double range = running ? SMOOTHER.renderEnd() : Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
         WeatherVisuals.current().mist(fog, bank, mist, running ? SMOOTHER.cloudShare() : 0,
                 running ? SMOOTHER.fogEnd() : range, range);
     }

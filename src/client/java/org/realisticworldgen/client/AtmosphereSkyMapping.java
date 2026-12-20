@@ -146,12 +146,13 @@ public final class AtmosphereSkyMapping {
             double cap = Math.max(in.renderEnd(), MIN_END);
             if (renderEnd != renderEnd) {
                 visEnd = deckEnd = layerEnd = underEnd = cap;
-            } else {
-                // A held end never exceeds a shortened render distance.
-                visEnd = Math.min(visEnd, cap);
-                deckEnd = Math.min(deckEnd, cap);
-                layerEnd = Math.min(layerEnd, cap);
-                underEnd = Math.min(underEnd, cap);
+            } else if (cap != renderEnd) {
+                // Preserve the displayed fraction of each fade before taking the next weather step.
+                // A clear horizon follows a distance change immediately, in either direction.
+                visEnd = rebase(visEnd, MIN_END, cap);
+                deckEnd = rebase(deckEnd, DECK_END, cap);
+                layerEnd = rebase(layerEnd, LAYER_NEAR, cap);
+                underEnd = rebase(underEnd, MIN_END, cap);
             }
             renderEnd = cap;
             double tRain = 0, tThunder = 0, tVis = cap, tDeck = cap, tLayer = cap;
@@ -177,6 +178,12 @@ public final class AtmosphereSkyMapping {
                 }
             }
             underWeight = slew(underWeight, weight, 1);
+        }
+
+        private double rebase(double end, double floor, double cap) {
+            if (renderEnd <= floor || end >= renderEnd) return cap;
+            double fraction = clamp01((renderEnd - end) / (renderEnd - floor));
+            return cap - fraction * (cap - floor);
         }
 
         public double underWeight() { return underWeight; }

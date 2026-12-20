@@ -151,11 +151,13 @@ public final class PlanetSites {
                 m->funnel(m.sulfurFlats().census(),m.sulfurFlats().fields().size(),new int[]{2,3,4},
                         "it has no arid closed basin","none of its arid basins lies over geothermal heat","none of its heated basins vents"))));
         register(new Kind("travertine_terraces","travertine terraces","realistic_worldgen:travertine_terraces",Ground.SURFACE,
-                sites(m->m.travertineTerraces().fields(),(m,f)->new double[]{f.springX()+.5,f.springZ()+.5},PlanetSites::travertineSite,0,
+                checkedFootprints(m->m.travertineTerraces().fields(),(m,f)->new double[]{f.springX()+.5,f.springZ()+.5},PlanetSites::travertineSite,
+                f->Math.hypot(f.maxX()-f.minX(),f.maxZ()-f.minZ())+1,
                 m->funnel(m.travertineTerraces().census(),m.travertineTerraces().fields().size(),new int[]{3,4,5},
                         "it has no carbonate land","none of its carbonate lies over geothermal heat","none of its heated carbonate vents"))));
         register(new Kind("hot_springs","hot springs","realistic_worldgen:hot_springs",Ground.SURFACE,
-                sites(m->m.hotSprings().groups(),(m,g)->new double[]{g.x()+.5,g.z()+.5},PlanetSites::hotSpringSite,0,
+                checkedFootprints(m->m.hotSprings().groups(),(m,g)->new double[]{g.x()+.5,g.z()+.5},PlanetSites::hotSpringSite,
+                g->Math.hypot(g.maxX()-g.minX(),g.maxZ()-g.minZ())+1,
                 m->funnel(m.hotSprings().census(),m.hotSprings().groups().size(),new int[]{2,3,4},
                         "it has no land above the shore","none of its land lies over geothermal heat",
                         "none of its heated land vents through rock that is not carbonate"))));
@@ -245,7 +247,8 @@ public final class PlanetSites {
                         "it has no thawing, ice-rich, wooded lowland at the warm edge of its permafrost",
                         "its thawing lowlands drew no candidate field"))));
         register(new Kind("prairie_potholes","prairie potholes","realistic_worldgen:prairie_potholes",Ground.SURFACE,
-                sites(m->m.prairiePotholes().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::prairiePotholeSite,0,
+                checkedSites(m->m.prairiePotholes().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::prairiePotholeSite,
+                PrairiePotholes.RADIUS_MAX*PrairiePotholes.REACH+1,
                 m->funnel(m.prairiePotholes().census(),m.prairiePotholes().fields().size(),new int[]{2,3},
                         "it has no undrained grassland plain that an ice sheet covered and left",
                         "its till plains drew no candidate field"))));
@@ -436,6 +439,21 @@ public final class PlanetSites {
     /** Resolve overlaps while selecting a place within an instance, before ranking or limiting the hits. */
     static <T> Search checkedSites(Function<PlanetModel,List<T>> list,Position<T> at,CheckedProbe<T> probe,double slack,Function<PlanetModel,String> none) {
         return q->sites(list,at,(m,item)->probe.probe(q,item),slack,none).find(q);
+    }
+    /** Use the actual footprint bounds of irregular aprons and runoff channels. */
+    private static <T> Search checkedFootprints(Function<PlanetModel,List<T>> list,Position<T> at,CheckedProbe<T> probe,
+                                               java.util.function.ToDoubleFunction<T> extent,Function<PlanetModel,String> none) {
+        return q->{
+            if(q.expired()) return timedOut();
+            var items=list.apply(q.model());
+            if(items.isEmpty()) return noCandidates(q,none);
+            double slack=0;
+            for(var item:items) {
+                if(q.expired()) return timedOut();
+                slack=Math.max(slack,extent.applyAsDouble(item));
+            }
+            return rank(q,items,at,(m,item)->probe.probe(q,item),slack,0,null,none);
+        };
     }
     static Search checkedCells(Gate gate,CheckedProbe<Integer> probe,Function<PlanetModel,String> none) {
         return checkedCells(gate,probe,-1,null,none);
@@ -803,28 +821,65 @@ public final class PlanetSites {
         return List.of();
     }
 
-    /** R231. A hot spring's standing place: the rim beside its spring pool, so the player arrives ON the lip looking into the
-     *  water rather than in it, with the cluster round them. The lowest rim column of the spring's own pool, which is where
-     *  its runoff leaves and the easiest way in. */
-    private static List<Site> hotSpringSite(PlanetModel m,HotSprings.Group g) {
-        var springs=m.hotSprings();var pool=g.spring();
-        int bx=g.x(),bz=g.z(),best=Integer.MAX_VALUE;
-        for(long k:pool.rim()) {
-            int x=(int)(k>>32),z=(int)k;int top=springs.top(g,x,z);
-            if(top<best) {best=top;bx=x;bz=z;}
-        }
-        int top=Math.max(springs.top(g,bx,bz),springs.ground(g,bx,bz));
-        int pools=0;
-        for(var p:g.pools()) if(!p.bead()) pools++;
-        return List.of(new Site(bx,top+1,bz,String.format(Locale.ROOT,"%d pools over %s heat in %s country, %d m of water",
-                pools,g.source().name().toLowerCase(Locale.ROOT),g.cold()?"cold":"temperate",g.area())));
+    /** The spring and terrace biome rules both sample the start of a four-block cell. */
+    private static boolean thermalClaim(Query q,int x,int y,int z,boolean spring) {
+        var m=q.model();
+        int bx=x&~3,by=y&~3,bz=z&~3;
+        var s=m.column(bx,bz);
+        return by>=s.height()-8&&by<=s.height()+(spring?24:32)
+                &&(spring?m.hotSprings().claims(bx,bz):m.travertineTerraces().claims(s,bx,bz))
+                &&q.matches(x,y,z);
     }
 
-    // ---- Travertine and stone forests: the listed site's own top. ----
-    private static List<Site> travertineSite(PlanetModel m,TravertineTerraces.Field f) {
-        int x=f.springX(),z=f.springZ();
-        int top=Math.max(m.travertineTerraces().top(f,x,z),(int)Math.floor(m.column(x,z).height()));
-        return List.of(new Site(x,top+1,z,String.format(Locale.ROOT,"spring over %s heat, %.0f m of terraces",f.source().name().toLowerCase(Locale.ROOT),f.drop())));
+    /** R231. Prefer the lowest dry part of the main pool lip, then the local apron. */
+    private static List<Site> hotSpringSite(Query q,HotSprings.Group g) {
+        var springs=q.model().hotSprings();
+        var spout=springs.spout(g);
+        long pools=g.pools().stream().filter(p->!p.bead()).count();
+        String note=String.format(Locale.ROOT,"%d pools over %s heat in %s country, %d m of water",
+                pools,g.source().name().toLowerCase(Locale.ROOT),g.cold()?"cold":"temperate",g.area());
+        LocalSite dry=(x,z)->{
+            if(springs.nearest(x,z)!=g) return null;
+            var kind=springs.kind(g,x,z);
+            if(kind==HotSprings.Kind.NONE||kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT) return null;
+            if(spout.isPresent()&&spout.get().x()==x&&spout.get().z()==z) return null;
+            int y=Math.max(springs.top(g,x,z),springs.ground(g,x,z))+1;
+            return thermalClaim(q,x,y,z,true)?new Site(x,y,z,note):null;
+        };
+        Site best=null;
+        for(long k:g.spring().rim()) {
+            if(q.expired()) break;
+            int x=(int)(k>>32),z=(int)k;
+            if(q.distance(x+.5,z+.5)>q.radius()||best!=null&&springs.top(g,x,z)+1>=best.y()) continue;
+            var site=dry.at(x,z);
+            if(site!=null) best=site;
+        }
+        if(best!=null) return List.of(best);
+        var apron=nearbySites(q,g.x(),g.z(),dry);
+        return apron.isEmpty()?localEdge(q,g.x(),g.z(),dry):apron;
+    }
+
+    /** R206. The spring can be two blocks deep. Stand on its dry mineral tread. */
+    private static List<Site> travertineSite(Query q,TravertineTerraces.Field f) {
+        var m=q.model();var terraces=m.travertineTerraces();
+        String note=String.format(Locale.ROOT,"spring over %s heat, %.0f m of terraces",f.source().name().toLowerCase(Locale.ROOT),f.drop());
+        LocalSite dry=(x,z)->{
+            if(terraces.nearest(x,z)!=f||!terraces.claims(f,m.column(x,z),x,z)||terraces.pool(f,x,z)) return null;
+            int y=terraces.top(f,x,z)+1;
+            return thermalClaim(q,x,y,z,false)?new Site(x,y,z,note):null;
+        };
+        var lip=nearbySites(q,f.springX(),f.springZ(),dry);
+        if(!lip.isEmpty()) return lip;
+        var local=localEdge(q,f.x(),f.z(),dry);
+        if(!local.isEmpty()) return local;
+        // A broader pool can span the spring neighbourhood. Follow its runoff
+        // down to the next treads without scanning the whole apron.
+        for(int i=8;i+1<f.path().length;i+=16) {
+            if(q.expired()) break;
+            var tread=nearbySites(q,(int)Math.floor(f.path()[i]),(int)Math.floor(f.path()[i+1]),dry);
+            if(!tread.isEmpty()) return tread;
+        }
+        return List.of();
     }
     /** R220. A place to stand on a flow: a block of its own ridged top, tried along the main tongue from the middle outwards,
      *  and the vent's dome if the tongue itself never claims a column. */
@@ -1524,24 +1579,31 @@ public final class PlanetSites {
         var site=surface(m,new double[]{h.x()+.5,h.z()+.5},String.format(Locale.ROOT,"a haul-out over a clam bed ploughed in rows, %d columns of it furrowed",furrows));
         return List.of(site);
     }
-    private static List<Site> prairiePotholeSite(PlanetModel m,PrairiePotholes.Field f) {
-        var pot=m.prairiePotholes();
+    private static List<Site> prairiePotholeSite(Query q,PrairiePotholes.Field f) {
+        var pot=q.model().prairiePotholes();
         var layout=pot.layout(f);
+        if(q.expired()) return List.of();
         long ponded=layout.ponds.stream().filter(PrairiePotholes.Pond::ponded).count();
         String note=String.format(Locale.ROOT,"%.0f m across, %d hollows, %d of them holding water",2*f.radius(),layout.ponds.size(),ponded);
-        var widest=layout.ponds.stream().filter(PrairiePotholes.Pond::ponded).max(java.util.Comparator.comparingDouble(PrairiePotholes.Pond::radius));
+        LocalSite dry=(x,z)->{
+            var g=pot.ground(x,z);
+            if(g==null||g.field()!=f||g.inPond()||g.water()>g.top()||g.erratic()>0||g.plant()==PrairiePotholes.Plant.REED) return null;
+            int y=g.top()+1;
+            return pot.claims(centre(x),centre(y),centre(z))&&q.matches(x,y,z)?new Site(x,y,z,note):null;
+        };
+        var widest=layout.ponds.stream().filter(PrairiePotholes.Pond::ponded).max(Comparator.comparingDouble(PrairiePotholes.Pond::radius));
         if(widest.isPresent()) {
             var p=widest.get();
-            for(double reach=p.radius()*1.0;reach<p.radius()*1.6+6;reach+=1.5) for(int a=0;a<12;a++) {
-                int px=(int)Math.floor(p.x()+reach*Math.cos(a*Math.PI/6)),pz=(int)Math.floor(p.z()+reach*Math.sin(a*Math.PI/6));
-                var g=pot.ground(px,pz);
-                if(g==null||g.inPond()||g.erratic()>0) continue;
-                return List.of(new Site(px,g.top()+1,pz,note+String.format(Locale.ROOT,", on the shore of one %.0f m across",2*p.radius())));
+            for(double reach=p.radius();reach<p.radius()*1.6+6;reach+=1.5) for(int a=0;a<12;a++) {
+                if(q.expired()) return List.of();
+                int x=(int)Math.floor(p.x()+reach*Math.cos(a*Math.PI/6)),z=(int)Math.floor(p.z()+reach*Math.sin(a*Math.PI/6));
+                if(q.distance(x+.5,z+.5)>q.radius()) continue;
+                var site=dry.at(x,z);
+                if(site!=null) return List.of(new Site(x,site.y(),z,note+String.format(Locale.ROOT,", on the shore of one %.0f m across",2*p.radius())));
             }
         }
-        int x=(int)Math.floor(f.x()),z=(int)Math.floor(f.z());
-        var g=pot.ground(x,z);
-        return List.of(g==null?surface(m,new double[]{f.x(),f.z()},note):new Site(x,g.top()+1,z,note));
+        var middle=nearbySites(q,(int)Math.floor(f.x()),(int)Math.floor(f.z()),dry);
+        return middle.isEmpty()?localEdge(q,f.x(),f.z(),dry):middle;
     }
     /** R223. On clear ground beside a field's tallest pingo, looking up at it; nothing where its field grew none. */
     private static List<Site> pingoSite(PlanetModel m,PatternedGround.Field f) {

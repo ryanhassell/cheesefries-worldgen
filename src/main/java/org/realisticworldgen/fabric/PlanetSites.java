@@ -34,9 +34,25 @@ public final class PlanetSites {
     public record Hit(Site site,double distance) {}
     /** The nearest hits, nearest first. {@code absence} explains an empty planet (null when the planet holds some);
      *  {@code complete} is false when the time budget stopped the search with candidates left unexamined. */
-    public record Result(List<Hit> hits,String absence,int candidates,int examined,boolean complete) {}
+    public record Result(List<Hit> hits,String absence,int candidates,int examined,boolean complete) {
+        /** An instance can exist even when every sampled landing is unsafe or claimed by a different biome. */
+        boolean sampledMiss() {return complete&&examined>0&&hits.isEmpty();}
+    }
     /** One search: from block (x, z), at most {@code limit} hits within {@code radius} blocks, until {@code deadline} (System.nanoTime). */
-    public record Query(PlanetModel model,double x,double z,double radius,int limit,long deadline) {
+    public record Query(PlanetModel model,double x,double z,double radius,int limit,long deadline,Claim claim) {
+        public Query(PlanetModel model,double x,double z,double radius,int limit,long deadline) {
+            this(model,x,z,radius,limit,deadline,null);
+        }
+        /** A command knows which biome actually wins overlaps. Standalone model queries still check physical eligibility. */
+        Query checking(Kind kind,net.minecraft.world.level.biome.BiomeSource source) {
+            if(kind.biome()==null||!(source instanceof PlanetBiomeSource planet)) return this;
+            var biome=net.minecraft.resources.Identifier.parse(kind.biome());
+            return new Query(model,x,z,radius,limit,deadline,(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome));
+        }
+        boolean expired() {return System.nanoTime()>deadline;}
+        boolean matches(int bx,int by,int bz) {
+            return !expired()&&(claim==null||claim.at(bx>>2,by>>2,bz>>2));
+        }
         /** The planet's copy of a point nearest the origin: a wrapped planet repeats, and the answer is the nearest repeat. */
         double[] image(double px,double pz) {
             if(model.config.topology()!=PlanetConfig.Topology.WRAPPED) return new double[]{px,pz};
@@ -46,6 +62,10 @@ public final class PlanetSites {
         double distance(double px,double pz) {double[] at=image(px,pz);return Math.hypot(at[0]-x,at[1]-z);}
     }
     @FunctionalInterface public interface Search {Result find(Query query);}
+    /** PlanetBiomeSource reads a four-block biome cell at its centre, including on negative axes. */
+    static int centre(int block) {return (block&~3)+2;}
+    @FunctionalInterface public interface Claim {boolean at(int quartX,int quartY,int quartZ);}
+    @FunctionalInterface interface CheckedProbe<T> {List<Site> probe(Query query,T item);}
     /** A locatable thing. `biome` is the one a player is sent to; `alsoBiomes` are the others the same search
      *  answers for, because a landform can be several biomes in one place -- a tepui is a summit, a wall and a
      *  talus, and a player asking for any of the three wants the same tepui. */
@@ -119,7 +139,7 @@ public final class PlanetSites {
                 m->sodaAbsence(m,false))));
         register(new Kind("natron_lakes","natron lakes","realistic_worldgen:natron_lakes",Ground.SURFACE,cells((m,c)->sodaGate(m,c,true),(m,c)->sodaProbe(m,c,true),
                 m->sodaAbsence(m,true))));
-        register(new Kind("sabkha","sabkha","realistic_worldgen:sabkha",Ground.SURFACE,cells(PlanetSites::sabkhaGate,PlanetSites::sabkhaProbe,
+        register(new Kind("sabkha","sabkha","realistic_worldgen:sabkha",Ground.SURFACE,checkedCells(PlanetSites::sabkhaGate,PlanetSites::sabkhaProbe,
                 m->"it has no hot, arid, low coast")));
         register(new Kind("sulfur_flats","sulfur flats","realistic_worldgen:sulfur_flats",Ground.SURFACE,sites(m->m.sulfurFlats().fields(),(m,f)->new double[]{f.x(),f.z()},
                 (m,f)->List.of(surface(m,new double[]{f.x(),f.z()},f.source().name().toLowerCase(Locale.ROOT)+" heat, "+Math.round(f.radius())+" m across")),0,
@@ -150,8 +170,8 @@ public final class PlanetSites {
                         f.depth,f.chimneys().size(),f.chimneys().stream().mapToInt(HydrothermalVents.Chimney::height).max().orElse(0)))),0,
                 m->m.hydrothermalVents().candidateCells()==0?"no spreading ridge is young enough and "+Math.round(HydrothermalVents.DEPTH_MIN)+" m or more under the sea"
                         :"its hot, deep ridge axis drew no field: "+m.hydrothermalVents().census())));
-        register(new Kind("brine_pools","brine pools","realistic_worldgen:brine_pool",Ground.SURFACE,sites(m->m.brinePools().pools(),(m,p)->new double[]{p.x,p.z},
-                PlanetSites::brineSite,0,
+        register(new Kind("brine_pools","brine pools","realistic_worldgen:brine_pool",Ground.SURFACE,checkedSites(m->m.brinePools().pools(),(m,p)->new double[]{p.x,p.z},
+                PlanetSites::brineSite,2*BrinePools.RADIUS_MAX,
                 m->funnel(m.brinePools().census(),m.brinePools().pools().size(),new int[]{4,1},
                         "it has no salt-bearing deep continental margin: no slope or rise lies under arid air or beside evaporite ground",
                         "its salt provinces raised no dome"))));
@@ -198,7 +218,7 @@ public final class PlanetSites {
                         "none of its washes runs over flat ground","none of its flat washes lies in unfolded beds",
                         "no cell of that ground reached the bar a canyon head has to clear"))));
         register(new Kind("salar","salar","realistic_worldgen:salar",Ground.SURFACE,
-                sites(m->m.salars().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::salarSite,0,
+                checkedSites(m->m.salars().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::salarSite,404,
                 m->funnel(m.salars().census(),m.salars().fields().size(),new int[]{1,2,3,4,5,6},
                         "it has no dry evaporite floor above the sea","its evaporite cells form no connected basin",
                         "none of its basins is big enough to be a salar rather than a salt flat",
@@ -253,7 +273,7 @@ public final class PlanetSites {
                 m->GlacialLakes.of(m).census().startsWith("0 flour")?"none of its glaciers drains into a lake whose water they can colour: "+GlacialLakes.of(m).census()
                         :"its glacier meltwater reaches no lake in a large enough share: "+GlacialLakes.of(m).census())));
         register(new Kind("block_field","block fields","realistic_worldgen:block_field",Ground.SURFACE,
-                cells(PlanetSites::blockFieldGate,PlanetSites::blockFieldProbe,
+                checkedCells(PlanetSites::blockFieldGate,PlanetSites::blockFieldProbe,
                 m->"it has no high, bare, hard-rock plateau under thin snow above its treeline: "+BlockFields.of(m).census())));
         register(new Kind("stony_desert","stony deserts","realistic_worldgen:stony_desert",Ground.SURFACE,
                 cells(PlanetSites::stonyGate,PlanetSites::stonyProbe,
@@ -266,8 +286,8 @@ public final class PlanetSites {
                 {"inland_delta","inland deltas","SB-ID1"},{"heather_moor","heather moors","SB-HM1"},{"bubble_lakes","bubble lakes","SB-BL1"}})
             register(new Kind(six[0],six[1],"realistic_worldgen:"+six[0],Ground.SURFACE,
                     cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet ("+six[2]+" lands the rule, then the claim)")));
-        register(new Kind("mud_volcanoes","mud volcanoes","realistic_worldgen:mud_volcanoes",Ground.SURFACE,sites(m->m.mudVolcanoes().fields(),(m,f)->new double[]{f.x(),f.z()},
-                PlanetSites::mudVolcanoSite,0,
+        register(new Kind("mud_volcanoes","mud volcanoes","realistic_worldgen:mud_volcanoes",Ground.SURFACE,checkedSites(m->m.mudVolcanoes().fields(),(m,f)->new double[]{f.x(),f.z()},
+                PlanetSites::mudVolcanoSite,MudVolcanoes.RADIUS_MAX*MudVolcanoes.REACH+2,
                 m->funnel(m.mudVolcanoes().census(),m.mudVolcanoes().fields().size(),new int[]{2,3},
                         "it has no squeezed, mud-filled basin: no mudstone-led sedimentary province lies in a compressional belt",
                         "its mud provinces drew no candidate field"))));
@@ -310,37 +330,36 @@ public final class PlanetSites {
                 (m,f)->new double[]{f.x,f.z},PlanetSites::obsidianSite,OBSIDIAN_REACH,
                 m->funnel(m.obsidianFlows().siting(),m.obsidianFlows().flows().size(),new int[]{2,3,4},
                         "it has no volcanoes","none of its volcanoes is silicic","none of its silicic volcanoes has erupted lately"))));
-        // R440. The volcanoes: the edifices the plates build, found from the model's own list, so an old forested cone that
-        // wears no volcano biome is still a volcano to find. The standing place is on the rim, looking in.
-        register(new Kind("volcano","volcanoes","realistic_worldgen:volcano",Ground.SURFACE,sites(
+        // Rank dry rim positions within the requested biome. Forested summits can have no volcano claim.
+        register(new Kind("volcano","volcanoes","realistic_worldgen:volcano",Ground.SURFACE,checkedSites(
                 m->m.volcanoes.edifices().stream().filter(e->e.kind()==Volcanoes.Kind.STRATO||e.kind()==Volcanoes.Kind.SHIELD).toList(),
-                (m,e)->new double[]{e.x(),e.z()},PlanetSites::volcanoSite,VOLCANO_REACH,
+                (m,e)->new double[]{e.x(),e.z()},(q,e)->volcanoSite(q,e,Volcanoes.Claim.VOLCANO,false),VOLCANO_REACH,
                 m->"no ocean floor goes down under a plate fast enough to feed an arc, and no hotspot rises under one")));
         // VO-15. The new volcano types: a maar (a tuff ring round an explosion crater, a lake in it in wet country) and a lava dome (a
         // stiff blocky pile, obsidian-spined where rhyolite) standing on their own or in a monogenetic field; found from the model's own
         // list. (The dome plugging a stratovolcano's crater or pushed up in a caldera is part of that volcano and found with it.)
-        register(new Kind("maar","maars",null,Ground.SURFACE,sites(
+        register(new Kind("maar","maars",null,Ground.SURFACE,checkedSites(
                 m->m.volcanoes.edifices().stream().filter(e->e.kind()==Volcanoes.Kind.MAAR).toList(),
-                (m,e)->new double[]{e.x(),e.z()},PlanetSites::volcanoSite,VOLCANO_REACH,
+                (m,e)->new double[]{e.x(),e.z()},(q,e)->volcanoSite(q,e,null,false),VOLCANO_REACH,
                 m->"it has no monogenetic field (no rift lava plain and no continental arc to carry one) and no clear ground beside a volcano for a lone maar")));
-        register(new Kind("lava_dome","lava domes",null,Ground.SURFACE,sites(
+        register(new Kind("lava_dome","lava domes",null,Ground.SURFACE,checkedSites(
                 m->m.volcanoes.edifices().stream().filter(e->e.kind()==Volcanoes.Kind.DOME).toList(),
-                (m,e)->new double[]{e.x(),e.z()},PlanetSites::volcanoSite,VOLCANO_REACH,
+                (m,e)->new double[]{e.x(),e.z()},(q,e)->volcanoSite(q,e,null,false),VOLCANO_REACH,
                 m->"it has no silicic arc volcano to carry a dome and no rift field to stand one in")));
-        register(new Kind("caldera","calderas","realistic_worldgen:caldera",Ground.SURFACE,sites(
+        register(new Kind("caldera","calderas","realistic_worldgen:caldera",Ground.SURFACE,checkedSites(
                 m->m.volcanoes.edifices().stream().filter(e->e.kind()==Volcanoes.Kind.CALDERA).toList(),
-                (m,e)->new double[]{e.x(),e.z()},PlanetSites::volcanoSite,VOLCANO_REACH,
+                (m,e)->new double[]{e.x(),e.z()},(q,e)->volcanoSite(q,e,Volcanoes.Claim.CALDERA,false),VOLCANO_REACH,
                 PlanetSites::calderaAbsence)));
         // VO-18. A volcano whose crater holds an acid lake carries the crater_lake biome; found at the volcano itself.
-        register(new Kind("crater_lake","crater lakes","realistic_worldgen:crater_lake",Ground.SURFACE,sites(
+        register(new Kind("crater_lake","crater lakes","realistic_worldgen:crater_lake",Ground.SURFACE,checkedSites(
                 m->m.volcanoes.edifices().stream().filter(e->m.volcanoes.acidCrater(e.x(),e.z())).toList(),
-                (m,e)->new double[]{e.x(),e.z()},PlanetSites::volcanoSite,VOLCANO_REACH,
+                (m,e)->new double[]{e.x(),e.z()},(q,e)->volcanoSite(q,e,Volcanoes.Claim.VOLCANO,true),VOLCANO_REACH,
                 m->"none of its volcanoes holds an acid lake in its crater")));
         // RIVER-GOLD (RG-11): where the river drops its gold, the best bar of each gold-draining river cell.
         register(new Kind("placer_gold","gold placers",null,Ground.SURFACE,sites(m->org.realisticworldgen.planet.GoldPlacerSites.of(m),
                 (m,s)->new double[]{s.x()+.5,s.z()+.5},PlanetSites::placerGoldSite,1,
                 m->"no river of its drains gold: no river cell reaches the gold strength .30 with a bar or pool of coarse richness .35")));
-        register(new Kind("peat_bogs","peat bogs","realistic_worldgen:peat_bog",Ground.SURFACE,sites(m->m.peatBogs().bogs(),
+        register(new Kind("peat_bogs","peat bogs","realistic_worldgen:peat_bog",Ground.SURFACE,checkedSites(m->m.peatBogs().bogs(),
                 (m,b)->new double[]{b.x(),b.z()},PlanetSites::peatBogSite,PeatBogs.BLANKET_MAX*PeatBogs.REACH,
                 m->funnel(m.peatBogs().census(),m.peatBogs().bogs().size(),new int[]{1,2},
                         "no land of its is wet, cool, base-poor and undrained at once","its bog districts drew no candidate"))));
@@ -372,25 +391,25 @@ public final class PlanetSites {
                 java.util.List.of("realistic_worldgen:tepui_wall","realistic_worldgen:tepui_talus"),Ground.SURFACE,sites(m->m.tepuis.tepuis(),
                 (m,t)->new double[]{t.x(),t.z()},PlanetSites::tepuiSite,0,
                 m->"no old, quiet, wet, warm shield worn back to a plain carries a quartz-sandstone cap over a mudstone bed with room for one")));
-        register(new Kind("tower_karst","tower karst","realistic_worldgen:tower_karst",Ground.SURFACE,sites(m->m.towerKarst.fields(),
-                (m,f)->new double[]{f.x(),f.z()},PlanetSites::towerKarstSite,0,
+        register(new Kind("tower_karst","tower karst","realistic_worldgen:tower_karst",Ground.SURFACE,checkedSites(m->m.towerKarst.fields().stream().filter(f->!f.drowned()).toList(),
+                (m,f)->new double[]{f.x(),f.z()},PlanetSites::towerKarstSite,TowerKarst.RADIUS_MAX*TowerKarst.REACH+2,
                 m->"no thick, pure, unbroken carbonate has been worn down to its own water table in a wet tropical climate here")));
         // R382's other half needs its own kind: a locator that answers "tower_karst" with a dry plain when the player
         // asked for the drowned one has not answered, and PlanetSites.byBiome must name every biome the mod adds.
         register(new Kind("drowned_tower_karst","drowned tower karst","realistic_worldgen:drowned_tower_karst",Ground.SURFACE,
-                sites(m->m.towerKarst.fields().stream().filter(TowerKarst.Field::drowned).toList(),
-                (m,f)->new double[]{f.x(),f.z()},PlanetSites::towerKarstSite,0,
+                checkedSites(m->m.towerKarst.fields().stream().filter(TowerKarst.Field::drowned).toList(),
+                (m,f)->new double[]{f.x(),f.z()},PlanetSites::towerKarstSite,TowerKarst.RADIUS_MAX*TowerKarst.REACH+2,
                 m->"no carbonate platform worn down to its water table in a wet tropical climate lies under the sea here")));
         register(new Kind("anchialine_cave","anchialine caves","realistic_worldgen:anchialine_cave",Ground.CAVE,sites(m->m.anchialineCaves().all(),
                 (m,c)->m.anchialineCaves().world(c),PlanetSites::anchialineSite,0,
                 m->"no cave river sumps at the sea's own level under soluble rock near enough to a coast for the sea to flood it")));
-        register(new Kind("limnic_gas","limnic lakes","realistic_worldgen:limnic_gas",Ground.SURFACE,sites(m->m.limnicLakes().lakes(),
+        register(new Kind("limnic_gas","limnic lakes","realistic_worldgen:limnic_gas",Ground.SURFACE,checkedSites(m->m.limnicLakes().lakes(),
                 (m,l)->new double[]{l.x(),l.z()},PlanetSites::limnicSite,LimnicLakes.REACH,
                 m->"no deep, enclosed lake stands over volcanic ground with a valley under it to hold the gas")));
-        register(new Kind("subterranean_river","subterranean rivers","realistic_worldgen:subterranean_river",Ground.CAVE,cells(PlanetSites::karstRiverGate,
-                (m,c)->caveRiverProbe(m,c,false),RIVER_REACH,PlanetSites::tileGroup,m->"no surface river runs beside carbonate country, where a cave river resurges")));
-        register(new Kind("luminescent_caves","luminescent caves","realistic_worldgen:luminescent_caves",Ground.CAVE,cells(PlanetSites::karstRiverGate,
-                (m,c)->caveRiverProbe(m,c,true),RIVER_REACH,PlanetSites::tileGroup,m->"no surface river runs beside carbonate country, where a cave river resurges")));
+        register(new Kind("subterranean_river","subterranean rivers","realistic_worldgen:subterranean_river",Ground.CAVE,checkedCells(PlanetSites::karstRiverGate,
+                (q,c)->caveRiverProbe(q,c,false),RIVER_REACH,PlanetSites::tileGroup,m->"no surface river runs beside carbonate country, where a cave river resurges")));
+        register(new Kind("luminescent_caves","luminescent caves","realistic_worldgen:luminescent_caves",Ground.CAVE,checkedCells(PlanetSites::karstRiverGate,
+                (q,c)->caveRiverProbe(q,c,true),RIVER_REACH,PlanetSites::tileGroup,m->"no surface river runs beside carbonate country, where a cave river resurges")));
         for(var habitat:new RiverCaveHabitats.Type[]{RiverCaveHabitats.Type.DEEP_LAKE,RiverCaveHabitats.Type.GLOWWORM_LAKE,
                 RiverCaveHabitats.Type.CASCADE_GORGE,RiverCaveHabitats.Type.SEDIMENT_DELTA}) {
             String id=switch(habitat) {
@@ -410,6 +429,16 @@ public final class PlanetSites {
     }
 
     // ---- The two builders. ----
+    /** Resolve overlaps while selecting a place within an instance, before ranking or limiting the hits. */
+    static <T> Search checkedSites(Function<PlanetModel,List<T>> list,Position<T> at,CheckedProbe<T> probe,double slack,Function<PlanetModel,String> none) {
+        return q->sites(list,at,(m,item)->probe.probe(q,item),slack,none).find(q);
+    }
+    static Search checkedCells(Gate gate,CheckedProbe<Integer> probe,Function<PlanetModel,String> none) {
+        return checkedCells(gate,probe,-1,null,none);
+    }
+    static Search checkedCells(Gate gate,CheckedProbe<Integer> probe,double slack,CellGroup group,Function<PlanetModel,String> none) {
+        return q->cells(gate,(m,item)->probe.probe(q,item),slack,group,none).find(q);
+    }
     /** A kind whose class lists what it placed. {@code slack} is how far a probed place can lie from the entry's position. */
     static <T> Search sites(Function<PlanetModel,List<T>> list,Position<T> at,Probe<T> probe,double slack,Function<PlanetModel,String> none) {
         return q->{
@@ -464,6 +493,7 @@ public final class PlanetSites {
                 if(hits.size()>q.limit()) hits.removeLast();
             }
         }
+        if(q.expired()) complete=false; // A probe can itself run out of time, even on the last candidate.
         // Every entry on the planet was ranked and none within reach held a place: say why when the reach was the whole planet.
         String absence=null;
         if(hits.isEmpty()&&complete&&q.radius()>=wholePlanet(m)) absence=order.isEmpty()?none.apply(m):emptyAfterProbing(m,items.size());
@@ -661,15 +691,21 @@ public final class PlanetSites {
     }
 
     // ---- Brine pools: BrinePools, per pool, on the sea over its deepest brine. ----
-    /** On the sea's surface over the pool's deepest brine column, with how far down the brine lies: the pool is thirty metres or
+    /** On the sea's surface over the deepest confirmed brine column, with how far down the brine lies: the pool is thirty metres or
      *  more under the sea, and a place to stand in it would be a place to drown. */
-    static List<Site> brineSite(PlanetModel m,BrinePools.Pool p) {
+    static List<Site> brineSite(Query q,BrinePools.Pool p) {
+        var m=q.model();
         int bestX=(int)Math.floor(p.x),bestZ=(int)Math.floor(p.z),deepest=Integer.MAX_VALUE;
         for(int z=p.z0;z<p.z0+p.h;z++) for(int x=p.x0;x<p.x0+p.w;x++) {
-            if(!p.brine(x,z)) continue;
+            if(q.expired()) return List.of();
+            if(!p.brine(x,z)||!p.brine(centre(x),centre(z))) continue;
             int ground=(int)Math.floor(m.column(x,z).height())-p.cut(x,z);
-            if(ground<deepest) {deepest=ground;bestX=x;bestZ=z;}
+            // The safe waypoint is at sea level. The biome belongs to the brine beneath it.
+            if(ground>=deepest||!m.brinePools().claims(centre(x),centre(p.surface),centre(z))
+                    ||!q.matches(x,p.surface,z)) continue;
+            deepest=ground;bestX=x;bestZ=z;
         }
+        if(deepest==Integer.MAX_VALUE) return List.of();
         return List.of(surface(m,new double[]{bestX+.5,bestZ+.5},String.format(Locale.ROOT,"brine surface at Y %d, %d m down, %d m2%s",
                 p.surface,p.waterOver(m.config.seaLevel()),p.area,p.saturated?", saturated":"")));
     }
@@ -713,12 +749,16 @@ public final class PlanetSites {
         for(int dz=-reach;dz<=reach;dz++) for(int dx=-reach;dx<=reach;dx++) if(m.height(m.grid.neighbor(c,dx,dz))<=sea) return true;
         return false;
     }
-    private static List<Site> sabkhaProbe(PlanetModel m,int cell) {
+    private static List<Site> sabkhaProbe(Query q,int cell) {
+        var m=q.model();
         int sea=m.config.seaLevel();
         for(int[] p:lattice(m,cell)) {
             var s=m.column(p[0],p[1]);
             if(!Sabkhas.band(s,sea)||!SubBiomes.sabkha(m,s,p[0],p[1])) continue;
-            return List.of(new Site(p[0],(int)Math.floor(Math.max(s.height(),Double.isFinite(s.water())?s.water():s.height()))+1,p[1],
+            int y=s.top(sea)+1,x=centre(p[0]),z=centre(p[1]);
+            if(Double.isFinite(s.water())) y=Math.max(y,(int)Math.floor(s.water())+1);
+            if(!SubBiomes.sabkha(m,m.column(x,z),x,z)||!q.matches(p[0],y,p[1])) continue;
+            return List.of(new Site(p[0],y,p[1],
                     Sabkhas.of(m).floor(s,p[0],p[1]).name().toLowerCase(Locale.ROOT)+" floor"));
         }
         return List.of();
@@ -765,7 +805,8 @@ public final class PlanetSites {
     }
     /** R440. A volcano's standing place: the highest dry block on its crater's rim (or a caldera's), looking in; on a
      *  worn cone with no crater, its summit. None if the edifice never reaches the surface. The note says what it is. */
-    private static List<Site> volcanoSite(PlanetModel m,Volcanoes.Edifice e) {
+    private static List<Site> volcanoSite(Query q,Volcanoes.Edifice e,Volcanoes.Claim expected,boolean acid) {
+        var m=q.model();
         int sea=m.config.seaLevel();
         double ring=e.crater()>0?e.crater()*1.08:e.radius()*.04;
         double[] centre=m.volcanoes.craterCentre(e);
@@ -776,7 +817,11 @@ public final class PlanetSites {
             var s=m.column(x,z);
             if(Double.isFinite(s.water())||s.height()<=sea+1) continue;
             int top=s.top(sea);
-            if(top>by) {by=top;bx=x;bz=z;}
+            if(top<=by) continue;
+            if(expected!=null&&(m.volcanoes.claim(centre(x),centre(z))!=expected
+                    ||expected==Volcanoes.Claim.VOLCANO&&m.volcanoes.acidCrater(centre(x),centre(z))!=acid
+                    ||!q.matches(x,top+1,z))) continue;
+            by=top;bx=x;bz=z;
         }
         if(by==Integer.MIN_VALUE) return List.of();
         var lake=m.volcanoes.lake(e,m::craterFreeHeight);
@@ -804,13 +849,15 @@ public final class PlanetSites {
     }
     /** R232. A place to stand on a bog: a column of its own lawn, tried from the middle outwards, and never a pool,
      *  because a player teleported into one stands in water. */
-    private static List<Site> peatBogSite(PlanetModel m,PeatBogs.Bog b) {
+    private static List<Site> peatBogSite(Query q,PeatBogs.Bog b) {
+        var m=q.model();
         var bogs=m.peatBogs();
-        for(double share:new double[]{0,.25,.45,.62,.8}) for(int a=0;a<6;a++) {
-            double angle=2*Math.PI*a/6+b.seed()%7;
+        for(double share:new double[]{0,.25,.45,.62,.8}) for(int a=0;a<(share==0?1:16);a++) {
+            double angle=2*Math.PI*a/16+b.seed()%7;
             int x=(int)Math.floor(b.x()+b.radius()*share*Math.cos(angle)),z=(int)Math.floor(b.z()+b.radius()*share*Math.sin(angle));
             var column=bogs.column(x,z);
             if(column==null||column.bog.id()!=b.id()||column.pool()) continue;
+            if(!bogs.claims(centre(x),centre(column.top+1),centre(z))||!q.matches(x,column.top+1,z)) continue;
             return List.of(new Site(x,column.top+1,z,String.format(Locale.ROOT,"%s bog %.0f m across, %d blocks of peat here%s",
                     b.raised()?"raised":"blanket",2*b.radius(),column.depth(),b.raised()?String.format(Locale.ROOT,", domed %.1f m",b.rise()):"")));
         }
@@ -951,17 +998,25 @@ public final class PlanetSites {
     }
 
     // ---- Salar: R384, one site per pan, standing on the crust nearest its middle. ----
-    private static List<Site> salarSite(PlanetModel m,Salars.Field f) {
+    private static List<Site> salarSite(Query q,Salars.Field f) {
+        var m=q.model();
         var pans=m.salars();
         int cx=(int)f.x(),cz=(int)f.z();
         for(int r=0;r<=400;r+=8) for(int a=0;a<Math.max(1,r/8*6);a++) {
             double angle=a*2*Math.PI/Math.max(1,r/8*6);
-            int bx=(int)Math.floor(cx+r*Math.cos(angle)),bz=(int)Math.floor(cz+r*Math.sin(angle));
+            if(q.expired()) return List.of();
+            int bx=centre((int)Math.floor(cx+r*Math.cos(angle))),bz=centre((int)Math.floor(cz+r*Math.sin(angle)));
             var s=m.column(bx,bz);
-            if(!pans.claims(bx,(int)Math.floor(s.height()),bz)) {if(r==0) break;continue;}
-            return List.of(surface(m,new double[]{bx+.5,bz+.5},String.format(Locale.ROOT,
+            int top=s.top(m.config.seaLevel());
+            if(Double.isFinite(s.water())||!pans.claims(bx,top,bz)) continue;
+            var p=m.grid.facePoint(bx,bz);
+            if((float)pans.datum(p.face(),p.u(),p.v())!=(float)f.datum()) continue;
+            // A raised seam and a seasonal sheet both add one block on top of the crust.
+            int y=top+(pans.cover(bx,bz,s.height())==Salars.Cover.RIDGE||pans.wet(bx,bz)?2:1);
+            if(!pans.claims(bx,centre(y),bz)||!q.matches(bx,y,bz)) continue;
+            return List.of(new Site(bx,y,bz,String.format(Locale.ROOT,
                     "%.2f km2 of crust at one level, %.0f m over the sea, rimmed %.0f m above its floor, %s",
-                    f.area(),f.datum()-m.config.seaLevel(),f.rim(),f.wet()?"under its film of water":"dry and cracked")));
+                    f.area(),f.datum()-m.config.seaLevel(),f.rim(),pans.wet(bx,bz)?"under its film of water":"dry and cracked")));
         }
         return List.of();
     }
@@ -983,24 +1038,31 @@ public final class PlanetSites {
      *  or walked down the bench arrives. The note says how big the pit is and which way out it has. */
     /** R269. A limnic lake is found by its GAS, not by its water: the standing place is the dead ground at the edge
      *  of its deepest pool, where a player can see the whole hollow and is not standing in it. */
-    private static List<Site> limnicSite(PlanetModel m,LimnicLakes.Lake lake) {
+    private static List<Site> limnicSite(Query q,LimnicLakes.Lake lake) {
+        var m=q.model();
         var gas=m.limnicLakes();
         var deep=lake.pools().stream().max(Comparator.comparingDouble(LimnicLakes.Pool::thickness)).orElse(null);
         if(deep==null) return List.of();
-        int bx=deep.x(),bz=deep.z();
+        int bx=0,bz=0,by=Integer.MIN_VALUE;
         // Out from the pool's deepest column until the ground stands clear of the gas: the rim a player stands on.
         search:
-        for(double r=4;r<=64;r+=4) for(int a=0;a<16;a++) {
-            int px=(int)Math.floor(deep.x()+r*Math.cos(a*Math.PI/8)),pz=(int)Math.floor(deep.z()+r*Math.sin(a*Math.PI/8));
+        for(double r=2;r<=64;r+=2) for(int a=0;a<32;a++) {
+            if(q.expired()) return List.of();
+            int px=(int)Math.floor(deep.x()+r*Math.cos(a*Math.PI/16)),pz=(int)Math.floor(deep.z()+r*Math.sin(a*Math.PI/16));
             if(gas.pool(px,pz)!=null||gas.deadness(px,pz)<=0) continue;
-            bx=px;bz=pz;break search;
+            var s=m.column(px,pz);
+            if(Double.isFinite(s.water())) continue;
+            int y=s.top(m.config.seaLevel())+1;
+            // Stand clear of the gas, within a biome cell that straddles its edge.
+            if(!gas.claims(centre(px),y&~3,centre(pz))||!q.matches(px,y,pz)) continue;
+            bx=px;bz=pz;by=y;break search;
         }
-        var s=m.column(bx,bz);
+        if(by==Integer.MIN_VALUE) return List.of();
         String note=String.format(Locale.ROOT,"a %.0f m deep lake at %d,%d; %d pool%s of heavy gas down the valley, "
                         +"the deepest %.1f m, reaching %.0f m from the rim",
                 lake.depth(),lake.x(),lake.z(),lake.pools().size(),lake.pools().size()==1?"":"s",
                 lake.deepestGas(),lake.reach());
-        return List.of(new Site(bx,(int)Math.floor(s.height())+1,bz,note));
+        return List.of(new Site(bx,by,bz,note));
     }
     private static List<Site> tiankengSite(PlanetModel m,Tiankengs.Pit p) {
         var keng=m.tiankengs();
@@ -1045,7 +1107,8 @@ public final class PlanetSites {
      *  looking up at it, because the plain and what stands out of it is the whole of what R382 describes and the summit of
      *  one peak shows none of it. The note says how wide the basin is, how many towers stand on it, how high the tallest
      *  is, and whether it is drowned. */
-    private static List<Site> towerKarstSite(PlanetModel m,TowerKarst.Field f) {
+    private static List<Site> towerKarstSite(Query q,TowerKarst.Field f) {
+        var m=q.model();
         var karst=m.towerKarst;
         int span=(int)Math.ceil(f.reach()/f.cell())+1;
         TowerKarst.Tower best=null;int towers=0;
@@ -1057,7 +1120,7 @@ public final class PlanetSites {
         }
         double tx=best==null?f.x():best.x(),tz=best==null?f.z():best.z();
         double rise=best==null?0:best.rise(),girth=best==null?20:best.girth();
-        int bx=(int)Math.round(tx),bz=(int)Math.round(tz),y=(int)Math.floor(f.water())+1;
+        int bx=0,bz=0,y=Integer.MIN_VALUE;
         // The first block of open plain out from that tower's foot: somewhere to stand and look up, not inside the rock.
         search:
         for(double reach=girth+8;reach<=girth+70;reach+=3) for(int a=0;a<16;a++) {
@@ -1066,8 +1129,12 @@ public final class PlanetSites {
             if(place.band()!=TowerKarst.Band.PLAIN) continue;
             var column=karst.column(px,pz);
             if(column==null||column.hasCave()&&column.caveTop>=column.ground-2) continue;
-            bx=px;bz=pz;y=Math.max(column.ground,column.water)+1;break search;
+            var quart=karst.place(centre(px),centre(pz));
+            int top=Math.max(column.ground,column.water)+1;
+            if(quart.band()==TowerKarst.Band.NONE||quart.field()!=f||!q.matches(px,top,pz)) continue;
+            bx=px;bz=pz;y=top;break search;
         }
+        if(y==Integer.MIN_VALUE) return List.of();
         String note=String.format(Locale.ROOT,"a %s plain %.0f blocks across with %d towers on it, the tallest %.0f m",
                 f.drowned()?"drowned":"flat alluvial",2*f.radius(),towers,rise);
         return List.of(new Site(bx,y,bz,note));
@@ -1152,13 +1219,17 @@ public final class PlanetSites {
     /** SURFACE-1. A coarse cell is block field country when the rule's cell potential is over its bar. */
     private static boolean blockFieldGate(PlanetModel m,int cell) {return BlockFields.of(m).cellPotential(cell)>BlockFields.BAR;}
     /** SURFACE-1. On the rubble of the cell's lattice column of greatest weight, with how high over the sea it stands. */
-    private static List<Site> blockFieldProbe(PlanetModel m,int cell) {
+    private static List<Site> blockFieldProbe(Query q,int cell) {
+        var m=q.model();
         var fields=BlockFields.of(m);int sea=m.config.seaLevel();
         double best=0;int bx=0,bz=0;boolean found=false;
         for(int[] p:lattice(m,cell)) {
             var s=m.column(p[0],p[1]);
             double w=fields.weight(s,p[0],p[1]);
-            if(w>best) {best=w;bx=p[0];bz=p[1];found=true;}
+            if(w<=best) continue;
+            int y=s.top(sea)+1;
+            if(!fields.claims(centre(p[0]),centre(y),centre(p[1]))||!q.matches(p[0],y,p[1])) continue;
+            best=w;bx=p[0];bz=p[1];found=true;
         }
         if(!found) return List.of();
         var s=m.column(bx,bz);
@@ -1353,24 +1424,34 @@ public final class PlanetSites {
     }
     /** R224. On the ground beside the field's tallest cone, looking up at it: its foot, not its summit. The centre where a
      *  field holds no cone worth walking to. */
-    private static List<Site> mudVolcanoSite(PlanetModel m,MudVolcanoes.Field f) {
-        var layout=m.mudVolcanoes().layout(f);
-        var tallest=layout.volcanoes.stream().max(java.util.Comparator.comparingDouble(MudVolcanoes.Volcano::height));
-        double x=f.x(),z=f.z();
+    private static List<Site> mudVolcanoSite(Query q,MudVolcanoes.Field f) {
+        var m=q.model();
+        var mud=m.mudVolcanoes();
+        var layout=mud.layout(f);
+        var tallest=layout.volcanoes.stream().max(Comparator.comparingDouble(MudVolcanoes.Volcano::height)).orElse(null);
         String note=String.format(Locale.ROOT,"%.0f m across, %d vents",2*f.radius(),layout.volcanoes.size());
-        if(tallest.isPresent()&&tallest.get().height()>=2) {
-            var v=tallest.get();
-            note+=String.format(Locale.ROOT,", beside a %s %.0f m tall",v.kind().name().toLowerCase(Locale.ROOT),v.height());
-            search:
-            for(double reach=v.r0()+2;reach<v.r0()+12;reach+=2) for(int a=0;a<12;a++) {
-                int px=(int)Math.floor(v.x()+reach*Math.cos(a*Math.PI/6)),pz=(int)Math.floor(v.z()+reach*Math.sin(a*Math.PI/6));
-                var s=m.column(px,pz);
-                if(Double.isFinite(s.water())) continue;
-                if(MudVolcanoes.surface(layout.at(px,pz),px,pz,s.height())==null) {x=px+.5;z=pz+.5;break search;}
+        // Prefer the lip of the tallest vent. Its apron can run beyond the field or into a channel.
+        for(boolean beside:new boolean[]{true,false}) {
+            if(beside&&(tallest==null||tallest.height()<2)) continue;
+            double cx=beside?tallest.x():f.x(),cz=beside?tallest.z():f.z();
+            for(double r=beside?tallest.r0()+2:0;r<=(beside?tallest.r0()+10:f.radius());r+=beside?2:6) {
+                int count=r==0?1:beside?12:Math.min(48,(int)r);
+                for(int i=0;i<count;i++) {
+                    if(q.expired()) return List.of();
+                    double angle=2*Math.PI*i/count;
+                    int x=(int)Math.floor(cx+r*Math.cos(angle)),z=(int)Math.floor(cz+r*Math.sin(angle));
+                    if(mud.field(x,z)!=f) continue;
+                    var s=m.column(x,z);
+                    int y=s.top(m.config.seaLevel())+1;
+                    if(!mud.claims(x,y,z)||MudVolcanoes.surface(layout.at(x,z),x,z,s.height())!=null) continue;
+                    if(!mud.claims(centre(x),centre(y),centre(z))||!q.matches(x,y,z)) continue;
+                    if(beside) note+=String.format(Locale.ROOT,", beside a %s %.0f m tall",
+                            tallest.kind().name().toLowerCase(Locale.ROOT),tallest.height());
+                    return List.of(new Site(x,y,z,note));
+                }
             }
         }
-        int bx=(int)Math.floor(x),bz=(int)Math.floor(z);
-        return List.of(new Site(bx,(int)Math.floor(m.column(bx,bz).height())+1,bz,note));
+        return List.of();
     }
 
     /** R270. On the ice itself, in the most crevassed reach a player can stand in: the place a glacier reads as one,
@@ -1565,7 +1646,8 @@ public final class PlanetSites {
         double[] at=cellCentre(m,cell);
         return ((long)Math.floorDiv((int)Math.floor(at[0]),1024)<<32)^(Math.floorDiv((int)Math.floor(at[1]),1024)&0xFFFFFFFFL);
     }
-    private static List<Site> caveRiverProbe(PlanetModel m,int cell,boolean glow) {
+    private static List<Site> caveRiverProbe(Query q,int cell,boolean glow) {
+        var m=q.model();
         var caves=m.caveRivers();double[] at=cellCentre(m,cell);int sea=m.config.seaLevel();
         var out=new ArrayList<Site>();
         for(var r:caves.tileRivers(at[0],at[1])) {
@@ -1585,6 +1667,7 @@ public final class PlanetSites {
                         var s=m.column(x,z);
                         if(!column.passage(y,y+2)||!GlowCaves.climate(s.height(),s.temperature(),s.moisture(),sea)) continue;
                     } else if(!column.river(y,y)) continue;
+                    if(!q.matches(x,y,z)) continue;
                     found=new Site(x,y,z,String.format(Locale.ROOT,"%.0f m cave river, water at Y %d",r.length(),r.level(i)));
                 }
                 if(found!=null) {out.add(found);break;}

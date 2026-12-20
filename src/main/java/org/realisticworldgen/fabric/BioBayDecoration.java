@@ -13,7 +13,7 @@ import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.SubBiomes;
 
 /** R212. Mangrove oysters on the prop roots and trunks of the mangroves round a bioluminescent bay, where they stand in its water:
- *  at the waterline most, a little less a block and two under it, seldom three, and a few in the splash zone just over the
+ *  at the waterline most, a little less a block and two under it, and a few in the splash zone just over the
  *  water, only above a crust at the waterline on the same root. In clusters, where a patch field a few blocks across says so,
  *  and never on anything but a mangrove's own wood.
  *
@@ -41,7 +41,7 @@ final class BioBayDecoration {
         for(int z=minZ;z<minZ+span;z++) for(int x=minX;x<minX+span;x++) {
             if(!bays.oysterShore(x,z)) continue;
             // From the deepest row up, so the splash zone sees the waterline's crust below it.
-            for(int y=sea-3;y<=sea;y++) {
+            for(int y=sea-2;y<=sea+1;y++) {
                 var state=crust(level,model.seed,pos.set(x,y,z),sea);
                 if(state!=null) {level.setBlock(pos,state,2);placed++;}
             }
@@ -49,12 +49,21 @@ final class BioBayDecoration {
         return placed;
     }
 
-    /** The oysters one block would hold, or null. {@code sea} is the sea level: the top water block is one under it. */
+    /** The oysters one block would hold, or null. {@code sea} is the top water block, inclusive. */
     static BlockState crust(WorldGenLevel level,long seed,BlockPos pos,int sea) {
-        int depth=sea-1-pos.getY();
+        return crust(level,seed,pos,sea,WorldgenContent.MANGROVE_OYSTERS);
+    }
+
+    static BlockState crust(WorldGenLevel level,long seed,BlockPos pos,int sea,MultifaceBlock oysters) {
+        int depth=sea-pos.getY();
+        if(depth < -1 || depth > 2) return null;
         boolean splash=depth<0;
         var here=level.getBlockState(pos);
-        if(splash?!here.isAir():!(here.is(Blocks.WATER)&&level.getFluidState(pos).isSourceOfType(Fluids.WATER))) return null;
+        // A later tree from a neighbouring chunk can add a support to an already crusted cell.
+        boolean existing=here.is(oysters);
+        if(existing) {
+            if(here.getValue(MultifaceBlock.WATERLOGGED)==splash) return null;
+        } else if(splash?!here.isAir():!(here.is(Blocks.WATER)&&level.getFluidState(pos).isSourceOfType(Fluids.WATER))) return null;
         double chance=cluster(seed,pos.getX(),pos.getY(),pos.getZ())*switch(depth) {
             case -1 -> SPLASH;
             case 0 -> WATERLINE;
@@ -62,17 +71,22 @@ final class BioBayDecoration {
             default -> UNDER_TWO;
         };
         if(chance<=0) return null;
-        BlockState state=null;
+        var below=splash?level.getBlockState(pos.below()):null;
+        if(splash&&(!below.is(oysters)||!below.getValue(MultifaceBlock.WATERLOGGED))) return null;
+        BlockState state=existing?here:null;
         for(var side:SIDES) {
-            if(!mangroveWood(level.getBlockState(pos.relative(side)))) continue;
+            if(existing&&MultifaceBlock.hasFace(here,side)) continue;
+            var support=pos.relative(side);
+            var wood=level.getBlockState(support);
+            if(!mangroveWood(wood)) continue;
             // The splash zone is only ever the top of a crust that stands in the water.
-            if(splash&&!MultifaceBlock.hasFace(level.getBlockState(pos.below()),side)) continue;
+            if(splash&&!MultifaceBlock.hasFace(below,side)) continue;
             if(SubBiomes.roll(seed^((long)pos.getY()*0x9E3779B9L)^side.ordinal()*0x51ED27L,pos.getX(),pos.getZ(),0x0457E125L)>=chance) continue;
-            if(state==null) state=WorldgenContent.MANGROVE_OYSTERS.defaultBlockState().setValue(MultifaceBlock.WATERLOGGED,!splash);
-            var with=state.setValue(MultifaceBlock.getFaceProperty(side),true);
-            if(with.canSurvive(level,pos)) state=with;
+            if(!MultifaceBlock.canAttachTo(level,side,support,wood)) continue;
+            if(state==null) state=oysters.defaultBlockState().setValue(MultifaceBlock.WATERLOGGED,!splash);
+            state=state.setValue(MultifaceBlock.getFaceProperty(side),true);
         }
-        return state==null||MultifaceBlock.availableFaces(state).isEmpty()?null:state;
+        return state==here?null:state;
     }
     /** How strongly a block lies in a cluster of oysters, 0 to 1: patches a few blocks across, drawn in three dimensions so
      *  one root is crusted over a stretch and bare over the next. */

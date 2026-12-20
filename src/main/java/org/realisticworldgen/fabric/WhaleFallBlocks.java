@@ -15,15 +15,22 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import org.realisticworldgen.planet.Noise;
+import org.realisticworldgen.planet.RockFamily;
+import org.realisticworldgen.planet.Sands;
 import org.realisticworldgen.planet.WhaleFalls;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** R319, R225, R293. THE WHALE FALL: the three blocks it is made of, the shape it is laid in, and the seam that puts
@@ -150,10 +157,13 @@ public final class WhaleFallBlocks {
                            net.minecraft.world.level.levelgen.structure.BoundingBox within) {
         double dx=Math.cos(bearing),dz=Math.sin(bearing);
         var pos=new BlockPos.MutableBlockPos();
+        // Rounding a diagonal spine or rib can revisit a column. Remember its original floor
+        // so an earlier bone is never ground for another one, even where a rib meets the skull.
+        var floors=new HashMap<Long,Integer>();
         for(int i=0;i<length;i++) {
             double along=i-(length-1)/2.0;
             int x=(int)Math.round(floor.getX()+dx*along),z=(int)Math.round(floor.getZ()+dz*along);
-            int y=floorIn(level,x,z,floor.getY(),within);
+            int y=floorIn(level,x,z,floor.getY(),within,floors);
             // THE SPINE. The head end is thicker: two blocks high for the skull, one for everything behind it, which
             // is what gives a bone field a front and a back when it is seen from above.
             boolean skull=i<2;
@@ -167,7 +177,7 @@ public final class WhaleFallBlocks {
                 int reach=1+random.nextInt(2);
                 for(int r=1;r<=reach;r++) {
                     int bx=(int)Math.round(x+rx*side*r),bz=(int)Math.round(z+rz*side*r);
-                    int by=floorIn(level,bx,bz,floor.getY(),within);
+                    int by=floorIn(level,bx,bz,floor.getY(),within,floors);
                     put(level,pos,bx,by,1,bz,stage,r==reach?Direction.UP:side<0?Direction.WEST:Direction.EAST,random,within);
                 }
             }
@@ -175,9 +185,10 @@ public final class WhaleFallBlocks {
     }
     /** The floor under a column this pass may write, or {@link Integer#MIN_VALUE}: a column outside {@code within} is not
      *  read at all (see {@link #lay}). */
-    private static int floorIn(LevelAccessor level,int x,int z,int about,net.minecraft.world.level.levelgen.structure.BoundingBox within) {
+    private static int floorIn(LevelAccessor level,int x,int z,int about,net.minecraft.world.level.levelgen.structure.BoundingBox within,
+                               Map<Long,Integer> floors) {
         if(within!=null&&(x<within.minX()||x>within.maxX()||z<within.minZ()||z>within.maxZ())) return Integer.MIN_VALUE;
-        return surfaceOfFloor(level,x,z,about);
+        return floors.computeIfAbsent(BlockPos.asLong(x,0,z),key->surfaceOfFloor(level,x,z,about));
     }
     /** One block of a fall, {@code up} blocks over the ground at {@code ground}, in whatever the stage makes it. */
     private static void put(LevelAccessor level,BlockPos.MutableBlockPos pos,int x,int ground,int up,int z,WhaleFalls.Stage stage,
@@ -253,18 +264,20 @@ public final class WhaleFallBlocks {
      *  foot down in the sulfide under it, so bare rock (the andesite and diorite a floor is patched with) holds none, and
      *  neither do the bones. */
     public static boolean sediment(net.minecraft.world.level.block.state.BlockState ground) {
-        // NAMED, and never through a block TAG. A tag is datapack data bound to the registry when a server loads one,
-        // and this is asked outside one -- by the tests and by every report tool that bootstraps the registries and
-        // nothing else. There `is(BlockTags.SAND)` does not answer 'no': it THROWS ("Tags not bound"), which is how
-        // this was found. The sea floor is laid by this mod out of exactly these blocks, so naming them is not a
-        // narrowing; what it gives up is the soft ground another mod might add to the sand or dirt tags.
-        var block=ground.getBlock();
-        return block==net.minecraft.world.level.block.Blocks.CLAY||block==net.minecraft.world.level.block.Blocks.GRAVEL
-                ||block==net.minecraft.world.level.block.Blocks.MUD||block==net.minecraft.world.level.block.Blocks.SAND
-                ||block==net.minecraft.world.level.block.Blocks.RED_SAND||block==net.minecraft.world.level.block.Blocks.SUSPICIOUS_SAND
-                ||block==net.minecraft.world.level.block.Blocks.SUSPICIOUS_GRAVEL||block==net.minecraft.world.level.block.Blocks.DIRT
-                ||block==net.minecraft.world.level.block.Blocks.COARSE_DIRT||block==net.minecraft.world.level.block.Blocks.ROOTED_DIRT
-                ||block==net.minecraft.world.level.block.Blocks.PODZOL;
+        return Sediments.BEDS.contains(ground.getBlock());
+    }
+
+    // Delay palette access until after block registration. Offline placement probes can run before tags bind.
+    private static final class Sediments {
+        static final Set<Block> BEDS;
+        static {
+            var beds=new HashSet<Block>(Set.of(Blocks.CLAY,Blocks.GRAVEL,Blocks.MUD,Blocks.SAND,Blocks.RED_SAND,
+                    Blocks.SUSPICIOUS_SAND,Blocks.SUSPICIOUS_GRAVEL,Blocks.DIRT,Blocks.COARSE_DIRT,
+                    Blocks.ROOTED_DIRT,Blocks.PODZOL,WorldgenContent.GYPSUM_SAND));
+            for(var kind:Sands.Kind.values()) beds.add(WorldgenContent.sand(kind));
+            for(var family:RockFamily.values()) beds.add(RockContent.gravel(family));
+            BEDS=Set.copyOf(beds);
+        }
     }
 
     /** Whether the column (x, z) holds clams, for a fall whose spine runs through (fx, fz) along its bearing: a pure

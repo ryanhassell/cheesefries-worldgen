@@ -5,6 +5,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.Freezing;
 import org.realisticworldgen.planet.Noise;
+import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 
 import java.util.*;
@@ -55,6 +56,7 @@ final class WalrusFurrows {
     }
     private static Optional<Haulout> find(PlanetModel model,int tx,int tz) {
         int x0=tx*TILE,z0=tz*TILE;
+        int half=model.config.topology()==PlanetConfig.Topology.WRAPPED?model.config.side()/2:Integer.MAX_VALUE;
         // The cheap gate first: frozen sea near the tile's middle, or none of it can be a haul-out.
         var mid=model.column(x0+TILE/2,z0+TILE/2);
         if(!Freezing.freezesMovingWater(mid.temperature())) return Optional.empty();
@@ -63,6 +65,9 @@ final class WalrusFurrows {
         Haulout best=null;double rank=Double.MAX_VALUE;
         for(int j=0;j<TILE/LATTICE;j++) for(int i=0;i<TILE/LATTICE;i++) {
             int x=x0+i*LATTICE+LATTICE/2,z=z0+j*LATTICE+LATTICE/2;
+            // A custom planet can end partway through a tile. Only its own half-open
+            // interval contributes sites. The adjacent copy supplies the remainder.
+            if(x< -half||x>=half||z< -half||z>=half) continue;
             var s=model.column(x,z);
             double above=s.height()-model.config.seaLevel();
             if(above<0||above>MobSpawns.HAUL_OUT_TOP) continue;
@@ -74,15 +79,34 @@ final class WalrusFurrows {
     }
     /** The haul-outs whose ground can reach a rectangle. */
     static List<Haulout> near(PlanetModel model,int minX,int minZ,int maxX,int maxZ) {
-        List<Haulout> out=null;
-        for(int tz=Math.floorDiv(minZ-FIELD,TILE);tz<=Math.floorDiv(maxZ+FIELD,TILE);tz++)
-            for(int tx=Math.floorDiv(minX-FIELD,TILE);tx<=Math.floorDiv(maxX+FIELD,TILE);tx++) {
-                var h=haulout(model,tx,tz).orElse(null);
-                if(h==null||h.x()<minX-FIELD||h.x()>maxX+FIELD||h.z()<minZ-FIELD||h.z()>maxZ+FIELD) continue;
-                if(out==null) out=new ArrayList<>();
-                out.add(h);
+        return near(model.config,minX,minZ,maxX,maxZ,(tx,tz)->haulout(model,tx,tz).orElse(null));
+    }
+    @FunctionalInterface interface TileLookup {Haulout at(int tx,int tz);}
+    static List<Haulout> near(PlanetConfig config,int minX,int minZ,int maxX,int maxZ,TileLookup tiles) {
+        int x0=minX-FIELD,z0=minZ-FIELD,x1=maxX+FIELD,z1=maxZ+FIELD;
+        var out=new ArrayList<Haulout>();
+        if(config.topology()!=PlanetConfig.Topology.WRAPPED) {
+            collect(tiles,x0,z0,x1,z1,0,0,out);
+            return out;
+        }
+        int side=config.side(),half=side/2;
+        // Split at the planet edges before consulting the tile cache. Translate
+        // only the returned centres so the caller still writes local coordinates.
+        for(int iz=Math.floorDiv(z0+half,side);iz<=Math.floorDiv(z1+half,side);iz++)
+            for(int ix=Math.floorDiv(x0+half,side);ix<=Math.floorDiv(x1+half,side);ix++) {
+                int dx=ix*side,dz=iz*side;
+                collect(tiles,Math.max(-half,x0-dx),Math.max(-half,z0-dz),
+                        Math.min(half-1,x1-dx),Math.min(half-1,z1-dz),dx,dz,out);
             }
-        return out==null?List.of():out;
+        return out;
+    }
+    private static void collect(TileLookup tiles,int x0,int z0,int x1,int z1,int dx,int dz,List<Haulout> out) {
+        for(int tz=Math.floorDiv(z0,TILE);tz<=Math.floorDiv(z1,TILE);tz++)
+            for(int tx=Math.floorDiv(x0,TILE);tx<=Math.floorDiv(x1,TILE);tx++) {
+                var h=tiles.at(tx,tz);
+                if(h==null||h.x()<x0||h.x()>x1||h.z()<z0||h.z()>z1) continue;
+                out.add(dx==0&&dz==0?h:new Haulout(h.x()+dx,h.z()+dz,h.bearing(),h.seed()));
+            }
     }
     /** How many furrows the herd has worn into a column of a haul-out's ground, 0 where none: on the clam bed, within
      *  the ground, on a row, where the row is not broken. */
@@ -97,6 +121,11 @@ final class WalrusFurrows {
         if(Math.abs(f-.5)>LANE) return 0;
         // Broken where the animals stopped and moved on.
         if(Noise.value(h.seed()^0x72L,along/7.5,0,Math.floor(row)*3.1)<BROKEN) return 0;
+        if(model.config.topology()==PlanetConfig.Topology.WRAPPED) {
+            int side=model.config.side(),half=side/2;
+            x=Math.floorMod(x+half,side)-half;
+            z=Math.floorMod(z+half,side)-half;
+        }
         if(!MobSpawns.clamBedColumn(model,x,z)) return 0;
         return 1+(int)(Noise.unit(Noise.mix(h.seed()^((long)x*0x9E3779B97F4A7C15L)^((long)z*0xC2B2AE3D27D4EB4FL)))*3);
     }

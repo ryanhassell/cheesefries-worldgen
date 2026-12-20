@@ -1245,7 +1245,7 @@ public final class AtmosphereService {
         // ---- commands (P2-12) ----
 
         /** A queued command: an addition, or a reset. */
-        private record Command(Request request, boolean reset) {}
+        private record Command(Request request, boolean reset, long arrivalTick) {}
 
         /** Server thread. Queues the request (at most {@link #MAX_PENDING} wait at once); refused when the run failed. */
         Injected inject(Request request) {
@@ -1256,34 +1256,45 @@ public final class AtmosphereService {
                 pendingCommands.decrementAndGet();
                 return Injected.refused(MAX_PENDING + " commands are already waiting for the atmosphere; try again in a moment");
             }
-            commands.add(new Command(request, false));
+            commands.add(new Command(request, false, latest.targetWeatherTick()));
             return new Injected(true, "", activeCount + waiting > Perturbations.CAP, waiting);
         }
 
         /** Server thread. Queues a reset. */
         Injected requestReset() {
             if (phase == Phase.FAILED) return Injected.refused("the atmosphere failed (" + status + ")");
-            commands.add(new Command(null, true));
+            commands.add(new Command(null, true, latest.targetWeatherTick()));
             return new Injected(true, "", false, pendingCommands.get());
         }
 
+        // A reset cancels unapplied commands even if the next input already copied them.
+        // Preserve the step's timing, sun and rules, including on a rejected step awaiting retry.
+        private static StepInput withoutCommands(StepInput input) {
+            if (input == null || input.newPerturbations().isEmpty()) return input;
+            return new StepInput(input.step(), input.span(), input.sunTick(), List.of(),
+                    input.naturalGenesis(), input.motionScale());
+        }
+
         /**
-         * Worker. Moves the queued commands into the journal in arrival order. {@code applyStep} is the first step not yet
-         * committed ({@code state.step}), or the one after it when that step's input is already fixed (a retry or a
-         * restored next step), so a perturbation never lands in a step that has been or is being computed. A reset removes
-         * the journal's unapplied entries and gives each active perturbation a 600-tick ramp-out from the next step. True
-         * if anything was drained.
+         * Drain in arrival order. A command waits for both the end of any fixed input and the
+         * run-ahead frame for its arrival tick. Otherwise catch-up can exhaust its duration
+         * before players see it. A reset starts fading active weather at the first open step.
          */
         private boolean drainCommands() {
             if (commands.isEmpty() || state == null) return false;
             long open = state.step;
-            if ((retryInput != null && retryInput.step() == open) || (savedNext != null && savedNext.step() == open)) open++;
+            StepInput fixed = retryInput != null ? retryInput : savedNext;
+            if (fixed != null && fixed.step() == open) {
+                open += Math.ceilDiv(fixed.span(), AtmosState.STEP_TICKS);
+            }
             Command c;
             boolean any = false;
             while ((c = commands.poll()) != null) {
                 any = true;
                 if (c.reset()) {
                     journal.removeIf(p -> p.applyStep >= state.step);
+                    savedNext = withoutCommands(savedNext);
+                    retryInput = withoutCommands(retryInput);
                     long end = open + Perturbation.RAMP_TICKS / AtmosState.STEP_TICKS;
                     for (Perturbation p : state.perturbations) {
                         if (p.endStep > end) p.endStep = Math.max(end, p.applyStep);
@@ -1292,10 +1303,10 @@ public final class AtmosphereService {
                 }
                 pendingCommands.decrementAndGet();
                 Request r = c.request();
-                Input in = latest;
-                long weatherNow = in == null ? 0 : in.targetWeatherTick();
+                long apply = AtmosphereScheduler.journalApplyStep(open, c.arrivalTick());
+                long weatherNow = c.arrivalTick();
                 long id = idCounter.updateAndGet(v -> Math.max(v + 1, weatherNow));
-                journal.add(Perturbations.command(r.kind(), id, open, r.x(), r.z(), r.intensity(), r.durationTicks(), r.here(),
+                journal.add(Perturbations.command(r.kind(), id, apply, r.x(), r.z(), r.intensity(), r.durationTicks(), r.here(),
                         r.extra()));
                 while (journal.size() > Perturbations.CAP) journal.remove(0);
             }
@@ -1449,7 +1460,12 @@ public final class AtmosphereService {
 
         /** The final payload after the worker has stopped (server thread). Null while no state is committed. */
         byte[] encodeFinal() {
-            return phase == Phase.RUN ? encode(latest) : null;
+            if (phase != Phase.RUN) return null;
+            // The worker has joined. Include accepted changes even if its last turn
+            // ended before the server submitted them.
+            drainLedgerCommands();
+            drainCommands();
+            return encode(latest);
         }
 
         /**

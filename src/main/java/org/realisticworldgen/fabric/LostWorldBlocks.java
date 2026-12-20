@@ -17,7 +17,8 @@ public final class LostWorldBlocks {
     public record Laid(int air,int fill,int supports,int plants) {}
     private LostWorldBlocks() {}
 
-    /** Restores exactly the modeled composite after surface dressing. It never reads an unloaded neighbor chunk. */
+    /** Restores the modeled collapse after features, leaving protected cells in place. A structure may
+     *  still have pending loot, so check the current state before clearing or filling any of its blocks. */
     public static Laid place(LostWorlds worlds,LostWorldVegetation vegetation,int minX,int minZ,int minY,int maxY,
                              Rock rock,Skip later,Store store,boolean plants) {
         int air=0,fill=0,supports=0,trees=0;
@@ -25,22 +26,24 @@ public final class LostWorldBlocks {
             for(var foundation:body.foundations) {
                 int x=foundation.x(),y=foundation.y(),z=foundation.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z))continue;
-                if(!fullSolid(store.get(x,y,z))){store.set(x,y,z,rock.at(x,y,z));supports++;}
+                var old=store.get(x,y,z);
+                if(!fullSolid(old)&&!SolverBlocks.protectedCell(old)){store.set(x,y,z,rock.at(x,y,z));supports++;}
             }
             for(var cell:body.cells())if(cell.block()==LostWorlds.Block.AIR) {
                 int x=cell.x(),y=cell.y(),z=cell.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z))continue;
-                if(!store.get(x,y,z).isAir()){store.set(x,y,z,Blocks.AIR.defaultBlockState());air++;}
+                if(clear(store,x,y,z))air++;
             }
             // The source roof is gone through its reserved skylight. Clear only these opening columns, not the rim forest.
             for(var opening:body.opening)for(int y=opening.surfaceY()+1;y<=opening.surfaceY()+7;y++) {
                 int x=opening.x(),z=opening.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||!body.reserved(x,y,z)||later.at(x,y,z))continue;
-                if(!store.get(x,y,z).isAir()){store.set(x,y,z,Blocks.AIR.defaultBlockState());air++;}
+                if(clear(store,x,y,z))air++;
             }
             for(var cell:LostWorldSediment.allocate(body)) {
                 int x=cell.x(),y=cell.y(),z=cell.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z))continue;
+                if(SolverBlocks.protectedCell(store.get(x,y,z)))continue;
                 var source=cell.source();
                 var state=source.kind()==LostWorlds.SourceKind.SOIL
                         ?(cell.forest()?Blocks.GRASS_BLOCK:Blocks.COARSE_DIRT).defaultBlockState()
@@ -52,11 +55,12 @@ public final class LostWorldBlocks {
                 int x=step.x(),y=step.feetY()+dy,z=step.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z)||!body.reserved(x,y,z))continue;
                 if(dy==2&&!headSweep(body,step))continue;
-                if(!store.get(x,y,z).isAir()){store.set(x,y,z,Blocks.AIR.defaultBlockState());air++;}
+                if(clear(store,x,y,z))air++;
             }
             if(plants)for(var tree:vegetation.plan(body).trees())for(var cell:tree.cells()) {
                 int x=cell.x(),y=cell.y(),z=cell.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z))continue;
+                if(SolverBlocks.protectedCell(store.get(x,y,z)))continue;
                 var state=cell.block()==LostWorldVegetation.Block.LOG
                         ?(tree.tropical()?Blocks.JUNGLE_LOG:Blocks.OAK_LOG).defaultBlockState()
                         :(tree.tropical()?Blocks.JUNGLE_LEAVES:Blocks.OAK_LEAVES).defaultBlockState()
@@ -67,6 +71,12 @@ public final class LostWorldBlocks {
             }
         }
         return new Laid(air,fill,supports,trees);
+    }
+    private static boolean clear(Store store,int x,int y,int z) {
+        var old=store.get(x,y,z);
+        if(old.isAir()||SolverBlocks.protectedCell(old))return false;
+        store.set(x,y,z,Blocks.AIR.defaultBlockState());
+        return true;
     }
     private static boolean headSweep(LostWorlds.Body body,LostWorlds.RouteStep step) {
         for(var other:body.route)if(other.feetY()==step.feetY()+1&&Math.abs(other.x()-step.x())+Math.abs(other.z()-step.z())==1)return true;

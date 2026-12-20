@@ -8,6 +8,8 @@ import org.realisticworldgen.planet.GlacierCaves;
 import org.realisticworldgen.planet.GlacierCaveBranches;
 
 /** BUILD-stage realization of C2 glacier meltwater conduits after the glacier ice itself has been laid.
+ * Both passes preserve protected cells. Even waterlogging an unopened chest through WorldGenRegion
+ * can replace its pending loot record with a dummy block entity.
  * Falling cells are written with liquid level 8. This adapter does not schedule fluid ticks; the prefilled shaft is
  * complete at generation time, while later fluid simulation remains the world's responsibility. */
 public final class GlacierCaveBlocks {
@@ -44,6 +46,7 @@ public final class GlacierCaveBlocks {
                 var code=caves.code(x,y,z);
                 if(code==GlacierCaves.Code.KEEP||skip.at(x,y,z))continue;
                 BlockState old=store.get(x,y,z),put=null;
+                if(SolverBlocks.protectedCell(old))continue;
                 if(code==GlacierCaves.Code.WATER||code==GlacierCaves.Code.FALLING){
                     BlockState flow=Blocks.WATER.defaultBlockState()
                             .setValue(LiquidBlock.LEVEL,code==GlacierCaves.Code.FALLING?8:0);
@@ -84,6 +87,7 @@ public final class GlacierCaveBlocks {
                 boolean falling=branchCode==GlacierCaveBranches.Code.FALLING
                         ||parentCode==GlacierCaves.Code.FALLING;
                 BlockState old=store.get(x,y,z),put=null;
+                if(SolverBlocks.protectedCell(old))continue;
                 if(wet) {
                     BlockState flow=Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,falling?8:0);
                     if(!settle||old.isAir()||old.getBlock()instanceof LiquidBlock||old.is(Blocks.PACKED_ICE)

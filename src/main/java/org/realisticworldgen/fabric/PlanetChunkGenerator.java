@@ -2920,7 +2920,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new MechanicalCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
-            @Override public void set(int x,int y,int z,BlockState state) {level.setBlock(pos.set(x,y,z),state,2);}
+            @Override public void set(int x,int y,int z,BlockState state) {CaveEdgeRepair.set(level,pos,x,y,z,state);}
         };
         for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++) {
             if((dx!=0||dz!=0)&&!level.hasChunk(cx+dx,cz+dz)) continue;

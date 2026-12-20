@@ -201,7 +201,10 @@ public final class VolcanicDepthsBlocks {
                 continue;
             }
             var old = store.get(x, y, z);
-            if(old.is(Blocks.BEDROCK)) continue;
+            // Preserve pending loot even when a spring would overwrite it and schedule lava.
+            // The chamber's own dry throat sulfur has a block entity too, but is part of the rock we dress.
+            if (SolverBlocks.protectedCell(old) && !(old == Blocks.POTENT_SULFUR.defaultBlockState()
+                    && b.hall.code(x, y, z) == MagmaChambers.Code.THROAT_SULFUR)) continue;
             // another family's void is its own: the depths never fill it, and a carved cell of ours does not reach into it
             if(foreign.claims(x, y, z)) continue;
             if(code == Code.SHELL) {

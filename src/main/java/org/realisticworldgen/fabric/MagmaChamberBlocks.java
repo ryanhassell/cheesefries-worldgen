@@ -11,16 +11,14 @@ import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 import org.realisticworldgen.planet.MagmaChambers;
 import org.realisticworldgen.planet.MagmaChambers.Code;
 
-/** VC-4 (design VC.3.3). Lays the magma chambers ({@link MagmaChambers}) into a chunk: code to block, the SEAL written whatever the noise caves or aquifers left
+/** VC-4 (design VC.3.3). Lays the magma chambers ({@link MagmaChambers}) into a chunk: code to block, the SEAL restored over ordinary terrain left
  *  there, and the pool shrunk wherever another cave family's void would stand beside the lava.
  *
  *  <p>Only the vanilla blocks of the design's BINDING BLOCK MAP: {@code lava}, {@code magma_block}, {@code basalt} (axis y), {@code smooth_basalt},
  *  {@code blackstone}, {@code obsidian}, {@code tuff}, {@code calcite}, {@code sulfur}, {@code potent_sulfur} and {@code sulfur_spike}. No block that falls.
  *
- *  <p>What is written, by kind of code. The hollow (air, the pool, the lava throat) replaces anything but bedrock, because the chamber is the space the
- *  planet made there. The seal (two blocks round the lava), its chilled rim, the shell, the plug and the conduit lining replace anything but bedrock too
- *  (air, water and rock alike: a lava lake is never left a neighbour that is not solid), except a cell another family's void already holds. The halo
- *  (tuff, calcite veins) and the spikes are decoration and replace solid rock or the chamber's own air only.
+ *  <p>Both passes preserve block entities and protected blocks. The hollow, seal, rim, shell, plug and conduit lining
+ *  replace air, water or rock outside other families' voids. The halo and spikes replace only solid rock or chamber air.
  *
  *  <p>The seal rule. Every lava cell must have, on its five sides but the top, a lava cell or a solid block of the chamber's own; on the top, those or the
  *  chamber's air. A lava cell that has any other family's void (a lava tube, a cave river, a noise cave claimed by a system) beside it, or that is
@@ -131,7 +129,7 @@ public final class MagmaChamberBlocks {
             Code code=view.code(x,y,z);
             if(code==Code.KEEP) continue;
             var old=store.get(x,y,z);
-            if(old.is(Blocks.BEDROCK)) continue;
+            if(SolverBlocks.protectedCell(old)) continue;
             // Another family's void is its own: the chamber's shell and seal never fill it, and a hollow of the chamber does not reach into it.
             if(foreign.claims(x,y,z)) continue;
             if(decoration(code)) {
@@ -170,7 +168,9 @@ public final class MagmaChamberBlocks {
             if(code==Code.AIR) {if(!old.isAir()) put=Blocks.AIR.defaultBlockState();}
             else if(code.lava()) {var want=view.state(code,x,y,z);if(!old.equals(want)) put=want;}
             else if(sealCode(code)||code==Code.RAFT) {if(old.isAir()||!old.getFluidState().isEmpty()) put=stateOf(code);}
-            if(put!=null) {store.set(x,y,z,put);fixed++;}
+            // A neighboring structure can still have pending loot NBT. Even a waterlogged
+            // container in the seal belongs to that structure.
+            if(put!=null&&!SolverBlocks.protectedCell(old)) {store.set(x,y,z,put);fixed++;}
         }
         return fixed;
     }

@@ -28,7 +28,11 @@ public final class FlankMarginCaveBlocks {
             int[] spans=caves.hollowSpans(x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
                 byte code=caves.code(x,y,z);BlockState put=code==FlankMarginCaves.WATER?source:empty;
-                if(!store.get(x,y,z).equals(put)) store.set(x,y,z,put);
+                var old=store.get(x,y,z);
+                if(!old.equals(put)) {
+                    if(SeaCaveBlocks.protectedCell(old)) continue;
+                    store.set(x,y,z,put);
+                }
                 if(code==FlankMarginCaves.WATER) water++;else air++;
             }
         }
@@ -52,7 +56,7 @@ public final class FlankMarginCaveBlocks {
                 else if(old.getBlock() instanceof LiquidBlock) put=empty;
                 else if(old.hasProperty(BlockStateProperties.WATERLOGGED)&&old.getValue(BlockStateProperties.WATERLOGGED))
                     put=old.setValue(BlockStateProperties.WATERLOGGED,false);
-                if(put!=null&&!put.equals(old)) {store.set(x,y,z,put);fixed++;}
+                if(put!=null&&!put.equals(old)&&!SeaCaveBlocks.protectedCell(old)) {store.set(x,y,z,put);fixed++;}
             }
         }
         return fixed+seal(caves,minX,minZ,minY,maxY,rock,skip,store,false);
@@ -69,7 +73,7 @@ public final class FlankMarginCaveBlocks {
                         ||caves.claims(nx,ny,nz)||!caves.owns(nx,ny,nz)) continue;
                 var old=store.get(nx,ny,nz);
                 if(skip.at(nx,ny,nz)&&(!drySkipOnly||source==FlankMarginCaves.AIR&&old.isAir()&&old.getFluidState().isEmpty())) continue;
-                if(old.isAir()||!old.getFluidState().isEmpty()) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
+                if((old.isAir()||!old.getFluidState().isEmpty())&&!SeaCaveBlocks.protectedCell(old)) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
             }
         }
         return seals;

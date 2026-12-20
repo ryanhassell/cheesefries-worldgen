@@ -29,8 +29,9 @@ public final class SeaCaveExtensionBlocks {
             if(later.at(x,y,z)) continue;
             var code=caves.code(x,y,z);if(code==SeaCaveExtensions.Block.KEEP) continue;
             var old=store.get(x,y,z);BlockState put=null;
+            if(SeaCaveBlocks.protectedCell(old)) continue;
             if(code==SeaCaveExtensions.Block.AIR) {
-                // The accepted shaft is the access route; later solid or fluid placement cannot plug it.
+                // Clear ordinary obstructions on the accepted access route.
                 if(!old.isAir()) put=Blocks.AIR.defaultBlockState();
             } else if(!fullSolid(old)) put=rock.at(x,y,z);
             if(put!=null&&!put.equals(old)) store.set(x,y,z,put);

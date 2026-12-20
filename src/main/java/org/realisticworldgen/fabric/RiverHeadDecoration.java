@@ -79,7 +79,7 @@ public final class RiverHeadDecoration {
     }
     /** SV-8a. The same pass plus the seep-start plans (SeepStart): a head that carries a plan skips main's {@code hollow()} dressing, and each
      *  plan is applied after every site, its own columns of this chunk only, at every wrap offset that reaches the chunk (WRAPPED), leaving
-     *  the columns under {@code boxes} (structure boxes) untouched. Without plans this is main's pass bit for bit. */
+     *  structure columns untouched by plans. Ordinary heads and boils avoid structures at their own height. */
     public static void decorate(Canvas canvas,Ground ground,int minX,int minZ,List<Site> sites,List<Boil> boils,List<SeepStart.Plan> plans,List<BoundingBox> boxes) {
         var planHeads=new java.util.HashSet<Integer>();
         for(var plan:plans) planHeads.add(plan.head);
@@ -91,7 +91,7 @@ public final class RiverHeadDecoration {
             int x0=Math.max(minX,(int)Math.floor(b[0])),x1=Math.min(minX+15,(int)Math.ceil(b[2]));
             int z0=Math.max(minZ,(int)Math.floor(b[1])),z1=Math.min(minZ+15,(int)Math.ceil(b[3]));
             boolean seepHead=planHeads.contains(site.head());
-            for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) column(canvas,ground,site,x,z,seepHead);
+            for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) column(canvas,ground,site,x,z,seepHead,boxes);
         }
         var orderedPlans=new ArrayList<>(plans);
         orderedPlans.sort(Comparator.comparingInt(plan->plan.head));
@@ -101,7 +101,7 @@ public final class RiverHeadDecoration {
             if(boil.cx()+r<minX||boil.cx()-r>minX+15||boil.cz()+r<minZ||boil.cz()-r>minZ+15) continue;
             for(int z=Math.max(minZ,(int)Math.floor(boil.cz()-r));z<=Math.min(minZ+15,(int)Math.ceil(boil.cz()+r));z++)
                 for(int x=Math.max(minX,(int)Math.floor(boil.cx()-r));x<=Math.min(minX+15,(int)Math.ceil(boil.cx()+r));x++)
-                    boilColumn(canvas,ground,boil,x,z);
+                    boilColumn(canvas,ground,boil,x,z,boxes);
         }
     }
 
@@ -127,8 +127,19 @@ public final class RiverHeadDecoration {
     }
 
     // ---- block predicates ---------------------------------------------------------------------------------------------
-    static boolean water(BlockState s) {return s.getFluidState().isSourceOfType(Fluids.WATER);}
-    static boolean free(BlockState s) {return s.isAir()||(s.canBeReplaced()&&s.getFluidState().isEmpty());}
+    static boolean boxed(List<BoundingBox> boxes,int x,int z,int lo,int hi) {
+        for(var b:boxes) if(lo<=b.maxY()&&hi>=b.minY()&&x>=b.minX()&&x<=b.maxX()&&z>=b.minZ()&&z<=b.maxZ()) return true;
+        return false;
+    }
+
+    /** After vanilla features, even an unboxed bed can hold loot. Inspect the state without loading a block entity. */
+    static boolean protectedBlock(BlockState s) {
+        return !s.isAir()&&(s.hasBlockEntity()||s.is(EruptionWritesLevel.PLAYER_BUILT)||s.is(Blocks.STRUCTURE_VOID)
+                ||s.getDestroySpeed(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,BlockPos.ZERO)<0
+                ||s.getValueOrElse(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,false));
+    }
+    static boolean water(BlockState s) {return s.getFluidState().isSourceOfType(Fluids.WATER)&&!protectedBlock(s);}
+    static boolean free(BlockState s) {return s.isAir()||(s.canBeReplaced()&&s.getFluidState().isEmpty()&&!protectedBlock(s));}
     static boolean solid(BlockState s) {
         return !s.isAir()&&s.getFluidState().isEmpty()&&s.isSolid()&&!s.is(Blocks.SNOW)&&!s.is(BlockTags.LEAVES)&&!s.is(BlockTags.LOGS);
     }
@@ -166,7 +177,10 @@ public final class RiverHeadDecoration {
     private static int surface(Canvas c,Ground gd,int x,int z) {
         int g0=gd.top(x,z);
         for(int y=g0+1;y>=g0-2;y--) {
-            if(solid(c.get(x,y,z))&&(water(c.get(x,y+1,z))||free(c.get(x,y+1,z)))) return y;
+            var bed=c.get(x,y,z);
+            if(!solid(bed)) continue;
+            var above=c.get(x,y+1,z);
+            if(water(above)||free(above)) return protectedBlock(bed)?Integer.MIN_VALUE:y;
         }
         return Integer.MIN_VALUE;
     }
@@ -176,11 +190,14 @@ public final class RiverHeadDecoration {
         return n;
     }
 
-    private static void column(Canvas canvas,Ground ground,Site s,int x,int z,boolean seepHead) {
+    private static void column(Canvas canvas,Ground ground,Site s,int x,int z,boolean seepHead,List<BoundingBox> boxes) {
         int g=surface(canvas,ground,x,z);
         if(g==Integer.MIN_VALUE) return;
         var col=new Col(canvas,ground,s,x,z);
         col.g=g;col.depth=waterDepth(canvas,x,g,z);
+        // Plants and rocks reach two above the bed, bubbles four, karst lichen the step above water.
+        int reach=s.look()==RiverFeatures.Kind.KARST_POOL?Math.max(2,col.depth+(int)Math.ceil(s.extra())):4;
+        if(boxed(boxes,x,z,g,g+reach)) return;
         double dx=x-s.cx(),dz=z-s.cz(),d=StrictMath.hypot(dx,dz),up=d<1e-9?0:(dx*s.ux()+dz*s.uz())/d;
         var look=s.look();
         if(look==null) {
@@ -466,11 +483,12 @@ public final class RiverHeadDecoration {
     }
 
     // ---- 3.8: the boil pool in front of a resurgence mouth ----------------------------------------------------------------------
-    private static void boilColumn(Canvas canvas,Ground ground,Boil boil,int x,int z) {
+    private static void boilColumn(Canvas canvas,Ground ground,Boil boil,int x,int z,List<BoundingBox> boxes) {
         double d=StrictMath.hypot(x-boil.cx(),z-boil.cz());
         if(d>boil.radius()+1.2) return;
         int g=surface(canvas,ground,x,z);
         if(g==Integer.MIN_VALUE) return;
+        if(boxed(boxes,x,z,g,g+1)) return;
         int depth=waterDepth(canvas,x,g,z);
         double r=roll(boil.seed(),x,z,0xB01);
         if(depth>=1) {
@@ -537,7 +555,7 @@ public final class RiverHeadDecoration {
             }
         };
         int sea=model.config.seaLevel();
-        List<BoundingBox> boxes=seepPlans.isEmpty()||structures==null?List.of():StructureReach.boxesAround(level,chunk,structures,false,false);
+        List<BoundingBox> boxes=structures==null?List.of():StructureReach.boxesAround(level,chunk,structures,true,false);
         decorate(canvas,(x,z)->model.column(x,z).top(sea),minX,minZ,found,boils,seepPlans,boxes);
     }
 

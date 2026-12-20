@@ -1,5 +1,8 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -9,6 +12,15 @@ import org.realisticworldgen.planet.SeaCaves;
 /** Chunk-local realization and post-feature repair for D1 wave-cut sea caves. */
 public final class SeaCaveBlocks {
     private SeaCaveBlocks() {}
+
+    /** Coastal hollows, shafts and seals can be repaired after structures and neighboring features.
+     *  Check the current block state without loading a block entity or its loot. */
+    static boolean protectedCell(BlockState state) {
+        return state.hasBlockEntity()||state.is(BlockTags.FEATURES_CANNOT_REPLACE)
+                ||state.is(EruptionWritesLevel.PLAYER_BUILT)||state.is(Blocks.STRUCTURE_VOID)
+                ||state.getDestroySpeed(EmptyBlockGetter.INSTANCE,BlockPos.ZERO)<0;
+    }
+
     public interface Store {BlockState get(int x,int y,int z);void set(int x,int y,int z,BlockState state);}
     public interface Rock {BlockState at(int x,int y,int z);}
     public interface Skip {boolean at(int x,int y,int z);}
@@ -28,7 +40,11 @@ public final class SeaCaveBlocks {
             int[] spans=caves.hollowSpans(x,z);
             for(int i=0;i<spans.length;i+=2) for(int y=Math.max(minY,spans[i]);y<=Math.min(maxY,spans[i+1]);y++) {
                 byte code=caves.code(x,y,z);var put=code==SeaCaves.WATER?source:empty;
-                if(!store.get(x,y,z).equals(put)) store.set(x,y,z,put);
+                var old=store.get(x,y,z);
+                if(!old.equals(put)) {
+                    if(protectedCell(old)) continue;
+                    store.set(x,y,z,put);
+                }
                 if(code==SeaCaves.WATER) water++;else air++;
             }
         }
@@ -54,7 +70,7 @@ public final class SeaCaveBlocks {
                 else if(old.getBlock() instanceof LiquidBlock) put=empty;
                 else if(old.hasProperty(BlockStateProperties.WATERLOGGED)&&old.getValue(BlockStateProperties.WATERLOGGED))
                     put=old.setValue(BlockStateProperties.WATERLOGGED,false);
-                if(put!=null&&!put.equals(old)) {store.set(x,y,z,put);fixed++;}
+                if(put!=null&&!put.equals(old)&&!protectedCell(old)) {store.set(x,y,z,put);fixed++;}
             }
         }
         return fixed+seal(caves,minX,minZ,minY,maxY,rock,skip,store,false);
@@ -75,7 +91,7 @@ public final class SeaCaveBlocks {
                 // sea cannot drain sideways into a cave whose own head said it was dry.
                 if(skip.at(nx,ny,nz)&&(!drySkipOnly
                         ||source==SeaCaves.AIR&&old.isAir()&&old.getFluidState().isEmpty())) continue;
-                if(old.isAir()||!old.getFluidState().isEmpty()) {
+                if((old.isAir()||!old.getFluidState().isEmpty())&&!protectedCell(old)) {
                     store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;
                 }
             }

@@ -550,31 +550,28 @@ public final class SeepStart {
             var puts = plan.column(px, pz);
             Integer rim = plan.rims.get(key(px, pz));
             if (puts.isEmpty() && rim == null) continue;
-            boolean boxed = false;
-            for (var b : boxes) if (x >= b.minX() && x <= b.maxX() && z >= b.minZ() && z <= b.maxZ()) {boxed = true; break;}
-            if (boxed) continue;
-            if (blocked(c, x, z, puts)) continue;
-            if (rim != null) {
-                for (int y = rim; y > rim - 8; y--) {
-                    if (RiverHeadDecoration.solid(c.get(x, y, z))) break;
-                    c.set(x, y, z, stoneOf(c, x, y - 1, z));
-                }
-            }
+            if (RiverHeadDecoration.boxed(boxes, x, z, Integer.MIN_VALUE, Integer.MAX_VALUE) || blocked(c, x, z, puts, rim)) continue;
+            if (rim != null) fill(c, x, z, rim, rim - 8, null, true);
             boolean plantsOk = plantsFit(c, plan, x, z, px, pz, puts);
             for (var p : puts) {
                 if (!plantsOk && isPlant(p)) continue;
                 c.set(x, p.y(), z, p.state());
             }
             for (var p : puts) {
-                if (!isWater(p.state())) continue;
-                for (int y = p.y() - 1; y > p.y() - 8; y--) {
-                    var b = c.get(x, y, z);
-                    if (RiverHeadDecoration.solid(b) || isWater(b)) break;
-                    if (hasPut(puts, y)) break;
-                    c.set(x, y, z, stoneOf(c, x, y - 1, z));
-                }
+                if (isWater(p.state())) fill(c, x, z, p.y() - 1, p.y() - 8, puts, true);
             }
         }
+    }
+
+    /** Check and place through the same bounded walk. Rims fill water, supports stop at water or a planned cell. */
+    private static boolean fill(RiverHeadDecoration.Canvas c, int x, int z, int top, int limit, List<Put> supports, boolean write) {
+        for (int y = top; y > limit; y--) {
+            var b = c.get(x, y, z);
+            if (RiverHeadDecoration.solid(b) || (supports != null && (isWater(b) || hasPut(supports, y)))) break;
+            if (RiverHeadDecoration.protectedBlock(b)) return false;
+            if (write) c.set(x, y, z, stoneOf(c, x, y - 1, z));
+        }
+        return true;
     }
 
     private static boolean hasPut(List<Put> puts, int y) {for (var p : puts) if (p.y() == y) return true; return false;}
@@ -605,8 +602,13 @@ public final class SeepStart {
 
     private static boolean hasCut(List<Put> puts, int y) {for (var p : puts) if (p.cut() && p.y() == y) return true; return false;}
 
-    /** A log in the column's cut range: the column is left uncut. */
-    private static boolean blocked(RiverHeadDecoration.Canvas c, int x, int z, List<Put> puts) {
+    /** Refuse the column before any rim, cut or water is placed, including implicit fills below the plan. */
+    private static boolean blocked(RiverHeadDecoration.Canvas c, int x, int z, List<Put> puts, Integer rim) {
+        if (rim != null && !fill(c, x, z, rim, rim - 8, null, false)) return true;
+        for (var p : puts) {
+            if (RiverHeadDecoration.protectedBlock(c.get(x, p.y(), z))) return true;
+            if (isWater(p.state()) && !fill(c, x, z, p.y() - 1, p.y() - 8, puts, false)) return true;
+        }
         int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
         for (var p : puts) if (p.cut()) {lo = Math.min(lo, p.y()); hi = Math.max(hi, p.y());}
         for (int y = lo; y <= hi; y++) if (c.get(x, y, z).is(BlockTags.LOGS)) return true;
@@ -617,7 +619,7 @@ public final class SeepStart {
     static BlockState stoneOf(RiverHeadDecoration.Canvas c, int x, int y, int z) {
         for (int yy = y; yy > y - 12; yy--) {
             var b = c.get(x, yy, z);
-            if (RiverHeadDecoration.solid(b) && !RiverHeadDecoration.soil(b) && !b.is(Blocks.MUD) && !b.is(Blocks.ROOTED_DIRT) && !b.is(Blocks.GRAVEL)
+            if (RiverHeadDecoration.solid(b) && !RiverHeadDecoration.protectedBlock(b) && !RiverHeadDecoration.soil(b) && !b.is(Blocks.MUD) && !b.is(Blocks.ROOTED_DIRT) && !b.is(Blocks.GRAVEL)
                     && !b.is(Blocks.SAND) && !b.is(Blocks.RED_SAND) && !b.is(Blocks.CLAY) && !b.is(Blocks.MOSS_BLOCK)) return b;
         }
         return Blocks.STONE.defaultBlockState();

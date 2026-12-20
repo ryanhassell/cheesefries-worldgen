@@ -161,7 +161,7 @@ public final class PlanetSites {
                         "none of its heated land vents through rock that is not carbonate"))));
         register(new Kind("springs","springs",null,Ground.SURFACE,PlanetSites::springSearch));
         register(new Kind("geyser_basins","geyser basins","realistic_worldgen:geyser_basins",Ground.SURFACE,
-                sites(m->m.geyserBasins().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::geyserSite,0,
+                checkedSites(m->m.geyserBasins().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::geyserSite,GeyserBasins.MAX_FIELD_REACH,
                 m->funnel(m.geyserBasins().census(),m.geyserBasins().fields().size(),new int[]{2,3,4,5,6},
                         "it has no land above the sea","none of its land is silicic rock free of carbonate",
                         "none of its silicic country lies under air wet enough to recharge a geyser",
@@ -900,6 +900,10 @@ public final class PlanetSites {
     private static List<Site> localEdge(Query q,double cx,double cz,LocalSite probe) {
         double[] image=q.image(cx,cz);
         int ox=(int)Math.floor(q.x()-(image[0]-cx)),oz=(int)Math.floor(q.z()-(image[1]-cz));
+        return nearbySites(q,ox,oz,probe);
+    }
+
+    private static List<Site> nearbySites(Query q,int ox,int oz,LocalSite probe) {
         for(int r=0;r<=16;r+=4) for(int dx=-r;dx<=r;dx+=4) for(int dz=-r;dz<=r;dz+=4) {
             if(Math.max(Math.abs(dx),Math.abs(dz))!=r||dx*dx+dz*dz>256) continue;
             if(q.expired()) return List.of();
@@ -933,14 +937,30 @@ public final class PlanetSites {
         return new Site(x,column.top+1,z,String.format(Locale.ROOT,"%s bog %.0f m across, %d blocks of peat here%s",
                 b.raised()?"raised":"blanket",2*b.radius(),column.depth(),b.raised()?String.format(Locale.ROOT,", domed %.1f m",b.rise()):""));
     }
-    /** R222. A geyser basin's own site: the sinter floor at its middle, and the cone nearest it named, so a player who
-     *  travels there arrives on the sheet with a spouter in sight rather than at a bare coordinate. */
-    private static List<Site> geyserSite(PlanetModel m,GeyserBasins.Field f) {
-        var basins=m.geyserBasins();
-        int x=f.siteX(),z=f.siteZ();
-        int top=Math.max(basins.top(f,x,z),(int)Math.floor(m.column(x,z).height()));
-        return List.of(new Site(x,top+1,z,String.format(Locale.ROOT,"%s heat, %.0f m across, %d springs (%d cones, %d pools)",
-                f.source().name().toLowerCase(Locale.ROOT),2*f.radius(),f.geysers().size(),f.cones(),f.pools())));
+    /** R222. A basin centre can be a boiling pool, a vent or a gap in the sheet.
+     *  Try the surrounding deposit before falling back to the caller's local edge. */
+    private static List<Site> geyserSite(Query q,GeyserBasins.Field f) {
+        var m=q.model();var basins=m.geyserBasins();
+        String note=String.format(Locale.ROOT,"%s heat, %.0f m across, %d springs (%d cones, %d pools)",
+                f.source().name().toLowerCase(Locale.ROOT),2*f.radius(),f.geysers().size(),f.cones(),f.pools());
+        LocalSite landing=(x,z)->{
+            if(basins.nearest(x,z)!=f||!basins.claims(f,x,z)) return null;
+            // Skin depends on the block under it. Only use the continuous deposit.
+            var cover=basins.cover(f,x,z);
+            if(cover==GeyserBasins.Cover.SKIN||cover==GeyserBasins.Cover.POOL||cover==GeyserBasins.Cover.VENT) return null;
+            var hot=basins.hot(f,x,z);
+            if(hot==GeyserBasins.Hot.MAGMA||hot==GeyserBasins.Hot.MUD||hot==GeyserBasins.Hot.MUD_BUBBLING
+                    ||hot.crust()&&basins.spike(f,x,z)) return null;
+            // The basin biome samples the start of its quart, unlike the later centre-based claims.
+            int y=basins.top(f,x,z)+1;
+            var ground=m.column(x&~3,z&~3);
+            if((y&~3)<ground.height()-8||(y&~3)>ground.height()+32||!basins.claims(ground,x&~3,z&~3)) return null;
+            return q.matches(x,y,z)?new Site(x,y,z,note):null;
+        };
+        var middle=nearbySites(q,f.siteX(),f.siteZ(),landing);
+        if(!middle.isEmpty()||q.expired()) return middle;
+        if(q.distance(f.x(),f.z())>f.radius()*GeyserBasins.REACH+17) return List.of();
+        return localEdge(q,f.x(),f.z(),landing);
     }
     private static List<Site> stoneForestSite(Query q,StoneForests.Field f) {
         var m=q.model();var forests=m.stoneForests();

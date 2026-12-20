@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.BlockFields;
+import org.realisticworldgen.planet.GeyserBasins;
 import org.realisticworldgen.planet.PeatBogs;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
@@ -124,6 +125,34 @@ class LocatorRangeTests {
         assertFalse(col.pool());
         assertEquals(col.top+1,s.y());
         assertTrue(q.matches(s.x(),s.y(),s.z()));
+    }
+
+    @Test void aGeyserSearchOverWaterFindsDryGroundAndRespectsBiomeExclusions() {
+        var basins=model.geyserBasins();
+        var pool=basins.fields().stream().flatMap(b->b.geysers().stream().filter(g->
+                !g.spouter()&&Math.hypot(g.x()-b.x(),g.z()-b.z())>18
+                        &&basins.pool(b,(int)Math.floor(g.x()),(int)Math.floor(g.z()))))
+                .findFirst().orElseThrow(()->new AssertionError("No outlying wet pool in SMALL 99"));
+        int x=(int)Math.floor(pool.x()),z=(int)Math.floor(pool.z());
+        var f=basins.nearest(x,z);
+        assertTrue(basins.pool(f,x,z));
+        var search=PlanetSites.kind("geyser_basins").search();
+        var near=new PlanetSites.Query(model,x+.5,z+.5,16,1,Long.MAX_VALUE);
+        var result=search.find(near);
+        assertTrue(result.complete());
+        assertEquals(1,result.hits().size());
+        var hit=result.hits().getFirst();
+        assertTrue(hit.distance()>0&&hit.distance()<=16);
+        var s=hit.site();
+        assertSame(f,basins.nearest(s.x(),s.z()));
+        assertTrue(basins.claims(f,s.x(),s.z()));
+        var cover=basins.cover(f,s.x(),s.z());
+        assertNotEquals(GeyserBasins.Cover.POOL,cover);
+        assertNotEquals(GeyserBasins.Cover.VENT,cover);
+        assertNotEquals(GeyserBasins.Cover.SKIN,cover);
+        assertEquals(basins.top(f,s.x(),s.z())+1,s.y());
+        var denied=new PlanetSites.Query(model,near.x(),near.z(),16,1,Long.MAX_VALUE,(qx,qy,qz)->false);
+        assertTrue(search.find(denied).hits().isEmpty());
     }
 
     private void checkLocalLanding(String kind,int x,int y,int z) {

@@ -9,6 +9,7 @@ import org.realisticworldgen.planet.PlanetModel;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /** R363, from play: "beaver dams and otter furrows or whatever should be findable with locate". THE WALRUS GROUNDS A
  *  WORLD STARTS WITH.
@@ -35,12 +36,22 @@ final class WalrusFurrows {
 
     /** A haul-out: where a herd lies up, on the shore over its clam bed. */
     record Haulout(int x,int z,double bearing,long seed) {}
-    private static final Map<PlanetModel,Map<Long,Optional<Haulout>>> TILES=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<PlanetModel,ConcurrentHashMap<Long,Optional<Haulout>>> TILES=Collections.synchronizedMap(new WeakHashMap<>());
 
     /** The haul-out of a tile, found on its first asking and remembered, or empty. A pure function of the model. */
     static Optional<Haulout> haulout(PlanetModel model,int tx,int tz) {
         var tiles=TILES.computeIfAbsent(model,m->new ConcurrentHashMap<>());
-        return tiles.computeIfAbsent((long)tx<<32^(tz&0xFFFFFFFFL),k->find(model,tx,tz));
+        return cached(tiles,tx,tz,()->find(model,tx,tz));
+    }
+    static Optional<Haulout> cached(ConcurrentHashMap<Long,Optional<Haulout>> tiles,int tx,int tz,Supplier<Optional<Haulout>> search) {
+        Long key=(long)tx<<32^(tz&0xFFFFFFFFL);
+        var have=tiles.get(key);
+        if(have!=null) return have;
+        // While waiting for erosion a worker can run another chunk's search in the same map bin.
+        // Search outside the map reservation. Both searches are pure, so keep the first completed result.
+        var found=search.get();
+        var raced=tiles.putIfAbsent(key,found);
+        return raced!=null?raced:found;
     }
     private static Optional<Haulout> find(PlanetModel model,int tx,int tz) {
         int x0=tx*TILE,z0=tz*TILE;

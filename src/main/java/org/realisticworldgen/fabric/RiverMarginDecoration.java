@@ -54,6 +54,7 @@ final class RiverMarginDecoration {
 
     static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        boolean addFrogs=SupplementalSpawns.custom();
         double bestFrog=0;BlockPos frogSite=null;
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z;
@@ -96,7 +97,7 @@ final class RiverMarginDecoration {
                 continue;
             }
             // The best bank in the chunk for a frog: a column at the waterline of slack, sheltered water.
-            if(!wet) {
+            if(addFrogs&&!wet) {
                 double frog=RiverMargins.frogWater(model,s,reach);
                 if(frog>bestFrog) {bestFrog=frog;frogSite=surface.above();}
             }

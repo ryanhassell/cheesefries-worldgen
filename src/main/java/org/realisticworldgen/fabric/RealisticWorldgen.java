@@ -44,8 +44,9 @@ public final class RealisticWorldgen implements ModInitializer {
         // tables, so it belongs here beside the spawner lists rather than in the registration above.
         AtmosphereContent.registerBiomeVoices();
         // Fabric does not guarantee mod initialization order. Add-ons need the base registries first.
-        net.fabricmc.loader.api.FabricLoader.getInstance().invokeEntrypoints(
-                "cheesefries:after_worldgen",ModInitializer.class,ModInitializer::onInitialize);
+        var loader=net.fabricmc.loader.api.FabricLoader.getInstance();
+        loader.invokeEntrypoints("cheesefries:after_worldgen",ModInitializer.class,ModInitializer::onInitialize);
+        SupplementalSpawns.configure(loader.isModLoaded("cheesefries_mobs"),loader.getConfigDir());
         // R303, R401. The wood's list of its hollows and sap wells, kept as chunks load, so an animal asks for the
         // nearest one without a world search -- which is the sugar glider's seam's own condition.
         org.realisticworldgen.fabric.wood.WoodIndex.register();

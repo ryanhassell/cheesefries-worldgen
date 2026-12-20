@@ -3378,7 +3378,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     @Override public void spawnOriginalMobs(WorldGenRegion region) {
         var r=ready();
         r.delegate.spawnOriginalMobs(region);
-        if(r.settings.disableMobGeneration()) return;
+        if(!SupplementalSpawns.custom()||r.settings.disableMobGeneration()) return;
         var c=region.getCenter();
         if(!reaches(CaveRegistry.Type.BEAR_DEN,c.getMinBlockX(),c.getMinBlockZ())) return;
         AnimalHabitats.current().placeBears(region,r.model);

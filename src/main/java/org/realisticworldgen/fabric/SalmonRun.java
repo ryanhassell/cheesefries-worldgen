@@ -132,7 +132,7 @@ public final class SalmonRun {
      *  that runs at all, which is one cell lookup and one array read; everything else is behind that. */
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(server->{
-            if(server.getTickCount()%LOOK_EVERY!=0) return;
+            if(!SupplementalSpawns.custom()||server.getTickCount()%LOOK_EVERY!=0) return;
             for(var player:server.getPlayerList().getPlayers()) {
                 if(!player.isAlive()||player.isSpectator()) continue;
                 if(player.level() instanceof ServerLevel level) stock(level,player.blockPosition());
@@ -156,6 +156,7 @@ public final class SalmonRun {
      *  asking only the player's own cell left a player standing on the bank of a run river, in the cell next door, with
      *  an empty river in front of them -- which is the whole of "salmon swim the rivers the run reaches, all year". */
     static void stock(ServerLevel level,BlockPos at) {
+        if(!SupplementalSpawns.stock(level)) return;
         var runs=runs(level);
         var planet=MobSpawns.planet(level);
         if(runs==null||planet==null) return;

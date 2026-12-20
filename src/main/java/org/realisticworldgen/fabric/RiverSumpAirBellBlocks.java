@@ -20,8 +20,12 @@ public final class RiverSumpAirBellBlocks {
     private static Laid write(RiverSumpAirBells bells,int minX,int minZ,int minY,int maxY,Rock rock,Skip later,Store store,boolean repair){var bodies=bells.bodiesNear(minX,minZ);if(bodies.isEmpty())return NOTHING;
         int lo=Integer.MAX_VALUE,hi=Integer.MIN_VALUE;for(var b:bodies){lo=Math.min(lo,b.minY());hi=Math.max(hi,b.maxY());}lo=Math.max(lo,minY);hi=Math.min(hi,maxY);if(lo>hi)return NOTHING;
         int air=0,water=0,solids=0;var empty=Blocks.AIR.defaultBlockState();var source=Blocks.WATER.defaultBlockState();
-        for(int z=minZ;z<minZ+16;z++)for(int x=minX;x<minX+16;x++)for(int y=lo;y<=hi;y++){if(later.at(x,y,z))continue;var code=bells.code(x,y,z);if(code==RiverSumpAirBells.Block.KEEP)continue;
-            var old=store.get(x,y,z);BlockState placed=null;switch(code){case AIR->{if(!repair||!old.isAir())placed=empty;if(placed!=null)air++;}
+        for(int z=minZ;z<minZ+16;z++)for(int x=minX;x<minX+16;x++)for(int y=lo;y<=hi;y++){
+            var code=bells.code(x,y,z);
+            if(code==RiverSumpAirBells.Block.KEEP||later.at(x,y,z))continue;
+            var old=store.get(x,y,z);
+            if(RiverCaveFeatureBlocks.protectedCell(old))continue;
+            BlockState placed=null;switch(code){case AIR->{if(!repair||!old.isAir())placed=empty;if(placed!=null)air++;}
                 case WATER->{if(!old.is(Blocks.WATER)||!old.getFluidState().isSource())placed=source;if(placed!=null)water++;}
                 case SHELL,FLOOR->{if(!fullSolid(old))placed=rock.at(x,y,z);if(placed!=null)solids++;}default->{}}
             if(placed!=null&&!placed.equals(old))store.set(x,y,z,placed);}return new Laid(air,water,solids);}

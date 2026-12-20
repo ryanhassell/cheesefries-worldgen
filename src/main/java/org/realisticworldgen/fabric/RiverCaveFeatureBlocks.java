@@ -4,6 +4,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import org.realisticworldgen.planet.RiverCaveFeatures;
 
@@ -16,6 +17,13 @@ public final class RiverCaveFeatureBlocks {
     public record Laid(int air,int water,int falling,int banks,int seals) {}
     private static final Laid NOTHING=new Laid(0,0,0,0,0);
 
+    /** Shared by the initial carve and by repairs after vanilla decoration, including in
+     *  neighboring chunks. Inspect the actual state, not the model's earlier prediction. */
+    static boolean protectedCell(BlockState state) {
+        return state.hasBlockEntity()||state.is(BlockTags.FEATURES_CANNOT_REPLACE)
+                ||state.is(EruptionWritesLevel.PLAYER_BUILT);
+    }
+
     public static Laid carve(RiverCaveFeatures features,int minX,int minZ,int minY,int maxY,
                              Rock rock,Skip later,Store store) {
         if(!features.touches(minX,minZ))return NOTHING;
@@ -24,6 +32,7 @@ public final class RiverCaveFeatureBlocks {
         for(int x=minX;x<minX+16;x++)for(int z=minZ;z<minZ+16;z++)for(int y=y0;y<=y1;y++) {
             var code=codes.at(x,y,z);if(code==RiverCaveFeatures.Block.KEEP||later.at(x,y,z))continue;
             BlockState state=null,old=store.get(x,y,z);
+            if(protectedCell(old))continue;
             switch(code) {
                 case AIR -> {state=Blocks.AIR.defaultBlockState();air++;}
                 case WATER -> {state=Blocks.WATER.defaultBlockState();water++;}
@@ -44,7 +53,11 @@ public final class RiverCaveFeatureBlocks {
         if(!features.touches(minX,minZ))return;
         var codes=features.codes(minX,minZ);int y0=Math.max(minY,codes.minY),y1=Math.min(maxY,codes.maxY);if(y0>y1)return;
         for(int x=minX;x<minX+16;x++)for(int z=minZ;z<minZ+16;z++)for(int y=y0;y<=y1;y++) {
-            if(later.at(x,y,z))continue;var code=codes.at(x,y,z);var old=store.get(x,y,z);BlockState state=null;
+            var code=codes.at(x,y,z);
+            if(code==RiverCaveFeatures.Block.KEEP||later.at(x,y,z))continue;
+            var old=store.get(x,y,z);
+            if(protectedCell(old))continue;
+            BlockState state=null;
             if(code==RiverCaveFeatures.Block.WATER)state=Blocks.WATER.defaultBlockState();
             else if(code==RiverCaveFeatures.Block.FALLING)state=Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8);
             else if(code==RiverCaveFeatures.Block.AIR&&!old.isAir()&&(!old.getFluidState().isEmpty()

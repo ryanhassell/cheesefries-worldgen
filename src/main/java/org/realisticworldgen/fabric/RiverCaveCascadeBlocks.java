@@ -39,10 +39,11 @@ public final class RiverCaveCascadeBlocks {
         var source=Blocks.WATER.defaultBlockState();
         var fall=source.setValue(LiquidBlock.LEVEL,8);
         for(int z=minZ;z<minZ+16;z++)for(int x=minX;x<minX+16;x++)for(int y=lo;y<=hi;y++) {
-            if(later.at(x,y,z))continue;
             var code=cascades.code(x,y,z);
-            if(code==RiverCaveCascades.Block.KEEP)continue;
-            var old=store.get(x,y,z);BlockState placed=null;
+            if(code==RiverCaveCascades.Block.KEEP||later.at(x,y,z))continue;
+            var old=store.get(x,y,z);
+            if(RiverCaveFeatureBlocks.protectedCell(old))continue;
+            BlockState placed=null;
             switch(code) {
                 // The model publishes the exact validated dry route. Keeping the containing accepted gorge AIR
                 // authoritative also preserves that route while feature settlement repairs the whole bounded chamber.

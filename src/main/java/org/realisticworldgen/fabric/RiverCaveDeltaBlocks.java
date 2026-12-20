@@ -15,12 +15,21 @@ public final class RiverCaveDeltaBlocks {
 
     /** Each column is emitted bottom-up onto its modeled solid lake floor; no sediment is suspended over water. */
     public static void place(RiverCaveDeltas deltas,int minX,int minZ,int minY,int maxY,Skip later,Store store) {
+        deltas.forEachDeposit(minX,minZ,writer(minY,maxY,later,store));
+    }
+
+    static RiverCaveDeltas.Deposit writer(int minY,int maxY,Skip later,Store store) {
         class Support {int x=Integer.MIN_VALUE,z;boolean broken;}
         var support=new Support();
-        deltas.forEachDeposit(minX,minZ,(x,y,z,grain)->{
+        return (x,y,z,grain)->{
             if(support.x!=x||support.z!=z){support.x=x;support.z=z;support.broken=false;}
             if(y<minY||y>maxY){support.broken=true;return;}
-            if(later.at(x,y,z)){support.broken=!fullSolid(store.get(x,y,z));return;}
+            var old=store.get(x,y,z);
+            // Preserve containers and keep the space above a non-solid lid clear of sediment.
+            if(later.at(x,y,z)||RiverCaveFeatureBlocks.protectedCell(old)) {
+                support.broken=!fullSolid(old);
+                return;
+            }
             var state=material(grain);
             // An earlier placement may still have sediment above a later cave's new hole. Retain a broken-column
             // marker so these old blocks cannot falsely count as support for each other. Only our own sediment is
@@ -28,11 +37,11 @@ public final class RiverCaveDeltaBlocks {
             var below=store.get(x,y-1,z);
             if(support.broken||!fullSolid(below)) {
                 support.broken=true;
-                if(state.equals(store.get(x,y,z)))store.set(x,y,z,Blocks.AIR.defaultBlockState());
+                if(state.equals(old))store.set(x,y,z,Blocks.AIR.defaultBlockState());
                 return;
             }
-            if(!state.equals(store.get(x,y,z)))store.set(x,y,z,state);
-        });
+            if(!state.equals(old))store.set(x,y,z,state);
+        };
     }
     private static boolean fullSolid(BlockState state) {
         return state.getFluidState().isEmpty()&&state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,BlockPos.ZERO);

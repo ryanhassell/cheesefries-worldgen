@@ -74,7 +74,9 @@ public final class PlanetBiomeSource extends BiomeSource {
             BiomeRule.CODEC.listOf(0,128).optionalFieldOf("overrides",List.of()).forGetter(s->s.rules),
             NAMED_CODEC.forGetter(s->s.named),
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("moor_delta_claims",false)
-                    .forGetter(s->s.moorDeltaClaims)
+                    .forGetter(s->s.moorDeltaClaims),
+            com.mojang.serialization.Codec.BOOL.optionalFieldOf("malpais_claims",false)
+                    .forGetter(s->s.malpaisClaims)
     ).apply(i,PlanetBiomeSource::new));
     final MultiNoiseBiomeSource delegate;
     private final List<BiomeRule> rules;
@@ -241,7 +243,7 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final Optional<Holder<Biome>> dryValleys;
     /** SB-0. GaleSteppe: the wind-combed cool steppe of Patagonia: grass leaning one way, blowouts and lunettes. Named and present in every preset, claimed by no rule yet. */
     private final Optional<Holder<Biome>> galeSteppe;
-    /** SB-0. Malpais: young basalt flow country: tumuli, pressure ridges, hornitos, kipukas. Named and present in every preset, claimed by no rule yet. */
+    /** SB-MP1. Young basalt plains, a subset of the existing volcano biome. */
     private final Optional<Holder<Biome>> malpais;
     /** SB-0. InlandDelta: the Okavango: a river spreading over a dry closed basin, islands with salt hearts. */
     private final Optional<Holder<Biome>> inlandDelta;
@@ -253,6 +255,8 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final boolean riverClasses;
     // Earlier saves already named both habitats. Only a new preset opts into the claims.
     private final boolean moorDeltaClaims;
+    // A separate opt-in: r21 and r22 already placed moors and named malpais.
+    private final boolean malpaisClaims;
     private volatile PlanetModel model;
     public PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules) {
         this(delegate,rules,Map.of());
@@ -262,6 +266,11 @@ public final class PlanetBiomeSource extends BiomeSource {
         this(delegate,rules,named,false);
     }
     PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,boolean moorDeltaClaims) {
+        this(delegate,rules,named,moorDeltaClaims,false);
+    }
+    private PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,
+                              boolean moorDeltaClaims,boolean malpaisClaims) {
+        this.malpaisClaims=malpaisClaims;
         this.moorDeltaClaims=moorDeltaClaims;
         habitatCache=moorDeltaClaims?new HabitatHit[4096]:null;
         this.delegate=delegate;this.rules=rules.stream().sorted(Comparator.comparingInt(BiomeRule::priority).reversed().thenComparing(BiomeRule::id)).toList();
@@ -334,10 +343,11 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean has(Named biome) {return named.containsKey(biome);}
     public void bind(PlanetModel model) {
         if(habitatCache!=null&&this.model!=model) Arrays.fill(habitatCache,null);
+        if(this.model!=model) Arrays.fill(volcanoCache,null);
         this.model=model;
     }
     public MultiNoiseBiomeSource baseClimateBiomes() { return delegate; }
-    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims);}
+    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims);}
     public boolean hasGlowCaves() {return glowCaves.isPresent()||named(Named.GLOWWORM_LAKE).isPresent();}
     public boolean hasSaltFlats() {return saltFlats.isPresent();}
     public boolean hasSubterraneanRiver() {return subterraneanRiver.isPresent();}
@@ -402,8 +412,9 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean hasDryValleys() {return dryValleys.isPresent();}
     /** SB-0. Whether this source names the gale steppe biome (no claim reads it before its SB rule card). */
     public boolean hasGaleSteppe() {return galeSteppe.isPresent();}
-    /** SB-0. Whether this source names the malpais biome (no claim reads it before its SB rule card). */
+    /** Whether this source names the malpais biome. */
     public boolean hasMalpais() {return malpais.isPresent();}
+    boolean malpaisClaimsEnabled() {return malpaisClaims&&volcano.isPresent()&&hasMalpais();}
     /** The named slots also exist in older saves that predate surface selection. */
     boolean moorDeltaClaimsEnabled() {return moorDeltaClaims;}
     /** SB-0. Whether this source names the inland delta biome. */
@@ -1078,7 +1089,7 @@ public final class PlanetBiomeSource extends BiomeSource {
      *  edifice at the column and the engine asks every vertical quart of a column the same horizontal question. */
     /** VO-18. How far over its floor an acid crater's biome reaches, in blocks (the water of its lake and the haze over it). */
     private static final int ACID_AIR=110;
-    private record VolcanoHit(long key,int claim,int ground,boolean acid) {}
+    private record VolcanoHit(long key,int claim,int ground,boolean acid,boolean plain) {}
     private final VolcanoHit[] volcanoCache=new VolcanoHit[4096];
     Holder<Biome> volcanoBiome(PlanetModel p,int x,int y,int z) {
         var volcanoes=p.volcanoes;
@@ -1090,8 +1101,12 @@ public final class PlanetBiomeSource extends BiomeSource {
         var held=volcanoCache[slot];
         if(held==null||held.key()!=key) {
             var claim=volcanoes.claim(bx,bz);
-            held=new VolcanoHit(key,claim.ordinal(),claim==Volcanoes.Claim.NONE?0:p.column(bx,bz).top(p.config.seaLevel()),
-                    claim==Volcanoes.Claim.VOLCANO&&volcanoes.acidCrater(bx,bz));
+            var sample=claim==Volcanoes.Claim.NONE?null:p.column(bx,bz);
+            boolean acid=claim==Volcanoes.Claim.VOLCANO&&volcanoes.acidCrater(bx,bz);
+            // Cache the horizontal split once for the whole column. Older sources never run the flow checks.
+            boolean plain=claim==Volcanoes.Claim.VOLCANO&&!acid&&malpaisClaimsEnabled()
+                    &&Malpais.claims(p,bx,bz,sample);
+            held=new VolcanoHit(key,claim.ordinal(),sample==null?0:sample.top(p.config.seaLevel()),acid,plain);
             volcanoCache[slot]=held;
         }
         if(held.claim()==Volcanoes.Claim.NONE.ordinal()) return null;
@@ -1099,7 +1114,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // An acid crater's water stands up to a rim's depth over its floor.
         if(y*4<held.ground()-8||y*4>held.ground()+(held.acid()?ACID_AIR:48)) return null;
         var chosen=switch(Volcanoes.Claim.values()[held.claim()]) {
-            case VOLCANO->held.acid()&&craterLake.isPresent()?craterLake:volcano;
+            case VOLCANO->held.acid()&&craterLake.isPresent()?craterLake:held.plain()?malpais:volcano;
             case CALDERA->caldera;
             case NONE->Optional.<Holder<Biome>>empty();
         };

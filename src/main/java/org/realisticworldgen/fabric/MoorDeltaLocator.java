@@ -16,15 +16,19 @@ import static org.realisticworldgen.fabric.PlanetSites.*;
 
 /** Sparse candidate searches. Only the configured source can confirm a landing. */
 enum MoorDeltaLocator implements Search {
-    MOOR, DELTA;
+    MOOR, DELTA, MALPAIS;
 
     private static final Claim DISABLED = (x, y, z) -> false;
 
     Claim claim(Query q, BiomeSource source, Identifier id) {
-        if (q.expired() || !(source instanceof PlanetBiomeSource planet)
-                || !(this == MOOR ? planet.hasHeatherMoor() : planet.hasInlandDelta())) return DISABLED;
-        // Older presets already had both biome slots, but did not opt into placing them.
-        if (!planet.moorDeltaClaimsEnabled()) return DISABLED;
+        if (q.expired() || !(source instanceof PlanetBiomeSource planet)) return DISABLED;
+        // Older presets already name these biomes without opting into their placement.
+        boolean enabled = switch (this) {
+            case MOOR -> planet.moorDeltaClaimsEnabled() && planet.hasHeatherMoor();
+            case DELTA -> planet.moorDeltaClaimsEnabled() && planet.hasInlandDelta();
+            case MALPAIS -> planet.malpaisClaimsEnabled();
+        };
+        if (!enabled) return DISABLED;
         var manager = new BiomeManager(planet.createResolver(null), BiomeManager.obfuscateSeed(q.model().seed));
         return new Claim() {
             public boolean at(int x, int y, int z) {
@@ -41,6 +45,7 @@ enum MoorDeltaLocator implements Search {
         if (q.expired()) return new Result(List.of(), null, 0, 0, false);
         if (q.claim() == null || q.claim() == DISABLED)
             return new Result(List.of(), "this source does not enable the habitat search", 0, 0, true);
+        if (this == MALPAIS) return MalpaisLocator.find(q);
         var m = q.model();
         int origin = m.grid.cellAt(q.x(), q.z());
         double width = m.config.cellWidth();

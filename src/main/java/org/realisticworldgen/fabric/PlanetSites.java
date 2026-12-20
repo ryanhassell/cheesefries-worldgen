@@ -295,11 +295,11 @@ public final class PlanetSites {
                 m->"it has no cool, treeless grass plain in the planet's strongest steady winds on low relief: "+GaleSteppe.of(m).census())));
         register(new Kind("heather_moor","heather moor","realistic_worldgen:heather_moor",Ground.SURFACE,MoorDeltaLocator.MOOR));
         register(new Kind("inland_delta","inland delta","realistic_worldgen:inland_delta",Ground.SURFACE,MoorDeltaLocator.DELTA));
-        // SB-0: the remaining three have no terrain claim.
-        for(var six:new String[][]{{"dry_valleys","dry valleys","SB-DV1"},{"malpais","malpais","SB-MP1"},
-                {"bubble_lakes","bubble lakes","SB-BL1"}})
-            register(new Kind(six[0],six[1],"realistic_worldgen:"+six[0],Ground.SURFACE,
-                    cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet ("+six[2]+" lands the rule, then the claim)")));
+        register(new Kind("dry_valleys","dry valleys","realistic_worldgen:dry_valleys",Ground.SURFACE,
+                cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet (SB-DV1 lands the rule, then the claim)")));
+        register(new Kind("malpais","malpais","realistic_worldgen:malpais",Ground.SURFACE,MoorDeltaLocator.MALPAIS));
+        register(new Kind("bubble_lakes","bubble lakes","realistic_worldgen:bubble_lakes",Ground.SURFACE,
+                cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet (SB-BL1 lands the rule, then the claim)")));
         register(new Kind("mud_volcanoes","mud volcanoes","realistic_worldgen:mud_volcanoes",Ground.SURFACE,checkedSites(m->m.mudVolcanoes().fields(),(m,f)->new double[]{f.x(),f.z()},
                 PlanetSites::mudVolcanoSite,MudVolcanoes.RADIUS_MAX*MudVolcanoes.REACH+2,
                 m->funnel(m.mudVolcanoes().census(),m.mudVolcanoes().fields().size(),new int[]{2,3},

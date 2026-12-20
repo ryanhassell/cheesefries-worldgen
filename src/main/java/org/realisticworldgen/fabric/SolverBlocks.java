@@ -1,5 +1,8 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.planet.SolverCarve;
@@ -18,6 +21,35 @@ import org.realisticworldgen.planet.SolverCarve;
  *  and the fill left water beside or over the air, the same. So no cave water stands against air or hangs over it whatever the fill held there. */
 public final class SolverBlocks {
     private SolverBlocks() {}
+
+    /** The post-feature pass can revisit a neighboring chunk with structures already in place.
+     *  Check the state before even a waterlogging change so no block entity has to be recreated. */
+    static boolean protectedCell(BlockState state) {
+        return state.hasBlockEntity()||state.is(BlockTags.FEATURES_CANNOT_REPLACE)
+                ||state.is(EruptionWritesLevel.PLAYER_BUILT)||state.is(Blocks.STRUCTURE_VOID)
+                ||state.getDestroySpeed(EmptyBlockGetter.INSTANCE,BlockPos.ZERO)<0;
+    }
+
+    /** A container or crafted block between air cells is not a thin rock roof or floor. */
+    static boolean thinRock(BlockState state) {
+        return !state.isAir()&&state.getFluidState().isEmpty()&&!protectedCell(state);
+    }
+
+    interface Read {BlockState get(int x,int y,int z);}
+
+    /** A retained waterlogged feature can still feed water sideways or down. Keep a solid barrier
+     *  already in place on the dry side. Never build a new obstruction or read outside this slice. */
+    static boolean holdsBackWater(Read read,int x,int y,int z,int minX,int minZ,int maxY) {
+        return x>minX&&wetFeature(read.get(x-1,y,z))
+                ||x<minX+15&&wetFeature(read.get(x+1,y,z))
+                ||z>minZ&&wetFeature(read.get(x,y,z-1))
+                ||z<minZ+15&&wetFeature(read.get(x,y,z+1))
+                ||y<maxY&&wetFeature(read.get(x,y+1,z));
+    }
+
+    private static boolean wetFeature(BlockState state) {
+        return state.getFluidState().isSourceOfType(net.minecraft.world.level.material.Fluids.WATER)&&protectedCell(state);
+    }
 
     /** Where the wall's own rock comes from: the region's stratigraphy at a block. */
     public interface Rock {BlockState at(int x,int y,int z);}
@@ -43,6 +75,7 @@ public final class SolverBlocks {
             byte code=v.code(x,y,z);
             if(code==SolverCarve.KEEP) continue;
             var old=store.get(x,y,z);
+            if(protectedCell(old)) continue;
             switch(code) {
                 case SolverCarve.AIR -> {if(!old.isAir()) store.set(x,y,z,air);nAir++;}
                 case SolverCarve.WATER -> {if(!sourceWater(old)) store.set(x,y,z,water);nWater++;}
@@ -75,6 +108,7 @@ public final class SolverBlocks {
             byte code=v.code(x,y,z);
             if(code==SolverCarve.KEEP||skip.at(x,y,z)) continue;
             var old=store.get(x,y,z);
+            if(protectedCell(old)) continue;
             switch(code) {
                 case SolverCarve.WATER -> {
                     // a solid block (a speleothem, a structure's plank) or a plant holding its own water is a feature's and stays; air and running water are not
@@ -82,7 +116,11 @@ public final class SolverBlocks {
                 }
                 case SolverCarve.AIR -> {
                     // a solid block of a feature with air above and below it is a floater (a dripstone blob, a ledge): taken out again
-                    if(WorldgenContent.blocksMotion(old)&&old.getFluidState().isEmpty()&&y>minY&&y<maxY&&store.get(x,y+1,z).isAir()&&store.get(x,y-1,z).isAir()) {store.set(x,y,z,air);fixed++;continue;}
+                    if(WorldgenContent.blocksMotion(old)&&old.getFluidState().isEmpty()&&y>minY&&y<maxY
+                            &&store.get(x,y+1,z).isAir()&&store.get(x,y-1,z).isAir()) {
+                        if(holdsBackWater(store::get,x,y,z,minX,minZ,maxY)) continue;
+                        store.set(x,y,z,air);fixed++;continue;
+                    }
                     if(old.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) {store.set(x,y,z,air);fixed++;}
                     else if(old.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&old.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)) {
                         store.set(x,y,z,old.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,false));fixed++;
@@ -124,7 +162,7 @@ public final class SolverBlocks {
                     if(d[1]==-1) continue;
                     seal=!old.getFluidState().isEmpty();
                 }
-                if(seal) {store.set(nx,ny,nz,rock.at(nx,ny,nz));nSeal++;}
+                if(seal&&!protectedCell(old)) {store.set(nx,ny,nz,rock.at(nx,ny,nz));nSeal++;}
             }
         }
         // THIN ROOFS AND FLOORS: a block between a carved air cell and the air of one of vanilla's own caves (the fill's noise caves) is a floater, a roof or a floor of
@@ -134,11 +172,11 @@ public final class SolverBlocks {
             // never above the ground: the cell two over an air cell may be the sky over a one-block roof (a throat's lid): the roof is only thickened where the cell is two or more blocks under the model's ground
             if(y+2<=maxY&&y+2<=v.ground(x,z)-2&&!skip.at(x,y+2,z)&&v.raw(x,y+1,z)==SolverCarve.KEEP&&v.raw(x,y+2,z)==SolverCarve.KEEP) {
                 var u=store.get(x,y+1,z);
-                if(!u.isAir()&&u.getFluidState().isEmpty()&&store.get(x,y+2,z).isAir()) {store.set(x,y+2,z,rock.at(x,y+2,z));nSeal++;}
+                if(thinRock(u)&&store.get(x,y+2,z).isAir()) {store.set(x,y+2,z,rock.at(x,y+2,z));nSeal++;}
             }
             if(y-2>=minY&&!skip.at(x,y-2,z)&&v.raw(x,y-1,z)==SolverCarve.KEEP&&v.raw(x,y-2,z)==SolverCarve.KEEP) {
                 var d=store.get(x,y-1,z);
-                if(!d.isAir()&&d.getFluidState().isEmpty()&&store.get(x,y-2,z).isAir()) {store.set(x,y-2,z,rock.at(x,y-2,z));nSeal++;}
+                if(thinRock(d)&&store.get(x,y-2,z).isAir()) {store.set(x,y-2,z,rock.at(x,y-2,z));nSeal++;}
             }
         }
         return nSeal;

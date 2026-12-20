@@ -182,7 +182,11 @@ final class PrairiePotholeBlocks {
         if(ponded&&top+height<=water) return 0;
         for(int i=1;i<=height;i++) {
             var old=store.get(x,top+i,z);
-            if(!old.isAir()&&!old.is(Blocks.WATER)&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) return 0;
+            // Use the water the basin actually holds. A stale level must neither
+            // turn air into a source nor drain a wet stem or a submerged head.
+            if(ponded&&top+i<=water) {
+                if(!old.is(Blocks.WATER)||!old.getFluidState().isSource()) return 0;
+            } else if(!old.isAir()&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) return 0;
         }
         for(int i=1;i<=height;i++) {
             int y=top+i;

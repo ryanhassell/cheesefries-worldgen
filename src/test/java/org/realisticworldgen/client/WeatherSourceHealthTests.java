@@ -12,13 +12,17 @@ class WeatherSourceHealthTests {
     private final AtmosphereHealthFade health = new AtmosphereHealthFade();
 
     private void window(long id, long game) {
+        window(id, game, game);
+    }
+
+    private void window(long id, long game, long received) {
         // Smallest valid near-only v2 frame, no entities. Use the real wire decoder.
         var b = ByteBuffer.allocate(WindowCodec.HEADER_BYTES + WindowCodec.NEAR_BYTES);
         b.put(0, (byte) WindowCodec.VERSION);
         b.putLong(6, id).putLong(14, 1);
         b.putShort(30, (short) 32).putShort(32, (short) 32).putDouble(34, 512);
         b.putLong(50, game).putLong(58, 100).putFloat(66, 1);
-        health.acceptWindow(timeline, game, WindowCodec.decode(b.array()));
+        health.acceptWindow(timeline, received, WindowCodec.decode(b.array()));
     }
 
     private void point(int source, int code, long game) {
@@ -67,5 +71,29 @@ class WeatherSourceHealthTests {
         window(0x7F00_0000_FFFF_FFFFL, 102);
         point(-1, AtmosphereHealthFade.PAUSED_UNTIL_RESTART_CODE, 103);
         assertEquals(0, health.factor(103));
+    }
+
+    @Test void silentCurrentSourceDoesNotRecoverFromDepartedWorld() {
+        window(847, 100);
+        window(999, 110);
+        health.observe(110);
+        health.observe(2600);
+        assertEquals(0, health.factor(2600));
+        window(847, 100, 2601);
+        assertEquals(999, timeline.sourceId());
+        assertEquals(0, health.factor(3000), "departed world is still silent");
+        window(999, 3001);
+        assertEquals(1, health.factor(3400));
+    }
+
+    @Test void rejectedOlderWindowDoesNotRestoreWeather() {
+        window(847, 100);
+        health.observe(100);
+        health.observe(2600);
+        assertEquals(0, health.factor(2600));
+        window(847, 98, 2601);
+        assertEquals(0, health.factor(3000), "delayed older copy is not a fresh update");
+        window(847, 3001);
+        assertEquals(1, health.factor(3400));
     }
 }

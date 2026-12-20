@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biomes;
@@ -329,11 +330,11 @@ final class SubBiomeDecoration {
         }
     }
     /** A pool may touch the neighbouring chunk. Never request it to test a bank. */
-    static boolean sideAvailable(WorldGenLevel level,int x,int z,int nx,int nz) {
+    static boolean sideAvailable(LevelReader level,int x,int z,int nx,int nz) {
         return ((x>>4)==(nx>>4)&&(z>>4)==(nz>>4))||level.hasChunk(nx>>4,nz>>4);
     }
 
-    private static boolean sideAvailable(WorldGenLevel level,BlockPos from,BlockPos to) {
+    static boolean sideAvailable(LevelReader level,BlockPos from,BlockPos to) {
         return sideAvailable(level,from.getX(),from.getZ(),to.getX(),to.getZ());
     }
 

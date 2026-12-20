@@ -255,16 +255,14 @@ public final class PlanetSites {
         // R301, R365, R363, from play: "beaver dams and otter furrows or whatever should be findable with locate". The
         // works the animals leave, laid with the terrain where the world starts with them.
         register(new Kind("beaver_dam","beaver dams",null,Ground.SURFACE,
-                sites(m->org.realisticworldgen.planet.BeaverColonies.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
+                habitatSites(m->org.realisticworldgen.planet.BeaverColonies.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
                         PlanetSites::beaverDamSite,org.realisticworldgen.planet.BeaverColonies.POND_REACH,
                         m->"it has no small unfrozen stream in wooded valley country: "+org.realisticworldgen.planet.BeaverColonies.of(m).census())));
         register(new Kind("otter_holt","otter holts",null,Ground.SURFACE,
-                sites(m->org.realisticworldgen.planet.OtterHolts.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
+                habitatSites(m->org.realisticworldgen.planet.OtterHolts.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
                         PlanetSites::otterHoltSite,org.realisticworldgen.planet.OtterHolts.ACROSS+org.realisticworldgen.planet.OtterHolts.SLIDE,
                         m->"it has no unfrozen wooded river with a bank an otter could hole up in")));
-        register(new Kind("walrus_furrows","walrus grounds",null,Ground.SURFACE,
-                cells(PlanetSites::walrusGate,PlanetSites::walrusSite,
-                        m->"it has no frozen shore within reach of a clam bed, where a herd could haul out")));
+        register(new Kind("walrus_furrows","walrus grounds",null,Ground.SURFACE,PlanetSites::walrusSearch));
 
         register(new Kind("boulder","big land boulders",null,Ground.SURFACE,
                 cells(PlanetSites::boulderGate,PlanetSites::boulderProbe,
@@ -478,6 +476,29 @@ public final class PlanetSites {
             return rank(q,items,at,probe,slack,0,null,none);
         };
     }
+    /** The optional animal generator looks up dams and holts by absolute chunk
+     *  coordinates. Its candidate bins do not repeat with a wrapped terrain sampler. */
+    private record HabitatSearch(Search active) implements Search {
+        public Result find(Query q) {
+            if(q.expired()) return timedOut();
+            if(!AnimalHabitats.enabled()) return noCandidates(q,m->"animal habitat generation is not installed");
+            return active.find(q);
+        }
+    }
+    private static <T> Search habitatSites(Function<PlanetModel,List<T>> list,Position<T> at,Probe<T> probe,
+                                            double slack,Function<PlanetModel,String> none) {
+        return new HabitatSearch(q->{
+            var items=list.apply(q.model());
+            if(items.isEmpty()) return noCandidates(q,none);
+            return rank(q,items,at,probe,slack,0,null,none,false);
+        });
+    }
+    static double nearestRadius(Kind kind,PlanetModel model,double x,double z) {
+        return searchRadius(model,x,z,!(kind.search() instanceof HabitatSearch));
+    }
+    private static double searchRadius(PlanetModel model,double x,double z,boolean repeat) {
+        return wholePlanet(model)+(!repeat&&model.config.topology()==PlanetConfig.Topology.WRAPPED?Math.hypot(x,z):0);
+    }
     /** A rule-decided kind over the gated coarse cells, probed a cell at a time. {@code slack} defaults to the cell's half
      *  diagonal; {@code group} names cells whose probe gives the same answer, so each group is probed once. */
     static Search cells(Gate gate,Probe<Integer> probe,Function<PlanetModel,String> none) {return cells(gate,probe,-1,null,none);}
@@ -500,11 +521,16 @@ public final class PlanetSites {
      *  nearer than the last of them, the budget runs out, or the entries within reach are spent. */
     private static <T> Result rank(Query q,List<T> items,Position<T> at,Probe<T> probe,double slack,double separation,
                                    Function<T,Long> group,Function<PlanetModel,String> none) {
+        return rank(q,items,at,probe,slack,separation,group,none,true);
+    }
+    private static <T> Result rank(Query q,List<T> items,Position<T> at,Probe<T> probe,double slack,double separation,
+                                   Function<T,Long> group,Function<PlanetModel,String> none,boolean repeat) {
         var m=q.model();int n=items.size();
         double[] distance=new double[n];var order=new ArrayList<Integer>();
         for(int i=0;i<n;i++) {
             if((i&63)==0&&q.expired()) return timedOut();
-            double[] p=at.at(m,items.get(i));distance[i]=q.distance(p[0],p[1]);
+            double[] p=at.at(m,items.get(i));
+            distance[i]=repeat?q.distance(p[0],p[1]):Math.hypot(p[0]-q.x(),p[1]-q.z());
             if(distance[i]-slack<=q.radius()) order.add(i);
         }
         if(q.expired()) return timedOut();
@@ -522,7 +548,7 @@ public final class PlanetSites {
             if(group!=null&&!probed.add(group.apply(item))) continue;
             examined++;
             for(var site:probe.probe(m,item)) {
-                double[] image=q.image(site.x()+.5,site.z()+.5);
+                double[] image=repeat?q.image(site.x()+.5,site.z()+.5):new double[]{site.x()+.5,site.z()+.5};
                 double d=Math.hypot(image[0]-q.x(),image[1]-q.z());
                 if(d>q.radius()) continue;
                 var placed=new Site((int)Math.floor(image[0]),site.y(),(int)Math.floor(image[1]),site.note());
@@ -539,7 +565,7 @@ public final class PlanetSites {
         if(q.expired()) complete=false; // A probe can itself run out of time, even on the last candidate.
         // Every entry on the planet was ranked and none within reach held a place: say why when the reach was the whole planet.
         String absence=null;
-        if(hits.isEmpty()&&complete&&q.radius()>=wholePlanet(m)) {
+        if(hits.isEmpty()&&complete&&q.radius()>=searchRadius(m,q.x(),q.z(),repeat)) {
             if(order.isEmpty()) return noCandidates(q,none);
             absence=emptyAfterProbing(m,items.size());
         }
@@ -1561,23 +1587,55 @@ public final class PlanetSites {
                 String.format(Locale.ROOT,"a %s boulder %d wide of %s%s",best.kind().name().toLowerCase(Locale.ROOT),best.width(),
                         r.smoothBasalt()?"smooth basalt":r.unit().name().toLowerCase(Locale.ROOT),bestSite.bodies().size()>1?", one of a group of "+bestSite.bodies().size():"")));
     }
-    /** A coarse cell of frozen sea or shore, where a herd could haul out. */
-    private static boolean walrusGate(PlanetModel m,int cell) {
-        if(!Freezing.freezesMovingWater(m.temperature(cell))) return false;
-        return Math.abs(m.height(cell)-m.config.seaLevel())<=40;
+    /** A haul-out belongs to a 128-block tile, independent of the coarse climate grid.
+     *  Check nearby tiles even when their coarse cell centre is inland or offshore. */
+    private static Result walrusSearch(Query q) {
+        var m=q.model();
+        double half=m.config.cellWidth()/2,reach=Math.sqrt(2)*half;
+        int tile=WalrusFurrows.TILE;
+        if(q.expired()) return timedOut();
+        var seen=new HashSet<Long>();
+        var nearby=new BitSet(m.grid.count);
+        int origin=m.grid.cellAt(q.x(),q.z());
+        int span=(int)Math.ceil(Math.min(q.radius(),2*tile)/m.config.cellWidth())+1;
+        for(int dz=-span;dz<=span;dz++) for(int dx=-span;dx<=span;dx++)
+            nearby.set(m.grid.neighbor(origin,dx,dz));
+        return cells((model,cell)->nearby.get(cell)||(Freezing.freezesMovingWater(model.temperature(cell))
+                &&Math.abs(model.height(cell)-model.config.seaLevel())<=40),(model,cell)->{
+            var p=cellCentre(model,cell);
+            var out=new ArrayList<Site>();
+            for(int tz=(int)Math.floor((p[1]-half)/tile);tz<(p[1]+half)/tile;tz++)
+                for(int tx=(int)Math.floor((p[0]-half)/tile);tx<(p[0]+half)/tile;tx++) {
+                    if(q.expired()) return out;
+                    if(q.distance((tx+.5)*tile,(tz+.5)*tile)>q.radius()+tile*Math.sqrt(.5)
+                            ||!seen.add(((long)tx<<32)^(tz&0xffffffffL))) continue;
+                    var h=WalrusFurrows.haulout(model,tx,tz).orElse(null);
+                    if(h==null||q.distance(h.x()+.5,h.z()+.5)>q.radius()) continue;
+                    var site=walrusSite(q,h);
+                    if(site!=null) out.add(site);
+                }
+            return out;
+        },reach+tile*Math.sqrt(2),null,
+                model->"it has no frozen shore within reach of a clam bed, where a herd could haul out").find(q);
     }
-    /** Stood on the haul-out, over the furrowed bed. */
-    private static List<Site> walrusSite(PlanetModel m,int cell) {
-        double[] c=cellCentre(m,cell);
-        int tx=Math.floorDiv((int)Math.floor(c[0]),WalrusFurrows.TILE),tz=Math.floorDiv((int)Math.floor(c[1]),WalrusFurrows.TILE);
-        var h=WalrusFurrows.haulout(m,tx,tz).orElse(null);
-        if(h==null) return List.of();
+    /** Stand on the dry haul-out. Only count rows with space for a submerged furrow above the bed. */
+    private static Site walrusSite(Query q,WalrusFurrows.Haulout h) {
+        var m=q.model();
+        int sea=m.config.seaLevel();
+        var land=m.column(h.x(),h.z());
+        int y=land.top(sea)+1;
+        if(land.water()>=y||!q.matches(h.x(),y,h.z())) return null;
         int furrows=0;
-        for(int dz=-WalrusFurrows.FIELD;dz<=WalrusFurrows.FIELD;dz++) for(int dx=-WalrusFurrows.FIELD;dx<=WalrusFurrows.FIELD;dx++)
-            if(WalrusFurrows.furrows(m,h,h.x()+dx,h.z()+dz)>0) furrows++;
-        if(furrows==0) return List.of();
-        var site=surface(m,new double[]{h.x()+.5,h.z()+.5},String.format(Locale.ROOT,"a haul-out over a clam bed ploughed in rows, %d columns of it furrowed",furrows));
-        return List.of(site);
+        for(int dz=-WalrusFurrows.FIELD;dz<=WalrusFurrows.FIELD;dz++) {
+            if(q.expired()) return null;
+            for(int dx=-WalrusFurrows.FIELD;dx<=WalrusFurrows.FIELD;dx++) {
+                int x=h.x()+dx,z=h.z()+dz;
+                if(WalrusFurrows.furrows(m,h,x,z)>0&&m.column(x,z).top(sea)+1<sea) furrows++;
+            }
+        }
+        if(furrows==0) return null;
+        return new Site(h.x(),y,h.z(),String.format(Locale.ROOT,
+                "a haul-out over a clam bed ploughed in rows, %d columns of it furrowed",furrows));
     }
     private static List<Site> prairiePotholeSite(Query q,PrairiePotholes.Field f) {
         var pot=q.model().prairiePotholes();

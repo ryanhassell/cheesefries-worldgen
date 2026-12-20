@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.WhaleFalls;
@@ -55,9 +56,21 @@ final class WhaleFallDecoration {
     private static int floorAt(WorldGenLevel level,int x,int z) {
         var pos=new BlockPos.MutableBlockPos();
         int top=Heights.top(level,net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG,x,z);
-        pos.set(x,top,z);
-        if(level.getBlockState(pos).isAir()) return Integer.MIN_VALUE;
+        // The centre chunk may already have laid the spine. At the centre (never the skull)
+        // there is one body block. The terrain heightmap can still point to the bed below it.
+        var ground=level.getBlockState(pos.set(x,top,z));
+        if(body(ground)) {
+            if(top<=level.getMinY()) return Integer.MIN_VALUE;
+            top--;
+            ground=level.getBlockState(pos.set(x,top,z));
+        }
+        if(ground.isAir()||body(ground)) return Integer.MIN_VALUE;
         pos.set(x,top+1,z);
-        return level.getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER)?top:Integer.MIN_VALUE;
+        return level.getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER)||body(level.getBlockState(pos))
+                ?top:Integer.MIN_VALUE;
+    }
+
+    private static boolean body(BlockState state) {
+        return state.is(WhaleFallBlocks.WHALE_BONE)||state.is(WhaleFallBlocks.WHALE_FALL);
     }
 }

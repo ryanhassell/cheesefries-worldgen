@@ -183,6 +183,7 @@ public final class BrinicleBlock extends Block implements SimpleWaterloggedBlock
     }
     /** Sea bed the brine can freeze into: the loose and soft floors and the stone under them. */
     public static boolean bed(BlockState state) {
+        if(!DryColdDecoration.mayAlterGround(state)) return false;
         return state.is(BlockTags.SAND)||state.is(BlockTags.DIRT)||state.is(Blocks.GRAVEL)||state.is(Blocks.CLAY)||state.is(Blocks.MUD)
                 ||state.is(BlockTags.BASE_STONE_OVERWORLD)||state.is(WorldgenContent.GREY_MUD);
     }

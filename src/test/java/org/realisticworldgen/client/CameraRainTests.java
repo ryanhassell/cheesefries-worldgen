@@ -10,9 +10,12 @@ import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
 import org.realisticworldgen.planet.atmosphere.AtmosGrid;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
+import org.realisticworldgen.planet.atmosphere.WindowCodec;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static net.minecraft.world.level.biome.Biome.Precipitation.*;
@@ -100,6 +103,58 @@ class CameraRainTests {
         air.localWeather = false;
         AtmosphereView.publishForTest(AtmosphereNow.EMPTY);
         assertEquals(air.rain, AfterRain.landingRain(air));
+    }
+
+    @Test void lateEndOfFreezingRainCannotPromoteLaterDrizzle() {
+        var timeline = new AtmosphereTimeline();
+        var grid = AtmosGrid.of(new PlanetConfig(8192, 128, 32, .70, 1, .45, 63, PlanetConfig.Topology.BOUNDED, true));
+        var eye = new AtmosphereTimeline.Probe(0, 65, 0, 63);
+        var d = new AtmosDiagnostics(grid.count());
+        Arrays.fill(d.rainFrac, 1);
+        Arrays.fill(d.cloudLow, .5f);
+        Arrays.fill(d.hMeanY, 63);
+        int drizzle = 0, displayed = 0;
+        for (int tick = 0; tick < 3200; tick++) {
+            // The next bracket arrives five ticks late. A clear interval
+            // separates the initial freezing rain from ordinary drizzle.
+            if (tick == 0 || tick % 100 == 5) {
+                int step = tick == 0 ? 0 : tick / 100 + 1;
+                Arrays.fill(d.freezing, step < 4);
+                Arrays.fill(d.precip, step < 4 ? .006f : step < 12 ? 0 : .0014f);
+                var frame = FrameQuantizer.build(new AtmosState(step, 100, grid.count()), d, grid, 847, .25f, .5f, 0);
+                timeline.offerFrame(tick, frame, null);
+                timeline.offerClock(new WindowCodec.Clock(tick, tick, 1));
+            }
+            var now = timeline.advance(tick, eye, eye);
+            AtmosphereView.publishForTest(now);
+            if (tick == 250) {
+                assertTrue(now.camera().freezingRain() > 0);
+                assertTrue(columns.columns(null, 0) > 0);
+            }
+            if (tick == 1100) assertEquals(0, columns.columns(null, 0));
+            if (tick < 1300) continue;
+            assertEquals(0, timeline.sampleAt(0, 65, 0, 63, 0, null).freezingRain);
+            assertTrue(now.camera().rain() < .10);
+            if (now.camera().rain() > .05) drizzle++;
+            if (columns.columns(null, 0) > 0 || splashes.splashes(null, 0) > 0) displayed++;
+        }
+        assertTrue(drizzle > 1800);
+        assertEquals(0, displayed);
+    }
+
+    @Test void numericalTailsDoNotArmAnyOfTheThreeHazardOverrides() {
+        for (int hazard = 1; hazard <= 3; hazard++) {
+            for (float trace : new float[]{10 * Float.MIN_VALUE, 1e-9f, .00001f, .001f}) {
+                var p = new AtmosphereNow.Player(.08f, 0, hazard == 1 ? trace : 0, 0, 0, 0, 0, 0, 0, 0,
+                        hazard == 2 ? trace : 0, hazard == 3 ? trace : 0, 0, 0, 0, 0, 0);
+                var n = new AtmosphereNow(true, 1, 1, 10, 10, 0, 1, 1, false, null, null, 0, 0,
+                        p, p, List.of(), List.of());
+                var gate = new CameraRain();
+                gate.update(n, this, this, 0, 65, 0, true);
+                assertEquals(trace >= .00001f, gate.visible(this));
+                assertEquals(RAIN, AtmosphereFacade.precipitation(n));
+            }
+        }
     }
 
     @Test void mixedSnowRetainsItsOwnVisibilityAndHailStillUsesTheFeet() {

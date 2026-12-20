@@ -142,11 +142,18 @@ public final class SeasonFieldPackets {
         out[off + 7] = (byte) flags;
         out[off + 8] = (byte) clampInt(Math.round(f.ice(li)), 0, 255);
         out[off + 9] = (byte) clampInt(Math.round(f.wetRatio(li) * 100), 0, 255);
-        out[off + 10] = (byte) clampInt(Math.round(f.seasonLatitude(li) * 127), -127, 127);
+        // Zero belongs to the nonnegative hemisphere. Preserve the half-year shift
+        // even for the first negative row, whose latitude can round to zero.
+        double lat = f.seasonLatitude(li);
+        out[off + 10] = (byte) clampInt(Math.round(lat * 127), -127, lat < 0 ? -1 : 127);
         int h = clampInt(Math.round(height), -32_768, 32_767);
         out[off + 11] = (byte) (h >> 8);
         out[off + 12] = (byte) h;
-        out[off + 13] = (byte) clampInt(Math.round(f.frost(li) * 200), 0, 255);
+        // Keep the decoded value on the same side of the strict ground-frost threshold.
+        double frost = f.frost(li);
+        int lastClear = (int) (SeasonLocal.FROST_BIT * 200);
+        boolean frosted = frost > SeasonLocal.FROST_BIT;
+        out[off + 13] = (byte) clampInt(Math.round(frost * 200), frosted ? lastClear + 1 : 0, frosted ? 255 : lastClear);
     }
 
     /** The key cell of the bytes at {@code off} (null for an ocean cell), the photoperiod bucket and the shortening bit

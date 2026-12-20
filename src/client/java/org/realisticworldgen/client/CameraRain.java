@@ -8,6 +8,9 @@ import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 /** Client-thread visibility of liquid at the camera. Raw precipitation and block phase are independent. */
 final class CameraRain {
     private static final double ENTER = .15, LEAVE = .10;
+    // Timeline corrections decay in floats. After a late storm packet they can
+    // stick at 1.4e-44 forever. Ignore numerical tails only for this visual gate.
+    private static final float HAZARD_EPSILON = Math.ulp(1f);
     // Use one chunk as the cutoff for a discontinuous move of the local streak and splash volume.
     private static final double JUMP = 16;
     private Object world, viewer;
@@ -37,7 +40,8 @@ final class CameraRain {
                 && now.gameTime() >= game && now.weatherTick() >= weather && !jumped(now.frameB(), cx, cy, cz);
         if (continued && now.gameTime() == game) return;
         var p = now.camera();
-        boolean hazard = p.lightningPotential() > 0 || p.hailMm() > 0 || p.freezingRain() > 0;
+        boolean hazard = p.lightningPotential() > HAZARD_EPSILON || p.hailMm() > HAZARD_EPSILON
+                || p.freezingRain() > HAZARD_EPSILON;
         double threshold = hazard ? AtmosphereWeatherAdapter.PHASE_MIN
                 : continued && wet ? LEAVE : ENTER;
         wet = p.rain() > threshold;

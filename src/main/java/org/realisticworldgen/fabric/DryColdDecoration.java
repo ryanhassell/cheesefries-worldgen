@@ -60,9 +60,16 @@ final class DryColdDecoration {
         boolean rock(BlockState state);
         boolean snowGround(BlockState state);
     }
+    /** Vanilla's sand tag includes suspicious sand with a brushable block entity and loot.
+     *  Preserve those deposits and any material a data pack marks as player-built. */
+    static boolean mayAlterGround(BlockState state) {
+        return !state.hasBlockEntity()&&state.getFluidState().isEmpty()&&!state.is(EruptionWritesLevel.PLAYER_BUILT);
+    }
+
     static final Kinds GAME_KINDS=new Kinds() {
-        @Override public boolean sand(BlockState state) {return state.is(BlockTags.SAND);}
+        @Override public boolean sand(BlockState state) {return state.is(BlockTags.SAND)&&mayAlterGround(state);}
         @Override public boolean rock(BlockState state) {
+            if(!mayAlterGround(state)) return false;
             return state.is(BlockTags.BASE_STONE_OVERWORLD)||state.is(BlockTags.TERRACOTTA)||state.is(RockContent.ROCKS_TAG)
                     ||state.is(Blocks.SANDSTONE)||state.is(Blocks.RED_SANDSTONE)||state.is(Blocks.SMOOTH_SANDSTONE)
                     ||state.is(Blocks.SMOOTH_RED_SANDSTONE)||state.is(Blocks.CALCITE)||state.is(Blocks.BASALT)||state.is(Blocks.SMOOTH_BASALT);
@@ -360,7 +367,7 @@ final class DryColdDecoration {
         if(top<sea-1||top>sea+1) return;
         var ground=world.get(x,top,z);
         boolean sabkhaMud=(ground.is(Blocks.MUD)||ground.is(WorldgenContent.GREY_MUD))&&Sabkhas.band(s,sea);
-        if(!kinds.sand(ground)&&!sabkhaMud) return;
+        if(!mayAlterGround(ground)||(!kinds.sand(ground)&&!sabkhaMud)) return;
         // A shore: the sea within a few blocks at its own level.
         boolean shore=false;
         for(int d=1;d<=4&&!shore;d++) for(int[] r:SIDES) if(world.get(x+r[0]*d,sea,z+r[1]*d).is(Blocks.WATER)) {shore=true;break;}
@@ -371,7 +378,7 @@ final class DryColdDecoration {
         world.set(x,top,z,DryColdContent.COQUINA.defaultBlockState());
         int laid=1;
         var under=world.get(x,top-1,z);
-        if(kinds.sand(under)||under.is(Blocks.SANDSTONE)) {world.set(x,top-1,z,DryColdContent.COQUINA.defaultBlockState());laid++;}
+        if((kinds.sand(under)||under.is(Blocks.SANDSTONE))&&mayAlterGround(under)) {world.set(x,top-1,z,DryColdContent.COQUINA.defaultBlockState());laid++;}
         COQUINA.addAndGet(laid);
     }
 }

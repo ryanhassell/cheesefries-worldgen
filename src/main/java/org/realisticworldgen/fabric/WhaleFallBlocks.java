@@ -14,16 +14,22 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import org.realisticworldgen.planet.Noise;
+import org.realisticworldgen.planet.RockFamily;
+import org.realisticworldgen.planet.Sands;
 import org.realisticworldgen.planet.WhaleFalls;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** R319, R225, R293. THE WHALE FALL: the three blocks it is made of, the shape it is laid in, and the seam that puts
@@ -253,18 +259,20 @@ public final class WhaleFallBlocks {
      *  foot down in the sulfide under it, so bare rock (the andesite and diorite a floor is patched with) holds none, and
      *  neither do the bones. */
     public static boolean sediment(net.minecraft.world.level.block.state.BlockState ground) {
-        // NAMED, and never through a block TAG. A tag is datapack data bound to the registry when a server loads one,
-        // and this is asked outside one -- by the tests and by every report tool that bootstraps the registries and
-        // nothing else. There `is(BlockTags.SAND)` does not answer 'no': it THROWS ("Tags not bound"), which is how
-        // this was found. The sea floor is laid by this mod out of exactly these blocks, so naming them is not a
-        // narrowing; what it gives up is the soft ground another mod might add to the sand or dirt tags.
-        var block=ground.getBlock();
-        return block==net.minecraft.world.level.block.Blocks.CLAY||block==net.minecraft.world.level.block.Blocks.GRAVEL
-                ||block==net.minecraft.world.level.block.Blocks.MUD||block==net.minecraft.world.level.block.Blocks.SAND
-                ||block==net.minecraft.world.level.block.Blocks.RED_SAND||block==net.minecraft.world.level.block.Blocks.SUSPICIOUS_SAND
-                ||block==net.minecraft.world.level.block.Blocks.SUSPICIOUS_GRAVEL||block==net.minecraft.world.level.block.Blocks.DIRT
-                ||block==net.minecraft.world.level.block.Blocks.COARSE_DIRT||block==net.minecraft.world.level.block.Blocks.ROOTED_DIRT
-                ||block==net.minecraft.world.level.block.Blocks.PODZOL;
+        return Sediments.BEDS.contains(ground.getBlock());
+    }
+
+    // Delay palette access until after block registration. Offline placement probes can run before tags bind.
+    private static final class Sediments {
+        static final Set<Block> BEDS;
+        static {
+            var beds=new HashSet<Block>(Set.of(Blocks.CLAY,Blocks.GRAVEL,Blocks.MUD,Blocks.SAND,Blocks.RED_SAND,
+                    Blocks.SUSPICIOUS_SAND,Blocks.SUSPICIOUS_GRAVEL,Blocks.DIRT,Blocks.COARSE_DIRT,
+                    Blocks.ROOTED_DIRT,Blocks.PODZOL,WorldgenContent.GYPSUM_SAND));
+            for(var kind:Sands.Kind.values()) beds.add(WorldgenContent.sand(kind));
+            for(var family:RockFamily.values()) beds.add(RockContent.gravel(family));
+            BEDS=Set.copyOf(beds);
+        }
     }
 
     /** Whether the column (x, z) holds clams, for a fall whose spine runs through (fx, fz) along its bearing: a pure

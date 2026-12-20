@@ -15,7 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.phys.AABB;
-import org.realisticworldgen.client.clouds.CloudStyleRouter;
+import org.realisticworldgen.client.clouds.ShadowMask;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
 import java.util.LinkedHashMap;
@@ -29,6 +29,7 @@ public final class StormShadowRenderer {
     private record Sample(int x,double y,int z,int alpha,int light) {}
     private record Tile(int x,int z,double y00,double y01,double y11,double y10,int alpha,int l00,int l01,int l11,int l10) {}
     private static ClientLevel level;private static long built=Long.MIN_VALUE;private static List<Tile> tiles=List.of();private static RenderType type;
+    private static ShadowMask sampledMask;
     private StormShadowRenderer() {}
 
     static boolean due(long last, long now) {
@@ -37,10 +38,13 @@ public final class StormShadowRenderer {
     }
 
     static void tick(Air.State state,List<DistantStormLayout.Cue> source) {
-        if(level!=state.level){level=state.level;built=Long.MIN_VALUE;tiles=List.of();}
-        if(!CloudStyleRouter.owns()||!state.skyOpen||state.underwater||state.underground||!state.sunUp
+        if(level!=state.level){forget();level=state.level;}
+        if(!state.skyOpen||state.underwater||state.underground||!state.sunUp
                 ||state.sunY<=DistantStormCloudShadow.MIN_SUN){built=Long.MIN_VALUE;tiles=List.of();return;}
-        if(!due(built,state.time))return;
+        var mask=ShadowMaskSource.current(state);
+        if(mask==null){forget();return;}
+        if(mask==sampledMask&&!due(built,state.time))return;
+        sampledMask=mask;
         built=state.time;var samples=new LinkedHashMap<Long,Sample>();var pos=new BlockPos.MutableBlockPos();
         var receivers=new java.util.ArrayList<Receiver>();
         int x0=(int)Math.floor((state.x-RADIUS)/STEP)*STEP,z0=(int)Math.floor((state.z-RADIUS)/STEP)*STEP;
@@ -50,9 +54,6 @@ public final class StormShadowRenderer {
                 receivers.add(new Receiver(x,y,z));
         }
         if(receivers.isEmpty()){tiles=List.of();return;}
-        // The shared mask casts the ground shadow (CR8); with no mask there is no cloud to cast one (CR25).
-        var mask=ShadowMaskSource.current(state);
-        if(mask==null){tiles=List.of();return;}
         CloudShadowVolume.Opacity shadow=(px,py,pz,pr)->CloudShadowVolume.maskOpacity(mask,px,py,pz,state.sunX,state.sunY,state.sunZ,pr);
         for(var receiver:receivers) {
                 int x=receiver.x,z=receiver.z;double y=receiver.y;
@@ -81,11 +82,11 @@ public final class StormShadowRenderer {
     }
 
     public static void submit(LevelRenderState render,SubmitNodeCollector out) {
-        var world=Minecraft.getInstance().level;if(world==null||world!=level||tiles.isEmpty()||!CloudStyleRouter.owns())return;
+        var world=Minecraft.getInstance().level;if(world==null||world!=level||tiles.isEmpty()||!ShadowMaskSource.stillLive(world,sampledMask))return;
         var camera=render.cameraRenderState.pos;var frustum=render.cameraRenderState.cullFrustum;var pose=new PoseStack();pose.translate(-camera.x(),-camera.y(),-camera.z());
         out.submitCustomGeometry(pose,type(),(at,buffer)->{for(var tile:tiles){double lo=StormShadowTerrain.min(tile.y00,tile.y01,tile.y11,tile.y10)+LIFT,hi=StormShadowTerrain.max(tile.y00,tile.y01,tile.y11,tile.y10)+LIFT;if(!frustum.isVisible(new AABB(tile.x,lo-.1,tile.z,tile.x+STEP,hi+.1,tile.z+STEP)))continue;quad(buffer,at,tile);}});
     }
-    static void forget(){level=null;built=Long.MIN_VALUE;tiles=List.of();}
+    static void forget(){sampledMask=null;level=null;built=Long.MIN_VALUE;tiles=List.of();}
     private static long key(int x,int z){return (long)x<<32^(z&0xffffffffL);}
     private static boolean loaded(ClientLevel level,int x,int z){return level.hasChunk(x>>4,z>>4);}
     private static void quad(VertexConsumer b,PoseStack.Pose p,Tile t){int c=t.alpha<<24;

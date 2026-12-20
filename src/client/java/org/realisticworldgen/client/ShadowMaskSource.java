@@ -26,42 +26,50 @@ final class ShadowMaskSource {
 
     private ShadowMaskSource() {}
 
-    /**
-     * The shared mask for this frame, or null when the mod's renderer does not own the sky, or when the source has no data.
-     * A null answer means the caller draws no cloud shadow, ray or halo.
-     */
+    static void forget() {
+        level = null;
+        field = null;
+        source = null;
+        mask = null;
+        builtAt = Long.MIN_VALUE;
+    }
+
+    private static CloudSource liveSource() {
+        if (!CloudStyleRouter.owns() || CloudStyleRouter.activeStyle() == null) return null;
+        // active() checks the client guard. The same source can lose its frame or change key.
+        CloudSource active = CloudSources.active();
+        return active != null && active.ready() ? active : null;
+    }
+
+    private static boolean matches(ClientLevel world, CloudSource active) {
+        return active != null && world == level && active == source && field != null
+                && field.seed() == active.sourceId();
+    }
+
+    /** Terrain tiles must never outlive the mask they were sampled from. */
+    static boolean stillLive(ClientLevel world, ShadowMask previous) {
+        return previous != null && previous == mask && matches(world, liveSource());
+    }
+
+    /** The shared mask, or null when the current backend or source cannot draw clouds. */
     static ShadowMask current(Air.State s) {
-        if (s == null || s.level == null || !CloudStyleRouter.owns()) {
+        CloudSource active = s == null || s.level == null ? null : liveSource();
+        if (active == null) {
+            forget();
             return null;
         }
-        if (s.level != level) {
+        if (!matches(s.level, active)) {
+            forget();
             level = s.level;
-            field = null;
-            mask = null;
-            builtAt = Long.MIN_VALUE;
+            source = active;
+            field = new CumulusField(active.sourceId());
         }
         if (mask != null && !ShadowMask.due(builtAt, s.time)) {
             return mask;
         }
-        CloudSource active = CloudSources.active();
-        if (active == null) {
-            return null;
-        }
-        if (active != source) {
-            // The first frame, or the level changed: the mask follows the source the renderer draws.
-            source = active;
-            field = null;
-            mask = null;
-        }
-        if (!source.ready()) {
-            return null;
-        }
-        long key = source.sourceId();
-        if (field == null || field.seed() != key) {
-            field = new CumulusField(key);
-        }
         CloudMotion.Offset drift = CloudSources.drift(s.level);
         if (drift == null) {
+            forget();
             return null;
         }
         if (mask == null) {

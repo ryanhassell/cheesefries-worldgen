@@ -367,8 +367,12 @@ public final class ShadowMask {
     }
 
     private void addSceneDecks(CloudSource source, double groundY) {
-        for (int jz = 0; jz < SIDE; jz += COLUMN_CELLS) {
-            for (int jx = 0; jx < SIDE; jx += COLUMN_CELLS) {
+        // Sample the same 64-block world columns as the 8-block window slides.
+        // Start with the partial column at each low edge. addDeck clips both ends.
+        int firstX = -Math.floorMod(originX, COLUMN_CELLS);
+        int firstZ = -Math.floorMod(originZ, COLUMN_CELLS);
+        for (int jz = firstZ; jz < SIDE; jz += COLUMN_CELLS) {
+            for (int jx = firstX; jx < SIDE; jx += COLUMN_CELLS) {
                 double x0 = (originX + jx) * CELL_BLOCKS;
                 double x1 = x0 + COLUMN_CELLS * CELL_BLOCKS;
                 double z0 = (originZ + jz) * CELL_BLOCKS;

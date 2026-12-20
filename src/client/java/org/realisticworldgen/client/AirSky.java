@@ -108,6 +108,7 @@ public final class AirSky {
         WaterLight.forget();
         LocalGroundMist.forget();
         StormShadowRenderer.forget();
+        ShadowMaskSource.forget();
     }
 
     static boolean needsLevelReset(Object owned,Object current) {return owned!=null&&owned!=current;}

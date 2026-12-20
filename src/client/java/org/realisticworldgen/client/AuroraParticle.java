@@ -48,7 +48,8 @@ final class AuroraParticle extends SingleQuadParticle {
         float life=(float)age/lifetime;
         // The ripple: a wave of brightness travelling along the curtain, which is why the phase carries where the fold
         // stands rather than being drawn per fold.
-        double wave=.45+.55*Math.sin(age*.055+phase*2.4);
+        // Negative opacity wraps to an opaque flash when Minecraft packs the alpha byte.
+        double wave=Math.max(0,.45+.55*Math.sin(age*.055+phase*2.4));
         setAlpha((float)(full*wave*Math.min(1,life*6)*Math.min(1,(1-life)*4)));
         // Oxygen green through the body of it, and the high red creeping into the top as it brightens.
         float red=(float)(.20+.55*wave*wave);

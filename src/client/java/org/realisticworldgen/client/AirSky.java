@@ -1,9 +1,9 @@
 package org.realisticworldgen.client;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.world.level.material.FogType;
 import org.realisticworldgen.planet.CoastalFog;
+import org.realisticworldgen.planet.WeatherEventState;
 
 /** R367 and R377. The two things this mod says about the air ITSELF rather than about what is floating in it.
  *
@@ -55,14 +55,9 @@ public final class AirSky {
     static final float GREEN_MIX=.62F;
 
     private static double gloom,distantCast,bank,groundMist,murk,cast,eventObscurity,eventSand,eventBlizzard,eventDust;
-    private static ClientLevel sourceLevel;
 
     /** Read once a tick from {@link Air#tick}, with the state it has already gathered. */
     static void tick(Air.State state) {
-        // A portal changes ClientLevel without disconnecting. Never ease the old world's atmosphere through the new
-        // one; same-level packet expiry still follows the ordinary gradual path below.
-        if(needsLevelReset(sourceLevel,state.level)) forget();
-        sourceLevel=state.level;
         // R370. The water, read first: under it, the depth and what it carries; out of it, nothing at all, at once --
         // the game changes its own fog the instant the eyes leave the water, and so does this.
         WaterLight.tick(state);
@@ -71,11 +66,7 @@ public final class AirSky {
             cast=ease(cast,WaterLight.tintShare());
         } else {murk=0;cast=0;}
         double wantGloom=0,wantDistant=0,wantBank=0,wantMist=LocalGroundMist.tick(state);java.util.List<DistantStormLayout.Cue> shadowCues=java.util.List.of();
-        var event=LocalWeatherView.events(state.level);
-        var eventFog=eventFog(event,state.underwater,state.underground,state.skyOpen);
-        double obscurity=eventFog.obscurity(),sand=eventFog.sand(),blizzard=eventFog.blizzard();
-        eventObscurity=ease(eventObscurity,obscurity);eventSand=ease(eventSand,sand);eventBlizzard=ease(eventBlizzard,blizzard);
-        eventDust=ease(eventDust,!state.underwater&&!state.underground&&state.skyOpen?SandstormFogPolicy.driven(event,SandLook.wallStrength(),SandLook.fogShare()):0);
+        tickEventFog(LocalWeatherView.events(state.level),state.underwater,state.underground,state.skyOpen);
         // Neither of these is a thing that happens to a player under a roof, under the ground or under the water: the
         // sky is what is being described, and down there the game is already describing something else.
         if(!state.underwater&&!state.underground) {
@@ -109,7 +100,15 @@ public final class AirSky {
     }
 
     /** Forget everything on leaving a world, so a fog bank does not follow a player into the next one. */
-    public static void forget() {sourceLevel=null;gloom=0;distantCast=0;bank=0;groundMist=0;murk=0;cast=0;eventObscurity=0;eventSand=0;eventBlizzard=0;WaterLight.forget();LocalGroundMist.forget();StormShadowRenderer.forget();}
+    public static void forget() {
+        gloom=distantCast=bank=groundMist=murk=cast=0;
+        eventObscurity=eventSand=eventBlizzard=eventDust=0;
+        // The first sky tick reads the wall before WindAir surveys the new level.
+        SandLook.clear();
+        WaterLight.forget();
+        LocalGroundMist.forget();
+        StormShadowRenderer.forget();
+    }
 
     static boolean needsLevelReset(Object owned,Object current) {return owned!=null&&owned!=current;}
 
@@ -174,22 +173,29 @@ public final class AirSky {
         // The sand haze goes last: the storm gloom and rain tints above are blue-grey, and the far wall is fogged to this colour.
         if(eventDust>1e-3) SandstormFogPolicy.tint(fog,eventDust);
     }
-    /** The fog strengths one regional event gives, each 0 to 1: the overall obscurity, the sand share of it and the blowing-snow share. */
-    record EventFog(double obscurity,double sand,double blizzard) {}
-    static EventFog eventFog(org.realisticworldgen.planet.WeatherEventState event,boolean underwater,boolean underground,boolean skyOpen) {
+    static void tickEventFog(WeatherEventState event,boolean underwater,boolean underground,boolean skyOpen) {
+        var fog=eventFog(event,underwater,underground,skyOpen);
+        eventObscurity=ease(eventObscurity,fog.obscurity());
+        eventSand=ease(eventSand,fog.sand());
+        eventBlizzard=ease(eventBlizzard,fog.blizzard());
+        eventDust=ease(eventDust,fog.dust());
+    }
+    /** A wall can overlap blowing snow. Only the dust itself suppresses sky rain and thunder. */
+    record EventFog(double obscurity,double sand,double blizzard,double dust) {}
+    static EventFog eventFog(WeatherEventState event,boolean underwater,boolean underground,boolean skyOpen) {
         return eventFog(event,SandLook.wallStrength(),SandLook.fogShare(),underwater,underground,skyOpen);
     }
     /** The wall carries its own strength: a sandstorm fogs the camera by the wall's latched strength even when no event is over the player any more. */
-    static EventFog eventFog(org.realisticworldgen.planet.WeatherEventState event,double wallStrength,double fogShare,boolean underwater,boolean underground,boolean skyOpen) {
-        double obscurity=0,sand=0,blizzard=0;
+    static EventFog eventFog(WeatherEventState event,double wallStrength,double fogShare,boolean underwater,boolean underground,boolean skyOpen) {
+        double obscurity=0,sand=0,blizzard=0,dust=0;
         if(!underwater&&!underground&&skyOpen) {
             if(event!=null) blizzard=BlizzardFogPolicy.strength(event);
             // The same reading the sandstorm roar takes, so the sound and the fog cannot drift apart.
-            double dust=SandstormFogPolicy.driven(event,wallStrength,fogShare);
+            dust=SandstormFogPolicy.driven(event,wallStrength,fogShare);
             obscurity=Math.max(dust,blizzard);
             sand=dust>0?obscurity:0;
         }
-        return new EventFog(obscurity,sand,blizzard);
+        return new EventFog(obscurity,sand,blizzard,dust);
     }
     static void applyEventFog(FogData fog,double obscurity,double sand) {
         applyEventFog(fog,obscurity,sand,sand>1e-3?0:obscurity);

@@ -7,16 +7,14 @@ import net.minecraft.client.renderer.fog.FogData;
  *  already worked out INWARD. {@link AirSky#apply} snapshots the game's own fog before any of that happens and hands the
  *  snapshot and the pulled result here, so one rule covers every source and none can be forgotten.
  *
- *  THE LAW, for a density {@code d} (0 to 2, 1 = the mod as designed):
- *  the mod's fog end becomes {@code modEnd / d}, never further out than the game's own end and never nearer than the
- *  floor below. At 0 the mod contributes nothing and the game's own distance fog stands; at 1 the result is the mod's
- *  own number; at 2 every end is half as far. Starts move the same way. The fog colour is carried by the mod's tint
- *  scaled by {@code min(d, 1)}.
+ *  At density 0 the game's own fog stands. At 1 the distances are the mod's own. Otherwise each distance scales
+ *  by {@code 1 / d}, capped at the game's distance. Above 1 the slider can amplify the mod's reduction by at most
+ *  {@code d}, so the first hint of fog still starts at the game's distance. Tint scales by {@code min(d, 1)}.
  *
  *  THE FLOOR. At density 1 the end is never nearer than {@link #CLEAR_MIN_END} blocks in clear air and
  *  {@link #CLOUD_MIN_END} blocks inside a cloud or a sandstorm/blizzard wall, blended by how much of the camera's air is
- *  one; above density 1 the floor shrinks by the density, but never below {@link #ABSOLUTE_MIN_END}. The floor only ever
- *  limits what the MOD took away: if the game's own end is nearer than the floor (rain fog, powder snow) that stands.
+ *  one. Above density 1 the floor shrinks by the density, but never below {@link #ABSOLUTE_MIN_END}. If the game's
+ *  own end is nearer than the floor (rain fog, powder snow) that stands.
  *
  *  Pure arithmetic plus one FogData writer; vanilla water, lava, powder snow, blindness and darkness fog never reach it
  *  (see {@code AirSky.apply}). */
@@ -50,17 +48,18 @@ public final class FogDensity {
     /** One fog distance. {@code vanilla} is the game's, {@code mod} what the mod pulled it to, {@code floor} the nearest allowed. */
     public static float end(float vanilla, float mod, double density, float floor) {
         if (!(mod < vanilla)) return mod; // the mod did not thicken this one
-        double d = clamp(density);
-        if (d <= 0) return vanilla;
-        double moved = Math.min(vanilla, mod / d);
-        return (float) Math.max(moved, Math.min(vanilla, floor));
+        return Math.max(start(vanilla, mod, density), Math.min(vanilla, floor));
     }
 
     /** A fog start, moved by the same law without a floor. */
     public static float start(float vanilla, float mod, double density) {
         if (!(mod < vanilla)) return mod;
         double d = clamp(density);
-        return d <= 0 ? vanilla : (float) Math.min(vanilla, mod / d);
+        if (d <= 0) return vanilla;
+        double moved = Math.min(vanilla, mod / d);
+        // Dividing the entire distance by two at the first changed float would halve a clear horizon.
+        if (d > 1) moved = Math.max(moved, mod - (d - 1) * ((double) vanilla - mod));
+        return (float) moved;
     }
 
     /** Rewrites the frame's fog, already thickened by the mod, to the slider's density. {@code cloudShare} is 0 in clear air, 1 inside a cloud or a wall. */

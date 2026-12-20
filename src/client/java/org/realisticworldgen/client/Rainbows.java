@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import net.minecraft.util.RandomSource;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import java.util.List;
 
@@ -35,7 +36,7 @@ final class Rainbows implements AirEffect {
      *  is what the offline sheet showed closes a half-circle of arc without gaps in it. */
     static final double RATE_SKY=4.0,RATE_SPRAY=3.0;
 
-    private long wetUntil;
+    private long levelEpoch,lastTick=Long.MIN_VALUE,wetUntil=Long.MIN_VALUE;
     private double skyStrength,sprayStrength;
     private List<WaterfallSpray.Cloud> clouds=List.of();
 
@@ -43,6 +44,9 @@ final class Rainbows implements AirEffect {
     @Override public double cap() {return 12;}
 
     @Override public double want(Air.State s) {
+        if(levelEpoch!=s.levelEpoch||s.time<lastTick) wetUntil=Long.MIN_VALUE;
+        levelEpoch=s.levelEpoch;
+        lastTick=s.time;
         skyStrength=0;sprayStrength=0;clouds=List.of();
         // Remember that it has rained. The client's own rain level is all that is needed: when it falls away, the air is
         // still full of water for a while, and that while is when a bow stands.
@@ -67,11 +71,19 @@ final class Rainbows implements AirEffect {
     @Override public void emit(Air.State s,double share) {
         if(share<=0) return;
         double ax=-s.sunX,ay=-s.sunY,az=-s.sunZ;
-        double skyShare=skyStrength>0?share*(skyStrength*6.5)/(skyStrength*RATE_SKY+(sprayStrength>0?RATE_SPRAY:0)):0;
-        int sky=Air.count(s,skyShare);
+        int patches=Air.count(s,share);
+        int sky=skyCount(s.random,patches,skyStrength,sprayStrength);
         for(int i=0;i<sky;i++) place(s,ax,ay,az,skyStrength,false);
-        int spray=Air.count(s,share-skyShare);
+        int spray=patches-sky;
         for(int i=0;i<spray;i++) place(s,ax,ay,az,sprayStrength,true);
+    }
+
+    /** Round the shared bid once. Splitting that count leaves the exact remainder for the spray. */
+    static int skyCount(RandomSource random,int patches,double skyStrength,double sprayStrength) {
+        if(skyStrength<=0) return 0;
+        if(sprayStrength<=0) return patches;
+        double skyBid=skyStrength*RATE_SKY;
+        return AirBudget.count(random,patches*skyBid/(skyBid+RATE_SPRAY));
     }
 
     /** One patch of arc, at a random azimuth round the bow. */

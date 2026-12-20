@@ -38,6 +38,9 @@ import org.realisticworldgen.planet.atmosphere.FlashEvent;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The tornado funnel, wall cloud, debris base, dust skirt and rain wrap (SV-8a, SEVERE-VORTICES-V2 6.1). This is the only
  * class of the funnel that touches the game: the geometry is {@link FunnelGeometry}, the list of vortices {@link VortexFeed}.
@@ -74,7 +77,7 @@ public final class StormFunnelRenderer {
     private static long ticked = Long.MIN_VALUE;
     private static double darkness;
     private static double[] flashLift = new double[16];
-    private static final java.util.List<FlashEvent> FLASHES = new java.util.ArrayList<>();
+    private static final FlashWindow FLASHES = new FlashWindow();
     private static int drawLook;
     private static boolean skyOk;
     private static double skyLuma;
@@ -158,6 +161,34 @@ public final class StormFunnelRenderer {
         return type;
     }
 
+    /** FlashEvent times follow the weather clock, which can diverge from game time after sleep or a time jump. */
+    static final class FlashWindow {
+        @FunctionalInterface
+        interface Source {
+            void flashes(long from, long to, List<FlashEvent> out);
+        }
+
+        private final List<FlashEvent> events = new ArrayList<>();
+        private double weatherTick;
+
+        void sample(double weatherTick, Source source) {
+            events.clear();
+            if (!(weatherTick >= 0 && weatherTick < Long.MAX_VALUE)) return;
+            this.weatherTick = weatherTick;
+            long tick = (long) Math.floor(weatherTick);
+            source.flashes(Math.max(0, tick - 4), tick + 1, events);
+        }
+
+        double lift(double x, double z) {
+            double lift = 0;
+            for (var f : events) {
+                double d = Math.hypot(f.x() - x, f.z() - z);
+                lift = Math.max(lift, 0.9 * Math.exp(-(weatherTick - f.tick()) / 1.5) * Math.max(0, 1 - d / 8_000.0));
+            }
+            return lift;
+        }
+    }
+
     /** Once per client tick, from the first frame of the tick: the feed, the ground under each axis and the rain at it. */
     private static void refresh(ClientLevel world, double camX, double camY, double camZ) {
         double reach = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
@@ -174,7 +205,8 @@ public final class StormFunnelRenderer {
             return;
         }
         var pair = AtmosphereView.pair();
-        FEED.update(now, pair.a(), pair.b(), camX, camZ, AtmosphereView.weatherTick(0), WeatherSampler::vortices);
+        double weatherTick = AtmosphereView.weatherTick(0);
+        FEED.update(now, pair.a(), pair.b(), camX, camZ, weatherTick, WeatherSampler::vortices);
         if (FEED.items().isEmpty()) return;
         darkness = AtmosphereView.sampleAt(camX, Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getY() : 64,
                 camZ, 0, SAMPLE).skyDarkness;
@@ -182,17 +214,11 @@ public final class StormFunnelRenderer {
         // where the chunks are not loaded the ground under a far funnel is a guess: the ground under the camera (a funnel foot
         // 126 blocks under the horizon was drawn when the guess was baseY - 125)
         double camGround = groundHeight(world, camX, camZ, Double.NaN);
-        FLASHES.clear();
-        AtmosphereView.flashes(now - 4, now + 1, FLASHES);
+        FLASHES.sample(weatherTick, AtmosphereView::flashes);
         if (flashLift.length < FEED.items().size()) flashLift = new double[FEED.items().size() * 2];
         int fi = 0;
         for (var it : FEED.items()) {
-            double lift = 0;
-            for (var f : FLASHES) {
-                double d = Math.hypot(f.x() - it.ax, f.z() - it.az);
-                lift = Math.max(lift, 0.9 * Math.exp(-(now - f.tick()) / 1.5) * Math.max(0, 1 - d / 8_000.0));
-            }
-            flashLift[fi++] = lift;
+            flashLift[fi++] = FLASHES.lift(it.ax, it.az);
             groundUnder(world, it, camX, camY, camZ, camGround, reach);
             if (deckStack < 4) {
                 deckStack++;

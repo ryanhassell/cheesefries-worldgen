@@ -337,9 +337,22 @@ public final class Air {
         public final List<Entity> entities=new ArrayList<>();
         private final Set<ResourceKey<Biome>> near=new HashSet<>();
         private int gate,livingGate;
-        private ClientLevel lastLevel;
+        /** Lets emitters invalidate timers without retaining a previous ClientLevel. */
+        long levelEpoch;
+
+        /** A portal can change levels without disconnecting. Clear the last survey before voices and sky read it.
+         *  WaterAir and WindAir publish the next bank and wall later in this tick. */
+        void beginLevel(Object previous,Object current) {
+            if(AirSky.needsLevelReset(previous,current)) {
+                levelEpoch++;
+                AirSky.forget();
+                seaFog=0;
+                gate=livingGate=0;
+            }
+        }
 
         void read(ClientLevel level,LocalPlayer player,ParticleStatus status) {
+            beginLevel(this.level,level);
             this.level=level;this.player=player;this.particles=status;
             random=level.getRandom();
             x=player.getX();y=player.getEyeY();z=player.getZ();
@@ -369,7 +382,6 @@ public final class Air {
             AirWind.sun(this);
             underwater=player.isUnderWater();
             budget=switch(status) {case ALL->BUDGET;case DECREASED->BUDGET_DECREASED;case MINIMAL->BUDGET_MINIMAL;};
-            if(level!=lastLevel) {near.clear();gate=0;lastLevel=level;}
             if(--gate<=0) {gate=SURVEY;survey();}
             if(--livingGate<=0) {livingGate=LIVING_GATE;gather();}
             LocalWeatherView.applyWind(this);

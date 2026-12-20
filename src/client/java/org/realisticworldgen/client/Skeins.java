@@ -22,19 +22,22 @@ final class Skeins implements AirEffect {
     static final double HEIGHT=60,SPACING=3.2,RANGE=90;
     static final int SHORTEST=900,LONGEST=4200,BIRDS=26;
 
-    private long due;
+    private long levelEpoch,lastTick=Long.MIN_VALUE,due=Long.MIN_VALUE;
     private boolean laying;
 
     @Override public String name() {return "skeins";}
     @Override public double cap() {return 30;}
 
     @Override public double want(Air.State s) {
+        if(levelEpoch!=s.levelEpoch||s.time<lastTick) due=Long.MIN_VALUE;
+        levelEpoch=s.levelEpoch;
+        lastTick=s.time;
         laying=false;
         if(s.underwater||!s.skyOpen||s.rain>.25F) return 0;
         boolean hour=s.timeOfDay>=FROM||s.timeOfDay<=TO;
         float autumn=AirWind.autumn(s.season);
         if(!hour||autumn<.35F) return 0;
-        if(due==0) due=s.time+SHORTEST;
+        if(due==Long.MIN_VALUE) due=s.time+SHORTEST;
         if(s.time<due) return 0;
         due=s.time+SHORTEST+s.random.nextInt(LONGEST-SHORTEST);
         if(s.random.nextFloat()>autumn) return 0;
@@ -44,6 +47,8 @@ final class Skeins implements AirEffect {
 
     @Override public void emit(Air.State s,double share) {
         if(!laying||share<=0) return;
+        int birds=Air.count(s,share);
+        if(birds==0) return;
         var random=s.random;
         // Toward the equator: that is what autumn migration IS, and the planet's own latitude is what says which way
         // that is from here.
@@ -57,7 +62,6 @@ final class Skeins implements AirEffect {
         double startZ=s.z-headingZ*RANGE-headingX*RANGE*.5;
         double y=s.y+HEIGHT+random.nextDouble()*40;
         double speed=.085+random.nextDouble()*.04;
-        int birds=Math.max(6,Air.count(s,share));
         for(int i=0;i<birds;i++) {
             // A V: each bird a little behind and a little to the side of the one in front, with the side alternating.
             double back=i*SPACING,side=(i%2==0?1:-1)*((i+1)/2)*SPACING*.55;

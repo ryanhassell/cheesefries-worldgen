@@ -3,6 +3,7 @@ package org.realisticworldgen.mixin;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BlastFurnaceBlockEntity;
 import org.realisticworldgen.fabric.NewOreItems;
 import org.realisticworldgen.planet.FluxMixinTargets;
 import org.realisticworldgen.planet.FluxSlots;
@@ -12,12 +13,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** NO-19. Hopper faces and slot rules for the five-slot blast furnace. Three HEAD injections that cancel only when the
- *  container is exactly {@link FluxSlots#SIZE} slots long and the pure rule has an answer; a furnace, a smoker or any other
- *  mod's furnace (3 slots) runs vanilla's body untouched. Listed in docs/COMPATIBILITY.md. */
+ *  this is a blast furnace with the expected layout and the slot rule has an answer. Other furnace types
+ *  can also have five slots and must keep their own hopper rules. */
 @Mixin(AbstractFurnaceBlockEntity.class)
 public abstract class AbstractFurnaceHopperMixin {
     private boolean realisticWorldgen$flux() {
-        return FluxSlots.isFluxFurnace(((AbstractFurnaceBlockEntity)(Object)this).getContainerSize());
+        return (Object)this instanceof BlastFurnaceBlockEntity blast&&FluxSlots.isFluxFurnace(blast.getContainerSize());
     }
 
     @Inject(method=FluxMixinTargets.SLOTS_FOR_FACE,at=@At("HEAD"),cancellable=true)

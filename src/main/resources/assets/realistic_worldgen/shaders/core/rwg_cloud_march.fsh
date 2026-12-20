@@ -1666,6 +1666,8 @@ void main() {
     }
     vec3 skyHere = sky_colour(dir);
     float T = 1.0;
+    // Keep range-faded opacity for the sky. Returning it to T lets deeper voxels fill it in again.
+    float faded = 0.0;
     float t = t0;
     int axis = abs(dir.y) > 1e-6 ? 1 : 0;
     // The voxel walk runs in the camera-local frame: in 32-bit floats a walk on raw world coordinates revisits the same
@@ -1735,11 +1737,12 @@ void main() {
             // voxels inside it (CR18 fix round 1: one object, one voxel size).
             float a;
             vec3 c = shade_voxel(objCentre, objWidth, rho, axis, faceSign, dir, skyHere, a);
-            a = sub_alpha(a, v, objWidth);
-            a *= share * fadeAt;
+            a = sub_alpha(a, v, objWidth) * share;
             if (a > 0.0) {
-                acc += T * a * c;
-                if (hit == 0.0 && a >= 0.99) {
+                float visible = a * fadeAt;
+                faded += T * (a - visible);
+                acc += T * visible * c;
+                if (hit == 0.0 && visible >= 0.99) {
                     hit = t;
                 }
                 T *= 1.0 - a;
@@ -1778,6 +1781,6 @@ void main() {
     if (effect_on(2)) {
         acc += air_light(dir, hit > 0.0 ? hit : AIR_RANGE) * LightColorRim.rgb;
     }
-    outColor = vec4(cloud_encode(acc), 1.0 - T);
+    outColor = vec4(cloud_encode(acc), max(0.0, 1.0 - T - faded));
     outHit = vec4(hit, 0.0, 0.0, 1.0);
 }

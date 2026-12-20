@@ -457,12 +457,15 @@ public final class PlanetCommands {
             try {
                 var model=generator.model();
                 var query=new PlanetSites.Query(model,origin.x,origin.z,PlanetSites.wholePlanet(model),1,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAREST_BUDGET));
-                var result=kind.search().find(query);
+                var result=kind.search().find(query.checking(kind,generator.getBiomeSource()));
                 if(sand!=null) {
                     beachReply(source,sand,query,result,shore,true);
                 } else if(!result.hits().isEmpty()) {
                     var hit=result.hits().getFirst();
-                    reply(source,Component.literal("Nearest "+kind.label()+" at ").append(hitText(hit,origin.x,origin.z,true)),false);
+                    String prefix=result.complete()?"Nearest ":"Search incomplete. Found ";
+                    reply(source,Component.literal(prefix+kind.label()+" at ").append(hitText(hit,origin.x,origin.z,true)),false);
+                } else if(kind.biome()!=null&&result.sampledMiss()) {
+                    reply(source,Component.literal("No matching "+kind.label()+" waypoint found at the sampled positions."),true);
                 } else if(result.absence()!=null) {
                     reply(source,Component.literal(PlanetSites.planetName(model.config)+" has no "+kind.label()+": "+result.absence()+"."),true);
                 } else {
@@ -893,13 +896,14 @@ public final class PlanetCommands {
             reply(source,Component.literal(String.format(Locale.ROOT,"Within %s of you:",distance(radius))),false);
             var absent=new ArrayList<String>();var missing=new ArrayList<String>();var cut=new ArrayList<String>();
             var sampledBeaches=new ArrayList<String>();
+            var sampledBiomes=new ArrayList<String>();
             for(var kind:PlanetSites.kinds()) {
                 // RT-4: the river-type kinds answer only locate river_type <type>: 27 near lines of "every reach is a type" would bury the rest.
                 if(kind.id().startsWith(PlanetSites.RIVER_TYPE)) continue;
                 PlanetSites.Result result;
                 try {
                     var query=new PlanetSites.Query(model,origin.x,origin.z,radius,NEAR_LIMIT,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAR_BUDGET));
-                    result=kind.search().find(query);
+                    result=kind.search().find(query.checking(kind,generator.getBiomeSource()));
                     var sand=PlanetSites.beachKind(kind);
                     if(sand!=null) {
                         if(!result.hits().isEmpty()) beachReply(source,sand,query,result,shore,false);
@@ -917,12 +921,14 @@ public final class PlanetCommands {
                         line.append(hitText(result.hits().get(i),origin.x,origin.z,false));
                     }
                     reply(source,line,false);
-                } else if(result.absence()!=null) absent.add(kind.label()+" ("+result.absence()+")");
+                } else if(kind.biome()!=null&&result.sampledMiss()) sampledBiomes.add(kind.label());
+                else if(result.absence()!=null) absent.add(kind.label()+" ("+result.absence()+")");
                 else if(!result.complete()) cut.add(kind.label());
                 else missing.add(kind.label());
             }
             if(!missing.isEmpty()) reply(source,Component.literal("None within range: "+String.join(", ",missing)+".").withStyle(ChatFormatting.GRAY),false);
             if(!sampledBeaches.isEmpty()) reply(source,Component.literal(beachMiss(String.join(", ",sampledBeaches),true)).withStyle(ChatFormatting.GRAY),false);
+            if(!sampledBiomes.isEmpty()) reply(source,Component.literal("No matching waypoint at the sampled positions for "+String.join(", ",sampledBiomes)+".").withStyle(ChatFormatting.GRAY),false);
             if(!cut.isEmpty()) reply(source,Component.literal("Search budget ran out before any was confirmed: "+String.join(", ",cut)+".").withStyle(ChatFormatting.GRAY),false);
             if(!absent.isEmpty()) reply(source,Component.literal(PlanetSites.planetName(model.config)+" has none of: "+String.join("; ",absent)+".").withStyle(ChatFormatting.GRAY),false);
         });

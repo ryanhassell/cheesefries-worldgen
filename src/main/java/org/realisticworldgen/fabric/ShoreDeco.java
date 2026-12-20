@@ -79,10 +79,12 @@ final class ShoreDeco {
         return weights.length;
     }
 
-    /** A value-noise gate that is open on about {@code share} of the plane: value noise bunches round .5, so it is stretched first. */
+    /** Noise.value is signed. Map it to [0,1] before stretching deviations from the middle by 1.6. */
+    private static boolean inPatch(double noise,double share) {
+        return clamp(.5+.8*noise)<share;
+    }
     static boolean open(long seed,long salt,int x,int z,double scale,double share) {
-        double f=Noise.value(seed^salt,x/scale,0,z/scale);
-        return clamp(.5+(f-.5)*1.6)<share;
+        return inPatch(Noise.value(seed^salt,x/scale,0,z/scale),share);
     }
 
     /** {@code cold = 1} below temperature .55 and falling to .35 at .8 (and staying there). */
@@ -95,7 +97,10 @@ final class ShoreDeco {
     }
     /** Sea water or the ice it froze into: the freeze pass of a cold coast runs per chunk, so an undecorated neighbour reads water and a decorated one ice. */
     static boolean seaSurface(DecoGround g,int x,int y,int z) {
-        return water(g.fluid(x,y,z))||(g.fluid(x,y,z).isEmpty()&&DecoGround.frozenWater(g.anywhere(x,y,z)));
+        // A single region read supplies both the fluid and the ice left by a neighbour's freeze pass.
+        var state=g.anywhere(x,y,z);
+        var fluid=state.getFluidState();
+        return water(fluid)||(fluid.isEmpty()&&DecoGround.frozenWater(state));
     }
     /** Whether the cell holds water of the SEA: water at or below sea level, in a column the model gives no river. */
     static boolean seaWaterCell(DecoGround g,DecoSite site,int x,int y,int z) {
@@ -111,13 +116,18 @@ final class ShoreDeco {
         return false;
     }
 
+    @FunctionalInterface interface SeaCell {boolean at(int x,int z);}
+
+    /** A narrow inlet or the last wet column in a neighbour can be the only sea within wrack range. */
+    static boolean hasSea(int minX,int minZ,SeaCell surface) {
+        for(int z=-SEA_NEAR;z<16+SEA_NEAR;z++) for(int x=-SEA_NEAR;x<16+SEA_NEAR;x++)
+            if(surface.at(minX+x,minZ+z)) return true;
+        return false;
+    }
+
     static void place(DecoGround g,DecoSite site,int minX,int minZ) {
         int sea=site.sea();
-        // A chunk with no sea water in it or within SEA_NEAR blocks of it has no shore: two reads in four are enough to find a sea.
-        boolean wet=false;
-        for(int z=-SEA_NEAR;z<16+SEA_NEAR&&!wet;z+=2) for(int x=-SEA_NEAR;x<16+SEA_NEAR&&!wet;x+=2)
-            wet=seaSurface(g,minX+x,sea,minZ+z);
-        if(!wet) return;
+        if(!hasSea(minX,minZ,(x,z)->seaSurface(g,x,sea,z))) return;
         // The ground as the pass found it: shells laid first must not hide the sand the wrack is judged on.
         int[] top=new int[256],floor=new int[256];
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
@@ -222,7 +232,7 @@ final class ShoreDeco {
                 if(columnOk==null) columnOk=musselColumn(g,site,bx,bz,fl);
                 if(!columnOk) break;
                 double f=Noise.value(seed^SALT_MUSSEL,bx/6.0,0,bz/6.0);
-                if(clamp(.5+(f-.5)*1.6)>=.30) continue;
+                if(!inPatch(f,.30)) continue;
                 found.add(new Cand(f,bx,y,bz,0,false,null));
             }
         }

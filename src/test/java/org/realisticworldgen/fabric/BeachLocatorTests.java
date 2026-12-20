@@ -69,9 +69,15 @@ class BeachLocatorTests {
         var model = new PlanetModel(847, PlanetConfig.Size.SMALL.config());
         var q = new PlanetSites.Query(model, 664.5, -1287.5, 128, 1, Long.MAX_VALUE);
         var result = PlanetSites.kind("quartz_sand_beach").search().find(q);
-        var original = result.hits().getFirst();
-        assertEquals(664, original.site().x());
-        assertEquals(-1288, original.site().z());
+        var nearby = result.hits().getFirst();
+        assertTrue(nearby.distance() <= 8, "missed the quartz strand between coarse samples");
+        var site = nearby.site();
+        var column = model.column(site.x(),site.z());
+        assertEquals(org.realisticworldgen.planet.Shores.Kind.BEACH,
+                org.realisticworldgen.planet.Shores.at(model,site.x(),site.z(),column));
+        assertEquals(Sands.Kind.QUARTZ,Sands.of(model).at(site.x(),site.z(),0));
+        // Preserve the old coarse hint as a separate test of refinement across a biome boundary.
+        var original = new PlanetSites.Hit(new PlanetSites.Site(664,65,-1288,"estimated beach area"),0);
         // Recorded dry shore next to the swamp on SMALL 847. Supply just this matching
         // column to check the model path without inventing a live chunk in a unit test.
         var hint = PlanetSites.beachEstimate(q, original, Sands.Kind.QUARTZ,

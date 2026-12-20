@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /** RR-10 (RIVER-REALISM 3.7 and 3.8). THE BLOCKS OF A RIVER'S HEAD: what a spring, a seep, a snowmelt hollow, a glacier apron, a lake
  *  outlet, a headcut or a dry gully looks like once the sampler (RR-8, RR-9) has made its ground and water, and the boil pool in
@@ -578,7 +579,16 @@ public final class RiverHeadDecoration {
     /** The site of the head at plan index {@code index} (cached; what the generator dresses). */
     Optional<Site> site(int index) {
         var plan=plans.get(index);
-        return sites.computeIfAbsent(plan.head(),h->Optional.ofNullable(build(index,plan)));
+        return cachedSite(sites,plan.head(),()->build(index,plan));
+    }
+    static Optional<Site> cachedSite(ConcurrentHashMap<Integer,Optional<Site>> sites,int head,Supplier<Site> build) {
+        var have=sites.get(head);
+        if(have!=null) return have;
+        // While model.column waits for erosion, this worker can start a neighboring chunk in the same
+        // map bin. Build outside the reservation and share the first published site, as for seeps.
+        var built=Optional.ofNullable(build.get());
+        var raced=sites.putIfAbsent(head,built);
+        return raced!=null?raced:built;
     }
     private Site build(int index,Headwaters.Plan plan) {
         var profile=headwaters.profile(plan.head());

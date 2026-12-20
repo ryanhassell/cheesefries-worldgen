@@ -9,7 +9,12 @@ final class LocalRain implements AirEffect {
     @Override public String name(){return "local rain";}
     @Override public double cap(){return 28;}
     @Override public double want(Air.State s) {
-        var forms=AtmospherePrecipitation.live(s.level);
+        return streaks(s,AtmospherePrecipitation.live(s.level));
+    }
+
+    static double streaks(Air.State s,AtmospherePrecipitation.Forms forms) {
+        // Virga hangs aloft independently of the liquid reaching the camera.
+        if((forms==null||!forms.virgaMode())&&!AtmosphereView.rainVisible(s.level))return 0;
         if(forms!=null)return atmosphereWant(s,forms);
         return !s.localWeather||s.underwater||s.rain<.04?0:24*s.rain;
     }

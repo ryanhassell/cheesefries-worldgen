@@ -48,6 +48,11 @@ public final class PrecipitationPass {
         var now = AtmosphereFacade.now();
         phase = AtmosphereFacade.precipitation(now);
         if (forms != null) ceiling = forms.ceilingY();
+        // Local snow has its own flakes. Leave the shared phase and clamped intensity curve untouched.
+        if (!AtmosphereView.rainVisible(level)) {
+            if (phase == Biome.Precipitation.RAIN) phase = Biome.Precipitation.NONE;
+            return 0;
+        }
         float rain = AtmosphereFacade.rain(now);
         return (float) (splashes ? AtmospherePrecipitation.splashLevel(forms, rain)
                 : AtmospherePrecipitation.columnLevel(forms, rain));

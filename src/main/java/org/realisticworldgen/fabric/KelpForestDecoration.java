@@ -6,6 +6,8 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.KelpBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.material.Fluids;
 import org.realisticworldgen.planet.KelpForests;
@@ -59,21 +61,49 @@ final class KelpForestDecoration {
             var ground=level.getBlockState(pos.set(x,bed,z));
             if(!ground.isFaceSturdy(level,pos,Direction.UP)||ground.is(Blocks.MAGMA_BLOCK)) continue;
             int room=surface-bed;
+            int height;
             switch(column.growth()) {
-                case CANOPY -> {
-                    if(room>=CANOPY_MIN) {canopy++;canopyBlocks+=stalk(level,pos,x,z,bed,room);}
-                    else if(room>=2) {shortKelp++;stalk(level,pos,x,z,bed,room-1);}
+                case CANOPY,SHORT_KELP -> {
+                    if(room<2) continue;
+                    if(column.growth()==KelpForests.Growth.CANOPY&&room>=CANOPY_MIN) {
+                        canopy++;
+                        canopyBlocks+=stalk(level,pos,x,z,bed,room);
+                        continue; // The canopy already replaces every plant up to the surface.
+                    }
+                    height=column.growth()==KelpForests.Growth.CANOPY?room-1:Math.min(column.kelp(),room-1);
+                    shortKelp++;
+                    stalk(level,pos,x,z,bed,height);
                 }
-                case SHORT_KELP -> {
-                    if(room>=2) {shortKelp++;stalk(level,pos,x,z,bed,Math.min(column.kelp(),room-1));}
+                case RED_SEAWEED -> {
+                    height=1;
+                    level.setBlock(pos.set(x,bed+1,z),KelpForestContent.RED_SEAWEED.defaultBlockState(),2);
+                    seaweed++;
                 }
-                case RED_SEAWEED -> {level.setBlock(pos.set(x,bed+1,z),KelpForestContent.RED_SEAWEED.defaultBlockState(),2);seaweed++;}
-                case URCHIN -> {level.setBlock(pos.set(x,bed+1,z),KelpForestContent.SEA_URCHIN.defaultBlockState().setValue(SeaUrchinBlock.WATERLOGGED,true),2);urchins++;}
-                default -> {}
+                case URCHIN -> {
+                    height=1;
+                    level.setBlock(pos.set(x,bed+1,z),KelpForestContent.SEA_URCHIN.defaultBlockState().setValue(SeaUrchinBlock.WATERLOGGED,true),2);
+                    urchins++;
+                }
+                default -> {continue;}
             }
+            clearDisplacedPlant(level,pos,x,z,bed+height,surface);
         }
         return new Laid(canopy,canopyBlocks,shortKelp,seaweed,urchins,stripped);
     }
+    /** Vanilla vegetation counts as water above the bed. A shorter replacement removes its base,
+     *  so restore source water through the old stalk's tip or the other half of tall seagrass. */
+    static void clearDisplacedPlant(WorldGenLevel level,BlockPos.MutableBlockPos pos,int x,int z,int top,int surface) {
+        for(int y=top+1;y<=surface;y++) {
+            var state=level.getBlockState(pos.set(x,y,z));
+            boolean stem=state.is(Blocks.KELP_PLANT);
+            boolean upper=y==top+1&&state.is(Blocks.TALL_SEAGRASS)
+                    &&state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)==DoubleBlockHalf.UPPER;
+            if(!stem&&!state.is(Blocks.KELP)&&!upper) break;
+            level.setBlock(pos,Blocks.WATER.defaultBlockState(),2);
+            if(!stem) break;
+        }
+    }
+
     /** A kelp plant of {@code height} blocks standing on the bed: stem blocks under a tip at its full age. */
     private static int stalk(WorldGenLevel level,BlockPos.MutableBlockPos pos,int x,int z,int bed,int height) {
         for(int k=1;k<=height;k++) {

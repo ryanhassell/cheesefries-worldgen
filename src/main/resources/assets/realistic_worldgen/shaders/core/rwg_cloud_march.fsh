@@ -643,8 +643,41 @@ float storm_density(vec3 p, float v) {
 }
 
 // The reference's density: 0 is clear air, 1 a dense core, for a sample footprint v (blocks).
+// Keep the strongest weighted slab. Return its voxel shape and coverage separately: the view ray
+// quantizes the shape first, then fades it continuously. Light rays use their product directly.
+float deck_shape(vec4 low, vec4 mid, float edge, vec3 p, float v, out float coverage) {
+    float best = 0.0;
+    coverage = 0.0;
+    if (mid.a == 2.0) {
+        float weight = clamp(mid.b, 0.0, 1.0);
+        float shape = deck_density(mid.r, mid.g, seed_of(DeckSeedMid), p, v) * edge;
+        if (shape * weight > 0.0) {
+            best = shape;
+            coverage = weight;
+        }
+    }
+    if (low.a == 2.0) {
+        float weight = clamp(low.b, 0.0, 1.0);
+        float shape = deck_density(low.r, low.g, seed_of(DeckSeedLow), p, v) * edge;
+        if (shape * weight > best * coverage) {
+            best = shape;
+            coverage = weight;
+        }
+    }
+    return best;
+}
+
+// Coverage applies to the ray. Reapplying it to every voxel would make sparse decks opaque.
+// Use the march's 1.5% termination tolerance within the covered share.
+float visible_share(float T, float coverage) {
+    if (coverage >= 1.0) return 1.0;
+    float left = coverage - (1.0 - T);
+    return left > 0.015 * coverage ? left / T : 0.0;
+}
+
 // storms false leaves the storms out (game mode, the ray outside every storm's envelope).
-float density_of(vec3 p, float v, bool storms) {
+float shape_density(vec3 p, float v, bool storms, out float coverage) {
+    coverage = 1.0;
     if (p.y < Slab.y || p.y > Slab.z) {
         return 0.0;
     }
@@ -657,20 +690,19 @@ float density_of(vec3 p, float v, bool storms) {
     vec4 mid;
     float edge;
     layer_slabs(p.xz, low, mid, edge);
-    if (mid.a == 2.0) {
-        d = max(d, deck_density(mid.r, mid.g, seed_of(DeckSeedMid), p, v) * edge);
-    }
-    if (low.a == 2.0) {
-        d = max(d, deck_density(low.r, low.g, seed_of(DeckSeedLow), p, v) * edge);
-    }
+    float slab = deck_shape(low, mid, edge, p, v, coverage);
     if (storms) {
         d = max(d, storm_density(p, v));
     }
+    if (slab * coverage > d) d = slab;
+    else coverage = 1.0;
     return d * scale;
 }
 
 float density(vec3 p, float v) {
-    return density_of(p, v, true);
+    float coverage;
+    float rho = shape_density(p, v, true, coverage);
+    return rho * coverage;
 }
 
 // ------------------------------------------------------------------------------- CR18 per-object tiers ---
@@ -744,11 +776,12 @@ float tiered(float code, int kind, ivec2 at, int slot, vec3 p, float v, out floa
 
 // The view march's density at walk voxel p of width v (SoftMarchReference.viewDensity): in game mode every record and
 // storm part on its own tier, the decks on the walk's voxel; the strongest one's voxel in width and centre.
-float view_density(vec3 p, float v, bool storms, out float width, out vec3 centre) {
+float view_density(vec3 p, float v, bool storms, out float width, out vec3 centre, out float coverage) {
     width = v;
     centre = p;
+    coverage = 1.0;
     if (!game_mode()) {
-        return density_of(p, v, storms);
+        return shape_density(p, v, storms, coverage);
     }
     if (p.y < Slab.y - 64.0 || p.y > Slab.z + 64.0) {
         return 0.0;
@@ -786,38 +819,36 @@ float view_density(vec3 p, float v, bool storms, out float width, out vec3 centr
         vec4 mid;
         float edge;
         layer_slabs(p.xz, low, mid, edge);
-        float d = 0.0;
-        if (mid.a == 2.0) {
-            d = max(d, deck_density(mid.r, mid.g, seed_of(DeckSeedMid), p, v) * edge);
-        }
-        if (low.a == 2.0) {
-            d = max(d, deck_density(low.r, low.g, seed_of(DeckSeedLow), p, v) * edge);
-        }
-        if (d > best) {
+        float weight;
+        float d = deck_shape(low, mid, edge, p, v, weight);
+        if (d * weight > best) {
             best = d;
+            coverage = weight;
             width = v;
             centre = p;
         }
     }
-    if (storms && !(best >= 1.0)) {
+    if (storms && !(best * coverage >= 1.0)) {
         for (int slot = 0; slot < STORM_SLOTS; slot++) {
             if (!(texelFetch(CloudStorms, ivec2(0, slot), 0).w >= 1.0)) {
                 continue;
             }
             vec4 tier = texelFetch(CloudStorms, ivec2(STORM_TIER_TEXEL, slot), 0);
             float r = tiered(tier.x, 1, ivec2(0), slot, p, v, w, c);
-            if (r > best) {
+            if (r > best * coverage) {
                 best = r;
+                coverage = 1.0;
                 width = w;
                 centre = c;
             }
             r = tiered(tier.y, 2, ivec2(0), slot, p, v, w, c);
-            if (r > best) {
+            if (r > best * coverage) {
                 best = r;
+                coverage = 1.0;
                 width = w;
                 centre = c;
             }
-            if (best >= 1.0) {
+            if (best * coverage >= 1.0) {
                 break;
             }
         }
@@ -1488,27 +1519,21 @@ float air_light(vec3 dir, float tEnd) {
 }
 
 // The decks' density alone (SoftMarchReference.deckOnly): both slabs, the window fade and the density scale.
-float deck_only(vec3 p, float v) {
+float deck_shape_at(vec3 p, float v, out float coverage) {
     if (p.y < Slab.y || p.y > Slab.z) {
+        coverage = 0.0;
         return 0.0;
     }
     vec4 low;
     vec4 mid;
     float edge;
     layer_slabs(p.xz, low, mid, edge);
-    float d = 0.0;
-    if (mid.a == 2.0) {
-        d = max(d, deck_density(mid.r, mid.g, seed_of(DeckSeedMid), p, v) * edge);
-    }
-    if (low.a == 2.0) {
-        d = max(d, deck_density(low.r, low.g, seed_of(DeckSeedLow), p, v) * edge);
-    }
-    return d * DriftAndTier.w;
+    return deck_shape(low, mid, edge, p, v, coverage) * DriftAndTier.w;
 }
 
 // A ray that ran out of steps inside a deck's band finishes with the deck (SoftMarchReference.capFill): the walk goes on
 // for at most CAP_FILL_PROBES voxels reading the decks alone, and the first voxel with deck density (or one at the
-// deck's body) is shaded and takes the remaining transmittance. Returns the new transmittance.
+// deck's body) is shaded and finishes only the remaining covered share. Returns the new transmittance.
 float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, float T, inout vec3 acc, inout float hit,
                float t1, float rayHorizontal) {
     float py = o.y + dir.y * t;
@@ -1517,12 +1542,16 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
     float edge;
     layer_slabs(o.xz + dir.xz * t, low, mid, edge);
     float target = -1e30;
+    float fillCoverage = 0.0;
     bool found = false;
     for (int k = 1; k >= 0; k--) {
         vec4 slab = k == 1 ? mid : low;
         if (slab.a != 2.0 || !(edge > 0.0) || py < slab.r - 40.0 || py > slab.g + 12.0) {
             continue;
         }
+        float weight = clamp(slab.b, 0.0, 1.0);
+        if (!(weight > 0.0) || weight < fillCoverage) continue;
+        fillCoverage = weight;
         float body = min(slab.r + 11.0, (slab.r + slab.g) / 2.0);
         target = dir.y > 1e-6 ? max(py, body) : (dir.y < -1e-6 ? min(py, max(body, slab.g - 4.0)) : py);
         found = true;
@@ -1558,8 +1587,10 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
         }
         last = vec4(ix, iy, iz, v);
         vec3 cen = anchor + vec3((ix + 0.5) * v, (iy + 0.5) * vy, (iz + 0.5) * v);
-        float rho = deck_only(cen, v);
+        float weight;
+        float rho = deck_shape_at(cen, v, weight);
         if (rho > 0.01) {
+            fillCoverage = weight;
             float faceSign = axis == 0 ? (dir.x > 0.0 ? -1.0 : 1.0) : (axis == 1 ? (dir.y > 0.0 ? -1.0 : 1.0) : (dir.z > 0.0 ? -1.0 : 1.0));
             col = shade_voxel(cen, v, max(0.45, rho), axis, faceSign, dir, skyHere, a);
             tq = tt;
@@ -1576,13 +1607,15 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
         tq = abs(dir.y) > 1e-6 ? t + (target - py) / dir.y : t;
         float v = voxel_size(tq);
         vec3 qp = o + dir * tq;
-        col = shade_voxel(qp, v, max(0.45, deck_only(qp, v)), 1, dir.y > 0.0 ? -1.0 : 1.0, dir, skyHere, a);
+        float weight;
+        float rho = deck_shape_at(qp, v, weight);
+        col = shade_voxel(qp, v, max(0.45, rho * weight), 1, dir.y > 0.0 ? -1.0 : 1.0, dir, skyHere, a);
     }
     if (!(a > 0.0)) {
         return T;
     }
     // The distance fade at the fill point: the deck finishes the ray only as strongly as it shows there.
-    float f = cloud_distance_fade(tq * rayHorizontal);
+    float f = visible_share(T, fillCoverage) * cloud_distance_fade(tq * rayHorizontal);
     if (!(f > 0.0)) {
         return T;
     }
@@ -1694,14 +1727,16 @@ void main() {
         float fadeAt = cloud_distance_fade(0.5 * (t + min(tExit, t1)) * rayHorizontal);
         float objWidth;
         vec3 objCentre;
-        float rho = view_density(cen, v, inStorm, objWidth, objCentre);
-        if (rho > 0.01) {
+        float coverage;
+        float rho = view_density(cen, v, inStorm, objWidth, objCentre, coverage);
+        float share = visible_share(T, coverage);
+        if (rho > 0.01 && share > 0.0) {
             // The object's voxel: its centre and width light and haze it, and its opacity is shared out over the walk
             // voxels inside it (CR18 fix round 1: one object, one voxel size).
             float a;
             vec3 c = shade_voxel(objCentre, objWidth, rho, axis, faceSign, dir, skyHere, a);
             a = sub_alpha(a, v, objWidth);
-            a *= fadeAt;
+            a *= share * fadeAt;
             if (a > 0.0) {
                 acc += T * a * c;
                 if (hit == 0.0 && a >= 0.99) {

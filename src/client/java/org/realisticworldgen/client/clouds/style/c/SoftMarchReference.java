@@ -357,6 +357,8 @@ public final class SoftMarchReference {
         final double[] v = new double[8];
         /** Game mode: the deck's window fade at this column (1 in reference mode, 0 outside the window). */
         double edge = 1;
+        /** Fractional coverage of the strongest sample, independent of its voxel shape. */
+        double coverage = 1;
     }
 
     /**
@@ -406,6 +408,13 @@ public final class SoftMarchReference {
      * where the view ray is outside every storm's envelope, so no storm can have density there).
      */
     double density(double x, double y, double z, double v, Column c, boolean storms) {
+        double rho = shapeDensity(x, y, z, v, c, storms);
+        return rho * c.coverage;
+    }
+
+    /** Coverage fades continuously after the view's voxel quantizer. Light rays use the weighted density directly. */
+    private double shapeDensity(double x, double y, double z, double v, Column c, boolean storms) {
+        c.coverage = 1;
         if (y < fr.fieldYMin || y > fr.fieldYMax) {
             return 0;
         }
@@ -414,16 +423,40 @@ public final class SoftMarchReference {
             return fr.game ? d * fr.densityScale : d;
         }
         column(x, z, c);
-        if (c.v[7] == TYPE_DECK) {
-            d = Math.max(d, deckDensity(c.v[4], c.v[5], fr.deckSeedMid, x, y, z, v) * c.edge);
-        }
-        if (c.v[3] == TYPE_DECK) {
-            d = Math.max(d, deckDensity(c.v[0], c.v[1], fr.deckSeedLow, x, y, z, v) * c.edge);
-        }
+        double slab = deckShape(x, y, z, v, c);
         if (storms) {
             d = Math.max(d, stormDensity(x, y, z, v));
         }
+        if (slab * c.coverage > d) d = slab;
+        else c.coverage = 1;
         return fr.game ? d * fr.densityScale : d;
+    }
+
+    /**
+     * Coverage is the share of the view occupied by a deck. Charging it again in every voxel would
+     * turn a quarter-covered sky opaque along a long ray. Spend only the share still visible, using
+     * the walk's existing 1.5% termination tolerance within that share. A full sky keeps the old walk.
+     */
+    static double visibleShare(double tr, double coverage) {
+        if (coverage >= 1) return 1;
+        double left = coverage - (1 - tr);
+        return left > .015 * coverage ? left / tr : 0;
+    }
+
+    /** Both slabs share one voxel. Keep the stronger weighted contribution, never a sum of coincident decks. */
+    private double deckShape(double x, double y, double z, double v, Column c) {
+        double best = 0;
+        c.coverage = 0;
+        for (int i = 4; i >= 0; i -= 4) {
+            if (c.v[i + 3] != TYPE_DECK) continue;
+            double weight = clamp01(c.v[i + 2]);
+            double shape = deckDensity(c.v[i], c.v[i + 1], i == 4 ? fr.deckSeedMid : fr.deckSeedLow, x, y, z, v) * c.edge;
+            if (shape * weight > best * c.coverage) {
+                best = shape;
+                c.coverage = weight;
+            }
+        }
+        return best;
     }
 
     /** The 3 by 3 record cells around the point (the reference's {@code cumulusDensity}). */
@@ -866,10 +899,11 @@ public final class SoftMarchReference {
      * uses so one object voxel is one flat colour and one opacity however many walk voxels it holds.
      */
     static final class Sample {
-        double rho, width, x, y, z;
+        double rho, width, x, y, z, coverage;
 
         void set(double rho, double width, double x, double y, double z) {
             this.rho = rho;
+            coverage = 1;
             this.width = width;
             this.x = x;
             this.y = y;
@@ -936,7 +970,8 @@ public final class SoftMarchReference {
      */
     void viewDensity(double x, double y, double z, double v, Column c, boolean storms, Sample out) {
         if (!fr.game) {
-            out.set(density(x, y, z, v, c, storms), v, x, y, z);
+            out.set(shapeDensity(x, y, z, v, c, storms), v, x, y, z);
+            out.coverage = c.coverage;
             return;
         }
         out.set(0, v, x, y, z);
@@ -971,18 +1006,13 @@ public final class SoftMarchReference {
         }
         if (!(out.rho >= 1) && y >= fr.fieldYMin && y <= fr.fieldYMax) {
             column(x, z, c);
-            double d = 0;
-            if (c.v[7] == TYPE_DECK) {
-                d = Math.max(d, deckDensity(c.v[4], c.v[5], fr.deckSeedMid, x, y, z, v) * c.edge);
-            }
-            if (c.v[3] == TYPE_DECK) {
-                d = Math.max(d, deckDensity(c.v[0], c.v[1], fr.deckSeedLow, x, y, z, v) * c.edge);
-            }
-            if (d > out.rho) {
+            double d = deckShape(x, y, z, v, c);
+            if (d * c.coverage > out.rho) {
                 out.set(d, v, x, y, z);
+                out.coverage = c.coverage;
             }
         }
-        if (storms && !(out.rho >= 1)) {
+        if (storms && !(out.rho * out.coverage >= 1)) {
             for (int slot = 0; slot < BUBBLE_SLOTS; slot++) {
                 int row = slot * SoftStormPack.ROW_TEXELS * 4;
                 if (!(f.storms[row + 3] >= 1)) {
@@ -996,7 +1026,7 @@ public final class SoftMarchReference {
                 tiered(f.storms[tier + 1], x, y, z, v, (px, py, pz, w) -> py < fr.fieldYMin || py > fr.fieldYMax ? 0
                         : stormAnvil(sl, row, px, py, pz, w), one);
                 keep(one, out);
-                if (out.rho >= 1) {
+                if (out.rho * out.coverage >= 1) {
                     break;
                 }
             }
@@ -1006,7 +1036,7 @@ public final class SoftMarchReference {
 
     /** Keeps the stronger of two samples in {@code out}. */
     private static void keep(Sample one, Sample out) {
-        if (one.rho > out.rho) {
+        if (one.rho > out.rho * out.coverage) {
             out.set(one.rho, one.width, one.x, one.y, one.z);
         }
     }
@@ -1325,14 +1355,15 @@ public final class SoftMarchReference {
             viewDensity(cx, cy, cz, v, c, inStorm, sample);
             double rho = sample.rho;
             if (visits != null) {
-                visits.accept(new double[]{cx, cy, cz, v, rho, sample.width, sample.x, sample.y, sample.z});
+                visits.accept(new double[]{cx, cy, cz, v, rho * sample.coverage, sample.width, sample.x, sample.y, sample.z});
             }
-            if (rho > 0.01) {
+            double share = visibleShare(tr, sample.coverage);
+            if (rho > 0.01 && share > 0) {
                 // The object's voxel: its centre and width light and haze it, and its opacity is shared out over the
                 // walk voxels inside it (CR18 fix round 1: one object, one voxel size).
                 double[] s = shade(sample.x, sample.y, sample.z, sample.width, rho, axis, faceSign, dx, dy, dz, skyHere);
                 if (s != null) {
-                    double a = subAlpha(s[3], v, sample.width) * fadeAt;
+                    double a = subAlpha(s[3], v, sample.width) * share * fadeAt;
                     acc[0] += tr * a * s[0];
                     acc[1] += tr * a * s[1];
                     acc[2] += tr * a * s[2];
@@ -1400,20 +1431,23 @@ public final class SoftMarchReference {
      * and the first voxel with deck density is shaded as any voxel (lit, hazed, banded) and finishes the remaining
      * transmittance. If none is found, one voxel at the deck's body (11 blocks above the column's base, where the
      * reference's deck always has density, or where the ray is when it is going down or level) does. Returns the remaining
-     * transmittance (0 when filled, else unchanged).
+     * transmittance. A partial deck can only finish its own covered share of the ray.
      */
     double capFill(double t, double dx, double dy, double dz, double tr, double[] acc, double[] hit, double[] skyHere,
                    double t1, double rayHorizontal) {
         double py = cam.y + dy * t;
         Column c = new Column();
         column(cam.x + dx * t, cam.z + dz * t, c);
-        double target = Double.NaN;
+        double target = Double.NaN, fillCoverage = 0;
         for (int half = 1; half >= 0; half--) {
             double base = c.v[half * 4];
             double top = c.v[half * 4 + 1];
             if (c.v[half * 4 + 3] != TYPE_DECK || !(c.edge > 0) || py < base - 40 || py > top + 12) {
                 continue;
             }
+            double weight = clamp01(c.v[half * 4 + 2]);
+            if (!(weight > 0) || weight < fillCoverage) continue;
+            fillCoverage = weight;
             double body = Math.min(base + 11, (base + top) / 2);
             target = dy > 1e-6 ? Math.max(py, body) : (dy < -1e-6 ? Math.min(py, Math.max(body, top - 4)) : py);
         }
@@ -1454,8 +1488,9 @@ public final class SoftMarchReference {
             double cx = anchor[0] + (ix + 0.5) * v;
             double cy = anchor[1] + (iy + 0.5) * vy;
             double cz = anchor[2] + (iz + 0.5) * v;
-            double rho = deckOnly(cx, cy, cz, v, c);
+            double rho = deckShapeAt(cx, cy, cz, v, c);
             if (rho > 0.01) {
+                fillCoverage = c.coverage;
                 int faceSign = axis == 0 ? (dx > 0 ? -1 : 1) : (axis == 1 ? (dy > 0 ? -1 : 1) : (dz > 0 ? -1 : 1));
                 col = shade(cx, cy, cz, v, Math.max(0.45, rho), axis, faceSign, dx, dy, dz, skyHere);
                 tq = tt;
@@ -1481,7 +1516,7 @@ public final class SoftMarchReference {
             return tr;
         }
         // The distance fade at the fill point (the shader's cap_fill): the deck finishes the ray only as strongly as it shows.
-        double f = org.realisticworldgen.client.clouds.CloudDistanceFade.opacity(tq * rayHorizontal, fr.fadeEnd);
+        double f = visibleShare(tr, fillCoverage) * org.realisticworldgen.client.clouds.CloudDistanceFade.opacity(tq * rayHorizontal, fr.fadeEnd);
         if (!(f > 0)) {
             return tr;
         }
@@ -1495,20 +1530,19 @@ public final class SoftMarchReference {
         return tr * (1 - f);
     }
 
-    /** The decks' density alone at a point (both slabs, the window fade and the density scale; 0 outside the field). */
+    /** The decks' optical density alone at a point, including the window fade and fractional cover. */
     double deckOnly(double x, double y, double z, double v, Column c) {
+        double shape = deckShapeAt(x, y, z, v, c);
+        return shape * c.coverage;
+    }
+
+    private double deckShapeAt(double x, double y, double z, double v, Column c) {
         if (y < fr.fieldYMin || y > fr.fieldYMax) {
+            c.coverage = 0;
             return 0;
         }
         column(x, z, c);
-        double d = 0;
-        if (c.v[7] == TYPE_DECK) {
-            d = Math.max(d, deckDensity(c.v[4], c.v[5], fr.deckSeedMid, x, y, z, v) * c.edge);
-        }
-        if (c.v[3] == TYPE_DECK) {
-            d = Math.max(d, deckDensity(c.v[0], c.v[1], fr.deckSeedLow, x, y, z, v) * c.edge);
-        }
-        return d * fr.densityScale;
+        return deckShape(x, y, z, v, c) * fr.densityScale;
     }
 
     /** Test hook: when set, every voxel the march visits, as {centre x, y, z, width, density} (single-threaded use). */

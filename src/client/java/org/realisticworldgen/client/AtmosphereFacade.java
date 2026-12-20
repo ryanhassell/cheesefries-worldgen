@@ -2,6 +2,7 @@ package org.realisticworldgen.client;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.biome.Biome;
+import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.Year;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
@@ -179,28 +180,24 @@ public final class AtmosphereFacade {
 
     // ---- LocalWeatherView ----
 
-    /** Rain intensity below this is not shown: no column, splash, sound or precipitation kind (WX-2, the trace-rain knee). */
-    static final float RAIN_KNEE = .03F;
-    /** The same knee for snow. */
-    static final float SNOW_KNEE = .02F;
-
-    /**
-     * The shown intensity: {@code max(0, i - knee) / (1 - knee)}. Continuous and monotone in {@code i}, 0 at and below the knee
-     * and 1 at 1, so nothing pops when rain crosses it and the look above the knee barely moves (0.5 shows 0.485).
-     */
-    static float shown(float intensity, float knee) {
-        float i = clamp01(intensity);
-        return i <= knee ? 0 : (i - knee) / (1 - knee);
+    // A camera sample may differ from a chunk-centre sample. Given the same intensities,
+    // use the block precipitation threshold for both forms, including the fade into sound.
+    private static float shown(float intensity) {
+        double threshold = AtmosphereWeatherAdapter.PHASE_MIN;
+        double value = validIntensity(intensity);
+        return value <= threshold ? 0 : (float) ((value - threshold) / (1 - threshold));
     }
 
-    /** The rain the client shows and hears; every rain consumer reads this, never the raw sample. */
+    private static float validIntensity(float intensity) {
+        return Float.isFinite(intensity) ? clamp01(intensity) : 0;
+    }
+
     static float rain(AtmosphereNow now) {
-        return shown(camera(now).rain(), RAIN_KNEE);
+        return shown(camera(now).rain());
     }
 
-    /** The snow the client shows and hears; every snow consumer reads this, never the raw sample. */
     static float snow(AtmosphereNow now) {
-        return shown(camera(now).snow(), SNOW_KNEE);
+        return shown(camera(now).snow());
     }
 
     /** Sky and fog rain: the larger of rain and snow, as the legacy view does. */
@@ -215,9 +212,10 @@ public final class AtmosphereFacade {
 
     /** Rain where rain is larger, snow where snow is; nothing while both are dry (never the biome's vanilla answer). */
     static Biome.Precipitation precipitation(AtmosphereNow now) {
-        float rain = rain(now), snow = snow(now);
-        if (rain <= 0 && snow <= 0) return Biome.Precipitation.NONE;
-        return snow > rain ? Biome.Precipitation.SNOW : Biome.Precipitation.RAIN;
+        var sample = camera(now);
+        // Compare before scaling so rounding at the transition cannot flip the dominant form.
+        return AtmosphereWeatherAdapter.phase(new AtmosphereWeatherAdapter.Column(
+                validIntensity(sample.rain()), validIntensity(sample.snow())));
     }
 
     /** The global renderer stands aside only when both are dry on screen. */

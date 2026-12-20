@@ -84,7 +84,7 @@ final class RiverMarginDecoration {
                 continue;// not this river's own waterline: nothing of the margin belongs on the column
             }
             var bed=wet?surface.below(depth-1).below():surface;
-            if(height>0&&depth<=REED_DEEP&&reed(level,model,reach,bed,wet?surface:null,depth,height)) continue;
+            if(height>0&&depth<=REED_DEEP&&reed(level,reach,bed,depth,height)) continue;
             if(wet&&depth>=PAD_SHALLOW&&depth<=PAD_DEEP
                     &&RiverMargins.lilyFromDensity(model.seed,bx,bz,RiverMargins.lily(model,s,reach))) {
                 pad(level,model,s,surface.above(),bx,bz);
@@ -114,8 +114,10 @@ final class RiverMarginDecoration {
      *  block over the water counts -- the channel's rim is built a block above its water plane, so that is what most of
      *  a river's waterline IS, and a reed bed's foot is the wet ground at the edge as much as the shallows inside it. */
     private static boolean beside(WorldGenLevel level,BlockPos at,int y) {
-        for(var d:Direction.Plane.HORIZONTAL)
-            if(level.getFluidState(new BlockPos(at.getX()+d.getStepX(),y,at.getZ()+d.getStepZ())).isSourceOfType(Fluids.WATER)) return true;
+        for(var d:Direction.Plane.HORIZONTAL) {
+            var side=new BlockPos(at.getX()+d.getStepX(),y,at.getZ()+d.getStepZ());
+            if(SubBiomeDecoration.sideAvailable(level,at,side)&&level.getFluidState(side).isSourceOfType(Fluids.WATER)) return true;
+        }
         return false;
     }
     /** Air with nothing of its own in it: what a pad or a sprig of duckweed may be laid in. */
@@ -125,8 +127,7 @@ final class RiverMarginDecoration {
      *  where it stands in the water, and the head always out of it. WHOLE OR NOT AT ALL, as the prairie pothole's reed
      *  bed is laid: every block it will stand in is looked at first, so no generated plant is a foot with no head or a
      *  stem cut off under a block. Returns whether a plant was laid. */
-    private static boolean reed(WorldGenLevel level,PlanetModel model,RiverMargins.Reach reach,BlockPos bed,BlockPos surface,
-                                int depth,int height) {
+    private static boolean reed(WorldGenLevel level,RiverMargins.Reach reach,BlockPos bed,int depth,int height) {
         var ground=level.getBlockState(bed);
         // The fines a slack margin settles, which is what a reed roots in. Only where the water IS slack: over a
         // salmon's own gradient the bed is gravel a redd is cut in (R397) and silt smothers a nest, so a reach that
@@ -140,6 +141,9 @@ final class RiverMarginDecoration {
         if(height>BulrushBlock.TALLEST) return false;
         var foot=bed.above();
         if(foot.getY()+height>level.getMaxY()-2) return false;
+        // A raised bank can qualify as a river margin with the water a block below
+        // its soil. A dry foot still needs water beside the soil or the foot.
+        if(root&&depth==0&&!WorldgenContent.BULRUSH.state(BulrushBlock.Part.BOTTOM,false).canSurvive(level,foot)) return false;
         // Every block of the plant, before any of it is laid -- and before the bed is silted, so a refused plant leaves
         // nothing at all behind it.
         for(int i=0;i<height;i++) {
@@ -154,12 +158,12 @@ final class RiverMarginDecoration {
             // so anything rooted in the water is covered whole.
             boolean weed=water&&state.is(BlockTags.REPLACEABLE)&&!state.is(Blocks.WATER);
             if(!state.isAir()&&!(water&&state.is(Blocks.WATER))&&!weed) return false;
-            if(i>=depth&&water) return false;// a head or a stem that would stand in water the column did not report
+            if(water!=(i<depth)) return false; // never create or erase water when the depth is stale
         }
         if(!root) set(level,bed,Blocks.MUD.defaultBlockState());
         for(int i=0;i<height;i++) {
             var at=foot.above(i);
-            set(level,at,WorldgenContent.BULRUSH.state(BulrushBlock.part(i,height),surface!=null&&at.getY()<=surface.getY()));
+            set(level,at,WorldgenContent.BULRUSH.state(BulrushBlock.part(i,height),i<depth));
         }
         return true;
     }
@@ -183,7 +187,10 @@ final class RiverMarginDecoration {
      *  leave an open face in a river ({@code #washed_away_by_fluids}). */
     private static void pad(WorldGenLevel level,PlanetModel model,PlanetModel.Sample s,BlockPos at,int x,int z) {
         if(!open(level,at)) return;
-        for(var d:Direction.Plane.HORIZONTAL) if(!level.getFluidState(at.relative(d)).isEmpty()) return;
+        for(var d:Direction.Plane.HORIZONTAL) {
+            var side=at.relative(d);
+            if(!SubBiomeDecoration.sideAvailable(level,at,side)||!level.getFluidState(side).isEmpty()) return;
+        }
         set(level,at,RiverMargins.flowers(model.seed,x,z,s.temperature())?flowering(model,s,x,z)
                 :Blocks.LILY_PAD.defaultBlockState());
     }
@@ -258,9 +265,8 @@ final class RiverMarginDecoration {
             if(top<=level.getMinY()+6||top>=level.getMaxY()-10) continue;
             var ground=new BlockPos(bx,top,bz);
             if(!level.getFluidState(ground).isEmpty()||!level.getBlockState(ground).isFaceSturdy(level,ground,Direction.UP)) continue;
-            var rooted=level.getBlockState(ground);
-            if(growth==MultiThreadPainter.Growth.REED&&!(BulrushBlock.wetGround(rooted)||BulrushBlock.soil(rooted))) continue; // a reed roots in wet ground
             var stack=MultiThreadPainter.stack(growth);
+            if(growth==MultiThreadPainter.Growth.REED&&!stack[0].canSurvive(level,ground.above())) continue;
             boolean clear=true;
             for(int i=0;i<stack.length&&clear;i++) clear=stack[i]==null||level.getBlockState(ground.above(i+1)).isAir();
             if(!clear) continue;
@@ -280,7 +286,8 @@ final class RiverMarginDecoration {
             if(!above.isAir()&&!above.isSolidRender())continue;
             if(boxes.stream().anyMatch(box->box.isInside(at)))continue;
             for(var side:Direction.Plane.HORIZONTAL) {
-                if(!level.getBlockState(at.relative(side)).isAir())continue;
+                var beside=at.relative(side);
+                if(!SubBiomeDecoration.sideAvailable(level,at,beside)||!level.getBlockState(beside).isAir())continue;
                 set(level,at,Blocks.CLAY.defaultBlockState());
                 break;
             }

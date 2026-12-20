@@ -78,10 +78,14 @@ public final class BulrushBlock extends VegetationBlock implements SimpleWaterlo
         if(!soil(under)) return false;
         if(state.getValue(WATERLOGGED)) return true;
         // Sugar cane's rule for water beside the ground it roots in, and beside the foot itself.
+        boolean unknown=false;
         for(var side:Direction.Plane.HORIZONTAL) {
-            if(level.getFluidState(below.relative(side)).is(Fluids.WATER)||level.getFluidState(pos.relative(side)).is(Fluids.WATER)) return true;
+            var beside=below.relative(side);
+            if(!SubBiomeDecoration.sideAvailable(level,below,beside)) {unknown=true;continue;}
+            if(level.getFluidState(beside).is(Fluids.WATER)||level.getFluidState(beside.above()).is(Fluids.WATER)) return true;
         }
-        return false;
+        // A missing bank cannot justify a new plant or disprove an existing one's support.
+        return unknown&&level.getBlockState(pos).is(this);
     }
 
     /** The links that hold a plant together. A part whose support below is gone, or whose continuation above is gone,

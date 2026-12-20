@@ -17,23 +17,39 @@ import net.minecraft.core.particles.SimpleParticleType;
  *  so it takes the world's light like any other particle rather than drawing itself bright. How big it is comes from the
  *  speed it was given, which is how the effect says both how cold it is and how hard the thing is working. */
 final class AirPuffParticle extends SingleQuadParticle {
+    /** Only breath scales freely with speed. A wave can launch spray at several blocks per tick. Capping the
+     *  visual input at .06 keeps foam below .8 quad size even at maximum lifetime (36 ticks) and growth. */
+    record Appearance(float full, int lifetime, float size, float grow) {
+        static Appearance of(boolean foam, double dx, double dy, double dz, int lifeRoll, float sizeRoll, float growthRoll) {
+            double force = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (foam) force = Math.min(.06, force);
+            return new Appearance((float) Math.clamp(.26 + force * 3.2, .16, .62),
+                    16 + lifeRoll + (int) (force * 90),
+                    (float) (.055 + force * .85) * (.8F + sizeRoll * .5F),
+                    1.028F + growthRoll * .022F);
+        }
+    }
+
     private final float full,grow;
-    private AirPuffParticle(ClientLevel level,double x,double y,double z,double dx,double dy,double dz,FabricSpriteSet sprites) {
+    private AirPuffParticle(ClientLevel level,double x,double y,double z,double dx,double dy,double dz,boolean foam,FabricSpriteSet sprites) {
         super(level,x,y,z,sprites.first());
         setSize(.02F,.02F);
-        double force=Math.sqrt(dx*dx+dy*dy+dz*dz);
         float shade=.93F+random.nextFloat()*.06F;
         setColor(shade*.97F,shade*.99F,shade);
-        full=(float)Math.clamp(.26+force*3.2,.16,.62);
+        var look=Appearance.of(foam,dx,dy,dz,random.nextInt(16),random.nextFloat(),random.nextFloat());
+        full=look.full();
         setAlpha(0);
-        lifetime=16+random.nextInt(16)+(int)(force*90);
+        lifetime=look.lifetime();
         gravity=0;friction=.80F;hasPhysics=false;
-        quadSize=(float)(.055+force*.85)*(.8F+random.nextFloat()*.5F);
-        grow=1.028F+random.nextFloat()*.022F;
+        quadSize=look.size();
+        grow=look.grow();
         xd=dx;yd=dy;zd=dz;
     }
     static ParticleProvider<SimpleParticleType> provider(FabricSpriteSet sprites) {
-        return (options,level,x,y,z,dx,dy,dz,random)->new AirPuffParticle(level,x,y,z,dx,dy,dz,sprites);
+        return (options,level,x,y,z,dx,dy,dz,random)->new AirPuffParticle(level,x,y,z,dx,dy,dz,false,sprites);
+    }
+    static ParticleProvider<SimpleParticleType> foam(FabricSpriteSet sprites) {
+        return (options,level,x,y,z,dx,dy,dz,random)->new AirPuffParticle(level,x,y,z,dx,dy,dz,true,sprites);
     }
     @Override protected Layer getLayer() {return Layer.TRANSLUCENT;}
     @Override public void tick() {

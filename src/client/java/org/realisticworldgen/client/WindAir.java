@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.RockContent;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 import java.util.ArrayList;
 import java.util.List;
 import org.realisticworldgen.client.wind.WispSignal;
@@ -50,6 +51,26 @@ final class WindAir implements AirEffect {
 
     /** A crest with the ground falling away downwind of it. */
     private record Crest(double x,double y,double z,double drop,double windX,double windZ) {}
+    /** Crests and devils were tuned to AirWind's particle scale (.075 at 24 m/s). Live
+     *  atmosphere wind is physical blocks per tick, while fallback wind is already on that scale. */
+    record ParticleWind(double x, double z, double stream) {
+        static final ParticleWind CALM = new ParticleWind(0, 0, 0);
+
+        static ParticleWind of(boolean localWeather, double x, double z) {
+            double speed = Math.hypot(x, z);
+            if (!(speed > 0) || !Double.isFinite(speed)) return CALM;
+            if (localWeather) {
+                double metres = speed * WeatherSampler.TICKS_PER_SECOND;
+                double visual = AirWind.STORM * Math.min(1, metres / SurfWindAuthority.MAX_METRES_PER_SECOND);
+                x *= visual / speed;
+                z *= visual / speed;
+                speed = visual;
+            }
+            return new ParticleWind(x, z, Math.clamp((speed - BREEZE) / (STREAMING - BREEZE), 0, 1));
+        }
+
+        double crestPush() { return 8 + 12 * stream; }
+    }
     /** A real loaded leaf canopy which locates a restrained rustle. */
     private record Canopy(double x,double y,double z,net.minecraft.sounds.SoundEvent sound) {}
     /** A dust devil: where it stands, how big it is and when it dies. */
@@ -68,7 +89,8 @@ final class WindAir implements AirEffect {
     private int gate;
     private long said;
     private net.minecraft.client.multiplayer.ClientLevel surveyLevel;
-    private double dry,stream,cold,rawCue;
+    private double dry,cold,rawCue;
+    private ParticleWind particles=ParticleWind.CALM;
     private boolean lifting,leafShelter;
     /** Whether the player stands under leaf canopy, for the wind wisps (they thin and slow there). Package-private. */
     private static boolean shelter;
@@ -85,7 +107,11 @@ final class WindAir implements AirEffect {
             devils.clear();haboob=null;SandLook.clear();commandedSand=0;crests.clear();canopies.clear();bursts.clear();said=0;gate=0;
             surveyLevel=null;shelter=false;
         }
-        if(s.underwater) {crests.clear();canopies.clear();devils.clear();haboob=null;commandedSand=0;shelter=false;return 0;}
+        if(s.underwater) {
+            crests.clear();canopies.clear();devils.clear();haboob=null;commandedSand=0;shelter=false;
+            SandLook.clear();
+            return 0;
+        }
         rawCue=WispSignal.cue(s.wind,s.rain,s.snow,Math.max(AirSky.bank(),AirSky.groundMist()));
         lifting=s.rain<=.15F;
         // How dry and hot the country is: what a devil needs. The biome's own precipitation is the model's aridity as
@@ -94,7 +120,7 @@ final class WindAir implements AirEffect {
         // Cold country with the sun on it lifts loose snow the way hot country lifts dust: the sun is the engine either
         // way, and a polar noon is not warm but it is warmer than the snow under it.
         cold=lifting&&s.skyOpen&&s.sunUp&&s.sunY>.18&&s.freezing?Math.clamp((.25-s.temperature)/.5,0,1)*(1-s.rain):0;
-        stream=!lifting||s.wind<BREEZE?0:Math.clamp((s.wind-BREEZE)/(STREAMING-BREEZE),0,1);
+        particles=lifting?ParticleWind.of(s.localWeather,s.windX,s.windZ):ParticleWind.CALM;
         if(!lifting) {crests.clear();devils.clear();}
         if(--gate<=0) {gate=GATE;survey(s);}
         shelter=leafShelter&&!s.skyOpen&&!s.underground;
@@ -152,7 +178,7 @@ final class WindAir implements AirEffect {
      *  A face that drops three blocks smokes a little; one that drops ten pours off its top. */
     private double crestWeight(Air.State s,Crest crest) {
         double coherent=WindCrestDirection.coherence(crest.windX,crest.windZ,s.windX,s.windZ);
-        return 1.6*stream*coherent*Math.min(2.2,.8+crest.drop()*.18)*Air.fade(s.distance(crest.x,crest.y,crest.z),14,RADIUS+14);
+        return 1.6*particles.stream*coherent*Math.min(2.2,.8+crest.drop()*.18)*Air.fade(s.distance(crest.x,crest.y,crest.z),14,RADIUS+14);
     }
 
     /** The crests round the player: a column of something loose with the ground falling away downwind. */
@@ -161,7 +187,7 @@ final class WindAir implements AirEffect {
         crests.clear();
         canopies.clear();
         leafShelter=false;
-        if(rawCue<=0&&stream<=0) return;
+        if(rawCue<=0&&particles.stream<=0) return;
         double windLength=Math.hypot(s.windX,s.windZ);
         if(windLength<1e-6) return;
         int lx=(int)Math.round(s.windX/windLength*4),lz=(int)Math.round(s.windZ/windLength*4);
@@ -182,7 +208,7 @@ final class WindAir implements AirEffect {
             var canopyState=s.level.getBlockState(pos.set(x,canopy,z));
             if(rawCue>0&&canopyState.is(BlockTags.LEAVES))
                 canopies.add(new Canopy(x+.5,canopy+.7,z+.5,canopyState.getSoundType().getStepSound()));
-            if(stream<=0) continue;
+            if(particles.stream<=0) continue;
             int top=s.top(x,z);                                  // R399: past the canopy
             var state=s.level.getBlockState(pos.set(x,top,z));
             boolean loose=state.is(Blocks.SNOW)||state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.POWDER_SNOW)
@@ -334,8 +360,8 @@ final class WindAir implements AirEffect {
             int count=Air.count(s,share*weight/total);
             for(int i=0;i<count;i++) spin(s,devil,random);
             // It wanders: carried by the wind, and turning off it the way a real one does.
-            double nextX=devil.x+s.windX*3+(random.nextDouble()-.5)*.06;
-            double nextZ=devil.z+s.windZ*3+(random.nextDouble()-.5)*.06;
+            double nextX=devil.x+particles.x*3+(random.nextDouble()-.5)*.06;
+            double nextZ=devil.z+particles.z*3+(random.nextDouble()-.5)*.06;
             if(!loaded(s,nextX,nextZ)){iterator.remove();continue;}
             devil.x=nextX;devil.z=nextZ;
             devil.ground=s.top(WindVisualColumns.block(nextX),WindVisualColumns.block(nextZ))+1;
@@ -348,10 +374,10 @@ final class WindAir implements AirEffect {
                 double y=crest.y+random.nextDouble()*.5;
                 if(!loaded(s,x,z)||!Air.inSight(s,x,y,z)) continue;
                 // Off the top and away downwind, fast and low: a sheet skating over the crest, not a cloud rising.
-                double push=8+12*stream;
+                double push=particles.crestPush();
                 Air.draw(s,AtmosphereContent.STEP_GRAIN,x,y,z,
-                        s.windX*push+(random.nextDouble()-.5)*.06,.02+random.nextDouble()*.05*stream,
-                        s.windZ*push+(random.nextDouble()-.5)*.06);
+                        particles.x*push+(random.nextDouble()-.5)*.06,.02+random.nextDouble()*.05*particles.stream,
+                        particles.z*push+(random.nextDouble()-.5)*.06);
             }
         }
     }
@@ -363,14 +389,14 @@ final class WindAir implements AirEffect {
         double radius=devil.radius*(.28+1.5*up);
         double angle=s.time*devil.spin+up*5.5+random.nextDouble()*.6;
         double lean=up*devil.height*.22;
-        double x=devil.x+Math.cos(angle)*radius+s.windX*lean*6;
-        double z=devil.z+Math.sin(angle)*radius+s.windZ*lean*6;
+        double x=devil.x+Math.cos(angle)*radius+particles.x*lean*6;
+        double z=devil.z+Math.sin(angle)*radius+particles.z*lean*6;
         double y=devil.ground+.1+up*devil.height;
         if(!loaded(s,x,z)||!Air.inSight(s,x,y,z)) return;
         // The tangent of the spin, so the dust goes round the column rather than out of it.
         double tx=-Math.sin(angle)*devil.spin*radius*1.6,tz=Math.cos(angle)*devil.spin*radius*1.6;
         boolean grit=up<.30&&random.nextFloat()<.55F;
         Air.draw(s,grit?AtmosphereContent.STEP_GRAIN:AtmosphereContent.STEP_PUFF,x,y,z,
-                tx+s.windX*2,grit?.06+random.nextDouble()*.1:.03+random.nextDouble()*.05,tz+s.windZ*2);
+                tx+particles.x*2,grit?.06+random.nextDouble()*.1:.03+random.nextDouble()*.05,tz+particles.z*2);
     }
 }

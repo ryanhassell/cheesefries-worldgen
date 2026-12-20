@@ -128,6 +128,14 @@ final class RiverLeafParticle extends SingleQuadParticle {
 
     private WeatherVisuals.Flight flight;
 
+    /** Interpolate from the flight's own starting angle, including the first tick after it takes over. */
+    static float advanceFlight(WeatherVisuals.Flight flight, LeafDrift.State drift) {
+        float previous = flight.roll();
+        flight.step();
+        drift.vx = flight.vx(); drift.vy = flight.vy(); drift.vz = flight.vz();
+        return previous;
+    }
+
     @Override public void tick() {
         xo=x;yo=y;zo=z;oRoll=roll;
         var camera=Minecraft.getInstance().gameRenderer.mainCamera();
@@ -148,10 +156,7 @@ final class RiverLeafParticle extends SingleQuadParticle {
         if(drift.finished()) {remove();return;}
         if (drift.mode == LeafDrift.Mode.FALL) {
             if (flight == null) flight = WeatherVisuals.current().flight(drift.phi);
-            if (flight != null) {
-                flight.step();
-                drift.vx = flight.vx(); drift.vy = flight.vy(); drift.vz = flight.vz();
-            }
+            if (flight != null) oRoll = advanceFlight(flight, drift);
         } else flight = null;
         double mx=drift.vx+(flight==null?LeafDrift.swayX(drift):0),mz=drift.vz;
         double sx=x,sz=z;

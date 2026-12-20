@@ -1,0 +1,55 @@
+package org.realisticworldgen.client;
+
+import org.junit.jupiter.api.Test;
+import org.realisticworldgen.client.GroundParticle.Puff;
+import org.realisticworldgen.client.WindAir.ParticleWind;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class WindParticleTests {
+    @Test void liveWindUsesTheCrestScaleWhileFallbackAlreadyHasThatScale() {
+        assertEquals(0, ParticleWind.of(true, .075, 0).stream());
+        assertEquals(1, ParticleWind.of(false, .075, 0).stream());
+        var halfway = ParticleWind.of(true, 10.4 / 20, 0);
+        assertEquals(.0325, halfway.x(), 1e-9);
+        assertEquals(.5, halfway.stream(), 1e-9);
+        assertEquals(14, halfway.crestPush(), 1e-9);
+        assertEquals(.0325, ParticleWind.of(false, .0325, 0).x());
+    }
+
+    @Test void devilDriftAndCrestLaunchKeepDirectionAndStayBounded() {
+        var wind = ParticleWind.of(true, 1, 0);
+        assertEquals(.125, wind.x() * 2, 1e-9);
+        assertEquals(1.25, wind.x() * wind.crestPush(), 1e-9);
+        var gale = ParticleWind.of(true, -1.2, 1.6);
+        assertEquals(-.045, gale.x(), 1e-9);
+        assertEquals(.06, gale.z(), 1e-9);
+        assertEquals(1.5, Math.hypot(gale.x(), gale.z()) * gale.crestPush(), 1e-9);
+        assertEquals(ParticleWind.CALM, ParticleWind.of(true, 0, 0));
+    }
+
+    @Test void aFastTangentCannotMakeAGiantPuff() {
+        Puff puff = Puff.of(2, 0, 0, 8, .5F);
+        assertEquals(28, puff.lifetime());
+        assertEquals(.26775, puff.size(), 1e-6);
+        assertTrue(finalSize(puff) < .48F);
+        for (double speed : new double[]{.15, 1, 2, 3.2, 45}) {
+            Puff largest = Puff.of(speed, .08, -speed, 17, 1);
+            assertEquals(37, largest.lifetime());
+            assertTrue(finalSize(largest) < .78F);
+        }
+    }
+
+    @Test void ordinaryFootfallPuffsKeepTheirAppearance() {
+        Puff puff = Puff.of(.1, 0, 0, 8, .5F);
+        assertEquals(.54, puff.full(), 1e-6);
+        assertEquals(26, puff.lifetime());
+        assertEquals(.21, puff.size(), 1e-6);
+    }
+
+    private static float finalSize(Puff puff) {
+        float size = puff.size();
+        for (int age = 0; age < puff.lifetime(); age++) size *= Puff.GROW;
+        return size;
+    }
+}

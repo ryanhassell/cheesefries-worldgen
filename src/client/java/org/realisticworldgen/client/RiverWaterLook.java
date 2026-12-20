@@ -4,6 +4,8 @@ import org.realisticworldgen.fabric.RiverCurrentPackets;
 import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.planet.RiverFlowLaw.SpeedClass;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * RAPIDS-SPEED RS-3: the pure rules of the river water look. Which speed-class sprite a river cell draws, how the class
  * frays over a boundary (a deterministic per-cell dither, because the chunk mesher is stateless and cannot use the 6 %
@@ -84,6 +86,12 @@ public final class RiverWaterLook {
         if(range == null || !carriesCurrent(range[0], range[1], y)) return -1;
         if(!(speed >= 0) || !Double.isFinite(speed)) return -1;
         return cellClass(speed, x, z);
+    }
+
+    /** Only a visible foam band needs a neighbouring fluid sample from the mesh region. */
+    static int surfaceBand(int requested, BooleanSupplier waterAbove) {
+        int band = Math.clamp(requested, 0, 3);
+        return band > 0 && !waterAbove.getAsBoolean() ? band : 0;
     }
 
     /**

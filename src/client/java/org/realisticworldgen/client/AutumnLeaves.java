@@ -101,7 +101,7 @@ final class AutumnLeaves implements AirEffect {
             if(!galeLeaf(state)||!s.level.canSeeSky(pos.above()))continue;
             Direction face=exposedFace(s,pos);
             if(face==null)continue;
-            // At most 14 crowns are tested per survey (16 probes each): the rest keep vanilla's particle.
+            // At most 14 crowns per survey, one column underneath and up to 16 along the rays.
             boolean near=crowns.size()<MAX_ROUTED_CROWNS
                     &&nearWater(x,y,z,s.windX,s.windZ,(px,pz,lo,hi)->waterSurfaceIn(s.level,px,pz,lo,hi));
             double fall=leafColors?SeasonClient.leafFallRate(s.level,pos,state):0;
@@ -132,11 +132,12 @@ final class AutumnLeaves implements AirEffect {
     static List<ParticleOptions> canopyRiver(Object level) {return level==canopyLevel?canopyRiver:List.of();}
 
     /**
-     * Four rays (the wind direction and its three quarter-turn rotations) at distances 2, 4, 7 and 11 from the crown;
-     * a probe hits when the column there has a water surface between the crown's foot and six blocks below it.
+     * Directly under the crown, then four rays along the wind and its quarter turns at distances 2, 4, 7 and 11.
+     * A probe hits when the column there has a water surface between the crown's foot and six blocks below it.
      * Calm air tests along +x so a still crown by a lake still routes.
      */
     static boolean nearWater(int x,int footY,int z,double windX,double windZ,WaterProbe probe) {
+        if(probe.water(x,z,footY-BELOW_FOOT,footY))return true;
         double len=Math.hypot(windX,windZ);
         double dx=len>1e-9?windX/len:1,dz=len>1e-9?windZ/len:0;
         for(int ray=0;ray<4;ray++) {
@@ -151,8 +152,8 @@ final class AutumnLeaves implements AirEffect {
 
     static boolean waterSurfaceIn(net.minecraft.client.multiplayer.ClientLevel level,int x,int z,int minY,int maxY) {
         if(!level.hasChunk(x>>4,z>>4))return false;
-        // R399: the surface of the water under the crown, canopy included on purpose (a leaf over water is what is asked).
-        int top=org.realisticworldgen.fabric.Heights.top(level,Heightmap.Types.MOTION_BLOCKING,x,z);
+        // The source survey needs the leaves. The water test needs the surface below them.
+        int top=org.realisticworldgen.fabric.Heights.top(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
         if(top<minY||top>maxY)return false;
         return level.getFluidState(new BlockPos(x,top,z)).is(net.minecraft.tags.FluidTags.WATER);
     }

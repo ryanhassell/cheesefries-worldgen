@@ -1,8 +1,12 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
+
 /** Selects the immediate sea-surface wind without changing the independently travelling swell. */
 final class SurfWindAuthority {
-    static final double METRES_PER_SECOND_PER_BLOCK_TICK=333,MAX_METRES_PER_SECOND=24;
+    /** Legacy synthetic wind scale still used by WindAudio. */
+    static final double METRES_PER_SECOND_PER_BLOCK_TICK=333;
+    static final double MAX_METRES_PER_SECOND=24;
     record Wind(double x,double z) {}
     private SurfWindAuthority() {}
 
@@ -10,7 +14,7 @@ final class SurfWindAuthority {
         if(local==null)return new Wind(fallbackX,fallbackZ);
         double speed=Math.hypot(local.x(),local.z());
         if(speed<1e-9)return new Wind(0,0);
-        double metres=Math.min(MAX_METRES_PER_SECOND,speed*METRES_PER_SECOND_PER_BLOCK_TICK);
+        double metres=Math.min(MAX_METRES_PER_SECOND,speed*WeatherSampler.TICKS_PER_SECOND);
         return new Wind(local.x()/speed*metres,local.z()/speed*metres);
     }
 

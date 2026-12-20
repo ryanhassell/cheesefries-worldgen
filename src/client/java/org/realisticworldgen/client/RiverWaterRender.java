@@ -85,7 +85,7 @@ public final class RiverWaterRender {
      * The class renderer for this water cell, or null for vanilla. A cell draws its column's class when it is in a received
      * current column's water range (or the cell just above it), source or flowing: rapids are mostly flowing water on steps
      * and chutes, and a flowing cell keeps vanilla's own flow direction (the fluid renderer rotates the sprite by it).
-     * Lookups are the immutable snapshot's only, no world reads.
+     * Only an active foam band also reads the fluid above from the mesh view.
      */
     static FluidRenderer look(BlockAndTintGetter view, BlockPos pos, FluidState fluid) {
         if(view == null || pos == null || fluid == null) return null;
@@ -113,8 +113,9 @@ public final class RiverWaterRender {
         int band = 0;
         if (y >= range[1]) {
             int rapid = RiverCurrentRuntime.clientRapidByte(level, x, z);
-            if (rapid != 0 && !view.getFluidState(pos.above()).is(net.minecraft.tags.FluidTags.WATER)) {
-                band = Math.clamp(WeatherVisuals.current().foamBand(rapid, x, z), 0, 3);
+            if (rapid != 0) {
+                band = RiverWaterLook.surfaceBand(WeatherVisuals.current().foamBand(rapid, x, z),
+                        () -> view.getFluidState(pos.above()).is(net.minecraft.tags.FluidTags.WATER));
             }
         }
         return b.byClass[cls + CLASSES * band];

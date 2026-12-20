@@ -95,7 +95,7 @@ public final class PlanetClient implements ClientModInitializer {
         particles.register(AtmosphereContent.STORM_CLOUD,StormCloudParticle::provider);
         particles.register(AtmosphereContent.TORNADO_DEBRIS,TornadoDebrisParticle::provider);
         particles.register(AtmosphereContent.GLINT,GlintParticle::provider);
-        particles.register(AtmosphereContent.SEA_FOAM,AirPuffParticle::provider);
+        particles.register(AtmosphereContent.SEA_FOAM,AirPuffParticle::foam);
         particles.register(AtmosphereContent.RIPPLE,RippleParticle::provider);
         particles.register(AtmosphereContent.AURORA,AuroraParticle::provider);
         particles.register(AtmosphereContent.BIRD,SkeinParticle::provider);

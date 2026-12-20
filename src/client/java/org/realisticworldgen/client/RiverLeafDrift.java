@@ -41,7 +41,7 @@ final class RiverLeafDrift implements AirEffect {
         if(s.level!=lastLevel){lastLevel=s.level;columns.clear();gate=0;}
         if(s.underwater||s.underground)return 0;
         autumn=autumnSeed(SeasonalLeafColors.enabled(),AutumnLeaves.canopyFall(s.level),s.wind,s.rain);
-        gale=AutumnLeaves.galeIntensity(s.localWeather,s.wind,s.rain);
+        gale=galeSeed(s.localWeather,s.wind,s.rain);
         double want=LeafDrift.seedWant(autumn,gale,AutumnLeaves.canopyShare(s.level));
         if(want<=0){columns.clear();return 0;}
         if(--gate<=0){gate=LeafDrift.SEED_GATE;survey(s);}
@@ -57,6 +57,15 @@ final class RiverLeafDrift implements AirEffect {
      */
     static double autumnSeed(boolean leafColors,double fall,double wind,double rain) {
         return leafColors?AutumnLeaves.intensity(fall,wind,rain):0;
+    }
+
+    /** The upstream seeder bypasses the addon's shedding hook. Use its 4 to 17 m/s wind range here,
+     *  with the same rain penalty as the crown survey. Live wind arrives in blocks per tick. */
+    static double galeSeed(boolean localWeather, double wind, double rain) {
+        if (!localWeather || !Double.isFinite(wind)) return 0;
+        double speed = wind / AtmosphereFacade.BLOCKS_PER_TICK;
+        double strong = Math.clamp((speed - 4) / (17 - 4), 0, 1);
+        return strong * strong * (1 - .2 * Math.clamp(rain, 0, 1));
     }
 
     private void survey(Air.State s) {

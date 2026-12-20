@@ -21,6 +21,19 @@ import net.minecraft.core.particles.SimpleParticleType;
 final class GroundParticle extends SingleQuadParticle {
     /** How far down a particle looks for the ground whose colour it takes. */
     static final int GROUND_SEARCH=26;
+    /** A puff reaches full opacity at .15. Keep its size and lifetime at that scale too,
+     *  even when a fast gust or a devil's tangent launches it much faster. */
+    record Puff(float full, int lifetime, float size) {
+        static final float GROW = 1.021F;
+
+        static Puff of(double dx, double dy, double dz, int lifeRoll, float sizeRoll) {
+            double force = Math.min(.15, Math.sqrt(dx * dx + dy * dy + dz * dz));
+            return new Puff((float) Math.clamp(.30 + force * 2.4, .18, .66),
+                    14 + lifeRoll + (int) (force * 40),
+                    (float) (.09 + force * 1.1) * (.7F + sizeRoll * .7F));
+        }
+    }
+
     private final boolean grain;
     private final float full;
     private GroundParticle(ClientLevel level,double x,double y,double z,double dx,double dy,double dz,boolean grain,FabricSpriteSet sprites) {
@@ -28,16 +41,16 @@ final class GroundParticle extends SingleQuadParticle {
         this.grain=grain;
         setSize(grain?.02F:.04F,grain?.02F:.04F);
         tint(level,x,y,z);
-        double force=Math.sqrt(dx*dx+dy*dy+dz*dz);
         if(grain) {
             full=.95F;
             lifetime=10+random.nextInt(18);
             quadSize=.06F+random.nextFloat()*.07F;
             gravity=1.1F;friction=.92F;hasPhysics=true;
         } else {
-            full=(float)Math.clamp(.30+force*2.4,.18,.66);
-            lifetime=14+random.nextInt(18)+(int)(force*40);
-            quadSize=(float)(.09+force*1.1)*(.7F+random.nextFloat()*.7F);
+            var puff=Puff.of(dx,dy,dz,random.nextInt(18),random.nextFloat());
+            full=puff.full();
+            lifetime=puff.lifetime();
+            quadSize=puff.size();
             gravity=.012F;friction=.86F;hasPhysics=false;
         }
         setAlpha(0);
@@ -77,7 +90,7 @@ final class GroundParticle extends SingleQuadParticle {
             if(onGround) {xd*=.5;zd*=.5;yd=0;}
             xd*=friction;zd*=friction;
         } else {
-            quadSize*=1.021F;
+            quadSize*=Puff.GROW;
             move(xd,yd,zd);
             xd*=friction;yd*=friction;zd*=friction;
         }

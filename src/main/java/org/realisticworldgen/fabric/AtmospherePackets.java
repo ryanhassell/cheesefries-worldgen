@@ -237,8 +237,13 @@ public final class AtmospherePackets {
                                            WeatherSampler.Surface surface, ServerPlayer player, WindowCodec.Clock clock) {
         double x = player.getX(), y = player.getY(), z = player.getZ();
         double ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
-        WeatherSample sample = WeatherSampler.sample(s.frameA(), s.frameB(), x, y, z, ground, clock.targetWeatherTick(),
-                surface, null);
+        return pointAt(s, surface, clock, x, y, z, ground);
+    }
+
+    static WindowCodec.Point pointAt(AtmosphereService.AtmosphereSnapshot s, WeatherSampler.Surface surface,
+                                     WindowCodec.Clock clock, double x, double y, double z, double ground) {
+        // A point still carries health and the real clock when the surface sample must hold at an endpoint.
+        WeatherSample sample = AtmosphereWeatherAdapter.sampleAt(s, x, y, z, ground, clock.targetWeatherTick(), surface);
         double heading = Math.atan2(sample.windZ, sample.windX);
         float factor = 1f, moisture = 0.5f, water = 0f, sky = 1f;
         boolean valid = false;
@@ -251,7 +256,7 @@ public final class AtmospherePackets {
         } catch (RuntimeException e) {
             // Neutral values, flagged invalid: the client's Surface then stays neutral too.
         }
-        return new WindowCodec.Point((int) s.frameAhead().sourceId(), s.health().code, staleTicks(s, level.getGameTime()),
+        return new WindowCodec.Point((int) s.frameAhead().sourceId(), s.health().code, staleTicks(s, clock.serverGameTime()),
                 clock, valid, factor, moisture, water, sky, true, sample.rainIntensity, sample.windX, sample.windZ,
                 (int) Math.floor(x), (int) Math.floor(z));
     }

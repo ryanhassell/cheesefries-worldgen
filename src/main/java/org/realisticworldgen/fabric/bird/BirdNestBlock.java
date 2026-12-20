@@ -8,7 +8,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +29,7 @@ import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import java.util.function.Predicate;
 
 /** R336, R366. A bird's nest: one block, every kind of nest, and the eggs visible in it.
  *
@@ -163,18 +166,33 @@ public final class BirdNestBlock extends Block {
     }
     @Override protected boolean isPathfindable(BlockState state,PathComputationType type) {return true;}
 
+    // Callbacks can still hold an earlier clutch. Only a successful server write earns an item or costs one.
+    static boolean commit(BlockState current,BlockState expected,BlockState next,Predicate<BlockState> write) {
+        return current==expected&&next!=null&&next!=expected&&write.test(next);
+    }
+    private static boolean replace(Level level,BlockPos pos,BlockState state,BlockState next,int flags) {
+        return level.hasChunkAt(pos)&&commit(level.getBlockState(pos),state,next,value->level.setBlock(pos,value,flags));
+    }
+    private static boolean canEdit(ServerLevel level,BlockPos pos,Player player) {
+        return player!=null&&player.level()==level&&player.isAlive()&&!player.isSpectator()
+                &&player.mayBuild()&&level.mayInteract(player,pos);
+    }
+
     /** Taking an egg out, one at a time, with an empty hand, or the whole clutch crouching. The CRACK STAGE stays on
      *  the eggs that are left (a stage means nothing on an empty nest, so the last egg resets it). */
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
         int eggs=state.getValue(EGGS);
         if(eggs<=0) return InteractionResult.PASS;
-        if(!level.isClientSide()) {
+        if(level instanceof ServerLevel server) {
             // Nestlings are not eggs: a hand in the nest takes nothing from them.
             if(state.getValue(HATCH)==EggClock.NESTLINGS) return InteractionResult.SUCCESS;
-            int take=player!=null&&player.isShiftKeyDown()?eggs:1;
-            var clutch=state.getValue(SPECIES);
-            for(int i=0;i<take;i++) popResource(level,pos,BirdEggs.egg(clutch));
-            level.setBlock(pos,withEggs(state,eggs-take),3);
+            if(!canEdit(server,pos,player)) return InteractionResult.FAIL;
+            int take=player.isShiftKeyDown()?eggs:1;
+            var clutch=BirdEggs.egg(state.getValue(SPECIES));
+            clutch.setCount(take);
+            if(!replace(server,pos,state,withEggs(state,eggs-take),3)) return InteractionResult.FAIL;
+            // A withdrawal is an inventory transfer even with block drops disabled. Only overflow drops.
+            player.getInventory().placeItemBackInInventory(clutch,true,Prediction.SERVER_ONLY);
             level.playSound(null,pos,SoundEvents.TURTLE_EGG_CRACK,SoundSource.BLOCKS,.6F,1.4F);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);
         }
@@ -184,14 +202,18 @@ public final class BirdNestBlock extends Block {
      *  begun takes only its own species' eggs, and keeps its crack stage. A species this block does not carry, or a
      *  nest of nestlings, takes none. */
     @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,
-                                                    net.minecraft.world.InteractionHand hand,BlockHitResult hit) {
-        if(!stack.is(BirdContent.BIRD_EGG)||state.getValue(EGGS)>=CLUTCH||!finished(state))
+                                                    InteractionHand hand,BlockHitResult hit) {
+        // Vanilla tries the empty-hand action after the default main-hand result. Do not turn a deposit into a take.
+        if(hand==InteractionHand.MAIN_HAND&&stack.isEmpty()&&player!=null&&player.getOffhandItem().is(BirdContent.BIRD_EGG))
+            return InteractionResult.PASS;
+        if(!stack.is(BirdContent.BIRD_EGG))
             return super.useItemOn(stack,state,level,pos,player,hand,hit);
         var species=BirdEggs.speciesOf(stack);
-        if(!fits(state,species)) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+        if(!finished(state)||state.getValue(EGGS)>=CLUTCH||!fits(state,species)) return InteractionResult.FAIL;
         if(level instanceof ServerLevel server) {
-            lay(server,pos,state,species);
-            if(player==null||!player.getAbilities().instabuild) stack.shrink(1);
+            if(!canEdit(server,pos,player)||player.getItemInHand(hand)!=stack||!tryLay(server,pos,state,species))
+                return InteractionResult.FAIL;
+            if(!player.getAbilities().instabuild) stack.shrink(1);
             level.gameEvent(player,net.minecraft.world.level.gameevent.GameEvent.BLOCK_CHANGE,pos);
         }
         return InteractionResult.SUCCESS;
@@ -215,10 +237,12 @@ public final class BirdNestBlock extends Block {
      *  nest holds whatever built it, and a clutch is one bird's. A FRESH clutch (0 to 1 eggs) starts at HATCH 0; adding
      *  to a clutch never resets its stage. A species this block does not carry is not laid. */
     public static void lay(ServerLevel level,BlockPos pos,BlockState state,BirdEggs.Species species) {
-        var next=laid(state,species);
-        if(next==null) return;
-        level.setBlock(pos,next,3);
+        tryLay(level,pos,state,species);
+    }
+    private static boolean tryLay(ServerLevel level,BlockPos pos,BlockState state,BirdEggs.Species species) {
+        if(!replace(level,pos,state,laid(state,species),3)) return false;
         level.playSound(null,pos,SoundEvents.CHICKEN_EGG,SoundSource.BLOCKS,.5F,1.3F);
+        return true;
     }
     /** The state after one more egg of this species, or null when it cannot be laid (full, nestlings, a species this
      *  block does not carry, or another bird's clutch). Pure: the first egg of a clutch resets the stage to 0. */
@@ -234,7 +258,7 @@ public final class BirdNestBlock extends Block {
     /** Only a nest that holds eggs or nestlings is ticked at all, so an empty nest costs nothing. */
     @Override protected boolean isRandomlyTicking(BlockState state) {return state.getValue(EGGS)>0;}
     @Override protected void randomTick(BlockState state,ServerLevel level,BlockPos pos,net.minecraft.util.RandomSource random) {
-        LevelClock.tick(level,pos,state,random);
+        if(level.hasChunkAt(pos)&&level.getBlockState(pos)==state) LevelClock.tick(level,pos,state,random);
     }
     /** A walking animal can crush an egg on the ground kinds, as it can a turtle egg: a fall (chance .3) or a step (1 in
      *  100 a tick). Birds, small things and a sneaking player never do. */
@@ -261,8 +285,8 @@ public final class BirdNestBlock extends Block {
         return server.getGameRules().get(GameRules.MOB_GRIEFING);
     }
     private static void crush(Level level,BlockPos pos,BlockState state,net.minecraft.world.entity.Entity entity) {
+        if(!replace(level,pos,state,withEggs(state,state.getValue(EGGS)-1),2)) return;
         level.playSound(null,pos,SoundEvents.TURTLE_EGG_BREAK,SoundSource.BLOCKS,.7F,.9F+level.getRandom().nextFloat()*.2F);
-        level.setBlock(pos,withEggs(state,state.getValue(EGGS)-1),2);
         level.levelEvent(2001,pos,Block.getId(Blocks.TURTLE_EGG.defaultBlockState()));
         level.gameEvent(net.minecraft.world.level.gameevent.GameEvent.BLOCK_DESTROY,pos,
                 net.minecraft.world.level.gameevent.GameEvent.Context.of(entity,state));
@@ -270,8 +294,7 @@ public final class BirdNestBlock extends Block {
     /** One stage further along the building. */
     public static void build(ServerLevel level,BlockPos pos,BlockState state) {
         int built=state.getValue(BUILT);
-        if(built>=STAGES) return;
-        level.setBlock(pos,state.setValue(BUILT,built+1),3);
+        if(built>=STAGES||!replace(level,pos,state,state.setValue(BUILT,built+1),3)) return;
         MaterialSounds.get(level,BlockSoundSets.AZALEA_LEAVES).placeSound().ifPresent(sound->
                 level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,1.1F));
     }
@@ -280,8 +303,7 @@ public final class BirdNestBlock extends Block {
      *  be a decoration. Returns whether there was anything left to take. */
     public static boolean unbuild(ServerLevel level,BlockPos pos,BlockState state) {
         int built=state.getValue(BUILT);
-        if(built<=0) return false;
-        level.setBlock(pos,state.setValue(BUILT,built-1),3);
+        if(built<=0||!replace(level,pos,state,state.setValue(BUILT,built-1),3)) return false;
         MaterialSounds.get(level,BlockSoundSets.STONE).placeSound().ifPresent(sound->
                 level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.5F));
         return true;

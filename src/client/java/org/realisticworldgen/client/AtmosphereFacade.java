@@ -139,6 +139,12 @@ public final class AtmosphereFacade {
         return skyDarkness(now());
     }
 
+    /** A packet edge clamped to a storm outside the local window must not dim the whole cloud layer. */
+    public static float cloudDarkness(double eyeX, double eyeZ) {
+        var state = now();
+        return CameraRain.covered(state, eyeX, eyeZ) ? skyDarkness(state) : 0;
+    }
+
     /** The camera's sky darkness of a state, clamped to 0..1 (calm once tripped). */
     static float skyDarkness(AtmosphereNow now) {
         return clamp01(camera(now).skyDarkness());

@@ -563,7 +563,10 @@ public final class CloudStyleRouter {
         // WX-9: on a planet the cloud light reads the camera sample's sky darkness (rain and overcast), never the sky's rain level,
         // so the sky's rain floor cannot move the clouds; a level without the atmosphere keeps vanilla's rain level, no overcast.
         boolean sampled = level != null && AtmosphereFacade.active(level);
-        double darkness = sampled ? AtmosphereFacade.skyDarkness() : 0;
+        // AtmosphereView samples the player's eyes, even when a third-person
+        // camera sits across the packet boundary. Keep rain and overcast in sync.
+        double darkness = sampled && client.player != null
+                ? AtmosphereFacade.cloudDarkness(client.player.getX(), client.player.getZ()) : 0;
         double rain = level == null ? 0 : sampled ? CloudPalette.lightRainFromSkyDarkness(darkness) : level.getRainLevel(f.partialTicks());
         double overcast = CloudPalette.overcastFromSkyDarkness(darkness);
         double ground = level == null ? 63 : level.getSeaLevel();

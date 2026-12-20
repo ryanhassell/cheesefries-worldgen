@@ -18,6 +18,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class LocatorRangeTests {
     private final PlanetModel model=new PlanetModel(99,PlanetConfig.Size.SMALL.config());
 
+    @Test void missingHabitatGeneratorCannotOfferModelOnlyDamsOrHolts() {
+        org.junit.jupiter.api.Assumptions.assumeFalse(AnimalHabitats.enabled());
+        for(String name:List.of("beaver_dam","otter_holt")) {
+            var search=PlanetSites.kind(name).search();
+            var q=new PlanetSites.Query(model,0,0,PlanetSites.wholePlanet(model),1,Long.MAX_VALUE);
+            var result=search.find(q);
+            assertTrue(result.complete());
+            assertTrue(result.hits().isEmpty());
+            assertNotNull(result.absence());
+            assertEquals(0,result.examined());
+            assertEquals(0,result.candidates());
+            var expired=search.find(new PlanetSites.Query(model,0,0,16,1,Long.MIN_VALUE));
+            assertFalse(expired.complete());
+            assertNull(expired.absence());
+        }
+    }
+
     @Test void expiredSearchDoesNotEnumerateOrReportAnEmptyPlanet() {
         var q=new PlanetSites.Query(model,0,0,2048,3,Long.MIN_VALUE);
         var calls=new AtomicInteger();

@@ -452,7 +452,7 @@ public final class PlanetCommands {
         boolean accepted=submit(source,()->{
             try {
                 var model=generator.model();
-                var query=new PlanetSites.Query(model,origin.x,origin.z,PlanetSites.wholePlanet(model),1,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAREST_BUDGET));
+                var query=new PlanetSites.Query(model,origin.x,origin.z,PlanetSites.nearestRadius(kind,model,origin.x,origin.z),1,System.nanoTime()+TimeUnit.SECONDS.toNanos(NEAREST_BUDGET));
                 var result=kind.search().find(query.checking(kind,generator.getBiomeSource()));
                 if(sand!=null) {
                     beachReply(source,sand,query,result,shore,true);

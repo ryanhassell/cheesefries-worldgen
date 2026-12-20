@@ -255,11 +255,11 @@ public final class PlanetSites {
         // R301, R365, R363, from play: "beaver dams and otter furrows or whatever should be findable with locate". The
         // works the animals leave, laid with the terrain where the world starts with them.
         register(new Kind("beaver_dam","beaver dams",null,Ground.SURFACE,
-                sites(m->org.realisticworldgen.planet.BeaverColonies.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
+                habitatSites(m->org.realisticworldgen.planet.BeaverColonies.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
                         PlanetSites::beaverDamSite,org.realisticworldgen.planet.BeaverColonies.POND_REACH,
                         m->"it has no small unfrozen stream in wooded valley country: "+org.realisticworldgen.planet.BeaverColonies.of(m).census())));
         register(new Kind("otter_holt","otter holts",null,Ground.SURFACE,
-                sites(m->org.realisticworldgen.planet.OtterHolts.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
+                habitatSites(m->org.realisticworldgen.planet.OtterHolts.of(m).candidates(),(m,c)->new double[]{c.x(),c.z()},
                         PlanetSites::otterHoltSite,org.realisticworldgen.planet.OtterHolts.ACROSS+org.realisticworldgen.planet.OtterHolts.SLIDE,
                         m->"it has no unfrozen wooded river with a bank an otter could hole up in")));
         register(new Kind("walrus_furrows","walrus grounds",null,Ground.SURFACE,PlanetSites::walrusSearch));
@@ -476,6 +476,29 @@ public final class PlanetSites {
             return rank(q,items,at,probe,slack,0,null,none);
         };
     }
+    /** The optional animal generator looks up dams and holts by absolute chunk
+     *  coordinates. Its candidate bins do not repeat with a wrapped terrain sampler. */
+    private record HabitatSearch(Search active) implements Search {
+        public Result find(Query q) {
+            if(q.expired()) return timedOut();
+            if(!AnimalHabitats.enabled()) return noCandidates(q,m->"animal habitat generation is not installed");
+            return active.find(q);
+        }
+    }
+    private static <T> Search habitatSites(Function<PlanetModel,List<T>> list,Position<T> at,Probe<T> probe,
+                                            double slack,Function<PlanetModel,String> none) {
+        return new HabitatSearch(q->{
+            var items=list.apply(q.model());
+            if(items.isEmpty()) return noCandidates(q,none);
+            return rank(q,items,at,probe,slack,0,null,none,false);
+        });
+    }
+    static double nearestRadius(Kind kind,PlanetModel model,double x,double z) {
+        return searchRadius(model,x,z,!(kind.search() instanceof HabitatSearch));
+    }
+    private static double searchRadius(PlanetModel model,double x,double z,boolean repeat) {
+        return wholePlanet(model)+(!repeat&&model.config.topology()==PlanetConfig.Topology.WRAPPED?Math.hypot(x,z):0);
+    }
     /** A rule-decided kind over the gated coarse cells, probed a cell at a time. {@code slack} defaults to the cell's half
      *  diagonal; {@code group} names cells whose probe gives the same answer, so each group is probed once. */
     static Search cells(Gate gate,Probe<Integer> probe,Function<PlanetModel,String> none) {return cells(gate,probe,-1,null,none);}
@@ -498,11 +521,16 @@ public final class PlanetSites {
      *  nearer than the last of them, the budget runs out, or the entries within reach are spent. */
     private static <T> Result rank(Query q,List<T> items,Position<T> at,Probe<T> probe,double slack,double separation,
                                    Function<T,Long> group,Function<PlanetModel,String> none) {
+        return rank(q,items,at,probe,slack,separation,group,none,true);
+    }
+    private static <T> Result rank(Query q,List<T> items,Position<T> at,Probe<T> probe,double slack,double separation,
+                                   Function<T,Long> group,Function<PlanetModel,String> none,boolean repeat) {
         var m=q.model();int n=items.size();
         double[] distance=new double[n];var order=new ArrayList<Integer>();
         for(int i=0;i<n;i++) {
             if((i&63)==0&&q.expired()) return timedOut();
-            double[] p=at.at(m,items.get(i));distance[i]=q.distance(p[0],p[1]);
+            double[] p=at.at(m,items.get(i));
+            distance[i]=repeat?q.distance(p[0],p[1]):Math.hypot(p[0]-q.x(),p[1]-q.z());
             if(distance[i]-slack<=q.radius()) order.add(i);
         }
         if(q.expired()) return timedOut();
@@ -520,7 +548,7 @@ public final class PlanetSites {
             if(group!=null&&!probed.add(group.apply(item))) continue;
             examined++;
             for(var site:probe.probe(m,item)) {
-                double[] image=q.image(site.x()+.5,site.z()+.5);
+                double[] image=repeat?q.image(site.x()+.5,site.z()+.5):new double[]{site.x()+.5,site.z()+.5};
                 double d=Math.hypot(image[0]-q.x(),image[1]-q.z());
                 if(d>q.radius()) continue;
                 var placed=new Site((int)Math.floor(image[0]),site.y(),(int)Math.floor(image[1]),site.note());
@@ -537,7 +565,7 @@ public final class PlanetSites {
         if(q.expired()) complete=false; // A probe can itself run out of time, even on the last candidate.
         // Every entry on the planet was ranked and none within reach held a place: say why when the reach was the whole planet.
         String absence=null;
-        if(hits.isEmpty()&&complete&&q.radius()>=wholePlanet(m)) {
+        if(hits.isEmpty()&&complete&&q.radius()>=searchRadius(m,q.x(),q.z(),repeat)) {
             if(order.isEmpty()) return noCandidates(q,none);
             absence=emptyAfterProbing(m,items.size());
         }

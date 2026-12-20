@@ -10,6 +10,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -131,15 +132,20 @@ public final class TermiteNestBlockEntity extends BlockEntity {
     /** The side the generator gives a nest of this position when none is open: the first of the hashed order, so a sealed nest is still one
      *  deterministic block. */
     public static Direction hashedSide(BlockPos pos) {return door(pos,at->true);}
+    /** A nest may be loaded before the chunk on the other side of its mouth. */
+    static boolean openDoor(BlockGetter level,BlockPos at) {
+        return (!(level instanceof LevelReader reader)||reader.hasChunkAt(at))&&doorway(level.getBlockState(at));
+    }
     /** The nest's door over a world: the side its mouth is on ({@link TermiteNestBlock#FACING}) while that cell is open (a player's nest
      *  may have been put where it faces a wall), else the first open side of {@link #door(BlockPos,Predicate)}; null when sealed. */
     public static Direction door(BlockGetter level,BlockPos pos) {
+        if(level instanceof LevelReader reader&&!reader.hasChunkAt(pos)) return null;
         var state=level.getBlockState(pos);
         if(state.getBlock() instanceof TermiteNestBlock) {
             Direction face=state.getValue(TermiteNestBlock.FACING);
-            if(doorway(level.getBlockState(pos.relative(face)))) return face;
+            if(openDoor(level,pos.relative(face))) return face;
         }
-        return door(pos,at->doorway(level.getBlockState(at)));
+        return door(pos,at->openDoor(level,at));
     }
 
     // ---------------------------------------------------------------- saved, and carried by the item

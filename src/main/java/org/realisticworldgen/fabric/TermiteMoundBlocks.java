@@ -99,20 +99,13 @@ final class TermiteMoundBlocks {
                     int blocks=(int)Math.round(r+drop);
                     if(blocks<=0) continue;
                     if(!standable(store.get(bx,surface,bz))) continue;
+                    // Reserve even a blocked footprint so the apron cannot clear it on the second pass.
                     built[slot]=true;
-                    // Anything the surface pass grew on this column goes under the mound.
-                    for(int y=surface+1;y<=surface+2;y++) {
-                        var over=store.get(bx,y,bz);
-                        if(!over.isAir()&&over.canBeReplaced()&&over.getFluidState().isEmpty()) store.set(bx,y,bz,air);
-                        if(store.get(bx,y,bz).getBlock() instanceof DoublePlantBlock) store.set(bx,y,bz,air);
-                    }
-                    for(int y=surface+1;y<=Math.min(maxY-2,surface+blocks);y++) {
-                        var old=store.get(bx,y,bz);
-                        if(!old.isAir()&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) break;
-                        // The nursery is asked for at the mound's OWN datum, so the comb sits where the model put it
-                        // however far this column's skirt reached down to the ground.
-                        // The old holes of an opened mound (TM-2) are cut out here, from the cell alone.
-                        var code=TermiteMounds.code(m,bx+.5,m.base()+(y-surface),bz+.5);
+                    int crest=Math.min(maxY-2,surface+blocks);
+                    if(!prepareSpace(store,bx,bz,surface+1,crest)) continue;
+                    for(int y=surface+1;y<=crest;y++) {
+                        // Only the skirt follows the terrain. The comb, tunnel, scar and nest all use world Y.
+                        var code=TermiteMounds.code(m,bx+.5,y,bz+.5);
                         // TM-5. The nest takes a cell this builder would have laid as plain wall, and nothing else: TM-2's HOLE
                         // and SCAR cells and the comb are refused, and that mound has no nest (no retry, no search). A NONE
                         // answer is wall here too: the edge column of a body (rise .5 to 1) lays its one block as wall, and the
@@ -194,6 +187,24 @@ final class TermiteMoundBlocks {
             if(u<apron*TALL_BAR) store.set(bx,surface+1,bz,Blocks.TALL_DRY_GRASS.defaultBlockState());
             else store.set(bx,surface+1,bz,Blocks.SHORT_GRASS.defaultBlockState());
         }
+    }
+
+    /** Check the whole column before writing any part of it. A two-block plant can extend one
+     *  cell past the crest. Remove that half only for a matched, dry, replaceable pair. */
+    private static boolean prepareSpace(Store store,int x,int z,int first,int last) {
+        for(int y=first;y<=last;y++) {
+            var state=store.get(x,y,z);
+            if(state.isAir()) continue;
+            if(!state.canBeReplaced()||!state.getFluidState().isEmpty()) return false;
+            if(state.getBlock() instanceof DoublePlantBlock) {
+                if(state.getValue(DoublePlantBlock.HALF)!=DoubleBlockHalf.LOWER) return false;
+                var upper=store.get(x,++y,z);
+                if(!upper.is(state.getBlock())||upper.getValue(DoublePlantBlock.HALF)!=DoubleBlockHalf.UPPER
+                        ||!upper.canBeReplaced()||!upper.getFluidState().isEmpty()) return false;
+                if(y>last) store.set(x,y,z,Blocks.AIR.defaultBlockState());
+            }
+        }
+        return true;
     }
 
     private static boolean inChunk(BlockPos p,int minX,int minZ) {

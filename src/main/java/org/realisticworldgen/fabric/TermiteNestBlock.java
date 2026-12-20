@@ -44,7 +44,7 @@ public final class TermiteNestBlock extends BaseEntityBlock {
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
         var level=context.getLevel();var pos=context.getClickedPos();
         Direction toward=context.getHorizontalDirection().getOpposite();
-        if(TermiteNestBlockEntity.doorway(level.getBlockState(pos.relative(toward)))) return defaultBlockState().setValue(FACING,toward);
+        if(TermiteNestBlockEntity.openDoor(level,pos.relative(toward))) return defaultBlockState().setValue(FACING,toward);
         Direction door=TermiteNestBlockEntity.door(level,pos);
         return defaultBlockState().setValue(FACING,door!=null?door:toward);
     }

@@ -4,6 +4,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.realisticworldgen.planet.MudVolcanoes;
 import org.realisticworldgen.planet.Noise;
 
@@ -37,18 +38,28 @@ final class MudVolcanoBlocks {
         var clay=Blocks.CLAY.defaultBlockState();
         var wetMud=Blocks.MUD.defaultBlockState();
         var air=Blocks.AIR.defaultBlockState();
+        var near=mv.near(minX,minZ,minX+15,minZ+15);
         int[] surfaces=new int[256];
+        MudVolcanoes.Surface[] forms=new MudVolcanoes.Surface[256];
         MudVolcanoes.Ground[] grounds=new MudVolcanoes.Ground[256];
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z;
             int surface=ground.applyAsInt(bx,bz);surfaces[z*16+x]=surface;
             if(surface<=minY+4||surface>=maxY-2) continue;
+            // Check the entire cut and fill against the original column. Even the first
+            // dressing pass must leave it alone when the crater cannot be built.
+            var form=near.isEmpty()?null:MudVolcanoes.surface(near,bx,bz,surface);
+            if(form!=null) {
+                if(!prepareColumn(store,bx,bz,surface,minY,maxY,form)) continue;
+                forms[z*16+x]=form;
+            }
             var g=mv.ground(bx,bz);
             if(g==null||g.floor()==MudVolcanoes.Floor.KEEP) {grounds[z*16+x]=g;continue;}
-            if(!store.get(bx,surface+1,bz).getFluidState().isEmpty()) continue;
             grounds[z*16+x]=g;
             var top=store.get(bx,surface,bz);
             if(!loose(top)) continue;
+            var over=store.get(bx,surface+1,bz);
+            if(!clearable(over)) continue;
             store.set(bx,surface,bz,switch(g.floor()) {
                 case CRUST -> dried;
                 case MUD -> wetMud;
@@ -57,25 +68,19 @@ final class MudVolcanoBlocks {
             });
             // Under the dressing the ground is the mud itself, two blocks of it, so a cut or a footprint shows mud and not soil.
             for(int y=surface-1;y>surface-3&&loose(store.get(bx,y,bz));y--) store.set(bx,y,bz,clay);
-            var over=store.get(bx,surface+1,bz);
-            if(!over.isAir()&&over.canBeReplaced()&&over.getFluidState().isEmpty()) {
+            if(!over.isAir()) {
                 store.set(bx,surface+1,bz,air);
-                if(store.get(bx,surface+2,bz).getBlock() instanceof DoublePlantBlock) store.set(bx,surface+2,bz,air);
+                removeUpper(store,bx,surface+1,bz,over);
             }
         }
-        var near=mv.near(minX,minZ,minX+15,minZ+15);
         if(!near.isEmpty()) for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z,surface=surfaces[z*16+x];
-            if(surface<=minY+4||surface>=maxY-2) continue;
-            var s=MudVolcanoes.surface(near,bx,bz,surface);
+            var s=forms[z*16+x];
             if(s==null) continue;
-            if(!store.get(bx,surface+1,bz).getFluidState().isEmpty()) continue;
             // The body: filled from the ground it stands on up to its own height, so it can never stand on air. A crater's
             // floor cut below that ground is lined with the same mud, so the pan a salse holds is mud and not grass.
             int body=s.solid();
             if(body>surface) for(int y=surface+1;y<=Math.min(body,maxY-2);y++) {
-                var old=store.get(bx,y,bz);
-                if(!old.isAir()&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) continue;
                 store.set(bx,y,bz,body(seed,bx,y,bz,body-y,s.wet(),grey,dried,packed,clay));
             }
             if(s.crater()) {
@@ -98,10 +103,7 @@ final class MudVolcanoBlocks {
             if(s.drape()>0) {
                 int on=Math.max(body,surface);
                 for(int y=on+1;y<=Math.min(on+s.drape(),maxY-2);y++) {
-                    var old=store.get(bx,y,bz);
-                    if(!old.isAir()&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) continue;
                     store.set(bx,y,bz,body(seed,bx,y,bz,on+s.drape()-y,s.wet(),grey,dried,packed,clay));
-                    if(y==on+1&&store.get(bx,y+1,bz).getBlock() instanceof DoublePlantBlock) store.set(bx,y+1,bz,air);
                 }
             }
         }
@@ -110,7 +112,8 @@ final class MudVolcanoBlocks {
             if(g==null||g.plant()==MudVolcanoes.Plant.NONE||g.floor()!=MudVolcanoes.Floor.KEEP) continue;
             int bx=minX+x,bz=minZ+z,surface=surfaces[z*16+x];
             var under=store.get(bx,surface,bz);
-            if(mud(under)||!StoneForestBlocks.soil(under)||!store.get(bx,surface+1,bz).isAir()) continue;
+            if(mud(under)||under.hasBlockEntity()||!under.getFluidState().isEmpty()
+                    ||!StoneForestBlocks.soil(under)||!store.get(bx,surface+1,bz).isAir()) continue;
             switch(g.plant()) {
                 case DRY_GRASS -> store.set(bx,surface+1,bz,Blocks.SHORT_DRY_GRASS.defaultBlockState());
                 case TALL_DRY_GRASS -> store.set(bx,surface+1,bz,Blocks.TALL_DRY_GRASS.defaultBlockState());
@@ -119,6 +122,38 @@ final class MudVolcanoBlocks {
             }
         }
     }
+    private static boolean clearable(BlockState state) {
+        return state.isAir()||state.canBeReplaced()&&!state.hasBlockEntity()&&state.getFluidState().isEmpty();
+    }
+
+    private static void removeUpper(Store store,int x,int y,int z,BlockState lower) {
+        if(!(lower.getBlock() instanceof DoublePlantBlock)||lower.getValue(DoublePlantBlock.HALF)!=DoubleBlockHalf.LOWER) return;
+        var upper=store.get(x,y+1,z);
+        if(upper.is(lower.getBlock())&&upper.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.UPPER&&clearable(upper))
+            store.set(x,y+1,z,Blocks.AIR.defaultBlockState());
+    }
+
+    private static boolean prepareColumn(Store store,int x,int z,int surface,int minY,int maxY,MudVolcanoes.Surface s) {
+        int bottom=s.crater()&&s.solid()<=surface?s.solid()-SKIN+1:surface;
+        int top=Math.max(surface,s.solid());
+        top=s.crater()?Math.max(top,Math.max(s.clearTo(),s.pool())):top+s.drape();
+        if(bottom<=minY+1||top>=maxY-1) return false;
+        if(top==surface&&!clearable(store.get(x,surface+1,z))) return false;
+        for(int y=bottom;y<=surface;y++) {
+            var old=store.get(x,y,z);
+            if(old.hasBlockEntity()||!old.getFluidState().isEmpty()||old.isAir()) return false;
+            if(!loose(old)&&!SubBiomeDecoration.natural(old)&&!old.is(Blocks.STONE)
+                    &&!old.is(Blocks.SANDSTONE)&&!old.is(Blocks.RED_SANDSTONE)&&!old.is(Blocks.MUDDY_MANGROVE_ROOTS)) return false;
+        }
+        for(int y=surface+1;y<=top;y++) {
+            var old=store.get(x,y,z);
+            if(!clearable(old)) return false;
+            // A one-block fringe can cover just the lower half of a plant.
+            if(y==top) removeUpper(store,x,y,z,old);
+        }
+        return true;
+    }
+
     /** The block of an edifice's body {@code depth} under its own surface: the skin fresh grey mud where the mud is still wet
      *  and pale cracked crust where it has dried, fresh mud for a couple of blocks under that, and below it the old compacted
      *  breccia the cone is built of, with lenses of the grey clay it carried up in it. */
@@ -146,6 +181,7 @@ final class MudVolcanoBlocks {
      *  a TAG probe, which throws on a block registered after the tags were bound -- which is every block this mod adds, in the
      *  in-memory test that builds a field with no datapack behind it. */
     static boolean loose(BlockState state) {
+        if(state.hasBlockEntity()||!state.getFluidState().isEmpty()) return false;
         return mud(state)||StoneForestBlocks.soil(state)||state.is(BlockTags.SAND)||state.is(Blocks.SAND)
                 ||state.is(Blocks.GRAVEL)||state.is(Blocks.RED_SAND);
     }

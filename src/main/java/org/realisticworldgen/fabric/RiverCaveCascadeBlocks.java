@@ -43,6 +43,8 @@ public final class RiverCaveCascadeBlocks {
             if(code==RiverCaveCascades.Block.KEEP||later.at(x,y,z))continue;
             var old=store.get(x,y,z);
             if(RiverCaveFeatureBlocks.protectedCell(old))continue;
+            if(repair&&code==RiverCaveCascades.Block.AIR&&fullSolid(old)
+                    &&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY))continue;
             BlockState placed=null;
             switch(code) {
                 // The model publishes the exact validated dry route. Keeping the containing accepted gorge AIR

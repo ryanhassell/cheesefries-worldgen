@@ -24,6 +24,8 @@ public final class RiverEntrenchedMeanderBlocks {
             if(code==RiverEntrenchedMeanders.Block.KEEP||later.at(x,y,z))continue;
             var old=store.get(x,y,z);
             if(RiverCaveFeatureBlocks.protectedCell(old))continue;
+            if(repair&&code==RiverEntrenchedMeanders.Block.AIR&&fullSolid(old)
+                    &&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY))continue;
             BlockState placed=null;
             if(code==RiverEntrenchedMeanders.Block.AIR){if(!repair||!old.isAir())placed=empty;if(placed!=null)air++;}
             else if(!fullSolid(old)){placed=rock.at(x,y,z);solids++;}if(placed!=null&&!placed.equals(old))store.set(x,y,z,placed);}return new Laid(air,solids);}

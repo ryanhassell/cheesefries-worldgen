@@ -32,8 +32,12 @@ public final class SeaCaveExtensionBlocks {
             if(SeaCaveBlocks.protectedCell(old)) continue;
             if(code==SeaCaveExtensions.Block.AIR) {
                 // Clear ordinary obstructions on the accepted access route.
+                if(repair&&!old.isAir()&&SeaCaveBlocks.keepWall(old,store::get,x,y,z,minX,minZ,maxY))continue;
                 if(!old.isAir()) put=Blocks.AIR.defaultBlockState();
-            } else if(!fullSolid(old)) put=rock.at(x,y,z);
+            } else if(!fullSolid(old)) {
+                if(repair&&SeaCaveBlocks.openLid(old,store::get,x,y,z,minY))continue;
+                put=rock.at(x,y,z);
+            }
             if(put!=null&&!put.equals(old)) store.set(x,y,z,put);
         }
     }

@@ -52,8 +52,10 @@ public final class FlankMarginCaveBlocks {
                     if(!route&&old.hasProperty(BlockStateProperties.WATERLOGGED)&&old.getValue(BlockStateProperties.WATERLOGGED)
                             &&old.getFluidState().isSource()) continue;
                     if(!old.is(Blocks.WATER)||!old.getFluidState().isSource()) put=source;
-                } else if(route&&!old.isAir()) put=empty;
-                else if(old.getBlock() instanceof LiquidBlock) put=empty;
+                } else if(route&&!old.isAir()) {
+                    if(SeaCaveBlocks.keepWall(old,store::get,x,y,z,minX,minZ,maxY))continue;
+                    put=empty;
+                } else if(old.getBlock() instanceof LiquidBlock) put=empty;
                 else if(old.hasProperty(BlockStateProperties.WATERLOGGED)&&old.getValue(BlockStateProperties.WATERLOGGED))
                     put=old.setValue(BlockStateProperties.WATERLOGGED,false);
                 if(put!=null&&!put.equals(old)&&!SeaCaveBlocks.protectedCell(old)) {store.set(x,y,z,put);fixed++;}
@@ -73,7 +75,10 @@ public final class FlankMarginCaveBlocks {
                         ||caves.claims(nx,ny,nz)||!caves.owns(nx,ny,nz)) continue;
                 var old=store.get(nx,ny,nz);
                 if(skip.at(nx,ny,nz)&&(!drySkipOnly||source==FlankMarginCaves.AIR&&old.isAir()&&old.getFluidState().isEmpty())) continue;
-                if((old.isAir()||!old.getFluidState().isEmpty())&&!SeaCaveBlocks.protectedCell(old)) {store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;}
+                if((old.isAir()||!old.getFluidState().isEmpty())&&!SeaCaveBlocks.protectedCell(old)) {
+                    if(!drySkipOnly&&SeaCaveBlocks.openLid(old,store::get,nx,ny,nz,minY))continue;
+                    store.set(nx,ny,nz,rock.at(nx,ny,nz));seals++;
+                }
             }
         }
         return seals;

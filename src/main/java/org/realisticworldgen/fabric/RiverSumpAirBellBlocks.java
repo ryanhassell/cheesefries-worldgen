@@ -25,6 +25,8 @@ public final class RiverSumpAirBellBlocks {
             if(code==RiverSumpAirBells.Block.KEEP||later.at(x,y,z))continue;
             var old=store.get(x,y,z);
             if(RiverCaveFeatureBlocks.protectedCell(old))continue;
+            if(repair&&code==RiverSumpAirBells.Block.AIR&&fullSolid(old)
+                    &&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY))continue;
             BlockState placed=null;switch(code){case AIR->{if(!repair||!old.isAir())placed=empty;if(placed!=null)air++;}
                 case WATER->{if(!old.is(Blocks.WATER)||!old.getFluidState().isSource())placed=source;if(placed!=null)water++;}
                 case SHELL,FLOOR->{if(!fullSolid(old))placed=rock.at(x,y,z);if(placed!=null)solids++;}default->{}}

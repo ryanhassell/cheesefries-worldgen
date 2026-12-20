@@ -4,7 +4,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import org.realisticworldgen.planet.RiverCaveFeatures;
 
@@ -20,8 +19,7 @@ public final class RiverCaveFeatureBlocks {
     /** Shared by the initial carve and by repairs after vanilla decoration, including in
      *  neighboring chunks. Inspect the actual state, not the model's earlier prediction. */
     static boolean protectedCell(BlockState state) {
-        return state.hasBlockEntity()||state.is(BlockTags.FEATURES_CANNOT_REPLACE)
-                ||state.is(EruptionWritesLevel.PLAYER_BUILT);
+        return SolverBlocks.protectedCell(state);
     }
 
     public static Laid carve(RiverCaveFeatures features,int minX,int minZ,int minY,int maxY,
@@ -61,7 +59,10 @@ public final class RiverCaveFeatureBlocks {
             if(code==RiverCaveFeatures.Block.WATER)state=Blocks.WATER.defaultBlockState();
             else if(code==RiverCaveFeatures.Block.FALLING)state=Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8);
             else if(code==RiverCaveFeatures.Block.AIR&&!old.isAir()&&(!old.getFluidState().isEmpty()
-                    ||old.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,BlockPos.ZERO)))state=Blocks.AIR.defaultBlockState();
+                    ||old.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,BlockPos.ZERO))) {
+                if(old.getFluidState().isEmpty()&&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY))continue;
+                state=Blocks.AIR.defaultBlockState();
+            }
             else if((code==RiverCaveFeatures.Block.SHELL||code==RiverCaveFeatures.Block.BANK||code==RiverCaveFeatures.Block.FLOOR)
                     &&!fullSolid(old))state=rock.at(x,y,z);
             if(state!=null&&!state.equals(old))store.set(x,y,z,state);

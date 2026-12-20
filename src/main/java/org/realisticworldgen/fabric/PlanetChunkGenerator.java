@@ -2877,7 +2877,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         LostWorldBlocks.place(worlds,LostWorldVegetation.of(r.model),x,z,getMinY()+6,topY(),rock::at,
                 (a,b,c)->ownedBy(later,a,b,c),new LostWorldBlocks.Store() {
             @Override public BlockState get(int a,int b,int c){return chunk.getBlockState(pos.set(a,b,c));}
-            @Override public void set(int a,int b,int c,BlockState state){level.setBlock(pos.set(a,b,c),state,2);}
+            @Override public void set(int a,int b,int c,BlockState state){CaveEdgeRepair.set(level,pos,a,b,c,state);}
         },true);
     }
 
@@ -3094,7 +3094,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 (x,y,z)->ownedBy(later,x,y,z)||deltas.code(x,y,z)==RiverCaveDeltas.Block.SEDIMENT,new RiverCaveFeatureBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
             @Override public void set(int x,int y,int z,BlockState state) {
-                level.setBlock(pos.set(x,y,z),state,2);
+                CaveEdgeRepair.set(level,pos,x,y,z,state);
                 if(state.is(Blocks.WATER)&&!state.getFluidState().isSource())
                     level.scheduleTick(pos.immutable(),net.minecraft.world.level.material.Fluids.WATER,1);
             }
@@ -3124,7 +3124,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new RiverEntrenchedMeanderBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
-            @Override public void set(int x,int y,int z,BlockState state) {level.setBlock(pos.set(x,y,z),state,2);}
+            @Override public void set(int x,int y,int z,BlockState state) {CaveEdgeRepair.set(level,pos,x,y,z,state);}
         };
         for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++) {
             if((dx!=0||dz!=0)&&!level.hasChunk(cx+dx,cz+dz))continue;
@@ -3139,7 +3139,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new RiverSumpAirBellBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
-            @Override public void set(int x,int y,int z,BlockState state) {level.setBlock(pos.set(x,y,z),state,2);}
+            @Override public void set(int x,int y,int z,BlockState state) {CaveEdgeRepair.set(level,pos,x,y,z,state);}
         };
         for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++) {
             if((dx!=0||dz!=0)&&!level.hasChunk(cx+dx,cz+dz))continue;
@@ -3155,7 +3155,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         var store=new RiverCaveCascadeBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
             @Override public void set(int x,int y,int z,BlockState state) {
-                level.setBlock(pos.set(x,y,z),state,2);
+                CaveEdgeRepair.set(level,pos,x,y,z,state);
                 if(state.is(Blocks.WATER)&&!state.getFluidState().isSource())
                     level.scheduleTick(pos.immutable(),net.minecraft.world.level.material.Fluids.WATER,1);
             }

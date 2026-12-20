@@ -32,13 +32,13 @@ public final class LostWorldBlocks {
             for(var cell:body.cells())if(cell.block()==LostWorlds.Block.AIR) {
                 int x=cell.x(),y=cell.y(),z=cell.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z))continue;
-                if(clear(store,x,y,z))air++;
+                if(clear(store,x,y,z,minX,minZ,maxY,plants))air++;
             }
             // The source roof is gone through its reserved skylight. Clear only these opening columns, not the rim forest.
             for(var opening:body.opening)for(int y=opening.surfaceY()+1;y<=opening.surfaceY()+7;y++) {
                 int x=opening.x(),z=opening.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||!body.reserved(x,y,z)||later.at(x,y,z))continue;
-                if(clear(store,x,y,z))air++;
+                if(clear(store,x,y,z,minX,minZ,maxY,plants))air++;
             }
             for(var cell:LostWorldSediment.allocate(body)) {
                 int x=cell.x(),y=cell.y(),z=cell.z();
@@ -55,7 +55,7 @@ public final class LostWorldBlocks {
                 int x=step.x(),y=step.feetY()+dy,z=step.z();
                 if(!inside(x,y,z,minX,minZ,minY,maxY)||later.at(x,y,z)||!body.reserved(x,y,z))continue;
                 if(dy==2&&!headSweep(body,step))continue;
-                if(clear(store,x,y,z))air++;
+                if(clear(store,x,y,z,minX,minZ,maxY,plants))air++;
             }
             if(plants)for(var tree:vegetation.plan(body).trees())for(var cell:tree.cells()) {
                 int x=cell.x(),y=cell.y(),z=cell.z();
@@ -72,9 +72,12 @@ public final class LostWorldBlocks {
         }
         return new Laid(air,fill,supports,trees);
     }
-    private static boolean clear(Store store,int x,int y,int z) {
+    private static boolean clear(Store store,int x,int y,int z,int minX,int minZ,int maxY,boolean repair) {
         var old=store.get(x,y,z);
         if(old.isAir()||SolverBlocks.protectedCell(old))return false;
+        // Only the second pass (with vegetation) runs after structures. A waterlogged feature
+        // can refill the route on its next fluid tick even though its own cell was left alone.
+        if(repair&&fullSolid(old)&&SolverBlocks.holdsBackWater(store::get,x,y,z,minX,minZ,maxY))return false;
         store.set(x,y,z,Blocks.AIR.defaultBlockState());
         return true;
     }

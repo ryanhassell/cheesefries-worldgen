@@ -95,12 +95,12 @@ final class GeyserBasinDecoration {
             if(f==null||!basins.pool(f,nx,nz)) continue;
             need=Math.max(need,basins.water(f,nx,nz));
         }
-        if(need==Integer.MIN_VALUE) return;
+        if(need<=level.getMinY()||need>=level.getMaxY()-1) return;
         var own=basins.nearest(x,z);
         if(own!=null&&basins.pool(own,x,z)&&basins.water(own,x,z)>=need) return;
         for(var box:boxes) if(box.intersects(new BoundingBox(x,need-DEPTH,z,x,need+4,z))) return;
         int actual=ground(level,x,need,z);
-        if(actual==Integer.MIN_VALUE||actual>=need) return;
+        if(actual==Integer.MIN_VALUE||actual>=need||!unprotected(level,x,z,actual,need)) return;
         boolean sheet=own!=null&&basins.claims(own,x,z);
         var was=level.getBlockState(new BlockPos(x,actual,z));
         // The bank the pool stands against, raised in what it is made of: sinter in the basin, and outside it the
@@ -121,7 +121,7 @@ final class GeyserBasinDecoration {
     /** The top of the ground the noise actually left in a column, looked for from {@code from} down {@link #DEPTH}
      *  blocks, or MIN_VALUE where there is none that near. */
     private static int ground(WorldGenLevel level,int x,int from,int z) {
-        for(int y=from;y>from-DEPTH;y--) if(solid(level.getBlockState(new BlockPos(x,y,z)))) return y;
+        for(int y=from;y>from-DEPTH&&y>=level.getMinY();y--) if(solid(level.getBlockState(new BlockPos(x,y,z)))) return y;
         return Integer.MIN_VALUE;
     }
 
@@ -134,7 +134,7 @@ final class GeyserBasinDecoration {
     static Built column(WorldGenLevel level,PlanetModel model,GeyserBasins basins,GeyserBasins.Field f,int bx,int bz,List<BoundingBox> boxes) {
         var cover=basins.cover(f,bx,bz);
         int ground=basins.ground(bx,bz),top=basins.top(f,bx,bz);
-        if(ground<=level.getMinY()+6||top>=level.getMaxY()-4) return Built.NONE;
+        if(Math.min(ground,top)<=level.getMinY()+6||Math.max(ground,top)>=level.getMaxY()-4) return Built.NONE;
         if(!buildable(level,boxes,bx,ground,top,bz)) return Built.NONE;
         if(cover==GeyserBasins.Cover.SKIN) return skin(level,model,bx,ground,bz)?Built.SKIN:Built.NONE;
         // The ground the noise ACTUALLY left, which is not the model's: the build fills up from it, so the column is
@@ -143,6 +143,8 @@ final class GeyserBasinDecoration {
         if(actual==Integer.MIN_VALUE) return Built.NONE;
         int water=basins.water(f,bx,bz);
         boolean pool=water!=Integer.MIN_VALUE&&cover==GeyserBasins.Cover.POOL;
+        int lip=cover==GeyserBasins.Cover.POOL?craterLip(ground,actual,pool?water:top):top;
+        if(lip>level.getMaxY()-2||!canShape(level,bx,bz,ground,top,actual,lip,cover)) return Built.NONE;
         boolean held=pool&&held(level,basins,boxes,bx,water,bz);
         var face=switch(cover) {
             case VENT->GeyserContent.GEYSER_VENT.defaultBlockState();
@@ -166,7 +168,6 @@ final class GeyserBasinDecoration {
         if(cover==GeyserBasins.Cover.POOL) {
             // A blocked wet cell must still retain the rest of its pool. Only a
             // naturally dry crater is left empty all the way down to the bed.
-            int lip=Math.max(Math.max(ground,actual)+1,pool?water:top);
             var fill=held?Blocks.WATER.defaultBlockState():body;
             for(int y=top+1;y<=lip;y++)
                 set(level,new BlockPos(bx,y,bz),pool&&y<=water?fill:Blocks.AIR.defaultBlockState());
@@ -237,7 +238,7 @@ final class GeyserBasinDecoration {
     static boolean skin(WorldGenLevel level,PlanetModel model,int x,int ground,int z) {
         var base=new BlockPos(x,ground,z);
         var state=level.getBlockState(base);
-        if(!SubBiomeDecoration.natural(state)) return false;
+        if(!SubBiomeDecoration.natural(state)||protectedCell(state)) return false;
         var above=base.above();
         if(!level.getBlockState(above).getFluidState().isEmpty()) return false;
         // Patches, so the sheet gives out in islands of old deposit rather than at a line.
@@ -258,6 +259,34 @@ final class GeyserBasinDecoration {
         for(var box:boxes) if(box.intersects(new BoundingBox(x,Math.min(ground,top)-DEPTH,z,x,Math.max(ground,top)+4,z))) return false;
         return true;
     }
+    private static int craterLip(int ground,int actual,int surface) {
+        return Math.max(Math.max(ground,actual)+1,surface);
+    }
+
+    private static boolean canShape(WorldGenLevel level,int x,int z,int ground,int top,int actual,int high,GeyserBasins.Cover cover) {
+        // Include the foundation so raising the surface cannot block a chest lid.
+        // The mud pots on a sinter sheet can also cut two cells below the face.
+        int low=Math.min(Math.min(ground,top),actual+1)-1;
+        if(cover==GeyserBasins.Cover.SINTER) low=Math.min(low,top-2);
+        return unprotected(level,x,z,low,high);
+    }
+
+    private static boolean protectedCell(BlockState state) {
+        return SolverBlocks.protectedCell(state)||state.isSignalSource();
+    }
+
+    /** Structure boxes miss individual builds and unopened loot. Reject the entire cut or
+     *  fill before writing. Its neighbour must reach the same decision before placing water. */
+    private static boolean unprotected(WorldGenLevel level,int x,int z,int low,int high) {
+        if(low<level.getMinY()||high>level.getMaxY()) return false;
+        var pos=new BlockPos.MutableBlockPos();
+        for(int y=low;y<=high;y++) {
+            var state=level.getBlockState(pos.set(x,y,z));
+            if(!state.isAir()&&protectedCell(state)) return false;
+        }
+        return true;
+    }
+
     /** A modelled pool next door only holds water if that column can actually be built.
      *  Check its own build range and foundation, whether or not it has decorated yet. */
     private static boolean held(WorldGenLevel level,GeyserBasins basins,List<BoundingBox> boxes,int x,int water,int z) {
@@ -265,30 +294,36 @@ final class GeyserBasinDecoration {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
             if(!SubBiomeDecoration.sideAvailable(level,x,z,nx,nz)) return false;
             var nf=basins.nearest(nx,nz);
-            if(nf!=null&&basins.pool(nf,nx,nz)&&basins.water(nf,nx,nz)>=water) {
+            int surface=nf!=null&&basins.pool(nf,nx,nz)?basins.water(nf,nx,nz):Integer.MIN_VALUE;
+            if(surface>=water) {
                 int base=basins.ground(nx,nz),bed=basins.top(nf,nx,nz);
-                if(base<=level.getMinY()+6||bed>=level.getMaxY()-4||!buildable(level,boxes,nx,base,bed,nz)
-                        ||ground(level,nx,Math.max(base,bed)+2,nz)==Integer.MIN_VALUE) return false;
+                if(Math.min(base,bed)<=level.getMinY()+6||Math.max(base,bed)>=level.getMaxY()-4||!buildable(level,boxes,nx,base,bed,nz)) return false;
+                int actual=ground(level,nx,Math.max(base,bed)+2,nz);
+                if(actual==Integer.MIN_VALUE) return false;
+                int high=craterLip(base,actual,surface);
+                if(high>level.getMaxY()-2||!canShape(level,nx,nz,base,bed,actual,high,GeyserBasins.Cover.POOL)) return false;
                 continue;
             }
             for(var box:boxes) if(box.intersects(new BoundingBox(nx,water-DEPTH,nz,nx,water+4,nz))) return false;
             // Ground within reach under the water's level beside it, for the rim to be raised on: a column over a void
             // is not built up out of nothing.
-            if(ground(level,nx,water,nz)==Integer.MIN_VALUE) return false;
+            int actual=ground(level,nx,water,nz);
+            if(actual==Integer.MIN_VALUE||!unprotected(level,nx,nz,actual,water)) return false;
         }
         return true;
     }
     /** Clears a plant, snow or fallen leaves off the sheet. Returns whether anything went. */
     private static boolean clear(WorldGenLevel level,BlockPos above) {
         var cover=level.getBlockState(above);
-        if(cover.isAir()||!cover.getFluidState().isEmpty()) return false;
+        if(cover.isAir()||!cover.getFluidState().isEmpty()||protectedCell(cover)) return false;
         if(!cover.canBeReplaced()&&!cover.is(Blocks.SNOW)&&!cover.is(BlockTags.LEAVES)) return false;
         set(level,above,Blocks.AIR.defaultBlockState());
         var upper=level.getBlockState(above.above());
-        if(upper.is(cover.getBlock())) set(level,above.above(),Blocks.AIR.defaultBlockState());
+        if(upper.is(cover.getBlock())&&!protectedCell(upper)) set(level,above.above(),Blocks.AIR.defaultBlockState());
         return true;
     }
     private static boolean soil(BlockState state) {
+        if(protectedCell(state)) return false;
         return state.is(BlockTags.DIRT)||state.is(BlockTags.GRASS_BLOCKS)||state.is(BlockTags.SAND)||state.is(Blocks.MUD)
                 ||state.is(Blocks.GRAVEL)||state.is(Blocks.CLAY);
     }

@@ -40,7 +40,7 @@ final class StoneForestBlocks {
             int surface=ground.applyAsInt(bx,bz);
             if(surface<=minY+4||column.top>=maxY-2) continue;
             var over=store.get(bx,surface+1,bz);
-            if(!over.getFluidState().isEmpty()) continue;
+            if(!over.isAir()&&(!over.canBeReplaced()||!over.getFluidState().isEmpty()||over.hasBlockEntity())) continue;
             if(column.pinnacle) {
                 for(int y=surface-3;y<=column.top;y++) {
                     var code=column.at(y,surface);
@@ -52,14 +52,25 @@ final class StoneForestBlocks {
                     }
                     if(!old.isAir()&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) break;
                     store.set(bx,y,bz,code==StoneForests.Block.GREY?GREY:palette.rock(bx,y,bz));
+                    // A one-block pinnacle can bury only the foot of a tall plant.
+                    if(y==column.top&&old.getBlock() instanceof DoublePlantBlock&&old.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.LOWER) {
+                        var upper=store.get(bx,y+1,bz);
+                        if(upper.is(old.getBlock())&&upper.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.UPPER)
+                            store.set(bx,y+1,bz,upper.getFluidState().createLegacyBlock());
+                    }
                 }
                 continue;
             }
             // A slot: cut down to its floor through the ground only (after the surface pass that is soil, sediment and rock; never
             // a fluid an aquifer left or a block entity), lay the floor, then the plant and the vines.
             int floor=Math.min(column.floor,surface);
+            if(floor<=minY||surface>=maxY-2) continue;
+            // Check the floor itself too, before excavating anything. A large fern
+            // in a shallow slot can also reach the block above the old cover.
+            var upper=store.get(bx,surface+2,bz);
+            if(!upper.isAir()&&(!upper.canBeReplaced()||!upper.getFluidState().isEmpty()||upper.hasBlockEntity())) continue;
             boolean cut=true;
-            for(int y=floor+1;y<=surface;y++) {
+            for(int y=floor;y<=surface;y++) {
                 var old=store.get(bx,y,bz);
                 if(!old.getFluidState().isEmpty()||old.hasBlockEntity()) cut=false;
             }
@@ -77,7 +88,7 @@ final class StoneForestBlocks {
             store.set(bx,floor,bz,laid);
             // Soil under a floor cut into rock: the soil collected in the slot is more than a skin.
             var under=store.get(bx,floor-1,bz);
-            if(!soil(under)&&under.isSolidRender()) store.set(bx,floor-1,bz,Blocks.DIRT.defaultBlockState());
+            if(!soil(under)&&under.isSolidRender()&&!under.hasBlockEntity()&&under.getFluidState().isEmpty()) store.set(bx,floor-1,bz,Blocks.DIRT.defaultBlockState());
             int up=floor+1;
             switch(column.plant) {
                 case FERN -> store.set(bx,up,bz,Blocks.FERN.defaultBlockState());

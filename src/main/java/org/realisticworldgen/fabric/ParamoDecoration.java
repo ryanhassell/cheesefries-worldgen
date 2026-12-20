@@ -62,14 +62,17 @@ final class ParamoDecoration {
                         case RED_CUSHION->WorldgenContent.RED_SPHAGNUM.defaultBlockState();
                         default->WorldgenContent.PEAT.defaultBlockState();
                     };
-                    if(laid==under) return;
-                    level.setBlock(pos,laid,2);
+                    if(laid==under||!level.setBlock(pos,laid,2)) return;
                     if(part==Part.PEAT_GROUND) count[4]++;else count[3]++;
                     return;
                 }
                 if(part==Part.TALL_TUSSOCK_LOWER) {
-                    if(!write(level,pos.set(x,top+1,z),Blocks.TALL_GRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,DoubleBlockHalf.LOWER))) return;
-                    write(level,pos.set(x,top+2,z),Blocks.TALL_GRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,DoubleBlockHalf.UPPER));
+                    if(top+2>level.getMaxY()) return;
+                    var lower=Blocks.TALL_GRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,DoubleBlockHalf.LOWER);
+                    if(!lower.canSurvive(level,pos.set(x,top+1,z))||!level.ensureCanWrite(pos)) return;
+                    if(!level.getBlockState(pos.set(x,top+2,z)).isAir()||!level.ensureCanWrite(pos)) return;
+                    if(!write(level,pos.set(x,top+1,z),lower)) return;
+                    if(!write(level,pos.set(x,top+2,z),lower.setValue(DoublePlantBlock.HALF,DoubleBlockHalf.UPPER))) return;
                     count[2]++;
                     return;
                 }
@@ -81,7 +84,7 @@ final class ParamoDecoration {
                     case DEAD_BUSH->Blocks.DEAD_BUSH.defaultBlockState();
                     default->null;
                 };
-                if(state==null||!write(level,pos.set(x,top+1,z),state)) return;
+                if(state==null||!state.canSurvive(level,pos.set(x,top+1,z))||!write(level,pos,state)) return;
                 if(part==Part.COTTON_GRASS) count[5]++;else count[2]++;
             }
         });
@@ -92,7 +95,7 @@ final class ParamoDecoration {
      *  a block outside this chunk's reach. */
     private static int surface(WorldGenLevel level,PlanetModel model,int x,int z) {
         int top=Heights.top(level,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
-        if(top<=level.getMinY()) return Integer.MIN_VALUE;
+        if(top<=level.getMinY()||top>=level.getMaxY()) return Integer.MIN_VALUE;
         if(!level.getBlockState(new BlockPos(x,top,z)).getFluidState().isEmpty()) return Integer.MIN_VALUE;
         if(!level.getBlockState(new BlockPos(x,top+1,z)).isAir()) return Integer.MIN_VALUE;
         return top;
@@ -104,19 +107,19 @@ final class ParamoDecoration {
     }
     private static boolean write(WorldGenLevel level,BlockPos pos,BlockState state) {
         if(!level.getBlockState(pos).isAir()) return false;
-        level.setBlock(pos,state,2);
-        return true;
+        return level.setBlock(pos,state,2);
     }
-    /** Carries a trunk block down to the ground the chunk actually has, up to {@link #STILT} blocks, and fills the gap
-     *  behind it so nothing is left hanging. False where there is no ground within reach. */
+    /** Check the requested trunk and its entire gap before filling from the roots up.
+     *  An occupied target or an upgrade boundary must not leave stray pieces below it. */
     private static boolean stilt(WorldGenLevel level,BlockPos.MutableBlockPos pos,int x,int y,int z,BlockState state) {
-        if(FrailejonTrunkBlock.roots(level.getBlockState(pos.set(x,y-1,z)))) return true;
-        for(int drop=1;drop<=STILT;drop++) {
-            if(!level.getBlockState(pos.set(x,y-drop,z)).isAir()) return false;
-            if(FrailejonTrunkBlock.roots(level.getBlockState(pos.set(x,y-drop-1,z)))) {
-                for(int fill=1;fill<=drop;fill++) write(level,pos.set(x,y-fill,z),state);
+        if(!level.getBlockState(pos.set(x,y,z)).isAir()||!level.ensureCanWrite(pos)) return false;
+        for(int drop=0;drop<=STILT&&y-drop>level.getMinY();drop++) {
+            var under=level.getBlockState(pos.set(x,y-drop-1,z));
+            if(FrailejonTrunkBlock.roots(under)) {
+                for(int h=y-drop;h<y;h++) if(!write(level,pos.set(x,h,z),state)) return false;
                 return true;
             }
+            if(!under.isAir()||!level.ensureCanWrite(pos)) return false;
         }
         return false;
     }

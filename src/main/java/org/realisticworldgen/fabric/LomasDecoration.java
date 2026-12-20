@@ -1,8 +1,12 @@
 package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -20,8 +24,7 @@ import org.realisticworldgen.planet.PlanetModel;
  *  of the dry edge and the columnar cactus -- because a flush of annual herbs after fog is exactly what vanilla's grass
  *  already is (R225), and it goes only on the thin soil the surface pass laid where the stand is dense.
  *
- *  Only blocks inside the chunk are written, everything written is decided by the rule at its own column, and nothing
- *  is written over anything but air, so any chunk order lays the same hillside and no plant stands on air (R168). */
+ *  Plants occupy air in the owning chunk. A cactus may also turn the natural ground at its foot into sand. */
 final class LomasDecoration {
     private LomasDecoration() {}
     /** Blocks a cactus is carried down through air to reach ground the model put higher than the chunk did. */
@@ -41,22 +44,7 @@ final class LomasDecoration {
             @Override public void at(int x,int y,int z,Part part) {
                 if(y<=level.getMinY()+1||y>=level.getMaxY()-1) return;
                 if(part!=Part.CACTUS) return;
-                // The cactus always stands on its own site's ground, but the chunk's ground can be a block under the
-                // model's; carry it down to meet that, or lay nothing, rather than leave it hanging.
-                if(!stilt(level,pos,x,y,z)) return;
-                // A cactus's foot is a pocket of grit, and vanilla's cactus is only honest -- and only stays put on the
-                // next block update -- on sand. The stand sites it on the bare ground between the soil patches, so the
-                // block under its foot is the band's own rock or grit, which is turned to the sand it weathers to.
-                var under=level.getBlockState(pos.set(x,y-1,z));
-                // Any sturdy ground that is not already sand: the painter lays the band's rock from the whole lithology,
-                // most of which is not in vanilla's base-stone tag.
-                if(!under.is(Blocks.CACTUS)&&!under.is(net.minecraft.tags.BlockTags.SAND)
-                        &&under.isFaceSturdy(level,pos,net.minecraft.core.Direction.UP))
-                    level.setBlock(pos,Blocks.SAND.defaultBlockState(),2);
-                var cactus=Blocks.CACTUS.defaultBlockState();
-                if(!cactus.canSurvive(level,pos.set(x,y,z))) return;
-                if(!write(level,pos.set(x,y,z),cactus)) return;
-                count[4]++;
+                if(cactus(level,pos,x,y,z)) count[4]++;
             }
             @Override public void ground(int x,int z,Part part) {
                 int top=surface(level,model,x,z);
@@ -109,17 +97,44 @@ final class LomasDecoration {
         level.setBlock(pos,state,2);
         return true;
     }
-    /** True where the block under (x, y, z) is something a cactus can stand on, after carrying it down up to
-     *  {@link #STILT} blocks and filling the gap behind it. */
-    private static boolean stilt(WorldGenLevel level,BlockPos.MutableBlockPos pos,int x,int y,int z) {
-        if(!level.getBlockState(pos.set(x,y-1,z)).isAir()) return true;
-        for(int drop=1;drop<=STILT;drop++) {
-            if(!level.getBlockState(pos.set(x,y-drop,z)).isAir()) return false;
-            if(!level.getBlockState(pos.set(x,y-drop-1,z)).isAir()) {
-                for(int fill=1;fill<=drop;fill++) write(level,pos.set(x,y-fill,z),Blocks.CACTUS.defaultBlockState());
-                return true;
-            }
+    /** The stand emits each column from the bottom up. Find the real foot before filling a
+     *  height mismatch, otherwise the lowest segment can be left standing on bare rock. */
+    private static boolean cactus(WorldGenLevel level,BlockPos.MutableBlockPos pos,int x,int y,int z) {
+        if(!level.getBlockState(pos.set(x,y,z)).isAir()) return false;
+        int floor=y-1;
+        var under=level.getBlockState(pos.set(x,floor,z));
+        while(under.isAir()) {
+            if(y-floor>STILT||floor<=level.getMinY()+1) return false;
+            under=level.getBlockState(pos.set(x,--floor,z));
         }
-        return false;
+        if(SolverBlocks.protectedCell(under)||!under.getFluidState().isEmpty()) return false;
+        boolean convert=!under.is(Blocks.CACTUS)&&!under.is(BlockTags.SUPPORTS_CACTUS);
+        if(convert&&(!grit(under)||!under.isFaceSturdy(level,pos,Direction.UP)
+                ||!Blocks.SAND.defaultBlockState().is(BlockTags.SUPPORTS_CACTUS))) return false;
+        if((convert||under.getBlock() instanceof FallingBlock)
+                &&FallingBlock.isFree(level.getBlockState(pos.set(x,floor-1,z)))) return false;
+
+        // Check vanilla cactus clearance for every segment before converting any ground.
+        if(level.getBlockState(pos.set(x,y+1,z)).liquid()) return false;
+        for(int h=floor+1;h<=y;h++) for(var side:Direction.Plane.HORIZONTAL) {
+            int nx=x+side.getStepX(),nz=z+side.getStepZ();
+            if(!SubBiomeDecoration.sideAvailable(level,x,z,nx,nz)) return false;
+            var beside=level.getBlockState(pos.set(nx,h,nz));
+            if(beside.isSolid()||beside.getFluidState().is(FluidTags.LAVA)) return false;
+        }
+        // An upgrading chunk may only accept part of a vertical column.
+        for(int h=convert?floor:floor+1;h<=y;h++) if(!level.ensureCanWrite(pos.set(x,h,z))) return false;
+        if(convert&&!level.setBlock(pos.set(x,floor,z),Blocks.SAND.defaultBlockState(),2)) return false;
+        var cactus=Blocks.CACTUS.defaultBlockState();
+        for(int h=floor+1;h<=y;h++) if(!level.setBlock(pos.set(x,h,z),cactus,2)) return false;
+        return true;
+    }
+
+    private static boolean grit(BlockState state) {
+        return state.is(BlockTags.BASE_STONE_OVERWORLD)||state.is(BlockTags.DIRT)||state.is(BlockTags.GRASS_BLOCKS)
+                ||state.is(BlockTags.TERRACOTTA)||state.is(RockContent.GRAVELS_TAG)||state.is(Blocks.GRAVEL)
+                ||state.is(Blocks.SANDSTONE)||state.is(Blocks.RED_SANDSTONE)||state.is(Blocks.BASALT)
+                ||state.is(Blocks.CALCITE)||state.is(Blocks.CLAY)||state.is(AtacamaContent.DESERT_PAVEMENT)
+                ||state.is(WorldgenContent.HALITE)||state.is(WorldgenContent.GYPSUM);
     }
 }

@@ -12,7 +12,7 @@ import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Game-mode CPU mirror. The eye ray always aims at (224,220,224), inside the unfaded 32-chunk view. */
+/** Game-mode CPU mirror. The eye ray always aims at (224,220,224). */
 class StyleCCoverageTests {
     private enum Shape { LOW, MID, OVERLAP, STACK }
     private static final double END = CloudDistanceFade.fadeEnd(32);
@@ -22,6 +22,42 @@ class StyleCCoverageTests {
     @Test void midDeckRamp() { ramp(Shape.MID); }
     @Test void coincidentDeckRamp() { ramp(Shape.OVERLAP); }
     @Test void separatedDeckRamp() { ramp(Shape.STACK); }
+
+    @Test void thickDeckFollowsTheDistanceSlider() { distanceRamp(1, false); }
+    @Test void brokenDeckFollowsTheDistanceSlider() { distanceRamp(.5f, false); }
+    @Test void cappedDeckFollowsTheDistanceSlider() { distanceRamp(1, true); }
+
+    private static void distanceRamp(float cover, boolean capped) {
+        var ref = reference(capture(Shape.LOW, cover, .5), .5, 90);
+        // Force the budget to run out just after entering the deck, while the walk and fill both contribute.
+        if (capped) {
+            int[] visited = {0};
+            ref.visits = voxel -> {
+                visited[0]++;
+                if (voxel[4] > .01) ref.visits = null;
+            };
+            cast(ref, .5, 90);
+            ref.fr().stepCap = visited[0];
+        }
+        double full = cast(ref, .5, 90);
+        assertTrue(full >= .985 * cover);
+        if (capped) assertTrue(ref.capFilled);
+        // Same fixed field, moving only the range at CloudDistanceFade's maximum per-frame ratio.
+        double previous = 0, rise = 0, drop = 0;
+        for (double end = CloudDistanceFade.fadeEnd(4); end < CloudDistanceFade.fadeEnd(12); end *= 1 + 1.0 / 64) {
+            ref.fr().fadeEnd = end;
+            double alpha = cast(ref, .5, 90);
+            rise = Math.max(rise, alpha - previous);
+            drop = Math.max(drop, previous - alpha);
+            previous = alpha;
+        }
+        System.out.printf(Locale.ROOT, "StyleC range cover=%.2f cap=%b maxRise=%.6f maxDrop=%.6f full=%.6f%n",
+                cover, capped, rise, drop, full);
+        assertEquals(full, previous, 1e-9);
+        assertEquals(0, drop, 1e-9);
+        // Smoothstep's maximum slope is 6/end. No ray can spend its coverage more than once.
+        assertTrue(rise <= 6.0 / 64 * cover, "largest range step " + rise);
+    }
 
     private static void ramp(Shape shape) {
         // Keep the same geometry, skip bands and empty record grid. Repack the actual half-float texels each step.

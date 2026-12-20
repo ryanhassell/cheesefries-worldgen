@@ -1314,6 +1314,8 @@ public final class SoftMarchReference {
         sky(dx, dy, dz, skyHere);
         int cap = Math.max(0, Math.min(MARCH_LOOP_LIMIT, fr.stepCap));
         double tr = 1;
+        // The part faded to sky must not become available for deeper cloud voxels to paint again.
+        double faded = 0;
         double t = t0;
         int axis = Math.abs(dy) > 1e-6 ? 1 : 0;
         double[] last = new double[4];  // the previous step's voxel (ix, iy, iz) and its width; [3] 0 means none yet
@@ -1372,11 +1374,13 @@ public final class SoftMarchReference {
                 // walk voxels inside it (CR18 fix round 1: one object, one voxel size).
                 double[] s = shade(sample.x, sample.y, sample.z, sample.width, rho, axis, faceSign, dx, dy, dz, skyHere);
                 if (s != null) {
-                    double a = subAlpha(s[3], v, sample.width) * share * fadeAt;
-                    acc[0] += tr * a * s[0];
-                    acc[1] += tr * a * s[1];
-                    acc[2] += tr * a * s[2];
-                    if (hit[0] == 0 && a >= 0.99) {
+                    double a = subAlpha(s[3], v, sample.width) * share;
+                    double visible = a * fadeAt;
+                    faded += tr * (a - visible);
+                    acc[0] += tr * visible * s[0];
+                    acc[1] += tr * visible * s[1];
+                    acc[2] += tr * visible * s[2];
+                    if (hit[0] == 0 && visible >= 0.99) {
                         hit[0] = t;
                     }
                     tr *= 1 - a;
@@ -1422,7 +1426,7 @@ public final class SoftMarchReference {
             acc[1] += air * fr.lightColour[1];
             acc[2] += air * fr.lightColour[2];
         }
-        return tr;
+        return Math.min(1, tr + faded);
     }
 
     /** Steps the last {@link #march} took (single-threaded use: tests and step statistics). */

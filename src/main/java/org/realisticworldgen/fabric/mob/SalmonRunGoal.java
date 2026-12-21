@@ -19,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.fabric.RiverFlowField;
 import org.realisticworldgen.fabric.RiverLee;
+import org.realisticworldgen.fabric.RiverObservation;
 import org.realisticworldgen.fabric.SalmonRun;
 import org.realisticworldgen.fabric.SalmonRunHotspots;
 import org.realisticworldgen.mixin.SchoolingFishLeaderAccessor;
@@ -133,6 +134,8 @@ public final class SalmonRunGoal extends Goal {
     private int flowAge,pocketAge;
     private long pocket=Long.MIN_VALUE;
     private SalmonRunHotspots.Kind leapKind=SalmonRunHotspots.Kind.FALL;
+    private static final net.minecraft.resources.Identifier FALLS=RiverObservation.id("salmon_falls");
+    private BlockPos crest;
     private boolean leapWin,airborne;
     private int grounded;
     private boolean onRun;
@@ -197,6 +200,7 @@ public final class SalmonRunGoal extends Goal {
         fish.setXRot(0);
         heading=null;
         recheck=0;
+        crest=null;
         RUNNING.remove(fish);
         GUARDS.remove(fish);   // a fish that stops running guards nothing: no stale claim on its redd
     }
@@ -414,6 +418,7 @@ public final class SalmonRunGoal extends Goal {
     /** A step or rock leap: thrown up and forward along the unit step (ux, uz); the odds decide HOW HIGH, so a failure comes down short. */
     private void leap(ServerLevel level,SalmonRunHotspots.Kind kind,int ux,int uz) {
         stage=Stage.LEAP;timer=LEAP_TICKS;leaps++;airborne=false;grounded=0;leapKind=kind;
+        crest=null;
         boolean step=kind==SalmonRunHotspots.Kind.STEP;
         double odds=step?SalmonSwim.stepOdds(brain.vigour()):SalmonSwim.ROCK_ODDS;
         leapWin=fish.getRandom().nextDouble()<odds;
@@ -431,17 +436,30 @@ public final class SalmonRunGoal extends Goal {
     private void beginLeap(ServerLevel level,BlockPos fall) {
         stage=Stage.LEAP;timer=LEAP_TICKS;leaps++;airborne=false;grounded=0;leapKind=SalmonRunHotspots.Kind.FALL;
         brain.spend(LEAP_COST);
+        crest=fall;
         var toward=Vec3.atCenterOf(fall).subtract(fish.position()).normalize();
         // Up hard and forward a little: a salmon at a fall goes almost vertically.
         fish.setDeltaMovement(toward.x*.28,.72+.14*brain.vigour(),toward.z*.28);
         SalmonRunHotspots.record(level,fish.blockPosition(),SalmonRunHotspots.Kind.FALL);
         level.playSound(null,fish.blockPosition(),SoundEvents.PLAYER_SPLASH_HIGH_SPEED,SoundSource.NEUTRAL,.35F,1.5F);
     }
+    // fallAhead returns the first air cell over a sheet at least three water cells high.
+    // The random rest-duration roll is not evidence that the body crossed the lip.
+    static boolean overLip(BlockPos crest,BlockPos body) {
+        return crest!=null&&body.getY()>=crest.getY()
+                &&body.getX()==crest.getX()&&body.getZ()==crest.getZ();
+    }
+
     private void leaping(ServerLevel level) {
         // Nose up on the way up and down on the way down: the one thing that makes a leaping fish read as a fish.
         fish.setXRot(fish.getDeltaMovement().y>0?-55:40);
         boolean inWater=fish.isInWater();
         if(!inWater) airborne=true;
+        if(!inWater&&overLip(crest,fish.blockPosition())&&level.hasChunkAt(crest)
+                &&level.getBlockState(crest).isAir()&&level.getBlockState(crest.below()).is(Blocks.WATER)) {
+            crest=null;
+            RiverObservation.finish(level,fish,FALLS,RiverObservation.witnesses(level,fish));
+        }
         --timer;
         // Still rising or in the air: wait. A leap that never cleared the water (4 ticks of it) counts as landed.
         if(inWater&&!airborne&&++grounded<4&&timer>0) return;

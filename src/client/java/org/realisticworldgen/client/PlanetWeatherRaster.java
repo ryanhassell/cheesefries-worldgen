@@ -44,7 +44,7 @@ public final class PlanetWeatherRaster {
         final float fine, micro;
         final double twist, amplitude;
         final double cx, cz, scale;
-        final boolean wrapX, wrapZ, wholeGlobe;
+        final boolean wrapX, wrapZ, wholeGlobe, tiled;
         float northLow, northHigh, southLow, southHigh;
         final float[] data;
         boolean empty = true;
@@ -68,6 +68,7 @@ public final class PlanetWeatherRaster {
             twist = cam.side() * .00005741;
             // Never join the two edges of a partial packet across a seam.
             boolean full = s.span() == cam.side();
+            tiled = cam.regional() && full && wrapX && wrapZ && cam.span() == cam.side();
             wholeGlobe = !cam.regional() && full && s.centerX() == 0 && s.centerZ() == 0;
             data = new float[stride * stride * 4];
             for (int z = 0; z < n; z++) {
@@ -138,14 +139,23 @@ public final class PlanetWeatherRaster {
             // empty margins without allocating another mask or texture.
             int left = cam.regional() ? 0 : margin(right, pixel, size);
             int top = cam.regional() ? 0 : margin(down, pixel, size);
-            float[] heights = new float[size];
-            for (int y = top; y < size - top; y++) {
-                double sy = (y + .5 - size * .5) * pixel;
-                float nw = left == 0 ? Float.NaN : 0;
+            // Reuse the last four height rows. The mean at (x-1,y-3..4)
+            // softens the shadow below the existing northwest light.
+            float[] previous = new float[size], older = new float[size];
+            float[] third = new float[size], row = new float[size];
+            // Seed only a complete tiled sheet from its opposite edge.
+            // Never wrap a partial window or cast beyond the globe.
+            for (int y = tiled ? -4 : top; y < size - top; y++) {
+                int sourceY = y < 0 ? Math.floorMod(y, size) : y;
+                double sy = (sourceY + .5 - size * .5) * pixel;
+                float far = tiled ? (row[size - 1] + third[size - 1]) * .5f : 0;
+                float nw = tiled ? previous[size - 1] : left == 0 ? Float.NaN : 0;
                 for (int x = left; x < size - left; x++) {
                     double sx = (x + .5 - size * .5) * pixel;
-                    float prior = heights[x];
-                    heights[x] = 0;
+                    float prior = previous[x];
+                    float cast = far;
+                    far = (row[x] + third[x]) * .5f;
+                    row[x] = 0;
                     double u = centerU + sx, v = centerV + sy;
                     double tx = u, tz = v, depth = 0;
                     if (!cam.regional()) {
@@ -174,9 +184,14 @@ public final class PlanetWeatherRaster {
                         tz = -b * k;
                         depth = c * k * frequency;
                     }
-                    heights[x] = shade(pixels, y * size + x, u, v, tx, tz, depth, y == 0 ? Float.NaN : nw, null);
+                    row[x] = shade(pixels, y * size + x, u, v, tx, tz, depth, y == 0 && !tiled ? Float.NaN : nw, cast, null);
                     nw = prior;
                 }
+                float[] next = third;
+                third = older;
+                older = previous;
+                previous = row;
+                row = next;
             }
         }
 
@@ -217,11 +232,11 @@ public final class PlanetWeatherRaster {
                 if (v == .5 && !wrapZ) v = .5 - Math.ulp(1.0);
             }
             Reading cursor = new Reading();
-            shade(null, 0, u, v, tx, tz, depth, 0, cursor);
+            shade(null, 0, u, v, tx, tz, depth, 0, 0, cursor);
             return cursor.rate < 0 ? null : cursor;
         }
 
-        private float shade(int[] pixels, int at, double u, double v, double tx, double tz, double w, float nw,
+        private float shade(int[] pixels, int at, double u, double v, double tx, double tz, double w, float nw, float cast,
                             Reading cursor) {
             if ((!wrapX && (u < -.5 || u >= .5)) || (!wrapZ && (v < -.5 || v >= .5))) return 0;
             double dx = u - cx, dz = v - cz;
@@ -287,13 +302,26 @@ public final class PlanetWeatherRaster {
             float veil = (.46f * smooth((high - .06f) * 2.25f)
                     + .54f * smooth((high + .08f * ice + .08f * detail + .11f * grain - .10f) * 2.45f)) * smooth(high * 6);
             float height = depth * (.83f + .15f * billow + .16f * detail + .11f * grain) + .62f * veil;
+            if (at < 0) return height; // wrap prefill
             if (Float.isNaN(nw)) nw = height;
             // Cool the shaded flank and leave the sunlit rim nearly neutral.
             // Both decks use the same previous-row tap, even over snow.
             float slope = height - nw;
             float light = unit(.70f + .14f * depth + 2.05f * slope + .15f * grain + .095f * detail);
-            int color = lerp(0x1a3255, 0xfffffb, light);
             float alpha = .82f * depth + .32f * veil * (1 - depth);
+            // Composite a cool shadow behind translucent cloud only. The
+            // shadow is the dark endpoint of the lighting ramp, so a single
+            // colour interpolation suffices. Leave radar and clear air alone.
+            if (cast > height && rate < .012f && alpha >= .002f) {
+                float shadow = Math.min(.26f, .90f * (cast - height))
+                        * Math.min(1, alpha * 12) * (1 - rate / .012f);
+                float combined = alpha + (1 - alpha) * shadow;
+                light *= alpha / combined;
+                // Keep coverage independent of projected shadow on the globe.
+                // Foreshortening brings unrelated parts of the sky into adjacent pixels.
+                if (!wholeGlobe) alpha = combined;
+            }
+            int color = lerp(0x1a3255, 0xfffffb, light);
             int out = over(0, color, alpha);
             if (rate > .012f) {
                 float snow = unit(read(cell + 3, fx, fz) / rate);

@@ -1,6 +1,8 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.client.clouds.CloudCell;
 import org.realisticworldgen.client.clouds.FunnelGeometry;
+import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.VortexView;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
@@ -12,7 +14,7 @@ import java.util.Map;
 
 /**
  * The client's list of tornado-like vortices within 15 km of the camera (SV-8a; this absorbs the client part of SV-5). One
- * evaluation of the sampler per client tick, nearest first; the renderer interpolates between this tick's position and the
+ * vortex query per client tick, nearest first; the renderer interpolates between this tick's position and the
  * last one with the frame's partial tick, so a funnel moves smoothly at any frame rate without a second sampler call.
  *
  * <p>The sampler already does the interpolation of the two frames, the presence ramp of a newcomer and the dead reckoning of
@@ -40,6 +42,10 @@ public final class VortexFeed {
         /** The axis now and at the previous tick (the wobbled centre), blocks. */
         public double ax, az, prevAx, prevAz;
         public double vx, vz, vmax, rc, reach, baseY;
+        // Relative cloud offset only. Never move the track, ground samples, sound or contact.
+        private boolean checkedBirth;
+        private double rootX, rootZ, prevReach;
+
         /** Presence times funnel alpha (0 to 1). */
         public double alpha;
         /** The integrated visual spin now and at the previous tick, radians. */
@@ -63,6 +69,32 @@ public final class VortexFeed {
         /** Sky darkness (0 to 1) sampled at the axis: how thick the storm deck over the funnel is. */
         public double skyDark;
 
+        // Interpolate on the axis clock. Let the lowering follow the spreading
+        // flank, easing back onto the track before the last quarter of descent.
+        void applyRoot(FunnelGeometry.Params p, float partial) {
+            double r = prevReach + (reach - prevReach) * partial;
+            double hold = !touchdown && stage == FunnelGeometry.FORMING ? Math.max(0, 1 - r / .75) : 0;
+            p.rootX = rootX * hold * hold;
+            p.rootZ = rootZ * hold * hold;
+        }
+
+        private void matchRoot(List<CellView> cells) {
+            // The wire has no parent id. Only trust a single nearby shallow supercell
+            // with matching base and motion. Leave developed towers alone.
+            CellView parent = null;
+            for (CellView c : cells) {
+                if (c.kind != CloudCell.KIND_SUPERCELL || c.topY <= c.baseY || c.topY - c.baseY > 64
+                        || Math.abs(c.baseY - baseY) > 2 || Math.abs(c.vx - vx) > .5 || Math.abs(c.vz - vz) > .5
+                        || Math.hypot(c.x - ax, c.z - az) > Math.min(320, .55 * c.r)) continue;
+                if (parent != null) return;
+                parent = c;
+            }
+            if (parent != null) {
+                rootX = .8 * (parent.x - ax);
+                rootZ = .8 * (parent.z - az);
+            }
+        }
+
         /** The wind factor of the stage envelope as far as the view tells: 1 until the rope, then the wind falling to 0. */
         public double windFactor() {
             return stage == FunnelGeometry.ROPE_STAGE ? Math.max(0, Math.min(1, (vmax - 15) / 30.0)) : 1.0;
@@ -72,6 +104,7 @@ public final class VortexFeed {
     private final Map<Long, Item> byId = new HashMap<>();
     private final List<Item> items = new ArrayList<>();
     private final List<VortexView> scratch = new ArrayList<>();
+    private final List<CellView> birthCells = new ArrayList<>();
     private long lastTick = Long.MIN_VALUE;
     private int evaluations;
 
@@ -80,7 +113,7 @@ public final class VortexFeed {
         return items;
     }
 
-    /** How many times the sampler was asked (one per tick at most). */
+    /** How many vortex queries (one per tick at most). */
     public int evaluations() {
         return evaluations;
     }
@@ -133,6 +166,7 @@ public final class VortexFeed {
             it.vz = v.vz;
             it.vmax = v.vmax;
             it.rc = v.radius;
+            it.prevReach = fresh ? v.funnelReach : it.reach;
             it.reach = v.funnelReach;
             it.touchdown = v.touchdown;
             it.baseY = v.baseY;
@@ -142,6 +176,19 @@ public final class VortexFeed {
             if (fresh) it.prevSpin = it.spin;
             it.distance = Math.hypot(ax - camX, az - camZ);
             items.add(it);
+        }
+        // Finish copying sampler views before the one-time cell lookup. Repeated
+        // matching could jump between towers on a packet change or as the parent grows.
+        for (Item it : items) {
+            if (!it.checkedBirth && it.reach > 0) {
+                it.checkedBirth = true;
+                if (it.kind == FunnelGeometry.KIND_TORNADO && it.stage == FunnelGeometry.FORMING
+                        && !it.touchdown && it.reach < .125) {
+                    WeatherSampler.cells(a, b, it.ax, it.az, 320, weatherTick, birthCells);
+                    it.matchRoot(birthCells);
+                    birthCells.clear();
+                }
+            }
         }
         byId.values().removeIf(it -> !it.seen);
         items.sort((p, q) -> Double.compare(p.distance, q.distance));

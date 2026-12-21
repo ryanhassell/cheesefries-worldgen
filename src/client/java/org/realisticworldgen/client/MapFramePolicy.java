@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.util.ARGB;
+import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.atlas.MapRaster;
 
 /** Canvas policy. Camera motion is independent of raster cadence and atlas page arrival. */
@@ -71,14 +72,23 @@ final class MapFramePolicy {
         long uploadGap() {return uploadGap;}
     }
 
-    /** With easing disabled, wheel, pinch and keyboard instantMotion snap to their targets.
-     *  moving() is then false even during a continuous gesture. Only successive
-     *  distinct instantMotion on the same view may keep a completed intermediate pose. */
+    /** Repeated wheel, pinch or keyboard inputs can snap to successive targets,
+     *  even when easing is enabled. Only distinct poses on the same view count. */
     static final class StepMotion {
         private static final long GAP_NS = 75_000_000L;
         private MapRaster.Camera last;
         private long time;
-        private boolean repeated;
+        private boolean repeated, pending;
+
+        // An eased input sets a target first. Observe the actual pose only
+        // after camera.update, even if the worker is busy at that point.
+        void pending(boolean animated) { pending = animated; }
+
+        boolean settled(MapCamera camera) {
+            if (!pending) return false;
+            pending = false;
+            return !camera.moving();
+        }
 
         void note(MapRaster.Camera pose, long now) {
             if (pose.equals(last)) return;

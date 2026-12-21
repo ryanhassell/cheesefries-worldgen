@@ -54,6 +54,8 @@ public final class FunnelGeometry {
     public static final class Params {
         /** Axis (the funnel's centre at the ground), ground height there, cloud base (absolute). */
         public double cx, cz, groundY = 64, baseY = 190;
+        /** Look E only, horizontal offset to the forming wall inside its parent. */
+        public double rootX, rootZ;
         /** The un-projected ground estimate the funnel's SHAPE is measured from (NaN: groundY); a far foot projected below it only extends the lowest section. */
         public double shapeGroundY = Double.NaN;
         /** Core radius, wind factor of the stage (0 to 1), funnel reach (0 to 1), stage ordinal, kind. */

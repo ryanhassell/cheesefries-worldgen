@@ -42,6 +42,29 @@ class LegacyRegistryAliasTests {
         assertEquals(VANILLA, custom.keys.get(ICICLE));
     }
 
+    @Test void retiredPalmFrondsFollowTheCurrentCrownOnlyWhenMissing() {
+        var old = Identifier.parse("realistic_worldgen:date_palm_fronds");
+        var crown = Identifier.parse("minecraft:jungle_leaves");
+        var foreign = Identifier.parse("other:date_palm_fronds");
+        var blocks = new Entries(crown, foreign);
+        RealisticWorldgen.legacyAliasesFor(blocks, blocks.keys::containsKey);
+        assertEquals(crown, blocks.keys.get(old));
+        assertEquals(foreign, blocks.keys.get(foreign));
+        var items = new Entries(crown);
+        items.installItems();
+        items.installItems();
+        assertEquals(crown, items.keys.get(old));
+
+        var installed = new Entries(crown, old);
+        RealisticWorldgen.legacyAliasesFor(installed, installed.keys::containsKey);
+        installed.installItems();
+        assertEquals(old, installed.keys.get(old));
+        var missing = new Entries();
+        RealisticWorldgen.legacyAliasesFor(missing, missing.keys::containsKey);
+        missing.installItems();
+        assertTrue(missing.keys.isEmpty());
+    }
+
     @Test void ignoresAbsentTargetAndForeignNamespace() {
         var other = Identifier.parse("other:hoar_frost");
         var entries = new Entries(other, Identifier.parse("realistic_worldgen:surface_frost"));

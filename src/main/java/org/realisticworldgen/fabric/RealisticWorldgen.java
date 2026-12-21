@@ -37,6 +37,8 @@ public final class RealisticWorldgen implements ModInitializer {
     static void legacyAliasesFor(FabricRegistry aliases, Predicate<Identifier> present) {
         legacyAlias(aliases, present, "blackstone_copper_ore", "minecraft:deepslate_copper_ore");
         legacyAlias(aliases, present, "icicle", "minecraft:icicle");
+        // MB-169 retired the creative fronds. Current palm crowns use the same leaf properties and support dates.
+        legacyAlias(aliases, present, "date_palm_fronds", "minecraft:jungle_leaves");
     }
 
     static void legacyItemAliases(FabricRegistry items, Predicate<Identifier> present) {

@@ -399,8 +399,11 @@ public final class FunnelGeometryE {
             lean -= .4 * turn;
             sCurve += sense * .9 * turn;
         }
-        RX[ringIndex] = p.cx + ux * lean - uz * sCurve;
-        RZ[ringIndex] = p.cz + uz * lean + ux * sCurve;
+        // Wall and neck share the airborne anchor. Zero displacement and
+        // zero slope at the foot keep ground contact and dust on the track.
+        double lift = sv * sv * (3 - 2 * sv);
+        RX[ringIndex] = p.cx + ux * lean - uz * sCurve + lift * p.rootX;
+        RZ[ringIndex] = p.cz + uz * lean + ux * sCurve + lift * p.rootZ;
         // the whole body, tapering from the cloud, stands on the foot (projected onto the drawn edge for a far funnel)
         RY[ringIndex] = p.groundY + sv * hh;
     }

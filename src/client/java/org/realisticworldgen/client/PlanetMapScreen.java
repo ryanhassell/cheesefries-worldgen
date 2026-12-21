@@ -44,6 +44,7 @@ public final class PlanetMapScreen extends Screen {
     private int revision;
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
     private final MapFramePolicy.StepMotion instantMotion=new MapFramePolicy.StepMotion();
+    private final MapFramePolicy.StepMotion snappedMotion=new MapFramePolicy.StepMotion();
     private long lastUpload, retryAfter, lastStickMotion;
     private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
@@ -342,16 +343,20 @@ public final class PlanetMapScreen extends Screen {
         boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
         boolean inMotion=moving||instantMotion.active(cam,now);
         boolean rotating=rotationPace.active(wanted,uploaded,inMotion,now);
+        // Tiny wheel steps may settle in one update even with easing on.
+        // Keep intermediate progress without accelerating the raster cadence.
+        boolean snapped=!inMotion&&snappedMotion.active(cam,now);
         if(frame!=null) {
             try {
                 var finished=frame.join(); // isDone above, never wait for the worker
                 lastRaster=finished.elapsed();maxRaster=Math.max(maxRaster,lastRaster);
                 // A newer packet may land even after painting. Keep the old aligned pair
-                // until the next rotation job, never delaying an exact pose or a slow worker.
-                boolean holdPair=rotating&&preferences.atmosphere&&now-lastUpload<2*interval
+                // until the next job. Allow one slow sweep raster, never delay an exact pose.
+                boolean holdPair=preferences.atmosphere&&((rotating&&now-lastUpload<2*interval)
+                        ||(snapped&&!cam.regional()&&now-lastUpload<interval+lastRaster))
                         &&sky.superseded(finished.atmosphere(),shownCamera,now)&&!finished.source().matches(wanted);
                 if(holdPair&&now-lastFrame<rotationPace.period()) return;
-                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,inMotion)) {
+                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,inMotion||snapped)) {
                     if(rendered&&now-lastUpload<(rotating?rotationPace.uploadGap():interval)) return;
                     long start=System.nanoTime();
                     uploadPixels(finished.pixels());
@@ -451,6 +456,7 @@ public final class PlanetMapScreen extends Screen {
     @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,preferences.style.background());}
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         long now=System.nanoTime();camera.update((now-lastUpdate)/1e9,preferences.animate());lastUpdate=now;
+        if(snappedMotion.settled(camera)) snappedMotion.note(rasterCamera(),now);
         int mouseX=g.mouseX(),mouseY=g.mouseY();
         cursorX=mouseX;cursorY=mouseY;
         scheduleFrame(now);
@@ -932,6 +938,7 @@ public final class PlanetMapScreen extends Screen {
     private void navigate(double dx,double dz,double zoom,double fx,double fy,boolean animate) {
         if(zoom!=0) camera.zoomAt(zoom,preferences.zoomSensitivity,fx,fy,animate);
         if(dx!=0||dz!=0) camera.nudge(MapInteraction.horizontal(camera,dx),dz,preferences.sensitivity,animate);
+        snappedMotion.pending(animate);
         if(!animate) instantMotion.note(rasterCamera(),System.nanoTime());
     }
     @Override public boolean mouseScrolled(double x,double y,double scrollX,double scrollY) {

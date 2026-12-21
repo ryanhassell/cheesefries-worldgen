@@ -361,6 +361,7 @@ public final class StormFunnelRenderer {
             p.rc = it.rc;
             p.windFactor = it.windFactor();
             p.reach = it.reach;
+            if (lookE) it.applyRoot(p, partial);
             p.stage = it.stage;
             p.kind = it.kind;
             p.vx = it.vx;

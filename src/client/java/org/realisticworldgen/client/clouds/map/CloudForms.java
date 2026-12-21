@@ -43,5 +43,10 @@ final class CloudForms {
             depth = 6 + Math.clamp(1.2 * span, 46, 85) * core;
         }
         s.topY = s.baseY + depth;
+        if (group == CloudSource.GROUP_LOW && s.cover < 1) {
+            // Open banks ease from the linear underside toward 8 * (1 - core^3).
+            // Keep the same centre, eight-block rim and top so thin edges still join.
+            s.baseY += 8 * core * (1 - core * core) * (1 - s.cover * s.cover);
+        }
     }
 }

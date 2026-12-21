@@ -4,10 +4,13 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.client.season.SeasonClientClock;
 import org.realisticworldgen.client.season.SeasonClientField;
+import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.fabric.season.SeasonClockPackets;
+import org.realisticworldgen.planet.WeatherEventState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
+import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 import org.realisticworldgen.planet.season.SeasonLaws;
 import org.realisticworldgen.planet.season.SeasonWindow;
@@ -16,15 +19,18 @@ import org.realisticworldgen.planet.season.SeasonWindow;
 final class PlanetMapClimate {
     private AtmosphereNow last;
     private int lastX, lastY, lastZ;
-    private String air;
+    record Reading(String local, String phase) {}
+    private static final Reading EMPTY = new Reading("", "");
+    private Reading lastReading;
 
-    String hover(ClientLevel level, int side, AtlasSample sample, int x, int z) {
+    Reading hover(ClientLevel level, int side, AtlasSample sample, int x, int z) {
         var window = SeasonClientField.windowFor(level.dimension().identifier());
         String season = season(window, SeasonClientClock.state(), level.getGameTime(), side, x, z);
-        String temperature = AtmosphereFacade.active(level) && AtmosphereView.healthFade() >= 1
-                ? temperature(AtmosphereView.player(), side, sample, x, z) : "";
-        if (temperature.isEmpty()) return season;
-        return season.isEmpty() ? temperature : temperature + "  " + season;
+        Reading reading = AtmosphereFacade.active(level) && AtmosphereView.healthFade() >= 1
+                ? observe(AtmosphereView.player(), side, sample, x, z) : EMPTY;
+        if (season.isEmpty()) return reading;
+        String text = reading.local().isEmpty() ? season : reading.local() + "  " + season;
+        return new Reading(text, reading.phase());
     }
 
     static String season(SeasonWindow window, SeasonClientClock.State clock, long game, int side, int x, int z) {
@@ -45,22 +51,44 @@ final class PlanetMapClimate {
     }
 
     String temperature(AtmosphereNow now, int side, AtlasSample sample, int x, int z) {
+        return observe(now, side, sample, x, z).local();
+    }
+
+    Reading observe(AtmosphereNow now, int side, AtlasSample sample, int x, int z) {
         // A coarse atlas tile may stand for many chunks. Never use a remote representative's elevation.
         if (sample == null || sample.chunkX() != (x >> 4) || sample.chunkZ() != (z >> 4)
                 || !now.ready() || now.holding() || now.jumpBlend() > 0 || now.staleFactor() < 1
                 || now.extrapolateTicks() > AtmosState.STEP_TICKS || !Double.isFinite(now.weatherTick())
-                 || !valid(now.frameA(), side) || !valid(now.frameB(), side)
-                || !CameraRain.covered(now, x + .5, z + .5)) return "";
+                || !valid(now.frameA(), side) || !valid(now.frameB(), side)
+                || !CameraRain.covered(now, x + .5, z + .5)) return EMPTY;
         int ground = sample.height();
-        if (now == last && x == lastX && z == lastZ && ground == lastY) return air;
+        if (now == last && x == lastX && z == lastZ && ground == lastY) return lastReading;
         var point = WeatherSampler.sample(now.frameA(), now.frameB(), x + .5, ground + 1., z + .5,
                 ground, now.weatherTick(), null);
-        air = Float.isFinite(point.airC) ? "Air " + Math.round(point.airC) + "\u00b0C" : "";
+        String air = Float.isFinite(point.airC) ? "Air " + Math.round(point.airC) + "\u00b0C" : "";
         last = now;
         lastX = x;
         lastY = ground;
         lastZ = z;
-        return air;
+        lastReading = new Reading(air, now.introRamp() >= 1 ? phase(point) : "");
+        return lastReading;
+    }
+
+    // Reuse the sampled column and the game's hazard thresholds. Pellets are already
+    // included in the solid rate. Retain the radar's mixed band for ordinary rain/snow.
+    static String phase(WeatherSample point) {
+        if (!(point.rainIntensity > 0 || point.snowIntensity > 0)) return "";
+        var wet = AtmosphereWeatherAdapter.natural(point, 1);
+        // A shaft can deliver hail below the ordinary rain event threshold.
+        var event = AtmosphereWeatherAdapter.classify(wet, 0, null, 0).event();
+        if (event.kind() == WeatherEventState.Kind.HAIL) return "Hail " + Math.round(event.hailDiameterMm()) + " mm";
+        if (Math.max(wet.rain(), wet.snow()) <= .01) return "";
+        if (event.kind() == WeatherEventState.Kind.FREEZING_RAIN) return "Freezing rain";
+        if (wet.snow() > wet.rain() && point.sleet >= .5 * point.snowIntensity) return "Sleet";
+        double total = (double) point.rainMmPerTick + point.snowMmPerTick;
+        if (!(total > 0)) return "";
+        double liquid = point.rainMmPerTick / total;
+        return liquid < 96 / 255.0 ? "Snow" : liquid > 160 / 255.0 ? "Rain" : "Rain and snow";
     }
 
     private static boolean valid(WeatherFrame frame, int side) {

@@ -101,8 +101,28 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
         return new Frame(data,area,received,MapFramePolicy.nativePixels(pixels));
     }
 
+    // Render thread only. Let the worker compare identity without reading the texture owner.
+    AtmosphereMapPackets.State displayedAt(MapRaster.Camera view) {
+        return shown!=null&&shown.aligned(view)?shown.data:null;
+    }
+
     boolean current(MapRaster.Camera view,AtmosphereMapPackets.State data) {
-        return shown!=null && shown.data==data && shown.aligned(view);
+        return data!=null&&displayedAt(view)==data;
+    }
+
+    // Select at paint time, including the first reply or a replacement during terrain work.
+    // The upload still checks packet identity, expiry and the exact displayed pose.
+    Reading globeReading(MapRaster.Camera view,String dimension,AtmosphereMapPackets.State displayed,long now) {
+        if(view.regional()) return null;
+        var reading=select(view,now);
+        return reading!=null&&reading.data!=displayed&&dimension.equals(reading.data.dimension())?reading:null;
+    }
+
+    boolean superseded(Frame candidate,MapRaster.Camera held,long now) {
+        if(candidate==null||candidate.data==latest()||shown==null||held==null||!shown.aligned(held)
+                ||!visible(shown.data,held,shown.received,now)) return false;
+        var next=select(candidate.camera,now);
+        return next!=null&&next.data!=candidate.data&&next.data.dimension().equals(shown.data.dimension());
     }
 
     void upload(TextureManager manager,Frame frame) {

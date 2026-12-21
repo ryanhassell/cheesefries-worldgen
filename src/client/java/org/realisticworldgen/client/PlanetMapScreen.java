@@ -334,7 +334,12 @@ public final class PlanetMapScreen extends Screen {
             try {
                 var finished=frame.join(); // isDone above, never wait for the worker
                 lastRaster=finished.elapsed();maxRaster=Math.max(maxRaster,lastRaster);
-                if(finished.size()==textureSize&&finished.source().usable(wanted,uploaded,moving)) {
+                // A newer packet may land even after painting. Keep the old aligned pair
+                // until the next rotation job, never delaying an exact pose or a slow worker.
+                boolean holdPair=rotating&&preferences.atmosphere&&now-lastUpload<2*interval
+                        &&sky.superseded(finished.atmosphere(),shownCamera,now)&&!finished.source().matches(wanted);
+                if(holdPair&&now-lastFrame<rotationPace.period()) return;
+                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,moving)) {
                     if(rendered&&now-lastUpload<(rotating?rotationPace.uploadGap():interval)) return;
                     long start=System.nanoTime();
                     uploadPixels(finished.pixels());
@@ -359,13 +364,15 @@ public final class PlanetMapScreen extends Screen {
         if(lastFrame!=0&&now-lastFrame<interval||retryAfter!=0&&now-retryAfter<0) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
-        var sample=preferences.atmosphere&&!cam.regional()?sky.select(cam,now):null;
-        boolean paintSky=sample!=null&&!sky.current(cam,sample.data());
+        // Capture GUI-owned state now. The packet may change during the terrain pass.
+        String skyDimension=preferences.atmosphere&&!cam.regional()?dimension():null;
+        var displayed=skyDimension==null?null:sky.displayedAt(cam);
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
             var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene));
             PlanetAtmosphereLayer.Frame weather=null;
-            if(paintSky&&sky.select(cam,System.nanoTime())==sample) {
+            var sample=skyDimension==null?null:sky.globeReading(cam,skyDimension,displayed,System.nanoTime());
+            if(sample!=null) {
                 try {weather=PlanetAtmosphereLayer.paint(cam,sample.data(),sample.received());}
                 catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
             }
@@ -604,15 +611,19 @@ public final class PlanetMapScreen extends Screen {
         }
         if(inside(mouseX,mouseY)) {
             var world=pick(mouseX,mouseY,cam,toGui);
-            conditions=skyAt(world);
+            String localPhase="";
             if(world!=null) {
                 String hover=String.format(Locale.ROOT,"X %d  Z %d",(int)Math.floor(world[0]),(int)Math.floor(world[1]));
                 var sample=sampleAt(world[0],world[1]);
                 if(sample!=null&&preferences.atmosphere&&minecraft.level!=null&&view.topology()!=2
                         &&view.dimension().equals(dimension())) {
-                    String local=climate.hover(minecraft.level,view.side(),sample,(int)Math.floor(world[0]),(int)Math.floor(world[1]));
+                    var reading=climate.hover(minecraft.level,view.side(),sample,(int)Math.floor(world[0]),(int)Math.floor(world[1]));
+                    String local=reading.local();
+                    localPhase=reading.phase();
                     if(!local.isEmpty()&&font.width(hover+"   "+local)<=mapSize-6) hover+="   "+local;
                 }
+                conditions=skyAt(world,localPhase);
+                if(system!=null&&!localPhase.isEmpty()) system+="   "+localPhase;
                 if(sample!=null) hover+="  "+sample.biome().replace("minecraft:","")+"  Y "+sample.height()+
                         (sample.has(AtlasSample.DEPTH_KNOWN)?"  depth "+(sample.height()-sample.floor())+" m":"");
                 else hover+="  unexplored";
@@ -770,7 +781,7 @@ public final class PlanetMapScreen extends Screen {
         }
     }
 
-    private String skyAt(double[] point) {
+    private String skyAt(double[] point,String localPhase) {
         if(visibleSky==null||point==null) return null;
         var data=visibleSky.data();
         int n=data.grid();
@@ -779,12 +790,14 @@ public final class PlanetMapScreen extends Screen {
         if(x<0||x>=n||z<0||z>=n) return null;
         int pct=(int)Math.round(Math.max(data.lowCloud(x,z),data.highCloud(x,z))*100/255.);
         int precip=data.strength(x,z);
+        if(precip<7&&!localPhase.isEmpty()) return localPhase+"   "+pct+"% cloud";
         if(precip<7) return pct<5?"Clear sky":(data.highCloud(x,z)>data.lowCloud(x,z)?"High cloud  ":"Low cloud  ")+pct+"%";
         String phase=switch(data.phase(x,z)) {
             case AtmosphereMapPackets.SNOW -> "snow";
             case AtmosphereMapPackets.RAIN -> "rain";
             default -> "mix";
         };
+        if(!localPhase.isEmpty()&&!localPhase.equalsIgnoreCase(phase)) return localPhase+"   "+pct+"% cloud";
         return (precip>193?"Heavy ":precip<78?"Light ":"Steady ")+phase+"   "+pct+"% cloud";
     }
 

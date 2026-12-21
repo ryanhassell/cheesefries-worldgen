@@ -97,6 +97,11 @@ public final class RiverFlowField {
             engine.cancel(this,key);
         }
 
+        boolean preparing(int cx,int cz) {
+            long key=pack(cx,cz);
+            return !closed&&!chunks.containsKey(key)&&loaded.contains(key);
+        }
+
         /** O(1), lock free: the prepared chunk, or null (no river yet). Re-enqueues a chunk whose job was dropped. */
         RiverFlowChunk get(int cx,int cz) {
             long key=pack(cx,cz);
@@ -331,6 +336,13 @@ public final class RiverFlowField {
         var model=generator.model();
         if(model.config.topology()==PlanetConfig.Topology.CUBE)return null;
         return FIELDS.computeIfAbsent(level,l->new Field(ENGINE,RiverCurrents.of(model),identityOf(model.fingerprint())));
+    }
+
+    /** A loaded chunk awaiting flow data. A prepared empty chunk is a known answer.
+     *  This query never creates a field, requests a chunk or submits work. */
+    public static boolean preparing(ServerLevel level,int chunkX,int chunkZ) {
+        Field field=FIELDS.get(level);
+        return field!=null&&field.preparing(chunkX,chunkZ);
     }
 
     /** The prepared flow chunk (chunk coordinates), or null while it is not prepared or holds no river. O(1). */

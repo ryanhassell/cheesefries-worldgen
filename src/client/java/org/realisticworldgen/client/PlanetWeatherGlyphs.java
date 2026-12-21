@@ -46,6 +46,25 @@ final class PlanetWeatherGlyphs {
         return s != null && (s.vortex() || s.kind() == 2); // Supercell
     }
 
+    // Decoded positions can be a whole period away from their canonical coordinates.
+    // Flat maps use the copy nearest the camera. On the globe an extra Z period
+    // puts a mark at its antipode, so fold each point before projecting it.
+    static double[] project(MapRaster.Camera cam, int size, double x, double z, double height) {
+        if (cam.surface().latitudeLongitude()) {
+            if (cam.surface().wrapsX() && cam.surface().wrapsZ()) {
+                double cx = cam.regional() ? cam.centerX() : 0;
+                double cz = cam.regional() ? cam.centerZ() : 0;
+                x = cx + WrappedMap.offset(cam, x - cx);
+                z = cz + WrappedMap.offset(cam, z - cz);
+            } else {
+                // The simulation keeps a halo of approaching or departing systems.
+                double half = cam.side() * .5;
+                if (x < -half || x >= half || z < -half || z >= half) return null;
+            }
+        }
+        return MapRaster.screen(size, cam, x, z, height);
+    }
+
     // Follow translation, never peak winds or the offset of a player callout. A flat
     // map already uses X/Z as screen axes, including on either side of the wrap.
     static double heading(MapRaster.Camera cam, int size, double x, double z, double[] pos,
@@ -55,7 +74,8 @@ final class PlanetWeatherGlyphs {
         if (!(speed >= .5) || !Double.isFinite(speed)) return Double.NaN;
         if (cam.regional()) return Math.atan2(vz, vx);
         double step = Math.max(1, cam.span() * .001) / speed;
-        var next = MapRaster.screen(size, cam, x + vx * step, z + vz * step, cam.sea());
+        var next = project(cam, size, x + vx * step, z + vz * step, cam.sea());
+        if (next == null) return Double.NaN;
         double dx = next[0] - pos[0], dy = next[1] - pos[1];
         return next[3] > 0 && dx * dx + dy * dy >= 1e-8 ? Math.atan2(dy, dx) : Double.NaN;
     }

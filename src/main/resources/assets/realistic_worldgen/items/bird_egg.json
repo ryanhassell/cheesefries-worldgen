@@ -126,6 +126,19 @@
         }
       },
       {
+        "when": "canary",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 13098965
+            }
+          ]
+        }
+      },
+      {
         "when": "canyon_wren",
         "model": {
           "type": "minecraft:model",

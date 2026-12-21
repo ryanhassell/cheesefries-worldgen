@@ -7,6 +7,8 @@ import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
 import org.realisticworldgen.client.clouds.SkyTileGrid;
+import org.realisticworldgen.planet.atmosphere.AtmosCells;
+import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -233,6 +235,8 @@ public final class CloudWorker<R> implements AutoCloseable {
     private static final class Schedule {
         long lastBuilt = NEVER;
         boolean delivered;
+        // A first sample can be narrower than a single storm voxel.
+        double firstRadius;
         /** The tick the tile's map target was last captured (map-driven). */
         long lastMapped = NEVER;
         // A capture remains in flight through the last band and until its MAP result is drained.
@@ -415,7 +419,7 @@ public final class CloudWorker<R> implements AutoCloseable {
                                 busy, candidates, mapCandidates, visible);
                         continue;
                     }
-                    consider(Kind.TILE, key, e.key(), null, e.distance(), tileInterval(e.distance(), live), tick, gen, busy,
+                    consider(Kind.TILE, key, e.key(), null, e.distance(), live, tick, gen, busy,
                             candidates, visible);
                 }
             }
@@ -431,7 +435,7 @@ public final class CloudWorker<R> implements AutoCloseable {
                 if (CloudDistanceFade.cellBeyond(d, Math.max(cell.r(), cell.anvilRadius()))) {
                     continue;
                 }
-                consider(Kind.STORM, stormKey(cell.id()), null, cell, d, stormInterval(d, live), tick, gen, busy,
+                consider(Kind.STORM, stormKey(cell.id()), null, cell, d, live, tick, gen, busy,
                         candidates, visible);
             }
         }
@@ -796,7 +800,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         return n * n;
     }
 
-    private void consider(Kind kind, long key, SkyTileGrid.TileKey tile, CloudCell cell, double distance, long interval,
+    private void consider(Kind kind, long key, SkyTileGrid.TileKey tile, CloudCell cell, double distance, boolean live,
                           long tick, long gen, Set<Long> busy, List<Candidate> candidates, List<Long> visible) {
         visible.add(key);
         Schedule s = schedule.computeIfAbsent(key, k -> new Schedule());
@@ -805,6 +809,14 @@ public final class CloudWorker<R> implements AutoCloseable {
             return;
         }
         boolean fresh = s.lastBuilt == NEVER;
+        long interval = kind == Kind.STORM ? stormInterval(distance, live) : tileInterval(distance, live);
+        // WeatherSampler grows newborns from zero across a frame pair. A tiny first
+        // mesh (even an empty one) would hold for 80 ticks, then reveal most of a
+        // storm at once. Allow one earlier build at the standard near cadence.
+        if (live && !fresh && kind == Kind.STORM && distance <= STORM_NEAR_RANGE
+                && s.firstRadius > 0 && cell.r() >= 2 * s.firstRadius) {
+            interval = STORM_NEAR_INTERVAL;
+        }
         if (fresh || tick < s.lastBuilt || tick - s.lastBuilt >= interval) {
             candidates.add(candidate(new Job(kind, key, tile, cell, distance, fresh, tick, gen, null), s.lastBuilt,
                     interval));
@@ -907,6 +919,12 @@ public final class CloudWorker<R> implements AutoCloseable {
             }
             if (!s.invalidated) {
                 s.lastBuilt = done.job().plannedTick();
+                CloudCell cell = done.job().cell();
+                s.firstRadius = !s.delivered && !done.failed() && cell != null
+                        && cell.kind() >= CloudCell.KIND_SHOWER && cell.kind() <= CloudCell.KIND_COMMANDED
+                        && (cell.stage() == CloudGeometry.STAGE_TOWERING || cell.stage() == CloudGeometry.STAGE_MATURE)
+                        && cell.r() > 0 && cell.r() < AtmosCells.R_BIRTH / 2
+                        ? cell.r() : 0;
             }
             if (done.failed()) {
                 continue;
@@ -1085,7 +1103,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         return stormInterval(distance, false);
     }
 
-    /** {@link #stormInterval(double)} for a source that may be live: near storms every {@link CloudSmoothing#LIVE_NEAR_INTERVAL}. */
+    /** {@link #stormInterval(double)} for a source that may be live: near storms normally use {@link CloudSmoothing#LIVE_NEAR_INTERVAL}. */
     public static long stormInterval(double distance, boolean live) {
         return distance > STORM_NEAR_RANGE ? STORM_FAR_INTERVAL : live ? CloudSmoothing.LIVE_NEAR_INTERVAL : STORM_NEAR_INTERVAL;
     }

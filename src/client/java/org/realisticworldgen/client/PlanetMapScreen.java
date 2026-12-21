@@ -735,13 +735,9 @@ public final class PlanetMapScreen extends Screen {
             double vx=storm!=null?storm.vx():pressure.vx(),vz=storm!=null?storm.vz():pressure.vz();
             double wx=PlanetMapCloudOverlayPolicy.drift(storm!=null?storm.x():pressure.x(),vx,data.ageTicks(),since);
             double wz=PlanetMapCloudOverlayPolicy.drift(storm!=null?storm.z():pressure.z(),vz,data.ageTicks(),since);
-            if(cam.regional()) {
-                wx=cam.centerX()+WrappedMap.offset(cam,wx-cam.centerX());
-                wz=cam.centerZ()+WrappedMap.offset(cam,wz-cam.centerZ());
-            }
             if(storm!=null&&storm.vortex()) footprint(g,cam,wx,wz,storm);
-            var pos=MapRaster.screen(textureSize,cam,wx,wz,cam.sea());
-            if(pos[3]<=0) continue;
+            var pos=PlanetWeatherGlyphs.project(cam,textureSize,wx,wz,cam.sea());
+            if(pos==null||pos[3]<=0) continue;
             int x=mapX+(int)Math.round(pos[0]*toGui),y=mapY+(int)Math.round(pos[1]*toGui);
             boolean selected=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
             // Even under the player's own marker, a direct hover can identify the hazard.
@@ -785,10 +781,10 @@ public final class PlanetMapScreen extends Screen {
             double angle=i*(Math.PI*2/steps);
             double dx=s.radius()*Math.cos(angle),dz=s.radius()*Math.sin(angle);
             double x=wx+dx,z=wz+dz;
-            if(cam.surface().wrapsX()?Math.abs(dx)>half:x < -half||x>=half) continue;
-            if(cam.surface().wrapsZ()?Math.abs(dz)>half:z < -half||z>=half) continue;
-            var p=WrappedMap.screen(mapSize,cam,x,z);
-            if(p[3]<=0) continue;
+            if(cam.surface().wrapsX()&&Math.abs(dx)>half) continue;
+            if(cam.surface().wrapsZ()&&Math.abs(dz)>half) continue;
+            var p=PlanetWeatherGlyphs.project(cam,mapSize,x,z,cam.sea()+8);
+            if(p==null||p[3]<=0) continue;
             int u=mapX+(int)Math.round(p[0]),v=mapY+(int)Math.round(p[1]);
             g.fill(u-1,v-1,u+2,v+2,0x9010182c);
             g.fill(u,v,u+1,v+1,color);

@@ -34,6 +34,7 @@ final class FynbosDecoration {
             // A BASE alone is a seedling. Wait until the next plant, ground cover or end of
             // the stand to distinguish it from the start of a two- or three-block protea.
             private int px,pz,base,height;
+            private BlockPos shelter;
             @Override public void at(int x,int y,int z,Part part) {
                 if(part==Part.PROTEA_BASE) {
                     finish();
@@ -75,6 +76,8 @@ final class FynbosDecoration {
                 };
                 if(!state.canSurvive(level,pos.set(x,top+1,z))) return;
                 if(!level.setBlock(pos.set(x,top+1,z),state,2)) return;
+                if(shelter==null&&part==Part.ERICA&&age>0&&x>minX&&x<minX+15&&z>minZ&&z<minZ+15)
+                    shelter=new BlockPos(x,top+1,z);
                 switch(part) {
                     case RESTIO->count[0]++;case ERICA->count[1]++;case ROOTSTOCK->count[3]++;default->count[4]++;
                 }
@@ -82,6 +85,8 @@ final class FynbosDecoration {
         };
         FynbosStands.of(model).chunk(minX,minZ,sink);
         sink.finish();
+        // Choose only after the last plant is in place. A scrape must never displace ground cover.
+        if(sink.shelter!=null) CanaryScrape.place(level,sink.shelter,model.seed);
         return new Laid(count[0],count[1],count[2],count[3],count[4]);
     }
     private static net.minecraft.world.level.block.state.BlockState protea(ProteaBlock.Part part) {

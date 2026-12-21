@@ -17,6 +17,7 @@ import net.minecraft.world.entity.animal.fish.AbstractSchoolingFish;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.RiverFlow;
+import org.realisticworldgen.fabric.RiverFlowField;
 import org.realisticworldgen.fabric.RiverLee;
 import org.realisticworldgen.fabric.SalmonRun;
 import org.realisticworldgen.fabric.SalmonRunHotspots;
@@ -61,6 +62,7 @@ public final class SalmonRunGoal extends Goal {
     /** How often the expensive question -- is this river a run river -- may be asked again, in ticks. Five seconds:
      *  a fish does not leave a river between one and the next. */
     public static final int RECHECK=100;
+    private static final int FLOW_RETRY=5;
     /** How far ahead the fish looks for the water it is trying to get to. Small: a fish steers by the current in front
      *  of its nose, not by a map. */
     public static final int LOOK=9;
@@ -167,9 +169,13 @@ public final class SalmonRunGoal extends Goal {
         // 3. Only now, and only every few seconds, the model question -- which answers false at once in any world
         //    this mod did not generate, and is what keeps a vanilla salmon vanilla everywhere else (R335).
         if(fish.tickCount>=recheck) {
-            recheck=(long)fish.tickCount+RECHECK;
             var at=fish.blockPosition();
+            // A reloaded adult on a bend can arrive before its flow sample. Read readiness
+            // first so a worker publishing during the route check cannot hide a transient miss.
+            boolean pending=level instanceof ServerLevel server
+                    &&RiverFlowField.preparing(server,at.getX()>>4,at.getZ()>>4);
             onRun=SalmonRun.inRunChannel(level,at);
+            recheck=(long)fish.tickCount+(!onRun&&pending?FLOW_RETRY:RECHECK);
         }
         return onRun;
     }
@@ -307,7 +313,9 @@ public final class SalmonRunGoal extends Goal {
         if(!level.hasChunkAt(at)) return null;
         var cursor=at.mutable();
         for(int depth=1;depth<=Redds.DEEPEST;depth++) {
-            if(!level.getBlockState(cursor).is(Blocks.WATER)) return null;
+            var state=level.getBlockState(cursor);
+            // Seagrass is swimmable water over the bed. A waterlogged building block is not.
+            if(!state.is(Blocks.WATER)&&!state.is(Blocks.SEAGRASS)&&!state.is(Blocks.TALL_SEAGRASS)) return null;
             cursor.move(net.minecraft.core.Direction.DOWN);
             if(Redds.spawningGravel(level.getBlockState(cursor))) return cursor.immutable();
         }

@@ -21,7 +21,11 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pools.LegacySinglePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.material.Fluids;
 import org.realisticworldgen.planet.*;
 import java.util.List;
@@ -42,7 +46,25 @@ final class SubBiomeDecoration {
     /** A desert village's adapted start includes a rectangular halo and the empty space
      *  between its pieces. Keep all actual house, foundation and path columns protected. */
     record VillageMargin(List<BoundingBox> pieces,List<BoundingBox> others) {
-        boolean open(BoundingBox column) {
+        // The vanilla streets leave large air margins around sandstone and terracotta.
+        // Only their exposed grass may take the flat's skin. Keep unknown templates fully protected.
+        static boolean street(StructurePoolElement element) {
+            if(!(element instanceof LegacySinglePoolElement single)
+                    ||single.getProjection()!=StructureTemplatePool.Projection.TERRAIN_MATCHING) return false;
+            var id=single.getTemplateLocation();
+            if(id==null||!id.getNamespace().equals("minecraft")) return false;
+            return switch(id.getPath()) {
+                case "village/desert/streets/straight_01","village/desert/streets/straight_02",
+                     "village/desert/streets/corner_01","village/desert/streets/corner_02",
+                     "village/desert/streets/crossroad_01","village/desert/streets/crossroad_02",
+                     "village/desert/streets/crossroad_03","village/desert/streets/turn_01",
+                     "village/desert/streets/square_01","village/desert/streets/square_02" -> true;
+                default -> false;
+            };
+        }
+
+        boolean open(BoundingBox column,BlockState surface) {
+            if(!surface.is(Blocks.GRASS_BLOCK)) return false;
             int x=column.minX(),z=column.minZ();
             for(var piece:pieces) if(piece.intersects(x,z,x,z)) return false;
             for(var other:others) if(other.intersects(column)) return false;
@@ -59,7 +81,10 @@ final class SubBiomeDecoration {
         var others=new java.util.ArrayList<BoundingBox>();
         for(var start:starts) {
             if(start.getStructure()==desert.get().value()) {
-                for(var piece:start.getPieces()) pieces.add(piece.getBoundingBox());
+                for(var piece:start.getPieces()) {
+                    if(piece instanceof PoolElementStructurePiece pool&&VillageMargin.street(pool.getElement())) continue;
+                    pieces.add(piece.getBoundingBox());
+                }
             } else others.add(start.getBoundingBox());
         }
         return new VillageMargin(pieces,others);
@@ -94,7 +119,7 @@ final class SubBiomeDecoration {
             if(!protectedBoxes.isEmpty()) {
                 var column=new BoundingBox(bx,y-3,bz,bx,y+5,bz);
                 if(protectedBoxes.stream().anyMatch(box->box.intersects(column))) {
-                    if(village!=null&&village.open(column)&&chunk.getBlockState(base).is(Blocks.GRASS_BLOCK)
+                    if(village!=null&&village.open(column,chunk.getBlockState(base))
                             &&chunk.getBlockState(base.above()).isAir()
                             &&(SubBiomes.sabkha(model,s,bx,bz)||GroundCover.sabkhaFringe(s)&&chunk.getBiome(bx,y,bz).is(SABKHA))) {
                         // Only the exposed skin. Never excavate a crack, raise a dune, or touch a foundation.

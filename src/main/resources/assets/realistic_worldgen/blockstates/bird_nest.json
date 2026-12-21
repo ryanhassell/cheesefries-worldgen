@@ -121,7 +121,7 @@
     {
       "when": {
         "eggs": "1",
-        "species": "canyon_wren|snow_bunting",
+        "species": "canyon_wren|snow_bunting|canary",
         "hatch": "0|1|2"
       },
       "apply": {
@@ -178,7 +178,7 @@
     {
       "when": {
         "eggs": "2",
-        "species": "canyon_wren|snow_bunting",
+        "species": "canyon_wren|snow_bunting|canary",
         "hatch": "0|1|2"
       },
       "apply": {
@@ -235,7 +235,7 @@
     {
       "when": {
         "eggs": "3",
-        "species": "canyon_wren|snow_bunting",
+        "species": "canyon_wren|snow_bunting|canary",
         "hatch": "0|1|2"
       },
       "apply": {
@@ -292,7 +292,7 @@
     {
       "when": {
         "eggs": "4",
-        "species": "canyon_wren|snow_bunting",
+        "species": "canyon_wren|snow_bunting|canary",
         "hatch": "0|1|2"
       },
       "apply": {

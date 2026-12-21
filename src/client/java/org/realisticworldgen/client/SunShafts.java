@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -59,7 +60,10 @@ final class SunShafts implements AirEffect {
     @Override public double cap() {return 64;}
 
     @Override public double want(Air.State s) {
-        // Nothing to draw with no sun over the horizon, under a downpour, or under water.
+        // SUN_HAZE is an ordinary particle. Minimal discards it at every distance.
+        if(s.particles==ParticleStatus.MINIMAL) {
+            beams=List.of();holes.clear();gate=0;lastLevel=null;return 0;
+        }
         if(!s.sunUp||s.sunY<LOW_SUN||s.rain>.85F||s.underwater) {beams=List.of();holes.clear();return 0;}
         sweep(s);
         if(beams.isEmpty()) return 0;

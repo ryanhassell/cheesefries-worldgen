@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -337,6 +338,7 @@ public final class Air {
         /** Where the year stands, 0 to 1 from the turn of spring. See {@link AirWind#season}. */
         public float season;
         public ParticleStatus particles;
+        boolean cloudsOff;
         public RandomSource random;
         public final BlockPos.MutableBlockPos scratch=new BlockPos.MutableBlockPos();
         public int budget;
@@ -366,10 +368,21 @@ public final class Air {
             lastTick=time;
         }
 
+        boolean skipCloudParticles() {return cloudsOff||particles==ParticleStatus.MINIMAL;}
+
+        void skyOptions(ParticleStatus status,CloudStatus clouds) {
+            boolean hidden=skipCloudParticles();
+            particles=status;
+            cloudsOff=clouds==CloudStatus.OFF;
+            // A disabled survey no longer visits current() to drop the previous camera mask.
+            if(!hidden&&skipCloudParticles()) ShadowMaskSource.forget();
+        }
+
         void read(ClientLevel level,LocalPlayer player,ParticleStatus status) {
             time=level.getGameTime();
             beginLevel(this.level,level);
-            this.level=level;this.player=player;this.particles=status;
+            this.level=level;this.player=player;
+            skyOptions(status,Minecraft.getInstance().options.getCloudStatus());
             random=level.getRandom();
             x=player.getX();y=player.getEyeY();z=player.getZ();
             dayTime=level.getDefaultClockTime();timeOfDay=(int)Math.floorMod(dayTime,24000L);

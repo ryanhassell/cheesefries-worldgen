@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -35,15 +36,22 @@ record ProspectingMap(int level) implements LootItemFunction {
         if(point==null||world==null||world.dimension()!=Level.OVERWORLD||!stack.is(Items.FILLED_MAP)
                 ||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return ItemStack.EMPTY;
         var origin=BlockPos.containing(point);
-        int x=origin.getX(),z=origin.getZ(),r=MineralSurvey.RADIUS;
-        var bodies=Deposits.of(generator.model()).near(x-r,z-r,x+r,z+r);
+        int x=origin.getX(),z=origin.getZ();
+        var deposits=Deposits.of(generator.model());
         var chunks=MineralSurvey.loaded(world);
-        var find=MineralSurvey.locate(origin,MineralSurvey.District.values()[level-2],bodies,chunks);
-        // Vanilla skips a trade producing an empty stack. No ID, placeholder or forced chunk on a miss.
-        if(find==null) return ItemStack.EMPTY;
-        var pos=find.surface();
-        MapItem.applyNewSavedData(world,stack,pos.getX(),pos.getZ(),(byte)1,true,true);
-        var data=MapItem.getSavedData(stack,world);
+        var find=MineralSurvey.survey(origin,MineralSurvey.District.values()[level-2],
+                r->deposits.near(x-r,z-r,x+r,z+r),chunks);
+        return issue(stack,find,chunks,pos->{
+            MapItem.applyNewSavedData(world,stack,pos.getX(),pos.getZ(),(byte)1,true,true);
+            return MapItem.getSavedData(stack,world);
+        });
+    }
+
+    // Vanilla skips an empty result. A failed district never allocates a saved map.
+    static ItemStack issue(ItemStack stack,MineralSurvey.Find find,MineralSurvey.Loaded chunks,
+                           Function<BlockPos,MapItemSavedData> create) {
+        if(find==null||stack.has(DataComponents.MAP_ID)) return ItemStack.EMPTY;
+        var data=create.apply(find.surface());
         if(data==null) return ItemStack.EMPTY;
         chart(stack,data,find,chunks);
         return stack;

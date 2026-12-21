@@ -141,11 +141,12 @@ public final class WeatherLoggedCoverService {
         var active=ACTIVE.get(level);if(active==null||active.isEmpty())return;
         var clock=WeatherClockService.observe(level);
         int chunks=Math.min(MAX_CHUNKS_PER_TICK,active.size());
-        for(int n=0;n<chunks;n++)tickChunk(level,generator,clock,active);
+        var frame=RainPuddleService.rainFrame(level,clock);
+        for(int n=0;n<chunks;n++)tickChunk(level,generator,clock,frame,active);
     }
 
     private static void tickChunk(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                  LinkedHashSet<Long> active) {
+                                  RainPuddleService.RainFrame frame,LinkedHashSet<Long> active) {
         long key=active.iterator().next();active.remove(key);
         int cx=ChunkPos.getX(key),cz=ChunkPos.getZ(key);LevelChunk chunk=level.getChunkSource().getChunkNow(cx,cz);
         if(chunk==null){untrack(level,key);return;}
@@ -155,7 +156,7 @@ public final class WeatherLoggedCoverService {
         int checked=Math.min(MAX_ENTRIES_PER_CHUNK_PASS,entries.size());
         var batch=WeatherLoggedCoverAccess.maintenanceBatch(level,chunk);
         var reloads=RELOADED.get(level);boolean reloaded=reloads!=null&&reloads.contains(key);
-        for(int n=0;n<checked;n++)maintain(level,generator,clock,
+        for(int n=0;n<checked;n++)maintain(level,generator,clock,frame,
                 entries.get((start+n)%entries.size()),reloaded,batch);
         batch.commit();
         CURSORS.get(level).put(key,(start+checked)%Math.max(1,entries.size()));
@@ -164,7 +165,7 @@ public final class WeatherLoggedCoverService {
     }
 
     private static void maintain(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                 Entry persisted,boolean reloaded,
+                                 RainPuddleService.RainFrame frame,Entry persisted,boolean reloaded,
                                  WeatherLoggedCoverAccess.MaintenanceBatch batch) {
         BlockPos pos=BlockPos.of(persisted.position());Entry entry=batch.get(pos);
         if(entry==null) {
@@ -186,7 +187,7 @@ public final class WeatherLoggedCoverService {
         }
         // The router is the only gate: a level whose precipitation ledger is not answering has no weather to read.
         if(!RegionalWeatherService.ledgerLevel(level,clock))return;
-        var sample=RegionalWeatherService.at(level,generator.model(),clock,null,pos.getX()+.5,pos.getZ()+.5);
+        var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
         double temperature=SurfaceMicroclimate.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,
                 clock.processedWeatherTick(),clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius();
         boolean exposed=level.canSeeSky(pos.above());
@@ -196,7 +197,7 @@ public final class WeatherLoggedCoverService {
                 long growth=IceSheetPolicy.growthTicks(sample.event().intensity());
                 batch.put(pos,entry.withKind(Kind.ICE,1)
                         .withTiming(new Timing(Math.addExact(now,growth),-1,now)));
-            } else if(exposed&&RainPuddleService.liveRain(sample,AtmosphereService.snapshot(level))) {
+            } else if(exposed&&frame.raining(sample)) {
                 int cell=generator.model().grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
                 long dry=RainPuddlePolicy.dryTicks(RainPuddleService.temperature(generator,cell,clock.processedWeatherTick()),
                         Math.hypot(sample.windXMps(),sample.windZMps()),RainPuddleService.wetness(level,cell));

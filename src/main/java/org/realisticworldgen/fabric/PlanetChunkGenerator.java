@@ -2124,7 +2124,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         });
     }
     /** THE ORE (docs/PLAN-ore.md). Every deposit reaching the chunk ({@link Deposits}), laid by {@link DepositBlocks} after the
-     *  carvers: it replaces only host rock, in columns whose province is the deposit's host, never the top block of a column, and
+     *  carvers. The last pass may raise quartzite at exposed vein tips, clear of structure chunks. It
      *  reads only this chunk's own blocks and the planet model, so the world is the same whichever chunk was made first. This
      *  replaces every vanilla ore feature, which the biome files no longer list. */
     private void buildDeposits(ChunkAccess chunk,Runtime r) {
@@ -2132,6 +2132,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         var pos=new BlockPos.MutableBlockPos();
         DepositBlocks.lay(r.model,Deposits.of(r.model),minX,minZ,Deposits.FLOOR,
                 (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),new DepositBlocks.Store() {
+            @Override public boolean openForRib(int x,int y,int z) {
+                return chunk.getAllReferences().isEmpty()&&chunk.getAllStarts().isEmpty()
+                        &&chunk.isInsideBuildHeight(y+3)
+                        &&Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x-minX,z-minZ)==y;
+            }
             @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
             @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
             @Override public void brushable(int x,int y,int z,long seed,net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> table) {

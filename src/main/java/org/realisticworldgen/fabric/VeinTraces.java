@@ -51,9 +51,10 @@ final class VeinTraces {
         return 0;
     }
 
-    void finish(int minX,int minZ,int floor,int[] tops,Geology.Province[] province,
+    QuartzRibs finish(int minX,int minZ,int floor,int[] tops,Geology.Province[] province,
                 BitSet claimed,DepositBlocks.Store store) {
-        if(sources==null) return;
+        if(sources==null) return null;
+        QuartzRibs ribs=null;
         var taken=claimed==null?new BitSet():claimed;
         int[] path=new int[MAX_STEPS];
         for(int i=0;i<sources.length;i++) {
@@ -80,6 +81,14 @@ final class VeinTraces {
                 store.set(minX+(j&15),y,minZ+(j>>4),vein);
                 taken.set((y-floor)*256+j);
             }
+            if(length>0) {
+                int end=path[length-1]&255;
+                if(store.openForRib(minX+(end&15),tops[end],minZ+(end>>4))) {
+                    if(ribs==null) ribs=new QuartzRibs(minX,minZ,tops,province);
+                    ribs.remember(end,body,i,src.y(),src.ore(),vein);
+                }
+            }
         }
+        return ribs;
     }
 }

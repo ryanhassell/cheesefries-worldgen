@@ -101,7 +101,8 @@ final class SeasonRemeshClient implements SeasonRemesh.Env {
         if (c == null || l == null) return false;
         int i = l.getSectionIndexFromSectionY(sy);
         if (i < 0 || i >= c.getSections().length) return false;
-        return c.getSection(i).maybeHas(SeasonRemeshClient::seasonal);
+        var section = c.getSection(i);
+        return !section.hasOnlyAir() && section.maybeHas(SeasonRemeshClient::seasonal);
     }
 
     @Override public boolean mayHaveGround(int cx, int sy, int cz) {
@@ -110,7 +111,8 @@ final class SeasonRemeshClient implements SeasonRemesh.Env {
         if (c == null || l == null) return false;
         int i = l.getSectionIndexFromSectionY(sy);
         if (i < 0 || i >= c.getSections().length) return false;
-        return c.getSection(i).maybeHas(st -> ground().contains(st.getBlock()));
+        var section = c.getSection(i);
+        return !section.hasOnlyAir() && section.maybeHas(st -> ground().contains(st.getBlock()));
     }
 
     @Override public void markDirty(int cx, int sy, int cz) {

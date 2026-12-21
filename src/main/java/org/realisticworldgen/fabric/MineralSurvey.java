@@ -1,6 +1,8 @@
 package org.realisticworldgen.fabric;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -65,53 +67,107 @@ final class MineralSurvey {
         return local>=8&&local<=248;
     }
 
+    // A second square covers a 160-block survey centred 240 blocks away, in any direction.
+    // Only ask for the wider body list after a confirmed miss. Each pass has its own hard caps.
+    static final int EXTENDED=400;
+
+    static Find survey(BlockPos origin,District district,IntFunction<List<Deposit>> bodies,Loaded chunks) {
+        var local=locate(origin,district,bodies.apply(RADIUS),chunks);
+        if(local!=null) return local;
+        return new Pass(origin,district,chunks,true).search(bodies.apply(EXTENDED));
+    }
+
     static Find locate(BlockPos origin,District district,List<Deposit> bodies,Loaded chunks) {
-        int x0=origin.getX()-RADIUS,z0=origin.getZ()-RADIUS;
-        int x1=origin.getX()+RADIUS,z1=origin.getZ()+RADIUS;
-        int attempts=0,reads=0;
-        for(var body:bodies) {
-            boolean primary=District.forOre(body.type.ore)==district;
-            boolean secondary=District.forOre(body.type.second)==district;
-            if(!primary&&!secondary) continue;
-            int left=Math.max(x0,body.minX),right=Math.min(x1,body.maxX);
-            int near=Math.max(z0,body.minZ),far=Math.min(z1,body.maxZ);
-            if(left>right||near>far) continue;
-            // Start at the body, then work out in chunk rings. A clipped or eroded centre needn't spoil a vein.
-            int mx=Math.clamp((int)Math.floor(body.x),left,right)>>4;
-            int mz=Math.clamp((int)Math.floor(body.z),near,far)>>4;
-            int rings=Math.max(Math.max(mx-(left>>4),(right>>4)-mx),Math.max(mz-(near>>4),(far>>4)-mz));
-            for(int r=0;r<=rings;r++) for(int cz=mz-r;cz<=mz+r;cz++) for(int cx=mx-r;cx<=mx+r;cx++) {
-                if(Math.max(Math.abs(cx-mx),Math.abs(cz-mz))!=r||cx<(left>>4)||cx>(right>>4)
-                        ||cz<(near>>4)||cz>(far>>4)) continue;
-                if(++attempts>MAX_CHUNKS) return null;
-                var ground=chunks.chunk(cx,cz);
-                if(ground==null) continue;
-                // Spread the first probes across the chunk instead of spending the budget on its first edge.
-                for(int i=0;i<256;i++) {
-                    int col=(136+73*i)&255,x=(cx<<4)+(col&15),z=(cz<<4)+(col>>4);
-                    if(x<left||x>right||z<near||z>far||!onPaper(x)||!onPaper(z)||!ground.inside(x,z)) continue;
-                    int top=ground.height(x,z),lo=Math.max(top-DEPTH,body.minY),hi=Math.min(top,body.maxY);
-                    if(lo>hi) continue;
-                    if((reads+=3)>MAX_READS) return null;
-                    var cover=ground.state(x,top,z);
-                    if(!cover.isSolidRender()||cover.is(BlockTags.LOGS)||cover.is(BlockTags.LEAVES)
-                            ||cover.is(Blocks.MAGMA_BLOCK)||cover.is(Blocks.BEDROCK)||!cover.getFluidState().isEmpty()
-                            ||!ground.state(x,top+1,z).is(Blocks.AIR)||!ground.state(x,top+2,z).is(Blocks.AIR)) continue;
-                    for(int y=top;y>=lo;y--) {
-                        if(++reads>MAX_READS) return null;
-                        var state=ground.state(x,y,z);
-                        if(!state.getFluidState().isEmpty()||state.is(Blocks.BEDROCK)||state.is(Blocks.VOID_AIR)) break;
-                        if(y>hi) continue;
-                        var ore=ground.ore(state);
-                        if(ore==null||District.forOre(ore)!=district) continue;
-                        var part=body.part(x,y,z);
-                        if((primary&&part==Deposits.Part.ORE&&ore==body.type.ore)
-                                ||(secondary&&part==Deposits.Part.SECOND&&ore==body.type.second))
-                            return new Find(ore,new BlockPos(x,top,z),top-y);
+        return new Pass(origin,district,chunks,false).search(bodies);
+    }
+
+    private record Area(Deposit body,int left,int right,int near,int far,int mx,int mz,int rings) {}
+    private record Probe(Area area,Ground ground,int cx,int cz) {}
+
+    private static final class Pass {
+        final int x0,z0,radius;
+        final District district;
+        final Loaded chunks;
+        final boolean outer;
+        int reads;
+
+        Pass(BlockPos origin,District district,Loaded chunks,boolean outer) {
+            x0=origin.getX();z0=origin.getZ();
+            this.district=district;this.chunks=chunks;this.outer=outer;
+            radius=outer?EXTENDED:RADIUS;
+        }
+
+        private boolean local(int x,int z) {
+            return Math.abs(x-x0)<=RADIUS&&Math.abs(z-z0)<=RADIUS;
+        }
+
+        Find search(List<Deposit> bodies) {
+            var areas=new ArrayList<Area>();
+            int last=0;
+            for(var body:bodies) {
+                if(District.forOre(body.type.ore)!=district&&District.forOre(body.type.second)!=district) continue;
+                int left=Math.max(x0-radius,body.minX),right=Math.min(x0+radius,body.maxX);
+                int near=Math.max(z0-radius,body.minZ),far=Math.min(z0+radius,body.maxZ);
+                if(left>right||near>far||outer&&local(left,near)&&local(right,far)) continue;
+                int mx=Math.clamp((int)Math.floor(body.x),left,right)>>4;
+                int mz=Math.clamp((int)Math.floor(body.z),near,far)>>4;
+                int rings=Math.max(Math.max(mx-(left>>4),(right>>4)-mx),Math.max(mz-(near>>4),(far>>4)-mz));
+                areas.add(new Area(body,left,right,near,far,mx,mz,rings));
+                last=Math.max(last,rings);
+            }
+            // Share the budget among body centres, then their neighbours. Four columns per
+            // loaded chunk fit even in the worst case (96 * 4 * 68 reads). Only then go deeper.
+            var probes=new ArrayList<Probe>();
+            int attempts=0;
+            rings: for(int r=0;r<=last;r++) for(var a:areas) {
+                if(r>a.rings) continue;
+                for(int cz=Math.max(a.mz-r,a.near>>4);cz<=Math.min(a.mz+r,a.far>>4);cz++)
+                    for(int cx=Math.max(a.mx-r,a.left>>4);cx<=Math.min(a.mx+r,a.right>>4);cx++) {
+                        if(Math.max(Math.abs(cx-a.mx),Math.abs(cz-a.mz))!=r) continue;
+                        if(outer&&local(cx<<4,cz<<4)&&local((cx<<4)+15,(cz<<4)+15)) continue;
+                        if(++attempts>MAX_CHUNKS) break rings;
+                        var ground=chunks.chunk(cx,cz);
+                        if(ground==null) continue;
+                        var probe=new Probe(a,ground,cx,cz);
+                        var found=check(probe,0,4);
+                        if(found!=null) return found;
+                        probes.add(probe);
                     }
+            }
+            for(int start=4;start<256;start*=4) for(var probe:probes) {
+                var found=check(probe,start,start*4);
+                if(found!=null||reads>=MAX_READS) return found;
+            }
+            return null;
+        }
+
+        private Find check(Probe p,int first,int end) {
+            var a=p.area;var body=a.body;var ground=p.ground;
+            for(int i=first;i<end;i++) {
+                int col=(136+73*i)&255,x=(p.cx<<4)+(col&15),z=(p.cz<<4)+(col>>4);
+                if(x<a.left||x>a.right||z<a.near||z>a.far||outer&&local(x,z)
+                        ||!onPaper(x)||!onPaper(z)||!ground.inside(x,z)) continue;
+                int top=ground.height(x,z),lo=Math.max(top-DEPTH,body.minY),hi=Math.min(top,body.maxY);
+                if(lo>hi) continue;
+                if((reads+=3)>MAX_READS) return null;
+                var cover=ground.state(x,top,z);
+                if(!cover.isSolidRender()||cover.is(BlockTags.LOGS)||cover.is(BlockTags.LEAVES)
+                        ||cover.is(Blocks.MAGMA_BLOCK)||cover.is(Blocks.BEDROCK)||!cover.getFluidState().isEmpty()
+                        ||!ground.state(x,top+1,z).is(Blocks.AIR)||!ground.state(x,top+2,z).is(Blocks.AIR)) continue;
+                for(int y=top;y>=lo;y--) {
+                    if(++reads>MAX_READS) return null;
+                    var state=ground.state(x,y,z);
+                    if(!state.getFluidState().isEmpty()||state.is(Blocks.BEDROCK)||state.is(Blocks.VOID_AIR)) break;
+                    if(y>hi) continue;
+                    var ore=ground.ore(state);
+                    if(ore==null||District.forOre(ore)!=district) continue;
+                    var part=body.part(x,y,z);
+                    if((part==Deposits.Part.ORE&&ore==body.type.ore)
+                            ||(part==Deposits.Part.SECOND&&ore==body.type.second))
+                        return new Find(ore,new BlockPos(x,top,z),top-y);
                 }
             }
+            return null;
         }
-        return null;
     }
 }

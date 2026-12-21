@@ -47,6 +47,29 @@ public final class RainPuddleService {
         ServerLevelEvents.UNLOAD.register((server,level)->{CLEANUP.remove(level);CURSORS.remove(level);});
     }
 
+    // A healthy worker can still be catching up after sleep or a pause. The
+    // sampler holds the nearest frame outside its time range. That held storm
+    // cannot supply new water, even if the worker has already reported RUNNING.
+    record RainFrame(AtmosphereService.AtmosphereSnapshot snapshot,AtmosphereWeatherAdapter.FramePair pair) {
+        RainFrame(AtmosphereService.AtmosphereSnapshot snapshot,long target) {
+            this(snapshot,AtmosphereWeatherAdapter.framesAt(snapshot,target));
+        }
+
+        boolean coversTarget() {return pair!=null&&!pair.held();}
+
+        boolean raining(RegionalWeatherService.Sample sample) {
+            return coversTarget()&&liveRain(sample,snapshot);
+        }
+
+        RegionalWeatherService.Sample at(ServerLevel level,PlanetChunkGenerator generator,double x,double z) {
+            return AtmosphereWeatherAdapter.at(level,generator.model(),snapshot,pair,x,z);
+        }
+    }
+
+    static RainFrame rainFrame(ServerLevel level,WeatherClockService.Advance clock) {
+        return new RainFrame(AtmosphereService.snapshot(level),clock.targetWeatherTick());
+    }
+
     static void tick(ServerLevel level) {
         if(puddle==null||level.getGameTime()%INTERVAL_TICKS!=11
                 ||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
@@ -55,11 +78,13 @@ public final class RainPuddleService {
         if(!RegionalWeatherService.ledgerLevel(level,clock))return;
         long now=level.getGameTime();
         var data=level.getDataStorage().computeIfAbsent(RainPuddleSavedData.TYPE);
-        maintain(level,generator,data,clock,now);
+        var frame=rainFrame(level,clock);
+        maintain(level,generator,data,clock,frame,now);
+        if(!frame.coversTarget())return;
         for(var player:level.players()) {
             if(player.isRemoved()||!player.isAlive()||player.isSpectator())continue;
-            var sample=RegionalWeatherService.at(level,generator.model(),clock,null,player.getX(),player.getZ());
-            if(!liveRain(sample,AtmosphereService.snapshot(level)))continue;
+            var sample=frame.at(level,generator,player.getX(),player.getZ());
+            if(!frame.raining(sample))continue;
             for(int attempt=0;attempt<ATTEMPTS_PER_PLAYER;attempt++) {
                 // Two three-block, edge-connected patches. Each member is still independently rejected by terrain,
                 // roof and loaded-chunk checks, so a patch conforms to the ground instead of becoming a sheet.
@@ -67,13 +92,13 @@ public final class RainPuddleService {
                 long hash=Noise.mix(player.getUUID().getMostSignificantBits()^player.getUUID().getLeastSignificantBits()
                         ^now*31^patch*0x9e3779b97f4a7c15L);
                 int[] offset=patchOffset(hash,member);int dx=offset[0],dz=offset[1];
-                tryWet(level,generator,data,clock,player.blockPosition().getX()+dx,player.blockPosition().getZ()+dz,now);
+                tryWet(level,generator,data,clock,frame,player.blockPosition().getX()+dx,player.blockPosition().getZ()+dz,now);
             }
         }
     }
 
     private static void tryWet(ServerLevel level,PlanetChunkGenerator generator,RainPuddleSavedData data,
-                               WeatherClockService.Advance clock,int x,int z,long now) {
+                               WeatherClockService.Advance clock,RainFrame frame,int x,int z,long now) {
         if(!level.hasChunk(x>>4,z>>4))return;
         int y=Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);var pos=new BlockPos(x,y,z);
         if(!level.hasChunkAt(pos))return;
@@ -83,8 +108,8 @@ public final class RainPuddleService {
             BlockPos partial=WeatherLoggedCoverService.partialHost(level,pos,WeatherLoggedCoverData.Kind.PUDDLE);
             if(partial!=null) {
                 if(!level.canSeeSky(partial.above()))return;
-                var sample=RegionalWeatherService.at(level,generator.model(),clock,null,x+.5,z+.5);
-                if(!liveRain(sample,AtmosphereService.snapshot(level)))return;
+                var sample=frame.at(level,generator,x+.5,z+.5);
+                if(!frame.raining(sample))return;
                 int cell=generator.model().grid.cellAt(x+.5,z+.5);double wetness=wetness(level,cell);
                 long dry=RainPuddlePolicy.dryTicks(temperature(generator,cell,clock.processedWeatherTick()),
                         Math.hypot(sample.windXMps(),sample.windZMps()),wetness);
@@ -96,8 +121,8 @@ public final class RainPuddleService {
         BlockPos skyProbe=open?pos.above():vegetation.lowerPos().above(vegetation.upper().isPresent()?2:1);
         if(!level.canSeeSky(skyProbe))return;
         var ground=pos.below();if(open&&!level.getBlockState(ground).isFaceSturdy(level,ground,Direction.UP))return;
-        var sample=RegionalWeatherService.at(level,generator.model(),clock,null,x+.5,z+.5);
-        if(!liveRain(sample,AtmosphereService.snapshot(level)))return;
+        var sample=frame.at(level,generator,x+.5,z+.5);
+        if(!frame.raining(sample))return;
         BlockPos anchor=open?pos:vegetation.lowerPos();long key=anchor.asLong();
         // An existing owner is brought up to date (evaporation and rain) by the maintenance pass; only a new puddle forms here.
         if(data.get(key)!=null||!data.set(key,RainPuddlePolicy.FORM_MM,now))return;
@@ -107,7 +132,7 @@ public final class RainPuddleService {
     }
 
     private static void maintain(ServerLevel level,PlanetChunkGenerator generator,RainPuddleSavedData data,
-                                 WeatherClockService.Advance clock,long now) {
+                                 WeatherClockService.Advance clock,RainFrame frame,long now) {
         retireExpiredUnloaded(data,now,packed->level.hasChunkAt(BlockPos.of(packed)));
         var snapshot=data.entries();var positions=new ArrayList<>(snapshot.keySet());if(positions.isEmpty())return;
         long cursor=CURSORS.getOrDefault(level,Long.MIN_VALUE);int start=0;
@@ -119,7 +144,7 @@ public final class RainPuddleService {
                 var state=level.getBlockState(pos);
                 if(!owned(state))data.forget(packed);
                 else {
-                    double depth=depthNow(level,generator,clock,pos,state,entry,now);
+                    double depth=depthNow(level,generator,clock,frame,pos,state,entry,now);
                     if(depth<RainPuddlePolicy.GONE_MM) {
                         if(retire(level,pos))data.forget(packed);
                     } else data.set(packed,depth,now);
@@ -148,16 +173,17 @@ public final class RainPuddleService {
     }
 
     /** The depth of an owned puddle at {@code now}: evaporation since its last update, plus capped rain while it is open to it. */
-    static double depthNow(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,BlockPos pos,
+    private static double depthNow(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
+                           RainFrame frame,BlockPos pos,
                            net.minecraft.world.level.block.state.BlockState state,RainPuddleSavedData.Entry entry,long now) {
         double depth=ownedDepth(entry,now);
         if(depth==0)return 0;
         long gap=Math.max(0,now-entry.lastUpdateTick());
-        var sample=RegionalWeatherService.at(level,generator.model(),clock,null,pos.getX()+.5,pos.getZ()+.5);
+        var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
         boolean exposed=level.canSeeSky(exposureProbe(pos,state));
         var env=environment(level,generator,clock,pos,sample,exposed,gap);
         return RainPuddlePolicy.advance(depth,env.airC(),env.windMps(),env.sun(),env.humidity(),
-                exposed&&liveRain(sample,AtmosphereService.snapshot(level))?sample.rain():0,gap);
+                exposed&&frame.raining(sample)?sample.rain():0,gap);
     }
 
     /**
@@ -174,7 +200,7 @@ public final class RainPuddleService {
         var data=level.getDataStorage().computeIfAbsent(RainPuddleSavedData.TYPE);
         var state=level.getBlockState(pos);var entry=data.get(key);
         if(entry!=null&&state.is(puddle)) {
-            double depth=depthNow(level,generator,clock,pos,state,entry,now);
+            double depth=depthNow(level,generator,clock,rainFrame(level,clock),pos,state,entry,now);
             return storeFeed(data,key,depth+mm,now);
         }
         if(!state.isAir()||!level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP))return false;

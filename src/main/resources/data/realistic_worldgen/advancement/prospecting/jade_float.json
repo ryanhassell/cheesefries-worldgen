@@ -1,0 +1,21 @@
+{
+  "parent": "realistic_worldgen:prospecting/float",
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:jade"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.jade_float.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.jade_float.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "collected_float": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

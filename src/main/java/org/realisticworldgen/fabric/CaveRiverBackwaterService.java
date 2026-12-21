@@ -204,6 +204,29 @@ final class CaveRiverBackwaterService implements AutoCloseable,CaveRiverBackwate
         return reconcile(live.reservoir(),true);
     }
 
+    /** A remaining full layer is not necessarily a fill. Match the complete-layer
+     * threshold in CaveRiverBackwaterOwnership. If every desired cell is already
+     * owned or protected, the normal transaction can only withdraw or relinquish. */
+    private boolean recessionOnly(Runtime pending) {
+        var owned=pending.ownership().generated();
+        var protectedCells=pending.ownership().playerModified();
+        double remaining=pending.reservoir().storage();
+        // No partial recession is possible at full capacity. Keep the cheap
+        // deferral for a missing chunk during a full or as-yet unplaced flood.
+        if(remaining+1e-9>=body.capacity())return false;
+        if(owned.isEmpty()&&pending.flow().snapshot().generatedFlow().isEmpty())return false;
+        int retained=0;
+        for(var stage:body.stages()) {
+            if(remaining+1e-9<stage.cells().size())break;
+            remaining-=stage.cells().size();
+            for(var cell:stage.cells()) {
+                if(owned.contains(cell))retained++;
+                else if(!protectedCells.contains(cell))return false;
+            }
+        }
+        return retained<owned.size()||!pending.flow().snapshot().generatedFlow().isEmpty();
+    }
+
     private Commit reconcile(CaveRiverBackwaterState.State next,boolean withdraw) {
         var prior=live;
         var visible=withdraw?CaveRiverBackwaterState.empty(next.authority(),next.tick()):next;
@@ -222,12 +245,19 @@ final class CaveRiverBackwaterService implements AutoCloseable,CaveRiverBackwate
                 return true;
             }
         };
-        boolean incomplete=false;
-        for(long chunk:chunks)if(!world.loaded((int)(chunk>>32),(int)chunk))incomplete=true;
-        for(var lip:lips)if(!loaded(lip))incomplete=true;
+        boolean incomplete=false,anyLoaded=false;
+        for(long chunk:chunks) {
+            if(world.loaded((int)(chunk>>32),(int)chunk))anyLoaded=true;
+            else incomplete=true;
+        }
+        for(var lip:lips) {
+            if(loaded(lip))anyLoaded=true;
+            else incomplete=true;
+        }
         // Never begin a new layer across an unloaded boundary. Recession can still remove
         // loaded cells. Deferred owned sources are retried when their chunks return.
-        boolean adding=visible.storage()>=body.stages().getFirst().cells().size()-1e-9;
+        boolean adding=visible.storage()+1e-9>=body.stages().getFirst().cells().size();
+        if(incomplete&&adding&&anyLoaded&&recessionOnly(pending))adding=false;
         if(incomplete&&adding) {
             data.put(pending);
             live=pending;

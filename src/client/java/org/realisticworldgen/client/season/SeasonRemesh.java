@@ -5,8 +5,7 @@ import org.realisticworldgen.planet.season.SeasonLocal;
 import org.realisticworldgen.planet.season.SeasonWindow;
 
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -54,10 +53,13 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     }
 
     private final Supplier<Env> envSource;
-    private final LinkedHashSet<Long> queue = new LinkedHashSet<>();
+    // A mixed section can wait for both kinds of change. One rebuild covers both even when
+    // the queue drains over several ticks. Recheck the requested kinds at dispatch.
+    private static final int SEASONAL = 1, GROUND = 2;
+    private final LinkedHashMap<Long, Integer> queue = new LinkedHashMap<>();
+    private final LinkedHashMap<Long, Integer> columns = new LinkedHashMap<>();
+    private final int columnsPerTick;
     private final Set<Long> pendingCells = new HashSet<>();
-    /** SN-15a: sections holding ground blocks wait here, queued by the (much rarer) {@link GroundTint#groundKey} change. */
-    private final LinkedHashSet<Long> groundQueue = new LinkedHashSet<>();
     private final Set<Long> pendingGround = new HashSet<>();
     private SeasonClientField.Snapshot latest;
     private boolean wasCatchingUp;
@@ -65,7 +67,13 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     private int perFrame = SECTIONS_PER_FRAME;
 
     public SeasonRemesh(Supplier<Env> envSource) {
+        this(envSource, 0);
+    }
+
+    /** Zero selects immediate palette discovery. The game uses a bounded scan on its level tick. */
+    SeasonRemesh(Supplier<Env> envSource, int columnsPerTick) {
         this.envSource = envSource;
+        this.columnsPerTick = columnsPerTick;
     }
 
     /** The per-frame budget; 0 or less disables the remesh and drops what waits. */
@@ -76,18 +84,22 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
 
     public int perFrame() { return perFrame; }
 
-    /** Sections waiting. */
-    public int queued() { return queue.size() + groundQueue.size(); }
+    /** Unique sections ready for dispatch. */
+    public int queued() { return queue.size(); }
+
+    /** Loaded columns awaiting a palette scan. */
+    int pendingColumns() { return columns.size(); }
 
     /** Cells collected while catching up. */
     public int pending() { return pendingCells.size() + pendingGround.size(); }
 
-    public boolean isQueued(int cx, int sy, int cz) { return queue.contains(pack(cx, sy, cz)) || groundQueue.contains(pack(cx, sy, cz)); }
+    public boolean isQueued(int cx, int sy, int cz) { return queue.containsKey(pack(cx, sy, cz)); }
 
     public void clear() {
         queue.clear();
         pendingCells.clear();
-        groundQueue.clear();
+        columns.clear();
+        lastFlush = Long.MIN_VALUE / 2;
         pendingGround.clear();
         wasCatchingUp = false;
     }
@@ -101,8 +113,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
         if (e == null || now == null) return;
         boolean first = old == null || !Objects.equals(old.dimension(), now.dimension());
         if (first) {
-            pendingCells.clear();
-            pendingGround.clear();
+            clear();
             enqueueAll(e);
             return;
         }
@@ -135,7 +146,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     public int tick(int budget) {
         Env e = envSource.get();
         if (e == null) {
-            queue.clear();
+            forget();
             return 0;
         }
         if (perFrame <= 0) {
@@ -151,25 +162,29 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
             flushIfDue(e);
         }
         wasCatchingUp = cu;
-        int done = 0;
-        Set<Long> dirtied = new HashSet<>();
-        for (Iterator<Long> it = queue.iterator(); it.hasNext() && done < budget; ) {
-            long k = it.next();
-            it.remove();
-            int cx = unpackX(k), sy = unpackY(k), cz = unpackZ(k);
-            if (!e.columnLoaded(cx, cz) || !e.mayHaveSeasonal(cx, sy, cz)) continue;
-            e.markDirty(cx, sy, cz);
-            dirtied.add(k);
-            done++;
+        if (budget <= 0) return 0;
+        var scan = columns.entrySet().iterator();
+        for (int i = 0; i < columnsPerTick && queue.size() < budget && scan.hasNext(); i++) {
+            var entry = scan.next();
+            int x = unpackX(entry.getKey()), z = unpackZ(entry.getKey()), kinds = entry.getValue();
+            scan.remove();
+            if (e.columnLoaded(x, z)) scanColumn(e, x, z, kinds);
         }
-        for (Iterator<Long> it = groundQueue.iterator(); it.hasNext() && done < budget; ) {
-            long k = it.next();
+        int done = 0;
+        // Bound stale entries too. An unload should not spend a tick walking the entire backlog.
+        var it = queue.entrySet().iterator();
+        for (int checked = 0; checked < budget && it.hasNext(); checked++) {
+            var entry = it.next();
+            long k = entry.getKey();
+            int kinds = entry.getValue();
             it.remove();
-            if (dirtied.contains(k)) continue;
             int cx = unpackX(k), sy = unpackY(k), cz = unpackZ(k);
-            if (!e.columnLoaded(cx, cz) || !e.mayHaveGround(cx, sy, cz)) continue;
-            e.markDirty(cx, sy, cz);
-            done++;
+            if (!e.columnLoaded(cx, cz)) continue;
+            if (((kinds & SEASONAL) != 0 && e.mayHaveSeasonal(cx, sy, cz))
+                    || ((kinds & GROUND) != 0 && e.mayHaveGround(cx, sy, cz))) {
+                e.markDirty(cx, sy, cz);
+                done++;
+            }
         }
         return done;
     }
@@ -237,33 +252,37 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     public void requeueAll() {
         if (perFrame <= 0) return;
         Env e = envSource.get();
-        if (e != null) enqueueAll(e, false);
+        if (e != null) enqueueAll(e, SEASONAL);
     }
 
     // ---- from cells to sections
 
     private void enqueueAll(Env e) {
-        enqueueAll(e, false);
-        enqueueAll(e, true);
+        enqueueAll(e, SEASONAL | GROUND);
     }
 
-    private void enqueueAll(Env e, boolean ground) {
+    private void enqueueAll(Env e, int kinds) {
         int[] v = e.viewChunks();
         if (v == null) return;
         for (int cx = v[0]; cx <= v[1]; cx++) {
             for (int cz = v[2]; cz <= v[3]; cz++) {
-                if (e.columnLoaded(cx, cz)) enqueueColumn(e, cx, cz, ground);
+                if (e.columnLoaded(cx, cz)) enqueueColumn(e, cx, cz, kinds);
             }
         }
     }
 
-    private void enqueueColumn(Env e, int cx, int cz, boolean ground) {
-        for (int sy = e.minSectionY(); sy <= e.maxSectionY(); sy++) {
-            if (ground) {
-                if (e.mayHaveGround(cx, sy, cz)) groundQueue.add(pack(cx, sy, cz));
-            } else if (e.mayHaveSeasonal(cx, sy, cz)) {
-                queue.add(pack(cx, sy, cz));
-            }
+    private void enqueueColumn(Env e, int cx, int cz, int kinds) {
+        if (columnsPerTick > 0) columns.merge(pack(cx, 0, cz), kinds, (a, b) -> a | b);
+        else scanColumn(e, cx, cz, kinds);
+    }
+
+    private void scanColumn(Env e, int cx, int cz, int kinds) {
+        int top = e.maxSectionY();
+        for (int sy = e.minSectionY(); sy <= top; sy++) {
+            int matches = 0;
+            if ((kinds & SEASONAL) != 0 && e.mayHaveSeasonal(cx, sy, cz)) matches |= SEASONAL;
+            if ((kinds & GROUND) != 0 && e.mayHaveGround(cx, sy, cz)) matches |= GROUND;
+            if (matches != 0) queue.merge(pack(cx, sy, cz), matches, (a, b) -> a | b);
         }
     }
 
@@ -280,7 +299,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
             for (int cz = v[2]; cz <= v[3]; cz++) {
                 if (!e.columnLoaded(cx, cz)) continue;
                 int[] zr = cellRange(w, cz * 16.0 + 0.5, cz * 16.0 + 15.5, cb, false);
-                if (touches(w, changed, xr, zr)) enqueueColumn(e, cx, cz, ground);
+                if (touches(w, changed, xr, zr)) enqueueColumn(e, cx, cz, ground ? GROUND : SEASONAL);
             }
         }
     }

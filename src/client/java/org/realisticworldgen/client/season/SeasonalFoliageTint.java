@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.color.block.BlockTintSources;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
@@ -21,6 +22,7 @@ import org.realisticworldgen.planet.season.LeafTintLogic;
 import org.realisticworldgen.planet.season.SeasonLocal;
 import org.realisticworldgen.planet.season.TreeId;
 
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +53,8 @@ public final class SeasonalFoliageTint {
     private static final class Worker {
         final TreeId.Cache cache = new TreeId.Cache();
         final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        BlockGetter region;
+        WeakReference<BlockGetter> region;
+        SectionTreeIds section;
     }
 
     private static final ThreadLocal<Worker> WORKER = ThreadLocal.withInitial(Worker::new);
@@ -127,11 +130,19 @@ public final class SeasonalFoliageTint {
 
     private static long treeId(BlockGetter region, BlockPos origin) {
         Worker w = WORKER.get();
-        if (w.region != region) {
-            w.cache.clear();   // one cache per section compile: the region object is made per compile
-            w.region = region;
+        var access = new Access(region, w.pos, origin);
+        int x = origin.getX(), y = origin.getY(), z = origin.getZ();
+        // Only vanilla's copied sections guarantee stable blocks across adjacent walks.
+        if (region.getClass() == RenderSectionRegion.class) {
+            w.region = null; // invalidate the fallback if that view returns later
+            if (w.section == null) w.section = new SectionTreeIds();
+            return w.section.of(region, access, x, y, z);
         }
-        return w.cache.of(new Access(region, w.pos, origin), origin.getX(), origin.getY(), origin.getZ());
+        if (w.region == null || !w.region.refersTo(region)) {
+            w.cache.clear();
+            w.region = new WeakReference<>(region);
+        }
+        return w.cache.of(access, x, y, z);
     }
 
     /** Registers the tint sources of the deciduous vanilla leaves (called from {@link SeasonClient#register()}). */

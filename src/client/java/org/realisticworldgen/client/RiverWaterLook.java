@@ -13,6 +13,9 @@ import org.realisticworldgen.planet.RiverFlowLaw.SpeedClass;
 public final class RiverWaterLook {
     private RiverWaterLook() {}
 
+    // Enum.values() clones the array. A chunk mesh can classify thousands of water cells.
+    private static final SpeedClass[] CLASSES = SpeedClass.values();
+
     /** Half-width of the dithered hand-over around every class boundary, as a fraction of the boundary speed. */
     public static final double BAND = 0.12;
     /** Vanilla's own sprites: still water (off river only) and the flowing sprite (the rejected-slow-sprites fallback). */
@@ -43,23 +46,23 @@ public final class RiverWaterLook {
      */
     public static int cellClass(double speed, int x, int z) {
         if(!(speed >= 0)) return 0;
-        double h = hash01(x, z);
-        SpeedClass[] all = SpeedClass.values();
-        int cls = 0;
-        for(int i = 1; i < all.length; i++) {
-            double b = all[i].min;
-            if(h < smoothstep(b * (1 - BAND), b * (1 + BAND), speed)) cls = i;
+        // The bands are ordered and disjoint. Outside the one possible
+        // transition smoothstep clamps to exactly 0 or 1 and hash01 is in [0,1).
+        for(int i = 1; i < CLASSES.length; i++) {
+            double b = CLASSES[i].min;
+            double lo = b * (1 - BAND), hi = b * (1 + BAND);
+            if(speed <= lo) return i - 1;
+            if(speed < hi) return hash01(x, z) < smoothstep(lo, hi, speed) ? i : i - 1;
         }
-        return cls;
+        return CLASSES.length - 1;
     }
 
     public static String sprite(boolean riverSample, int cls, boolean slowSprites) {
         if(!riverSample) return WATER_STILL;
-        SpeedClass[] all = SpeedClass.values();
-        int c = Math.clamp(cls, 0, all.length - 1);
+        int c = Math.clamp(cls, 0, CLASSES.length - 1);
         if(c == 0) c = 1;
         if(!slowSprites && c <= SpeedClass.RUN.ordinal()) return WATER_FLOW;
-        return NS + all[c].sprite;
+        return NS + CLASSES[c].sprite;
     }
 
     /** How many cells above a column's received range still draw its class: the one lip the push shares ({@link RiverFlow#LIP}, RW-F3). */

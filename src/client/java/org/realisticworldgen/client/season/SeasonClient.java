@@ -20,9 +20,9 @@ import org.realisticworldgen.planet.season.SeasonLocal;
 public final class SeasonClient {
     private SeasonClient() {}
 
-    /** The remesh queue (SN-8); its budget is per frame, and the tick runs at 20 Hz against about 60 frames a second. */
-    static final SeasonRemesh REMESH = new SeasonRemesh(SeasonRemeshClient::current);
-    private static final int FRAMES_PER_TICK = 3;
+    // Keep the initial season packet off the palette-scan path. The client can still be
+    // compiling newly arrived terrain, so do at most one frame's worth of rebuilds per tick.
+    static final SeasonRemesh REMESH = new SeasonRemesh(SeasonRemeshClient::current, 48);
 
     /** The Seasonal Leaf Colors option changed: the leaf sections are rebuilt once, a few per frame. */
     static void leafColorsToggled() {
@@ -59,7 +59,7 @@ public final class SeasonClient {
         SeasonalPlantModels.register();   // SN-9: palette D autumn textures, the poplar summer green
         SeasonalGroundTint.register();   // SN-15a: grass straw and the savanna dry season
         SeasonClientField.addListener(REMESH);
-        ClientTickEvents.END_LEVEL_TICK.register(level -> REMESH.tick(REMESH.perFrame() * FRAMES_PER_TICK));
+        ClientTickEvents.END_LEVEL_TICK.register(level -> REMESH.tick(REMESH.perFrame()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SeasonClientClock.forget();
             SeasonClientField.forget();

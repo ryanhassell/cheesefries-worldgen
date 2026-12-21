@@ -1,7 +1,6 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
-import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.BlockPos;
@@ -23,7 +22,9 @@ public final class WeatherSurfaceCoatingAccess {
 
     public static synchronized void register() {
         if(TYPE==null)TYPE=AttachmentRegistry.create(ID,builder->builder.persistent(WeatherSurfaceCoatingData.CODEC)
-                .syncWith(WeatherSurfaceCoatingData.STREAM_CODEC,AttachmentSyncPredicate.all()));
+                // A full chunk can receive frost or glaze before its send future completes.
+                // Fabric includes the current attachment with the initial chunk packet.
+                .syncWith(WeatherSurfaceCoatingData.STREAM_CODEC,WeatherLoggedCoverAccess.SENT_CHUNK_ONLY));
     }
 
     /** Returns null for an unloaded chunk or as soon as the native host state changes. */

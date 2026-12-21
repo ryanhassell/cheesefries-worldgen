@@ -49,6 +49,9 @@ final class IceHalo implements AirEffect {
     @Override public double cap() {return 4;}
 
     @Override public double want(Air.State s) {
+        if(s.skipCloudParticles()) {
+            gate=0;covered=0;dog[0]=dog[1]=false;strength=0;return 0;
+        }
         if(s.underwater||!s.skyOpen||!s.sunUp||s.sunY<.04||s.rain>.05F||s.thunder>0||s.temperature>COLD
                 ||ColdAir.glittering(s)) {covered=0;dog[0]=dog[1]=false;strength=0;return 0;}
         if(--gate<=0) {gate=GATE;read(s);}

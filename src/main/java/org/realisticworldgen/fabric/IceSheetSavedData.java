@@ -29,16 +29,19 @@ public final class IceSheetSavedData extends SavedData {
         Dormant {if(lastObservedTick<0)throw new IllegalArgumentException("invalid dormant ice cursor");}
     }
     private record Raw(int schema,List<Entry> sheets,List<Dormant> dormant) {}
+    // Check each row before its record constructor so SavedDataStorage can recover the valid list entries.
+    private static final Codec<Long> TICK=Codec.LONG.validate(Codec.checkRange(0L,Long.MAX_VALUE));
+    private static final Codec<Long> TICK_OR_UNSET=Codec.LONG.validate(Codec.checkRange(-1L,Long.MAX_VALUE));
     private static final Codec<Entry> ENTRY_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.LONG.fieldOf("position").forGetter(Entry::position),
             Codec.intRange(1,IceSheetPolicy.MAX_NATURAL_LAYERS).fieldOf("layers").forGetter(Entry::layers),
-            Codec.LONG.fieldOf("next_growth_tick").forGetter(Entry::nextGrowthTick),
-            Codec.LONG.fieldOf("warm_since_tick").forGetter(Entry::warmSinceTick),
-            Codec.LONG.fieldOf("last_observed_tick").forGetter(Entry::lastObservedTick)
+            TICK.fieldOf("next_growth_tick").forGetter(Entry::nextGrowthTick),
+            TICK_OR_UNSET.fieldOf("warm_since_tick").forGetter(Entry::warmSinceTick),
+            TICK_OR_UNSET.fieldOf("last_observed_tick").forGetter(Entry::lastObservedTick)
     ).apply(i,Entry::new));
     private static final Codec<Dormant> DORMANT_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.LONG.fieldOf("chunk").forGetter(Dormant::chunk),
-            Codec.LONG.fieldOf("last_observed_tick").forGetter(Dormant::lastObservedTick)
+            TICK.fieldOf("last_observed_tick").forGetter(Dormant::lastObservedTick)
     ).apply(i,Dormant::new));
     private static final Codec<Raw> RAW_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.INT.fieldOf("schema").forGetter(Raw::schema),

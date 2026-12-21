@@ -364,9 +364,16 @@ public final class AtmosphereWeatherAdapter {
      */
     static RegionalWeatherService.Sample at(ServerLevel level, PlanetModel model, WeatherClockService.Advance clock,
                                             double x, double z) {
-        long game = level.getGameTime();
         var snapshot = AtmosphereService.snapshot(level);
-        WeatherSample sample = nearGround(level, model, framesAt(snapshot, clock.targetWeatherTick()), x, z);
+        return at(level, model, snapshot, framesAt(snapshot, clock.targetWeatherTick()), x, z);
+    }
+
+    /** Sample and validate the same worker publication when the caller also needs the hold flag. */
+    static RegionalWeatherService.Sample at(ServerLevel level, PlanetModel model,
+                                            AtmosphereService.AtmosphereSnapshot snapshot, FramePair pair,
+                                            double x, double z) {
+        long game = level.getGameTime();
+        WeatherSample sample = nearGround(level, model, pair, x, z);
         Natural n = naturalOf(sample, snapshot, game);
         double dust = AeolianDustLiveService.intensity(level, model, model.grid.cellAt(x, z));
         Classified c = classify(n, dust, null, game);

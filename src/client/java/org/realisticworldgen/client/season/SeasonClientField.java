@@ -6,6 +6,7 @@ import org.realisticworldgen.fabric.season.SeasonFieldPackets;
 import org.realisticworldgen.planet.season.SeasonLocal;
 import org.realisticworldgen.planet.season.SeasonWindow;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -58,9 +59,31 @@ public final class SeasonClientField {
         return s != null && s.dimension().equals(dimension) ? s.window() : null;
     }
 
+    // A leaf model and its tint ask for the same blend during emission. Keep one
+    // result per worker, including null over ocean. Never retain a mutable block
+    // cursor, a level or a discarded packet window on a long-lived mesh thread.
+    private static final ThreadLocal<LastSample> LAST = ThreadLocal.withInitial(LastSample::new);
+
+    private static final class LastSample {
+        private WeakReference<SeasonWindow> window;
+        private int x, y, z;
+        private SeasonLocal.Local local;
+
+        SeasonLocal.Local at(SeasonWindow w, int bx, int by, int bz) {
+            boolean same = window != null && window.refersTo(w);
+            if (same && x == bx && y == by && z == bz) return local;
+            var value = w.sample(bx + 0.5, by, bz + 0.5);
+            if (!same) window = new WeakReference<>(w);
+            x = bx;
+            y = by;
+            z = bz;
+            return local = value;
+        }
+    }
+
     /** The blended display input at a block of the given dimension, or null (vanilla look). */
     public static SeasonLocal.Local sample(Identifier dimension, BlockPos pos) {
         var w = windowFor(dimension);
-        return w == null ? null : w.sample(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        return w == null ? null : LAST.get().at(w, pos.getX(), pos.getY(), pos.getZ());
     }
 }

@@ -33,6 +33,8 @@ final class DepositBlocks {
 
     /** The chunk, as this pass sees it. {@code top} is the original highest solid block of a column. */
     interface Store {
+        /** A store must certify open sky, build height and clearance from structure chunks before a rib may rise. */
+        default boolean openForRib(int x,int y,int z) {return false;}
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
         /** A brushable block (suspicious gravel or a gilded sediment) was laid: give it the loot table {@code table}. */
@@ -173,11 +175,12 @@ final class DepositBlocks {
      *  block it may touch. */
     static void lay(PlanetModel model,Deposits deposits,int minX,int minZ,int floor,Top top,Store store) {
         init();
-        layBodies(model,deposits.near(minX,minZ,minX+15,minZ+15),minX,minZ,floor,top,store);
+        var ribs=layBodies(model,deposits.near(minX,minZ,minX+15,minZ+15),minX,minZ,floor,top,store);
         placers(model,deposits,minX,minZ,top,store);
+        if(ribs!=null) ribs.finish(store);
     }
     /** The deposits of {@code list} laid into the chunk, nothing else: the seam a test lays a fixture body through. */
-    static void layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {
+    static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {
         init();
         if(!list.isEmpty()) {
             var stains=new SurfaceProspecting();
@@ -230,14 +233,16 @@ final class DepositBlocks {
             stains.finish(minX,minZ,tops,store,(x,z)->SurfaceProspecting.dry(model,x,z));
             stains.scatter(minX,minZ,tops,top,store);
             cliffs.finish(minX,minZ,tops,top,store);
-            traces.finish(minX,minZ,floor,tops,province,claimed,store);
+            return traces.finish(minX,minZ,floor,tops,province,claimed,store);
         }
+        return null;
     }
 
     /** The placers of a column's bed: the diamond placer's SUSPICIOUS GRAVEL, and gold's GILDED sediments (RIVER-GOLD 6.8). */
     static void placers(PlanetModel model,Deposits deposits,int minX,int minZ,Top top,Store store) {
         placers(model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model)),minX,minZ,top,store,true,
                 cell->deposits.placer(Deposits.Ore.SILVER,cell));
+        JadeCobble.scatter(new JadeCobble.Network(model,deposits),minX,minZ,top,store);
     }
     static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store) {placers(in,minX,minZ,top,store,true);}
 

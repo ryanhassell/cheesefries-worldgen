@@ -29,10 +29,11 @@ public final class RainPuddleSavedData extends SavedData {
         }
     }
     private record Raw(int schema,List<Entry> puddles) {}
+    // Check each row before its record constructor so SavedDataStorage can recover the valid list entries.
     private static final Codec<Entry> ENTRY_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.LONG.fieldOf("position").forGetter(Entry::position),
-            Codec.FLOAT.fieldOf("depth_mm").forGetter(Entry::depthMm),
-            Codec.LONG.fieldOf("last_update_game_tick").forGetter(Entry::lastUpdateTick)
+            Codec.floatRange(Float.MIN_VALUE,(float)RainPuddlePolicy.MAX_DEPTH_MM).fieldOf("depth_mm").forGetter(Entry::depthMm),
+            Codec.LONG.validate(Codec.checkRange(0L,Long.MAX_VALUE)).fieldOf("last_update_game_tick").forGetter(Entry::lastUpdateTick)
     ).apply(i,Entry::new));
     private static final Codec<Raw> RAW_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.INT.fieldOf("schema").forGetter(Raw::schema),

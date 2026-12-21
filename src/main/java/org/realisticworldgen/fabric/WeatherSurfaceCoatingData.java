@@ -86,10 +86,14 @@ public final class WeatherSurfaceCoatingData {
             if(schema!=SCHEMA||revision<0||entries==null||entries.size()>MAX_HOSTS_PER_CHUNK)
                 throw new IllegalArgumentException("invalid surface-coating state");
             @SuppressWarnings("unchecked") Map<Long,Entry>[] building=new Map[SHARDS];
-            for(int n=0;n<SHARDS;n++)building[n]=new HashMap<>();
-            for(var entry:entries)if(building[shard(entry.position())].putIfAbsent(entry.position(),entry)!=null)
-                throw new IllegalArgumentException("duplicate surface-coating position "+entry.position());
-            for(int n=0;n<SHARDS;n++)building[n]=immutable(building[n]);
+            for(var entry:entries) {
+                int index=shard(entry.position());
+                if(building[index]==null)building[index]=new HashMap<>();
+                if(building[index].putIfAbsent(entry.position(),entry)!=null)
+                    throw new IllegalArgumentException("duplicate surface-coating position "+entry.position());
+            }
+            // Only this constructor owns the builders. Updates copy touched shards before writing.
+            for(int n=0;n<SHARDS;n++)building[n]=building[n]==null?Map.of():Collections.unmodifiableMap(building[n]);
             this.schema=schema;this.revision=revision;this.shards=building;this.size=entries.size();
         }
         private State(int schema,long revision,Map<Long,Entry>[] shards,int size) {
@@ -175,13 +179,21 @@ public final class WeatherSurfaceCoatingData {
         int schema=buffer.readVarInt();long revision=buffer.readVarLong();int size=buffer.readVarInt();
         if(size<0||size>MAX_HOSTS_PER_CHUNK)throw new IllegalArgumentException("invalid surface-coating wire size "+size);
         var entries=new ArrayList<Entry>(size);var kinds=Kind.values();
+        boolean ordered=true;long previous=Long.MIN_VALUE;
         for(int n=0;n<size;n++) {
             long position=buffer.readLong();BlockState host=Block.stateById(buffer.readVarInt());int kind=buffer.readUnsignedByte();
             if(host==null||kind>=kinds.length)throw new IllegalArgumentException("invalid surface-coating wire entry");
             int layers=buffer.readVarInt();var timing=new Timing(buffer.readLong(),buffer.readLong(),buffer.readVarLong());
+            if(position<previous)ordered=false;
+            previous=position;
             entries.add(new Entry(position,host,kinds[kind],layers,timing));
         }
-        return new State(schema,revision,entries);
+        var state=new State(schema,revision,entries);
+        // The sender already writes entries in position order. Reuse this private list so
+        // the first client frame need not gather every shard and sort the same hosts again.
+        // Older or unordered inputs still take the normal canonical sort in entries().
+        if(ordered)state.sortedEntries=Collections.unmodifiableList(entries);
+        return state;
     });
 
     private WeatherSurfaceCoatingData(){}

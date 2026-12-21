@@ -57,6 +57,7 @@ final class OreFloatBlock extends CountedLitterBlock {
         super.playerDestroy(level,player,pos,state,entity,tool);
         note(level,player,"root");
         note(level,player,"float");
+        if(this==of(Ore.JADE)) note(level,player,"jade_float");
     }
 
     private static void note(ServerLevel level,ServerPlayer player,String path) {

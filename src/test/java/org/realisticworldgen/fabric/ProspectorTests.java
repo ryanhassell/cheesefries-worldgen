@@ -144,7 +144,7 @@ class ProspectorTests {
         assertEquals(new MapId(17),next.get(DataComponents.MAP_ID));
     }
 
-    @Test void missingSlotRetriesOnceAndNeverRevokesPurchasedMaps() {
+    @Test void lastStaleListingFallsBackWithoutRevokingPurchasedMaps() {
         var b=new Bed();var offers=new MerchantOffers();
         var sale=offer(b);var copy=sale.assemble();offers.add(sale);
         ProspectorRestock.renew(offers,5,b,n->n-1,level->{assertEquals(4,level);return null;});
@@ -152,9 +152,9 @@ class ProspectorTests {
         b.mined=true;
         ProspectorRestock.renew(offers,5,(x,z)->null,n->n-1,level->{assertEquals(4,level);return null;});
         assertEquals(1,offers.size());
-        int[] attempts={0};
-        ProspectorRestock.renew(offers,5,b,n->n-1,level->{attempts[0]++;assertEquals(5,level);return null;});
-        assertTrue(offers.isEmpty());assertEquals(1,attempts[0]);
+        var attempts=new java.util.ArrayList<Integer>();
+        ProspectorRestock.renew(offers,5,b,n->n-1,level->{attempts.add(level);return null;});
+        assertTrue(offers.isEmpty());assertEquals(List.of(5,2,3,4),attempts);
         assertEquals(new MapId(17),copy.get(DataComponents.MAP_ID));
         ProspectorRestock.renew(offers,1,b,n->fail("novice"),level->fail("novice"));
         b.mined=false;

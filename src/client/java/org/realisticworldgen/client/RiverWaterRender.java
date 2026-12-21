@@ -53,6 +53,7 @@ public final class RiverWaterRender {
     private static volatile Built built;
     private static final Logger LOGGER = LoggerFactory.getLogger("realistic_worldgen");
 
+    private static final Set<String> REPORTED_VIEWS = ConcurrentHashMap.newKeySet();
     private static final Set<String> SAID = ConcurrentHashMap.newKeySet();
     private static void once(String key, String message, Throwable t) {
         if(SAID.add(key)) {if(t == null) LOGGER.info("[river-water] {}", message); else LOGGER.warn("[river-water] {}", message, t);}
@@ -92,7 +93,9 @@ public final class RiverWaterRender {
         net.minecraft.client.multiplayer.ClientLevel level;
         if(view instanceof RenderSectionRegionAccessor region) level = region.realistic_worldgen$level();
         else {
-            once("view:" + view.getClass().getName(), "fluid view is " + view.getClass().getName() + ", not a render region; using the client level", null);
+            String name = view.getClass().getName();
+            if(!REPORTED_VIEWS.contains(name) && REPORTED_VIEWS.add(name))
+                LOGGER.info("[river-water] fluid view is {}, not a render region; using the client level", name);
             var mc = Minecraft.getInstance();
             level = mc == null ? null : mc.level;
         }
@@ -107,7 +110,8 @@ public final class RiverWaterRender {
         if(cls < 0) return null;
         var b = built(Minecraft.getInstance());
         if(b == null) {once("unbuilt", "river sprites could not be built; drawing vanilla water", null); return null;}
-        once("drawn", "drawing river water sprites (first cell at " + x + " " + y + " " + z + ", class " + cls + ")", null);
+        // Do not build the first-cell diagnostic again for every water block.
+        if(!SAID.contains("drawn")) once("drawn", "drawing river water sprites (first cell at " + x + " " + y + " " + z + ", class " + cls + ")", null);
         return b.byClass[cls];
     }
 

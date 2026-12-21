@@ -52,6 +52,9 @@ final class CloudRays implements AirEffect {
     @Override public double want(Air.State s) {
         if(dampUntil>s.time+AirStorm.WET) dampUntil=0;
         if(s.rain>.35F) dampUntil=s.time+AirStorm.WET;
+        if(s.skipCloudParticles()) {
+            beams.clear();gate=0;return 0;
+        }
         if(s.underwater||s.underground||!s.skyOpen||!s.sunUp||s.sunY<LOW||s.sunY>HIGH||s.rain>.2F||s.thunder>.05F) {
             beams.clear();return 0;
         }

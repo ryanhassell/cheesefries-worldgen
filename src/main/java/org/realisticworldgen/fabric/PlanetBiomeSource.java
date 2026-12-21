@@ -457,6 +457,19 @@ public final class PlanetBiomeSource extends BiomeSource {
     /** Continentalness the climate table is handed over open sea: just inside vanilla's ocean slice, whose shallow
      *  edge is -0.19, so the table picks the ocean for the water's temperature and nothing from the coast slice. */
     static final double OPEN_SEA=-.2;
+    /** At the stronghold search depth land can only have an apron, whose claim
+     *  stops eight blocks below ground. Shelf, berg and seam can claim the whole
+     *  water column, so test the exact centre used by IceShelves, never the corner. */
+    static boolean iceShelfClaim(PlanetModel p,int x,int y,int z) {
+        var shelves=IceShelves.of(p);
+        if(y==2) {
+            // No centre terrain reads outside candidate bins, including wrapped images.
+            if(!shelves.touches(x&~15,z&~15)) return false;
+            if(p.column(x,z).height()>p.config.seaLevel()) return false; // minimum sea level is 32
+        }
+        return shelves.claims(x,y,z);
+    }
+
     /** Stronghold rings read quart Y=0. A remote hit on a tongue's coarse box would trace
      *  the whole valley even when the sample is far below every possible glacier part. */
     static boolean glacierClaim(PlanetModel p,int x,int y,int z) {
@@ -545,7 +558,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // blue holes, vents and brine pools, which are warm or forty metres down, never under a shelf's keel; before the
         // caves, the glaciers (whose calved rafts it has swallowed where it stands), the shore, the zoning and the climate
         // table, whose answer for it is the frozen ocean it floats on.
-        if(iceShelves.isPresent()&&IceShelves.of(p).claims(x*4+2,y*4+2,z*4+2)) return iceShelves.get();
+        if(iceShelves.isPresent()&&iceShelfClaim(p,x*4+2,y*4+2,z*4+2)) return iceShelves.get();
         // A wetland answers before the river does, and that order is the requirement rather than a detail:
         // the distributaries threading a delta plain and the channels through a marsh ARE the wetland, and
         // handing them to the river biome would leave a swamp that reads as dry ground with rivers in it,

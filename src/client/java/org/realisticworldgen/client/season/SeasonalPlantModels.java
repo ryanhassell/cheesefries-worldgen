@@ -171,6 +171,46 @@ public final class SeasonalPlantModels implements ModelLoadingPlugin {
         return level == null ? null : SeasonClientField.sample(level.dimension().identifier(), pos);
     }
 
+    // Cache only Core's immutable descriptions. Baked models still come from
+    // the current resource manager and missing parts still fall back as a group.
+    static final class PlantLookup {
+        private record Key(Flower flower, State state, boolean upper, int amount, String facing) {}
+        private static final Map<Key, List<FlowerModelChoice.Part>> PARTS = new HashMap<>();
+        private static final FlowerModelChoice.Model[][] SMALL =
+                new FlowerModelChoice.Model[Flower.values().length][State.values().length];
+
+        static {
+            for (var model : FlowerModelChoice.models()) SMALL[model.flower().ordinal()][model.state().ordinal()] = model;
+            for (Flower f : Flower.values()) {
+                if (FlowerModelChoice.bed(f)) {
+                    for (String facing : List.of("north", "east", "south", "west"))
+                        for (int n = 1; n <= 4; n++) add(f, State.DORMANT, false, n, facing);
+                } else if (FlowerModelChoice.wrapped(f)) {
+                    for (State s : State.values()) {
+                        if (s == State.BLOOM) continue;
+                        add(f, s, false, 0, null);
+                        if (FlowerModelChoice.tallPlant(f)) add(f, s, true, 0, null);
+                    }
+                }
+            }
+        }
+
+        private static void add(Flower f, State s, boolean upper, int amount, String facing) {
+            PARTS.put(new Key(f, s, upper, amount, facing),
+                    List.copyOf(FlowerModelChoice.plantParts(f, s, upper, amount, facing)));
+        }
+
+        static FlowerModelChoice.Model small(Flower f, State s) {
+            return SMALL[f.ordinal()][s.ordinal()];
+        }
+
+        static List<FlowerModelChoice.Part> parts(Flower f, State s, boolean upper, int amount, String facing) {
+            if (s == State.BLOOM) return List.of();
+            var parts = PARTS.get(new Key(f, s, upper, amount, facing));
+            return parts != null ? parts : FlowerModelChoice.plantParts(f, s, upper, amount, facing);
+        }
+    }
+
     private static final class FlowerModel extends WrapperBlockStateModel {
         private final Flower flower;
 
@@ -182,7 +222,8 @@ public final class SeasonalPlantModels implements ModelLoadingPlugin {
         @Override public void emitQuads(QuadEmitter emitter, BlockAndTintGetter region, BlockPos pos, BlockState state,
                                         RandomSource random, Predicate<Direction> cullTest) {
             var st = FlowerModelChoice.choose(flower, localAt(pos), FlowerPhenology.hash(pos.getX(), pos.getY(), pos.getZ()));
-            BlockStateModel swap = FlowerModelChoice.modelId(flower, st) == null ? null : baked(new FlowerModelChoice.Model(flower, st));
+            var description = PlantLookup.small(flower, st);
+            BlockStateModel swap = description == null ? null : baked(description);
             (swap == null ? wrapped : swap).emitQuads(emitter, region, pos, state, random, cullTest);
         }
 
@@ -222,7 +263,7 @@ public final class SeasonalPlantModels implements ModelLoadingPlugin {
             boolean upper = FlowerModelChoice.tallPlant(flower) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
             BlockPos base = upper ? pos.below() : pos;
             boolean bed = FlowerModelChoice.bed(flower);
-            var parts = FlowerModelChoice.plantParts(flower, stateAt(flower, base), upper,
+            var parts = PlantLookup.parts(flower, stateAt(flower, base), upper,
                     bed ? state.getValue(BlockStateProperties.FLOWER_AMOUNT) : 0,
                     bed ? state.getValue(BlockStateProperties.HORIZONTAL_FACING).getName() : null);
             var models = parts.isEmpty() ? null : bakedAll(parts);
@@ -276,7 +317,7 @@ public final class SeasonalPlantModels implements ModelLoadingPlugin {
             boolean upper = original.tall && state.getValue(SnowloggedVegetationBlock.HALF) == DoubleBlockHalf.UPPER;
             BlockState vanilla = original.vanillaLower();
             boolean bed = FlowerModelChoice.bed(flower);
-            var parts = FlowerModelChoice.plantParts(flower, stateAt(flower, upper ? pos.below() : pos), upper,
+            var parts = PlantLookup.parts(flower, stateAt(flower, upper ? pos.below() : pos), upper,
                     bed ? vanilla.getValue(BlockStateProperties.FLOWER_AMOUNT) : 0,
                     bed ? vanilla.getValue(BlockStateProperties.HORIZONTAL_FACING).getName() : null);
             var models = parts.isEmpty() ? null : bakedAll(parts);

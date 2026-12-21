@@ -22,7 +22,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import org.realisticworldgen.planet.Deposits.Ore;
 
-/** One chance to fill a missing map slot per actual work-site restock. Never modify a purchased map. */
+/** Fill at most one missing map slot per actual work-site restock. Never modify a purchased map. */
 public final class ProspectorRestock {
     private ProspectorRestock() {}
     private static final List<String> LISTINGS=List.of("workings","base_metals","precious_metals","gems");
@@ -75,11 +75,31 @@ public final class ProspectorRestock {
         for(int i=2;i<=Math.min(5,level);i++)
             if(!kept.contains(MineralSurvey.District.values()[i-2])) missing.add(i);
         if(missing.isEmpty()) return;
-        int next=missing.get(pick.applyAsInt(missing.size()));
-        var offer=survey.apply(next);
-        if(offer!=null&&offer.getResult().is(Items.FILLED_MAP)
-                &&offer.getResult().has(DataComponents.MAP_ID)
-                &&offer.getResult().has(DataComponents.MAP_DECORATIONS)) offers.add(offer);
+        // Keep the usual single roll when there is stock. If the rack is empty, try
+        // the other unlocked listings at their own price. Stop at the first real map.
+        missing.addFirst(missing.remove(pick.applyAsInt(missing.size())));
+        for(int next:missing) {
+            var offer=survey.apply(next);
+            if(valid(offers,offer,MineralSurvey.District.values()[next-2])) {
+                offers.add(offer);
+                return;
+            }
+            if(!kept.isEmpty()) return;
+        }
+    }
+
+    private static boolean valid(MerchantOffers offers,MerchantOffer candidate,MineralSurvey.District expected) {
+        if(candidate==null) return false;
+        var item=candidate.getResult();
+        var id=item.get(DataComponents.MAP_ID);
+        if(!item.is(Items.FILLED_MAP)||id==null) return false;
+        for(var other:offers) if(id.equals(other.getResult().get(DataComponents.MAP_ID))) return false;
+        for(var entry:item.getOrDefault(DataComponents.MAP_DECORATIONS,MapDecorations.EMPTY).decorations().entrySet()) {
+            if(!entry.getKey().startsWith(MARKER)||!entry.getValue().type().equals(MapDecorationTypes.RED_X)) continue;
+            var ore=Ore.byId(entry.getKey().substring(MARKER.length()));
+            return MineralSurvey.District.forOre(ore)==expected;
+        }
+        return false;
     }
 
     private static boolean stillPresent(MineralSurvey.Ground ground,int x,int z,Ore ore) {
@@ -91,5 +111,23 @@ public final class ProspectorRestock {
             if(ground.ore(state)==ore) return true;
         }
         return false;
+    }
+
+    /** A day change or long gap can refill used trades during shouldRestock itself.
+     *  Let vanilla finish all demand adjustments before adding a listing. If the uses
+     *  remain, the regular restock hook owns this work visit instead. */
+    public static void catchUp(Villager trader,Runnable vanilla) {
+        var data=trader.getVillagerData();
+        if(data.level()<2||!data.profession().is(ProspectorContent.PROFESSION)||trader.getTradingPlayer()!=null) {
+            vanilla.run();
+            return;
+        }
+        if(refilled(trader.getOffers(),vanilla)) check(trader);
+    }
+
+    static boolean refilled(MerchantOffers offers,Runnable vanilla) {
+        boolean used=offers.stream().anyMatch(MerchantOffer::needsRestock);
+        vanilla.run();
+        return used&&offers.stream().noneMatch(MerchantOffer::needsRestock);
     }
 }

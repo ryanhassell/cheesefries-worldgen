@@ -67,6 +67,7 @@ public final class RealisticWorldgen implements ModInitializer {
         FoodRules.register();
         MercuryContent.register();
         GildedContent.register();
+        DiamondGravelBlock.register();
         GoldPanContent.register();
         ProspectorContent.register();
         SeasonalCanopyAttachment.register();

@@ -196,7 +196,11 @@ public final class SalmonRun {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(server->{
-            for(var player:server.getPlayerList().getPlayers()) {Roe.bait(player);LeadSinker.tick(player);}
+            for(var player:server.getPlayerList().getPlayers()) {
+                Roe.bait(player);
+                LeadSinker.tick(player);
+                if(player.fishing!=null&&player.isShiftKeyDown()) SalmonReading.tick(player);
+            }
         });
     }
 

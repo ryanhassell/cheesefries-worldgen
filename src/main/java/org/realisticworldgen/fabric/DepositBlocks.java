@@ -25,7 +25,7 @@ import java.util.function.IntToDoubleFunction;
  *  laid by each side from the same answer and the world comes out the same whichever chunk was made first
  *  ({@code DepositBlockTests}).
  *
- *  After the placers: where a river drains a diamond province, a few blocks of its gravel are suspicious gravel; where it drains
+ *  After the placers: a river carrying diamond wash can leave flecked gravel; where it drains
  *  a gold province, the traps of the river (a bend's inside, a boulder's lee, the pool below a fall) hold GILDED sediments, and
  *  the richest bar heads show black-sand streaks (RIVER-GOLD 6.6 to 6.8). Both are brushed. */
 final class DepositBlocks {
@@ -37,7 +37,7 @@ final class DepositBlocks {
         default boolean openForRib(int x,int y,int z) {return false;}
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
-        /** A brushable block (suspicious gravel or a gilded sediment) was laid: give it the loot table {@code table}. */
+        /** A brushable block (diamond gravel or a gilded sediment) was laid: give it the loot table {@code table}. */
         void brushable(int x,int y,int z,long seed,ResourceKey<LootTable> table);
     }
     @FunctionalInterface interface Top {int at(int x,int z);}
@@ -59,7 +59,7 @@ final class DepositBlocks {
      *  bed with no host coal ore read this: every other ore comes from {@link HostOreContent#of}. */
     private static final Set<Block> DARK=new HashSet<>();
     private static final Block[] STONE_ORE=new Block[Deposits.Ore.values().length],DEEP_ORE=new Block[Deposits.Ore.values().length];
-    private static Block serpentinite,peridotite,quartzite,breccia,marble,sulfide,oxidised,suspicious;
+    private static Block serpentinite,peridotite,quartzite,breccia,marble,sulfide,oxidised;
     private static final Set<Block> GRAVEL=new HashSet<>();
     private static boolean ready;
     private static synchronized void init() {
@@ -71,7 +71,7 @@ final class DepositBlocks {
         serpentinite=OphioliteContent.SERPENTINITE;peridotite=OphioliteContent.PERIDOTITE;quartzite=TepuiContent.QUARTZITE;
         HOST.add(serpentinite);HOST.add(peridotite);HOST.add(quartzite);
         breccia=RockContent.rock(RockFamily.BRECCIA);marble=RockContent.rock(RockFamily.MARBLE);sulfide=WorldgenContent.SULFIDE;
-        oxidised=named("oxidized_copper");suspicious=Blocks.SUSPICIOUS_GRAVEL;
+        oxidised=named("oxidized_copper");
         for(var b:new Block[]{Blocks.DEEPSLATE,Blocks.BASALT,Blocks.SMOOTH_BASALT,Blocks.BLACKSTONE,peridotite,RockContent.rock(RockFamily.SLATE),RockContent.rock(RockFamily.DOLERITE)})
             DARK.add(b);
         for(var o:Deposits.Ore.original()) {      // NO-3: a mod ore has no vanilla block and never promotes
@@ -252,7 +252,7 @@ final class DepositBlocks {
         return null;
     }
 
-    /** The placers of a column's bed: the diamond placer's SUSPICIOUS GRAVEL, and gold's GILDED sediments (RIVER-GOLD 6.8). */
+    /** The placers of a column's bed: the diamond placer's brushable gravel, and gold's GILDED sediments (RIVER-GOLD 6.8). */
     static void placers(PlanetModel model,Deposits deposits,int minX,int minZ,Top top,Store store) {
         placers(model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model)),minX,minZ,top,store,true,
                 cell->deposits.placer(Deposits.Ore.SILVER,cell));
@@ -261,8 +261,8 @@ final class DepositBlocks {
     static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store) {placers(in,minX,minZ,top,store,true);}
 
     /** The pass of RIVER-GOLD 6.8, per column in this fixed order: (1) the cell memo and the {@code P < .04} skip; (2) the DIAMOND
-     *  placer, byte for byte as it was (suspicious gravel in the gravel of a channel's bed, a few blocks down, at a rate set by how
-     *  much of the source rock the river drains), on the original blocks; (3) the gold gate ({@link PlacerGold#wet}: the river's own
+     *  placer on the original gravel. The same winners, loot and seeds as suspicious gravel, now visibly graded
+     *  by the diamond supply that set the odds. (3) the gold gate ({@link PlacerGold#wet}: the river's own
      *  water, never a lake or the sea); (4) a gold host in the window; (5) the exact prefilter; then {@link #gold}. {@code prefilter}
      *  false runs the full rule on every wet column (the tests prove the two give the same blocks). */
     static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store,boolean prefilter) {
@@ -286,7 +286,8 @@ final class DepositBlocks {
                 if(!GRAVEL.contains(over.getBlock())) continue;
                 double r=(Noise.mix(seed^0x91AC3L^(x*0x9E3779B97F4A7C15L)^(y*0x632BE59BD9B4E019L)^(z*0x85157AF5D66D8415L))>>>11)*0x1.0p-53;
                 if(!(r<diamond*.05)) continue;
-                store.set(x,y,z,suspicious.defaultBlockState());
+                store.set(x,y,z,DiamondGravelBlock.BLOCK.defaultBlockState()
+                        .setValue(DiamondGravelBlock.RICH,denseDiamond(diamond)));
                 store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.DIAMOND);
             }
             if(gold>=PlacerGold.P_MIN&&PlacerGold.wet(sea,s)) gold(in,x,z,t,s,gold,cell,reach,store,prefilter,silver);
@@ -306,6 +307,10 @@ final class DepositBlocks {
         if(GildedContent.forHost(below.getBlock())==null) return true;
         return below.getBlock()==Blocks.CLAY&&(host==PlacerHost.SAND||host==PlacerHost.COARSE);
     }
+    // At half supply or better, winners are at least half as frequent as at full supply.
+    // This is a reach-level clue, independent of the archaeology roll hidden in each block.
+    static boolean denseDiamond(double supply) {return supply>=.5&&supply<=1;}
+
     /** Original concentration of the final host, independent of pocket rolls, silver and later depletion. */
     static boolean denseGold(PlacerGold.Reading reading,PlacerHost host) {
         return reading.richness(host)>=PanYield.RICH;

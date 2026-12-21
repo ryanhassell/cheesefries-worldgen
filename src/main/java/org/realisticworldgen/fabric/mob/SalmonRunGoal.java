@@ -129,6 +129,7 @@ public final class SalmonRunGoal extends Goal {
     private final SalmonSwim.Brain brain=new SalmonSwim.Brain();
     private int timer,leaps,onGravel,guard;
     private long recheck;
+    private long lastSwim=Long.MIN_VALUE;
     private long tryGravelAfter;
     /** RL-20: the river as the fish feels it, read every 4 ticks: the free stream, the unit UPSTREAM direction, the lee. */
     private boolean flowKnown;
@@ -216,6 +217,7 @@ public final class SalmonRunGoal extends Goal {
 
     @Override public void tick() {
         var level=(ServerLevel)fish.level();
+        lastSwim=level.getGameTime();
         double dx=fish.getX()-lastX,dz=fish.getZ()-lastZ;
         lastD=flowKnown?dx*upX+dz*upZ:0;
         lastX=fish.getX();lastZ=fish.getZ();
@@ -249,6 +251,9 @@ public final class SalmonRunGoal extends Goal {
             if(hop!=null) {porpoise(level);return;}
         }
         if(--timer>0) return;
+        // Never shorten this fish's own recovery. Once it is ready, wait only as
+        // long as its leader actually holds. Keep the departure gravel probe live.
+        if(waitForPod(podLeader())) {timer=1;return;}
         brain.resumeAfterRest(cEff);
         stage=Stage.PUSH;
         heading=null;
@@ -358,9 +363,36 @@ public final class SalmonRunGoal extends Goal {
         if(fish instanceof AbstractSchoolingFish s&&((SchoolingFishLeaderAccessor)s).realisticWorldgen$leader()!=null) s.stopFollowing();
     }
 
-    /** The fish this one follows (a pod), or null. */
-    private AbstractSchoolingFish leader() {
-        return fish instanceof AbstractSchoolingFish s&&s.isFollower()?((SchoolingFishLeaderAccessor)s).realisticWorldgen$leader():null;
+    /** RL-20. Reuse the existing school and the active goals. A leader that has
+     *  left the run, started nesting or gone airborne supplies no steering target. */
+    private SalmonRunGoal podLeader() {
+        if(!(fish instanceof AbstractSchoolingFish member)||!member.isFollower()) return null;
+        var lead=((SchoolingFishLeaderAccessor)member).realisticWorldgen$leader();
+        if(lead==null) return null;
+        if(lead.level()!=fish.level()||fish.distanceToSqr(lead)>POD_LOSE*POD_LOSE) {
+            leavePod(fish);
+            return null;
+        }
+        if(!freeToHop()||lead.isFollower()||!lead.isInWater()||Math.abs(lead.getY()-fish.getY())>2) return null;
+        var ref=GOALS.get(lead);
+        var goal=ref==null?null:ref.get();
+        // A leader in a loaded but non-ticking chunk can still have a running goal.
+        if(goal==null||goal.lastSwim<lastSwim-1||goal.lastSwim>lastSwim||!goal.running()
+                ||goal.hop!=null||!goal.freeToHop()) return null;
+        return goal.stage==Stage.HOLD||goal.stage==Stage.PUSH?goal:null;
+    }
+
+    /** A pool rest and a short rest behind a rock are both real stops. A fish
+     *  still in the fast tongue must get to its own shelter before it can wait. */
+    static boolean podPause(Stage leader,SalmonSwim.Gait gait,SalmonSwim.Gait own,double distance2,double effective) {
+        // A follower already resting behind a rock must keep counting down its own lee timer.
+        return own!=SalmonSwim.Gait.HOLD&&distance2<36&&effective<=SalmonSwim.HARD
+                &&(leader==Stage.HOLD||leader==Stage.PUSH&&gait==SalmonSwim.Gait.HOLD);
+    }
+
+    private boolean waitForPod(SalmonRunGoal leader) {
+        return leader!=null&&flowKnown
+                &&podPause(leader.stage,leader.brain.gait(),brain.gait(),fish.distanceToSqr(leader.fish),cEff);
     }
 
     /** A headwater cell can contain an entire pool, or end against bare stone. Look for
@@ -399,16 +431,11 @@ public final class SalmonRunGoal extends Goal {
         }
         double hx=upX,hz=upZ,vy=0;
         double s;
-        var lead=leader();
-        if(lead!=null) {
-            var lgRef=GOALS.get(lead);
-            var lg=lgRef==null?null:lgRef.get();
-            double bx=lead.getX()-fish.getX(),bz=lead.getZ()-fish.getZ();
-            if(!lead.isAlive()||bx*bx+bz*bz>POD_LOSE*POD_LOSE) leavePod(fish);
-            else if(lg!=null&&lg.stage==Stage.HOLD&&lg.running()&&bx*bx+bz*bz<36) {
-                // A pod rests together: the leader holds, so does the follower.
-                stage=Stage.HOLD;timer=HOLD_MIN+fish.getRandom().nextInt(HOLD_MAX-HOLD_MIN);return;
-            }
+        var guide=podLeader();
+        if(waitForPod(guide)) {
+            // A social pause used to roll an independent 120..419 tick rest.
+            // Hold station now and check for departure on the next tick instead.
+            stage=Stage.HOLD;timer=1;fish.setXRot(0);station();return;
         }
         if(flowKnown) {
             if(leapAhead(level)) return;
@@ -417,7 +444,8 @@ public final class SalmonRunGoal extends Goal {
                 double px=BlockPos.getX(pocket)+.5-fish.getX(),pz=BlockPos.getZ(pocket)+.5-fish.getZ(),d=Math.hypot(px,pz);
                 if(d>.4) {hx=px/d;hz=pz/d;}
                 vy=Math.clamp((BlockPos.getY(pocket)+.5-fish.getY())*.5,-.4,.4);
-            } else if(lead!=null) {
+            } else if(guide!=null&&brain.gait()!=SalmonSwim.Gait.HOLD) {
+                var lead=guide.fish;
                 // The slot behind its leader: 1.5 to 3 blocks downstream of it, offset sideways by (id % 3 - 1) x 1.2.
                 double back=1.5+(fish.getId()&1)*1.5,side=(Math.floorMod(fish.getId(),3)-1)*1.2;
                 double sx=lead.getX()-upX*back-upZ*side-fish.getX(),sz=lead.getZ()-upZ*back+upX*side-fish.getZ(),d=Math.hypot(sx,sz);

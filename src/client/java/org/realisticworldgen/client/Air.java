@@ -14,6 +14,7 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.fabric.TiankengContent;
 import org.realisticworldgen.fabric.WorldgenContent;
@@ -51,7 +52,7 @@ public final class Air {
     private Air() {}
     /** Particles a tick, all atmosphere effects together, at each of the game's three particle settings. */
     static final int BUDGET=220,BUDGET_DECREASED=90,BUDGET_MINIMAL=20;
-    /** Ticks between one survey of the country round the player and the next: the biome reads, the sky test and the wind. */
+    /** Ticks between one survey of the country round the player and the next: the biome reads and the wind. */
     static final int SURVEY=20;
     /** How far the survey looks for one of the mod's biomes. Big enough that a bog or a bay is found before the player is
      *  standing in it, so an effect fades in as they walk up rather than switching on at the border. */
@@ -412,6 +413,7 @@ public final class Air {
             AirWind.sun(this);
             underwater=player.isUnderWater();
             budget=switch(status) {case ALL->BUDGET;case DECREASED->BUDGET_DECREASED;case MINIMAL->BUDGET_MINIMAL;};
+            refreshExposure();
             if(--gate<=0) {gate=SURVEY;survey();}
             if(--livingGate<=0) {livingGate=LIVING_GATE;gather();}
             LocalWeatherView.applyWind(this);
@@ -436,8 +438,18 @@ public final class Air {
             if(entities.size()>LIVING_MAX) entities.subList(LIVING_MAX,entities.size()).clear();
             for(var entity:entities) if(entity instanceof LivingEntity alive) living.add(alive);
         }
-        /** The once-a-second read: what biomes are round the player, whether the sky is over them, and the wind. Thirteen
-         *  biome reads and one heightmap read a second, shared by every effect there is. */
+        // A doorway or a newly placed roof must affect this tick's voices,
+        // shadows and precipitation cues, even between biome surveys.
+        private void refreshExposure() {
+            int bx=player.getBlockX(),by=player.getBlockY(),bz=player.getBlockZ();
+            var chunk=level.getChunkSource().getChunk(bx>>4,bz>>4,ChunkStatus.FULL,false);
+            // Do not infer an open sky from a missing column during travel.
+            if(chunk==null) {skyOpen=false;underground=true;return;}
+            // Leaves count as shelter. Only a covered column needs a light read.
+            skyOpen=org.realisticworldgen.fabric.Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING,bx,bz)<=by+1;
+            underground=!skyOpen&&level.getBrightness(LightLayer.SKY,scratch.set(bx,by+1,bz))<4;
+        }
+        /** The once-a-second read of nearby biomes and wind. */
         private void survey() {
             int bx=player.getBlockX(),by=player.getBlockY(),bz=player.getBlockZ();
             near.clear();
@@ -453,10 +465,6 @@ public final class Air {
                     for(var key:WATCHED) if(other.is(key)) near.add(key);
                 }
             }
-            // R399 note: WITH the leaves, deliberately. A player under a canopy is under a roof -- rain does not
-            // reach them and the sun does not either -- which is the question skyOpen is asked.
-            skyOpen=org.realisticworldgen.fabric.Heights.free(level,Heightmap.Types.MOTION_BLOCKING,bx,bz)<=by+1;
-            underground=!skyOpen&&level.getBrightness(LightLayer.SKY,scratch.set(bx,by+1,bz))<4;
             // P2-4. The live atmosphere owns the wind in atmosphere authority; the synthetic planet band stays out.
             if(!AtmosphereFacade.active(level)) AirWind.wind(this);
         }

@@ -339,8 +339,8 @@ public final class AtmosphereMapPackets {
             var v = p.view;
             int kind = v.isCyclone() ? CYCLONE : v.kind == VortexRec.KIND_WATERSPOUT ? WATERSPOUT : TORNADO;
             float r = v.isCyclone() && v.r17 > 0 ? v.r17 : v.radius;
-            out.putShort((short) quantizeOffset(offset(v.isCyclone() ? v.x : v.cx, gridX, side, wrapped), span))
-                    .putShort((short) quantizeOffset(offset(v.isCyclone() ? v.z : v.cz, gridZ, side, wrapped), span))
+            out.putShort((short) markerOffset(v.isCyclone() ? v.x : v.cx, gridX, span, side, wrapped))
+                    .putShort((short) markerOffset(v.isCyclone() ? v.z : v.cz, gridZ, span, side, wrapped))
                     .putShort((short) Math.clamp(Math.round(r), 1, 65535))
                     .put((byte) (hold ? 0 : velocity(v.vx, CELL_VELOCITY_STEP)))
                     .put((byte) (hold ? 0 : velocity(v.vz, CELL_VELOCITY_STEP)))
@@ -582,8 +582,8 @@ public final class AtmosphereMapPackets {
         ByteBuffer b = ByteBuffer.allocate(n * CELL_BYTES);
         for (int k = 0; k < n; k++) {
             CellRec c = list.get(order[k]);
-            b.putShort((short) quantizeOffset(offset(c.x(), gridX, side, wrapped), span))
-                    .putShort((short) quantizeOffset(offset(c.z(), gridZ, side, wrapped), span))
+            b.putShort((short) markerOffset(c.x(), gridX, span, side, wrapped))
+                    .putShort((short) markerOffset(c.z(), gridZ, span, side, wrapped))
                     .putShort((short) Math.min(c.r(), 0xFFFF)).put((byte) (hold ? 0 : c.vx())).put((byte) (hold ? 0 : c.vz()))
                     .put((byte) c.kindStage()).put((byte) c.coreQ()).put((byte) c.ageQ()).put((byte) c.flashQ());
         }
@@ -611,8 +611,8 @@ public final class AtmosphereMapPackets {
         ByteBuffer b = ByteBuffer.allocate(n * SYSTEM_BYTES);
         for (int k = 0; k < n; k++) {
             SysRec s = list.get(order[k]);
-            b.putShort((short) quantizeOffset(offset(s.x(), gridX, side, wrapped), span))
-                    .putShort((short) quantizeOffset(offset(s.z(), gridZ, side, wrapped), span))
+            b.putShort((short) markerOffset(s.x(), gridX, span, side, wrapped))
+                    .putShort((short) markerOffset(s.z(), gridZ, span, side, wrapped))
                     .putShort((short) Math.min(s.coreR(), 0xFFFF)).put((byte) (hold ? 0 : s.vx())).put((byte) (hold ? 0 : s.vz()))
                     .put((byte) s.dpPeakQ()).put((byte) s.sign());
         }
@@ -623,6 +623,19 @@ public final class AtmosphereMapPackets {
     static double offset(double v, double centre, double side, boolean wrapped) {
         double d = v - centre;
         return wrapped ? d - side * Math.rint(d / side) : d;
+    }
+
+    // Preserve the side of the half-open border in the image selected for this packet.
+    // Rounding +8191 to +8192 on a Small overview would hide the symbol on bounded
+    // terrain and move it to the opposite pole on a wrapped globe. Keep halo markers
+    // outside too. REACH_SPANS leaves room for a one-unit correction in either direction.
+    private static int markerOffset(double position, int centre, int span, double side, boolean wrapped) {
+        double delta = offset(position, centre, side, wrapped);
+        int q = quantizeOffset(delta, span);
+        double actual = centre + delta, decoded = centre + q * (span / OFFSET_UNITS);
+        double boundary = actual < 0 ? -side * .5 : side * .5;
+        if ((actual < boundary) == (decoded < boundary)) return q;
+        return actual < boundary ? q - 1 : q + 1;
     }
 
     static int quantizeOffset(double blocks, int span) {

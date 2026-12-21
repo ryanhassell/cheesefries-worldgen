@@ -1,11 +1,13 @@
 package org.realisticworldgen.fabric.mob;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -166,7 +168,9 @@ public final class MobBehaviour {
         int lo=from.getY()-down,hi=from.getY()+up;
         // The top water cell of its column inside the vertical reach: a deep column is one candidate, at its surface.
         Predicate<BlockPos> top=c->c.getY()>=lo&&c.getY()<=hi&&isWater.test(c)&&(c.getY()>=hi||!isWater.test(c.above()));
-        java.util.function.ToDoubleFunction<BlockPos> score=c->-Math.sqrt(c.distSqr(from))-(shore(isWater,c)?0:OPEN_WATER_PENALTY);
+        // The four neighbours can cross the scan's loaded boundary. Only known dry land earns the shore bonus.
+        Predicate<BlockPos> waterOrUnknown=c->!env.loaded(c)||isWater.test(c);
+        java.util.function.ToDoubleFunction<BlockPos> score=c->-Math.sqrt(c.distSqr(from))-(shore(waterOrUnknown,c)?0:OPEN_WATER_PENALTY);
         int dy=Math.max(down,up);
         if(claims==null) {
             var cells=Spots.scan(env,from,radius,dy,random,top,Spots.K_DEFAULT);
@@ -180,23 +184,72 @@ public final class MobBehaviour {
         return !isWater.test(c.north())||!isWater.test(c.south())||!isWater.test(c.east())||!isWater.test(c.west());
     }
 
+    // A full ticket can precede a readable chunk. Never wait for one on the AI thread.
+    private static BlockGetter readyColumn(LevelReader level,BlockPos pos) {
+        if(!level.hasChunkAt(pos)) return null;
+        return level instanceof ServerLevel server
+                ?server.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4):level;
+    }
+
+    /** Keep ready chunks and misses for one synchronous scan, including checks at different heights.
+     *  The usual fourteen-block search plus shore fits in nine chunks. Longer searches still work. */
+    private static final class WaterScan implements Spots.Env {
+        private final Spots.LevelEnv env;
+        private final int cx,cz;
+        private final BlockGetter[] chunks=new BlockGetter[9];
+        private int checked;
+
+        WaterScan(LevelReader level,BlockPos from) {
+            env=new Spots.LevelEnv(level);
+            cx=from.getX()>>4;
+            cz=from.getZ()>>4;
+        }
+
+        private BlockGetter column(BlockPos pos) {
+            int dx=(pos.getX()>>4)-cx,dz=(pos.getZ()>>4)-cz;
+            if(dx< -1||dx>1||dz< -1||dz>1) return readyColumn(env.level(),pos);
+            int i=(dz+1)*3+dx+1;
+            if((checked&(1<<i))==0) {
+                chunks[i]=readyColumn(env.level(),pos);
+                checked|=1<<i;
+            }
+            return chunks[i];
+        }
+
+        @Override public boolean loaded(BlockPos pos) {return column(pos)!=null;}
+        @Override public double topY(BlockPos pos) {return env.topY(pos);}
+        @Override public boolean openAt(double x,double y,double z) {return env.openAt(x,y,z);}
+        boolean water(BlockPos pos) {
+            var chunk=column(pos);
+            return chunk!=null&&isWater(env.level(),chunk,pos);
+        }
+    }
+
+    private static boolean isWater(LevelReader level,BlockGetter chunk,BlockPos pos) {
+        return (!(level instanceof ServerLevel server)||server.isInValidBounds(pos))
+                &&chunk.getFluidState(pos).is(FluidTags.WATER);
+    }
+
     /** A water cell with air over it: where a drinker can be sent, and what a remembered place is re-picked from. */
     public static boolean waterTop(LevelReader level,BlockPos c) {
-        return level.getFluidState(c).is(FluidTags.WATER)&&!level.getFluidState(c.above()).is(FluidTags.WATER);
+        var chunk=readyColumn(level,c);
+        return chunk!=null&&isWater(level,chunk,c)&&!isWater(level,chunk,c.above());
     }
 
     /** Water within the given block radius of a position, or null. The old signature, kept for its callers: it now
      *  delegates to the loose finder ({@link #waterSpot}) with no claims, so it is one of the few nearest water cells,
      *  not always THE nearest. A goal that holds a spot uses {@link #nearestWater(Mob,int,int,int)}. */
     public static BlockPos nearestWater(LevelReader level,BlockPos from,int radius,int down,int up) {
-        return waterSpot(new Spots.LevelEnv(level),c->level.getFluidState(c).is(FluidTags.WATER),null,null,from,radius,down,up,
+        var scan=new WaterScan(level,from);
+        return waterSpot(scan,scan::water,null,null,from,radius,down,up,
                 net.minecraft.util.RandomSource.create(),0);
     }
 
     /** A water cell for this animal, claimed in its level (release it with {@code Spots.Claims.of(level).release}). */
     public static BlockPos nearestWater(Mob mob,int radius,int down,int up) {
         var level=mob.level();
-        return waterSpot(new Spots.LevelEnv(level),c->level.getFluidState(c).is(FluidTags.WATER),Spots.Claims.of(level),mob.getUUID(),
+        var scan=new WaterScan(level,mob.blockPosition());
+        return waterSpot(scan,scan::water,Spots.Claims.of(level),mob.getUUID(),
                 mob.blockPosition(),radius,down,up,mob.getRandom(),level.getGameTime());
     }
 

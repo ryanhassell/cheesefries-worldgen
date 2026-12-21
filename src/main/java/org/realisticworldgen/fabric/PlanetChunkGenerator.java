@@ -3391,7 +3391,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             if(ground+2>topY()||ground<=getMinY()+6)continue;
             var pos=new BlockPos(bx,ground,bz);var above=pos.above();
             var groundState=level.getBlockState(pos);
-            if(!groundState.isFaceSturdy(level,pos,Direction.UP)||!groundState.getFluidState().isEmpty()||!level.getFluidState(above).isEmpty())continue;
+            if(!sprayGround(groundState,level,pos)||!level.getFluidState(above).isEmpty())continue;
             double roll=Noise.unit(model.seed^(bx*0x9e3779b97f4a7c15L)^(bz*0x632be59bd9b4e019L));
             double roll2=Noise.unit(model.seed*31L^(bx*0x85157af5d66d8415L)^(bz*0x9e3779b97f4a7c15L));
             boolean airAbove=level.getBlockState(above).isAir();
@@ -3448,6 +3448,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 case NONE -> {}
             }
         }
+    }
+
+    static boolean sprayGround(BlockState ground,BlockGetter level,BlockPos pos) {
+        // Exposed alluvium can already hold seeded brushable loot when the spray pass lays moss or ice.
+        return !ground.hasBlockEntity()&&ground.isFaceSturdy(level,pos,Direction.UP)&&ground.getFluidState().isEmpty();
     }
     // TOPOLOGY: a structure may not reach past a seam or stand in ground outside the planet (PlanetSeams).
     @Override public CompletableFuture<ChunkAccess> createStructures(HolderGetter.Provider access,ChunkGeneratorStructureState state,StructureManager structures,ChunkAccess chunk,

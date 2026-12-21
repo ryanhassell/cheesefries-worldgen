@@ -76,6 +76,9 @@ final class RiverMarginDecoration {
             boolean wet=level.getFluidState(surface).isSourceOfType(Fluids.WATER)&&level.getBlockState(surface.above()).isAir();
             int depth=0;
             if(wet) {
+                // Features can put a water source in the old bank surface (e.g. a desert
+                // well). Only use the river's own water plane, as in RiverMargins.marginDepth.
+                if(!onWaterPlane(s,top)) continue;
                 depth=1;
                 while(depth<=PAD_DEEP+1&&level.getFluidState(surface.below(depth)).is(FluidTags.WATER)) depth++;
             } else if(!level.getFluidState(surface).isEmpty()||!level.getBlockState(surface.above()).isAir()
@@ -84,7 +87,7 @@ final class RiverMarginDecoration {
                 continue;// not this river's own waterline: nothing of the margin belongs on the column
             }
             var bed=wet?surface.below(depth-1).below():surface;
-            if(height>0&&depth<=REED_DEEP&&reed(level,reach,bed,depth,height)) continue;
+            if(height>0&&depth<=REED_DEEP&&reed(level,reach,bed,depth,height,protectedBoxes)) continue;
             if(wet&&depth>=PAD_SHALLOW&&depth<=PAD_DEEP
                     &&RiverMargins.lilyFromDensity(model.seed,bx,bz,RiverMargins.lily(model,s,reach))) {
                 pad(level,model,s,surface.above(),bx,bz);
@@ -127,7 +130,7 @@ final class RiverMarginDecoration {
      *  where it stands in the water, and the head always out of it. WHOLE OR NOT AT ALL, as the prairie pothole's reed
      *  bed is laid: every block it will stand in is looked at first, so no generated plant is a foot with no head or a
      *  stem cut off under a block. Returns whether a plant was laid. */
-    private static boolean reed(WorldGenLevel level,RiverMargins.Reach reach,BlockPos bed,int depth,int height) {
+    private static boolean reed(WorldGenLevel level,RiverMargins.Reach reach,BlockPos bed,int depth,int height,List<BoundingBox> boxes) {
         var ground=level.getBlockState(bed);
         // The fines a slack margin settles, which is what a reed roots in. Only where the water IS slack: over a
         // salmon's own gradient the bed is gravel a redd is cut in (R397) and silt smothers a nest, so a reach that
@@ -136,7 +139,7 @@ final class RiverMarginDecoration {
         // A GRAVEL bed on a reach with any grade in it is a salmon's, and fines smother a nest (R397), so it is left
         // exactly as it was; sand, silt and the rock under them are silted wherever the water is slack enough to have
         // grown the bed at all, which is what a reed roots in.
-        if(!root&&(!silt(ground)||gravel(ground)&&reach.gradient()>=Redds.LEAST_GRADE)) return false;
+        if(!root&&!maySilt(ground,bed,reach.gradient(),boxes)) return false;
         height=Math.max(height,depth+1);
         if(height>BulrushBlock.TALLEST) return false;
         var foot=bed.above();
@@ -167,6 +170,19 @@ final class RiverMarginDecoration {
         }
         return true;
     }
+    static boolean onWaterPlane(PlanetModel.Sample s,int top) {
+        return top==Math.floor(Double.isFinite(s.water())?s.water():s.riverWater());
+    }
+
+    /** Sand includes brushable archaeology loot. A feature such as a well may have
+     *  no structure box, so both the material and the location must be safe. */
+    static boolean maySilt(BlockState ground,BlockPos bed,double gradient,List<BoundingBox> boxes) {
+        if(SolverBlocks.protectedCell(ground)||!ground.getFluidState().isEmpty()||!silt(ground)) return false;
+        if(gradient>=Redds.LEAST_GRADE&&gravel(ground)) return false;
+        for(var box:boxes) if(box.isInside(bed)) return false;
+        return true;
+    }
+
     /** The bed a slack margin turns to mud: the sand, gravel and stone a river lays, and nothing built.
      *
      *  THIS MOD'S OWN ROCK AND SAND COUNT. The first census off a real generated world found no reed standing in water

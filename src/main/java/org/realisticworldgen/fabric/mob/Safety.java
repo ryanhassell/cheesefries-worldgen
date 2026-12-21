@@ -1,10 +1,12 @@
 package org.realisticworldgen.fabric.mob;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -79,18 +81,46 @@ public final class Safety {
      *  over it, else the nearest column within reach whose water is open to the sky or that has a bank to climb out on. */
     public static Vec3 air(Mob mob,int reach) {
         Level level=mob.level();
-        var from=mob.blockPosition();
+        return air(level,mob.blockPosition(),reach,(x,z)->ready(level,x,z));
+    }
+
+    private static BlockGetter ready(Level level,int x,int z) {
+        // A full ticket alone does not mean the column is ready to read.
+        return level.hasChunk(x,z)?level.getChunkSource().getChunkNow(x,z):null;
+    }
+
+    @FunctionalInterface interface AirChunks {BlockGetter get(int x,int z);}
+
+    static Vec3 air(BlockGetter level,BlockPos from,int reach,AirChunks chunks) {
+        // Cache misses as well as hits for this search only. Both normal reaches fit in nine chunks.
+        var nearby=new BlockGetter[9];
+        int checked=0;
         var cursor=new BlockPos.MutableBlockPos();
         for(int r=0;r<=reach;r++) {
             for(int dx=-r;dx<=r;dx++) for(int dz=-r;dz<=r;dz++) {
                 if(r>0&&Math.max(Math.abs(dx),Math.abs(dz))!=r) continue;
+                int x=from.getX()+dx,z=from.getZ()+dz;
+                int cx=x>>4,cz=z>>4;
+                int ox=cx-(from.getX()>>4),oz=cz-(from.getZ()>>4);
+                BlockGetter chunk;
+                if(ox< -1||ox>1||oz< -1||oz>1) chunk=chunks.get(cx,cz);
+                else {
+                    int i=(oz+1)*3+ox+1;
+                    if((checked&(1<<i))==0) {
+                        nearby[i]=chunks.get(cx,cz);
+                        checked|=1<<i;
+                    }
+                    chunk=nearby[i];
+                }
+                if(chunk==null) continue;
                 for(int dy=0;dy<=8;dy++) {
-                    cursor.set(from.getX()+dx,from.getY()+dy,from.getZ()+dz);
-                    var state=level.getBlockState(cursor);
+                    cursor.set(x,from.getY()+dy,z);
+                    var state=chunk.getBlockState(cursor);
                     if(state.getFluidState().is(FluidTags.WATER)) continue;
                     if(!state.getCollisionShape(level,cursor).isEmpty()) break;
                     // Air over water or over a bank: somewhere a head goes up into.
-                    if(level.getBlockState(cursor.above()).getCollisionShape(level,cursor.above()).isEmpty())
+                    var above=cursor.above();
+                    if(chunk.getBlockState(above).getCollisionShape(level,above).isEmpty())
                         return new Vec3(cursor.getX()+.5,cursor.getY(),cursor.getZ()+.5);
                     break;
                 }
@@ -112,11 +142,20 @@ public final class Safety {
         @Override public boolean canContinueToUse() {return mob.isUnderWater()&&ran<600;}
         @Override public boolean requiresUpdateEveryTick() {return true;}
         @Override public void start() {ran=0;to=air(mob,10);go();}
-        private void go() {if(to!=null) mob.getNavigation().moveTo(to.x,to.y,to.z,speed);}
+        private void go() {
+            if(to==null) mob.getNavigation().stop();
+            else mob.getNavigation().moveTo(to.x,to.y,to.z,speed);
+        }
+        private boolean lostTarget() {
+            if(to==null) return false;
+            int x=SectionPos.blockToSectionCoord(to.x),z=SectionPos.blockToSectionCoord(to.z);
+            var here=mob.blockPosition();
+            return (x!=(here.getX()>>4)||z!=(here.getZ()>>4))&&ready(mob.level(),x,z)==null;
+        }
         @Override public void stop() {mob.getNavigation().stop();to=null;}
         @Override public void tick() {
             ran++;
-            if(ran%20==0) {to=air(mob,10);go();}
+            if(ran%20==0||lostTarget()) {to=air(mob,10);go();}
             if(to!=null) {
                 mob.getLookControl().setLookAt(to.x,to.y,to.z);
                 // The push a swimmer makes toward the air: up, and a little toward it, whatever the path says.

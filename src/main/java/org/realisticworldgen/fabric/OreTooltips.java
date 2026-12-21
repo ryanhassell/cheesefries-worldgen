@@ -83,7 +83,11 @@ public final class OreTooltips {
         if(item==NewOreItems.RAW_URANIUM) key="tooltip.realistic_worldgen.prospect.raw_uranium";
         if(item==GoldPanContent.GOLD_FLAKE) key="tooltip.realistic_worldgen.gold_flake";
         if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";
-        if(item==NewOreItems.GARNET) key="tooltip.realistic_worldgen.garnet.pipe";
+        if(item==NewOreItems.GARNET) {
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.garnet.pipe").withStyle(ChatFormatting.GRAY));
+            lines.add(2,Component.translatable("tooltip.realistic_worldgen.garnet.gravel").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         if(Block.byItem(item) instanceof GildedBlock) key="tooltip.realistic_worldgen.gilded";
         if(key==null) key=IndicatorFlowers.hint(Block.byItem(item));
         if(key==null) key=keyOf(item);

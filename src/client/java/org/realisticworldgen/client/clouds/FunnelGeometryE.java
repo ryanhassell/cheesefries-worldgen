@@ -34,7 +34,7 @@ public final class FunnelGeometryE {
     private static final int[][] COLS = new int[40][40], COLU = new int[40][40];
 
     /** Per-build state. */
-    private static double gf = 1, gadd, fogR, fogG, fogB, pxr, hazeW, ux, uz, yF, hh, sLo, seedPhase, sg;
+    private static double gf = 1, gadd, fogR, fogG, fogB, pxr, hazeW, ux, uz, yF, hh, sLo, seedPhase, sg, lowBend;
     private static long seed;
     private static int sense = 1, ef;
     /** Diagnostics of the last built tornado: the mean funnel luma after guard, the backdrop luma, the guard factor. */
@@ -326,6 +326,10 @@ public final class FunnelGeometryE {
         double sp = Math.hypot(p.vx, p.vz);
         ux = sp > 1e-6 ? p.vx / sp : 1;
         uz = sp > 1e-6 ? p.vz / sp : 0;
+        // A moving vortex can curve back above its point of contact. Limit the
+        // bend on short columns and let it vanish as the heading becomes uncertain.
+        lowBend = p.kind == FunnelGeometry.KIND_TORNADO && p.stage != FunnelGeometry.ROPE_STAGE
+                ? Math.min(.26 * rcv(p), .04 * hh) * sp / Math.hypot(sp, 2) : 0;
         for (int j = 0; j <= FACETS; j++) {
             COS[j] = Math.cos(TAU * j / 24.0);
             SIN[j] = Math.sin(TAU * j / 24.0);
@@ -374,6 +378,15 @@ public final class FunnelGeometryE {
         double down = vn(seed + 1, 2 + sv * 2, p.time * .038, 8);
         double sCurve = (rope ? 1.35 : .62) * rcv(p) * bow * cross;
         lean += .21 * rcv(p) * bow * down;
+        if (lowBend > 0 && sv > 0 && sv < .36) {
+            // All shells follow the same turn in the direction of rotation.
+            // Ease to zero slope at both ends, using the column's slow drift.
+            double t = sv / .36;
+            double arc = 4 * t * (1 - t);
+            double turn = lowBend * arc * arc * (.8 + .2 * down);
+            lean -= .4 * turn;
+            sCurve += sense * .9 * turn;
+        }
         RX[ringIndex] = p.cx + ux * lean - uz * sCurve;
         RZ[ringIndex] = p.cz + uz * lean + ux * sCurve;
         // the whole body, tapering from the cloud, stands on the foot (projected onto the drawn edge for a far funnel)

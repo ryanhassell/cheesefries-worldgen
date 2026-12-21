@@ -668,6 +668,7 @@ public final class StyleAObjects<B> {
         double fade = intro * (part.object() ? p.rangeFade : 1.0);
         // Clip both bands to the retiring object's ceiling. No pixel can change
         // from the new version back to the old one as the coverage shrinks.
+        // Fade levels snap to 1/64, and full strength is exactly 1, so the shader keeps every cell.
         float lo = CloudSmoothing.snap(Math.min(t, ceiling) * fade), hi = CloudSmoothing.snap(ceiling * fade);
         LiveHandOver.Groups groups = slot.drawnGroups;
         // A hand-over version (CL-16) draws its kept faces at full strength from the first frame, so it is on screen even
@@ -686,9 +687,11 @@ public final class StyleAObjects<B> {
             return;
         }
         int mask = TileTransform.visibleDirections(minX, minY, minZ, maxX, maxY, maxZ);
-        // Fade levels snap to 1/64, and full strength is exactly 1, so the shader keeps every cell.
-        int cx = CloudMeshHash.originCell(tile.originX(), tile.cellX()), cy = CloudMeshHash.originCell(tile.originY(), tile.cellY()),
-                cz = CloudMeshHash.originCell(tile.originZ(), tile.cellZ());
+        // The mottle texture follows the same moving grid as the storm faces.
+        boolean storm = part.kind() == StyleAPart.STORM || part.kind() == StyleAPart.STORM_FOOT;
+        int cx = CloudMeshHash.originCell(storm ? tile.originX() - part.pivotX() : tile.originX(), tile.cellX());
+        int cy = CloudMeshHash.originCell(tile.originY(), tile.cellY());
+        int cz = CloudMeshHash.originCell(storm ? tile.originZ() - part.pivotZ() : tile.originZ(), tile.cellZ());
         if (body) {
             emit(out, slot, mesh, groups == null ? null : groups.body(), p, part, mask, complement, lo, hi, cx, cy, cz);
         }

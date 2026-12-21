@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.fabric.AtmosphereMapPackets.Storm;
 import org.realisticworldgen.planet.atmosphere.AtmosphereReadout;
 import org.realisticworldgen.planet.atmosphere.VortexRec;
@@ -39,6 +40,53 @@ final class PlanetWeatherGlyphs {
             case 4 -> "Commanded storm";
             default -> "Storm";
         };
+    }
+
+    static boolean severe(Storm s) {
+        return s != null && (s.vortex() || s.kind() == 2); // Supercell
+    }
+
+    // Follow translation, never peak winds or the offset of a player callout. A flat
+    // map already uses X/Z as screen axes, including on either side of the wrap.
+    static double heading(MapRaster.Camera cam, int size, double x, double z, double[] pos,
+                          double vx, double vz, double seconds) {
+        if (!(seconds < PlanetMapCloudOverlayPolicy.MAX_EXTRAPOLATION_SECONDS) || pos[3] <= 0) return Double.NaN;
+        double speed = Math.hypot(vx, vz);
+        if (!(speed >= .5) || !Double.isFinite(speed)) return Double.NaN;
+        if (cam.regional()) return Math.atan2(vz, vx);
+        double step = Math.max(1, cam.span() * .001) / speed;
+        var next = MapRaster.screen(size, cam, x + vx * step, z + vz * step, cam.sea());
+        double dx = next[0] - pos[0], dy = next[1] - pos[1];
+        return next[3] > 0 && dx * dx + dy * dy >= 1e-8 ? Math.atan2(dy, dx) : Double.NaN;
+    }
+
+    // One mark per moving system. Draw behind the symbol so diagonal arms cannot
+    // paint over its corners. Keep the small cool pointer on ordinary systems.
+    static void motion(GuiGraphicsExtractor g, int x, int y, double heading, boolean severe) {
+        var pose = g.pose();
+        pose.pushMatrix();
+        if (severe) {
+            pose.translate(x + .5f, y + .5f);
+            pose.rotate((float) heading);
+            // Ease outward at the diagonals to clear the square symbol.
+            float extra = (float) (1 - Math.abs(Math.cos(2 * heading)));
+            pose.translate(extra - .5f, -.5f);
+            g.fill(6, -3, 9, 4, INK);
+            g.fill(9, -2, 10, 3, INK);
+            g.fill(10, -1, 11, 2, INK);
+            g.fill(7, -2, 8, 0, 0xffffcf5c);
+            g.fill(7, 1, 8, 3, 0xffffcf5c);
+            g.fill(8, -1, 9, 2, 0xffffe691);
+            g.fill(9, 0, 10, 1, 0xffffffff);
+        } else {
+            pose.translate(x, y);
+            pose.rotate((float) heading);
+            g.fill(7, -3, 9, 4, 0xee0b202c);
+            g.fill(9, -2, 11, 3, 0xee0b202c);
+            g.fill(8, -2, 9, 3, 0xffdef6ff);
+            g.fill(9, -1, 10, 2, 0xffdef6ff);
+        }
+        pose.popMatrix();
     }
 
     static void draw(GuiGraphicsExtractor g, int x, int y, int kind, boolean flash) {

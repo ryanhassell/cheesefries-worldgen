@@ -9,6 +9,32 @@ import org.realisticworldgen.atlas.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MapInteractionTests {
+    @Test void centerPinsAndLabelsUseTheDrawnBlockDuringRotation() {
+        var camera = new MapCamera(MapProjection.bounded(16384));
+        camera.lookAt(1200.5, -2349.5, false);
+        assertEquals(new MapInteraction.Center(1200, -2350), MapInteraction.center(null, camera));
+        var buttons = new byte[15];
+        for (int direction : new int[] {1, -1}) for (int tick = 0; tick < 120; tick++) {
+            var drawn = MapRaster.Camera.of(camera, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 4);
+            var pick = WrappedMap.pick(1024, drawn, 512, 512);
+            camera.gamepad(new float[] {direction * .61f, 0, 0, 0, -1, -1}, buttons, buttons, .05, 1);
+            var pin = MapInteraction.center(drawn, camera);
+            assertEquals((int)Math.floor(pick[0]), pin.x());
+            assertEquals(-2350, pin.z());
+            assertNotEquals((int)Math.floor(camera.centerX()), pin.x());
+        }
+    }
+
+    @Test void regionalCenterUsesTheVisiblePreviewAcrossTheSeam() {
+        var camera = new MapCamera(MapProjection.wrapped(16384));
+        camera.setMode(MapCamera.Mode.REGION, false);
+        camera.lookAt(-8191.5, -1.5, false);
+        var drawn = MapRaster.Camera.of(camera, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 4);
+        camera.lookAt(8191.5, .5, false);
+        assertEquals(new MapInteraction.Center(-8192, -2), MapInteraction.center(drawn, camera));
+        assertEquals(new MapInteraction.Center(8191, 0), MapInteraction.center(null, camera));
+    }
+
     @Test void centreTracksThePointerAtDifferentGuiScalesAndZooms() {
         for (int size : new int[] {196, 336, 768}) {
             for (double zoom : new double[] {.65, 1, 2}) {

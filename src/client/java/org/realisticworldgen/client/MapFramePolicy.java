@@ -76,20 +76,22 @@ final class MapFramePolicy {
     }
 
     private static double distance(MapRaster.Camera a, MapRaster.Camera b) {
-        if (a.regional()) return Math.hypot(a.centerX()-b.centerX(), a.centerZ()-b.centerZ()) / b.span()
+        if (a.regional()) return Math.hypot(WrappedMap.offset(b,a.centerX()-b.centerX()),
+                WrappedMap.offset(b,a.centerZ()-b.centerZ())) / b.span()
                 + Math.abs(Math.log(a.span()/b.span()));
         return Math.abs(Math.IEEEremainder(a.yaw()-b.yaw(), 2*Math.PI))
                 + Math.abs(Math.IEEEremainder(a.pitch()-b.pitch(), 2*Math.PI)) + Math.abs(a.zoom()-b.zoom());
     }
 
     /** Fractional GUI transform of the committed square. Flat projection is affine. Never warp a globe
-     *  or reproject across a distant jump or wrap seam. The caller holds its last valid display there. */
+     *  or reproject across a distant jump. Measure motion on the same copy of the world as
+     *  the terrain, so a short step over a wrapped edge stays a short step. */
     record Preview(double x, double y, double scale) {}
     static Preview preview(MapRaster.Camera bitmap, MapRaster.Camera goal) {
         if (!bitmap.regional() || !compatible(bitmap, goal)) return null;
         double scale = bitmap.span()/goal.span();
-        double dx = (bitmap.centerX()-goal.centerX())/goal.span();
-        double dz = (bitmap.centerZ()-goal.centerZ())/goal.span();
+        double dx = WrappedMap.offset(goal,bitmap.centerX()-goal.centerX())/goal.span();
+        double dz = WrappedMap.offset(goal,bitmap.centerZ()-goal.centerZ())/goal.span();
         if (scale < .8 || scale > 1.5 || Math.abs(dx) > .20 || Math.abs(dz) > .20) return null;
         return new Preview((1-scale)*.5+dx, (1-scale)*.5+dz, scale);
     }

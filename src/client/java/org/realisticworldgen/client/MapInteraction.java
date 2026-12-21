@@ -4,9 +4,20 @@ import java.util.List;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
 import org.realisticworldgen.atlas.MapCamera;
+import org.realisticworldgen.atlas.MapRaster;
 
 final class MapInteraction {
     private MapInteraction() {}
+
+    record Center(int x, int z) {}
+
+    // Match the block at the visible centre, including negative fractional positions.
+    // Use input coordinates only before the first terrain frame is displayed.
+    static Center center(MapRaster.Camera drawn, MapCamera input) {
+        double x = drawn == null ? input.centerX() : drawn.centerX();
+        double z = drawn == null ? input.centerZ() : drawn.centerZ();
+        return new Center((int)Math.floor(x), (int)Math.floor(z));
+    }
 
     // MapCamera.drag takes angular steps on the globe, but a fraction of the viewport on a flat map.
     // Match pointer motion at the centre of a front-facing globe, independent of texture resolution.

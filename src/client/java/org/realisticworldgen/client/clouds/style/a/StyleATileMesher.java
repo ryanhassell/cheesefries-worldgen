@@ -609,12 +609,16 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
                     velZ, built, parts);
             return;
         }
-        StormVolume volume = StormVolume.of(cell);
+        // Both meshes in a live dissolve must use the same lattice relative to the
+        // moving cell. A fixed world lattice jumps a facet whenever the pivot moves.
+        double cx = stormCoordinate(cell.x());
+        double cz = stormCoordinate(cell.z());
+        StormVolume volume = StormVolume.ofAt(cell, 0, 0);
         double ground = snapshot.groundY(cell.x(), cell.z());
         if (!Double.isFinite(ground)) {
             ground = CloudGeometry.SEA_Y;
         }
-        double d = Math.max(0, Math.hypot(volume.centreX() - camX, volume.centreZ() - camZ)
+        double d = Math.max(0, Math.hypot(cx - camX, cz - camZ)
                 - StyleAMesher.STORM_LOD_CENTRE_FRACTION * Math.max(0, volume.radius()));
         int cumulusLod = level(partId(key, StyleAPart.STORM), d);
         // Nearby shallow command cells may have only one or two standard storm layers.
@@ -644,11 +648,13 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         double ox = StyleAPacker.gridFloor(env.minX(), 0, size), oz = StyleAPacker.gridFloor(env.minZ(), 0, size);
         double base = env.drawnBaseY();
         StyleAPacker.Result upper = StyleAPacker.pack(mesh, lod, ox, base, oz, base, Double.POSITIVE_INFINITY);
-        add(StyleAPart.STORM, upper, lod, null, ox, base, oz, size, layer, true, false, volume.centreX(),
-                volume.centreZ(), velX, velZ, built, parts);
+        // Restore the world origin once after packing. Keep the original pivot for
+        // bounds, advection and the far storm stretch on both sides of the join.
+        add(StyleAPart.STORM, upper, lod, null, cx + ox, base, cz + oz, size, layer, true, false,
+                cx, cz, velX, velZ, built, parts);
         StyleAPacker.Result foot = StyleAPacker.pack(mesh, lod, ox, env.originY(), oz, Double.NEGATIVE_INFINITY, base);
-        add(StyleAPart.STORM_FOOT, foot, lod, null, ox, env.originY(), oz, size, layer, false, true, volume.centreX(),
-                volume.centreZ(), velX, velZ, built, parts);
+        add(StyleAPart.STORM_FOOT, foot, lod, null, cx + ox, env.originY(), cz + oz, size, layer, false, true,
+                cx, cz, velX, velZ, built, parts);
     }
 
     private void add(int kind, StyleAPacker.Result r, int lod, SkyTileGrid.TileKey tile, double ox, double oy, double oz,
@@ -695,6 +701,11 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
     /** A level-of-detail id for one part of one object. */
     static long partId(long key, int part) {
         return mix(SALT_PART + part, key, part);
+    }
+
+    private static double stormCoordinate(double v) {
+        // Match StormVolume's world coordinate bounds even for malformed samples.
+        return Double.isNaN(v) ? 0 : Math.clamp(v, -StormVolume.COORDINATE_MAX, StormVolume.COORDINATE_MAX);
     }
 
     private static double finite(double v) {

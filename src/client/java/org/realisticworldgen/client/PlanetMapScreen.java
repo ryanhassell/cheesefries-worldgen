@@ -38,6 +38,8 @@ public final class PlanetMapScreen extends Screen {
     private int textureSize;
     private CompletableFuture<RenderedFrame> frame;
     private MapRaster.Camera shownCamera;
+    // An upload can advance shownCamera between draws. Pick and pin against the last visible view.
+    private MapRaster.Camera drawnCamera;
     private MapFramePolicy.Source uploaded;
     private int revision;
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
@@ -92,7 +94,7 @@ public final class PlanetMapScreen extends Screen {
                 .bounds(sx,129,140,20).tooltip(Tooltip.create(Component.literal("T   Show clouds, precipitation and moving storms"))).build());
         int bx=6;
         button(Component.translatable("gui.realistic_worldgen.map.near").getString(),bx,height-26,58,this::nearYou,"gui.realistic_worldgen.map.tooltip.near");bx+=62;
-        button(Component.translatable("gui.realistic_worldgen.map.waypoint").getString(),bx,height-26,70,()->addWaypoint(camera.centerX(),camera.centerZ()),"gui.realistic_worldgen.map.tooltip.waypoint");bx+=74;
+        button(Component.translatable("gui.realistic_worldgen.map.waypoint").getString(),bx,height-26,70,this::addCenterWaypoint,"gui.realistic_worldgen.map.tooltip.waypoint");bx+=74;
         button(Component.translatable("gui.realistic_worldgen.map.rebuild").getString(),bx,height-26,58,()->{requestMode=AtlasPackets.REBUILD;lastRequest=0;},"gui.realistic_worldgen.map.tooltip.rebuild");bx+=62;
         button(Component.translatable("gui.realistic_worldgen.map.settings").getString(),bx,height-26,58,this::openSettings,"gui.realistic_worldgen.map.tooltip.settings");
         addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(width-52,height-26,46,20).build());
@@ -117,7 +119,7 @@ public final class PlanetMapScreen extends Screen {
     private void invalidateRaster() {revision++;dirty=true;}
     private void invalidateAccess() {
         revision++;
-        rendered=false;shownCamera=null;uploaded=null;dirty=true;
+        rendered=false;shownCamera=null;drawnCamera=null;uploaded=null;dirty=true;
         place=null;placeCard=null;
     }
     public void receive(AtlasPackets.View packet) {
@@ -196,6 +198,10 @@ public final class PlanetMapScreen extends Screen {
     }
     private void cycleLayer() {cycleLayer(1);}
     private String dimension() {return minecraft.level==null?"minecraft:overworld":minecraft.level.dimension().identifier().toString();}
+    private void addCenterWaypoint() {
+        var point=MapInteraction.center(drawnCamera,camera);
+        addWaypoint(point.x(),point.z());
+    }
     private void addWaypoint(double x,double z) {
         if(waypoints.size()>=Waypoints.MAX) return;
         int[] colours={0xfff08bd8,0xff56b4e9,0xfff0e442,0xff009e73,0xffe69f00,0xffcc79a7};
@@ -203,7 +209,7 @@ public final class PlanetMapScreen extends Screen {
         WaypointFile.save(minecraft,waypoints);invalidateRaster();
     }
     private void removeWaypointNear(double x,double z) {
-        var shown=shownCamera!=null?shownCamera:rasterCamera();
+        var shown=drawnCamera!=null?drawnCamera:rasterCamera();
         int index=WrappedMap.nearest(waypoints,dimension(),shown,x,z);
         if(index>=0) {waypoints.remove(index);WaypointFile.save(minecraft,waypoints);invalidateRaster();}
     }
@@ -303,7 +309,7 @@ public final class PlanetMapScreen extends Screen {
             case PREVIOUS_FACE -> camera.selectFace(Math.floorMod(camera.viewFace()-1,6),preferences.animate());
             case NEXT_FACE -> camera.selectFace((camera.viewFace()+1)%6,preferences.animate());
             case SETTINGS -> openSettings();
-            case ADD_WAYPOINT -> addWaypoint(camera.centerX(),camera.centerZ());
+            case ADD_WAYPOINT -> addCenterWaypoint();
         }
         previousButtons=buttons.clone();
         if(!before.equals(rasterCamera())) lastStickMotion=System.nanoTime();
@@ -448,7 +454,7 @@ public final class PlanetMapScreen extends Screen {
         boolean region=camera.mode()==MapCamera.Mode.REGION;
         g.text(font,Component.translatable(region?"gui.realistic_worldgen.map.region_subtitle":"gui.realistic_worldgen.map.globe_subtitle"),15,19,0xff96b1c0,false);
         g.fill(mapX,mapY,mapX+mapSize,mapY+mapSize,style.unexplored());
-        if(rendered) drawTerrain(g);
+        if(rendered) {drawTerrain(g);drawnCamera=shownCamera;}
         g.outline(mapX-1,mapY-1,mapSize+2,mapSize+2,0xff29414f);
         updateSky(now);
         overlays(g,mouseX,mouseY);
@@ -585,7 +591,8 @@ public final class PlanetMapScreen extends Screen {
             int bar=(int)Math.round(length/metresPerGui),bx=mapX+6,by=mapY+mapSize-8;
             g.fill(bx,by,bx+bar,by+2,0xffe8f0f2);g.fill(bx,by-3,bx+1,by+2,0xffe8f0f2);g.fill(bx+bar-1,by-3,bx+bar,by+2,0xffe8f0f2);
             label(g,(length>=1000?String.format(Locale.ROOT,"%.0f km",length/1000):String.format(Locale.ROOT,"%.0f m",length))+(cam.regional()?"":" at centre"),bx,by-12,0xffe8f0f2);
-            label(g,String.format(Locale.ROOT,"Centre X %d Z %d",(int)cam.centerX(),(int)cam.centerZ()),mapX+4,mapY+3,0xffafc5d1);
+            var center=MapInteraction.center(cam,camera);
+            label(g,String.format(Locale.ROOT,"Centre X %d Z %d",center.x(),center.z()),mapX+4,mapY+3,0xffafc5d1);
             // R476. Every name on the map is asked for, not drawn: MapLabels keeps them off each other and off the markers,
             // drops what will not fit rather than piling it up, and haloes what is left so it reads over shaded relief.
             // The player and the spawn come first, then waypoints, then other players.
@@ -733,27 +740,15 @@ public final class PlanetMapScreen extends Screen {
                 y=target;
                 selected|=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
             }
-            double speed=Math.hypot(vx,vz);
+            double heading=PlanetWeatherGlyphs.heading(cam,textureSize,wx,wz,pos,vx,vz,data.ageTicks()/20.0+since);
+            if(Double.isFinite(heading))
+                PlanetWeatherGlyphs.motion(g,x,y,heading,PlanetWeatherGlyphs.severe(storm));
             if(storm!=null) {
                 PlanetWeatherGlyphs.draw(g,x,y,storm.kind(),storm.flash()>0);
                 if(selected&&system==null) system=PlanetWeatherGlyphs.label(storm);
             } else {
                 g.text(font,pressure.high()?"H":"L",x-3,y-4,pressure.high()?0xffffd27a:0xff93dcff,true);
                 if(selected&&system==null) system=String.format(Locale.ROOT,"%s  %+.1f hPa",pressure.high()?"High":"Low",pressure.hpa());
-            }
-            if(speed>=.5) {
-                double step=Math.max(1,cam.span()*.001)/speed;
-                var next=MapRaster.screen(textureSize,cam,wx+vx*step,wz+vz*step,cam.sea());
-                double ax=next[0]-pos[0],ay=next[1]-pos[1];
-                if(ax*ax+ay*ay<1e-8) continue;
-                // A small, outlined chevron aligned to the *projected* velocity.
-                var pose=g.pose();pose.pushMatrix();
-                pose.translate(x,y);pose.rotate((float)Math.atan2(ay,ax));
-                g.fill(7,-3,9,4,0xee0b202c);
-                g.fill(9,-2,11,3,0xee0b202c);
-                g.fill(8,-2,9,3,0xffdef6ff);
-                g.fill(9,-1,10,2,0xffdef6ff);
-                pose.popMatrix();
             }
         }
     }
@@ -860,7 +855,7 @@ public final class PlanetMapScreen extends Screen {
     private boolean inside(double x,double y) {return x>=mapX&&x<mapX+mapSize&&y>=mapY&&y<mapY+mapSize;}
     private double[] worldAt(double x,double y) {
         double toTexture=textureSize/(double)mapSize;
-        var shown=shownCamera!=null?shownCamera:rasterCamera();
+        var shown=drawnCamera!=null?drawnCamera:rasterCamera();
         return WrappedMap.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture);
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
@@ -932,7 +927,7 @@ public final class PlanetMapScreen extends Screen {
             case InputConstants.KEY_P -> {
                 if(overCard(cursorX,cursorY)) return true;
                 var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;
-                if(w!=null) addWaypoint(w[0],w[1]);else addWaypoint(camera.centerX(),camera.centerZ());
+                if(w!=null) addWaypoint(w[0],w[1]);else addCenterWaypoint();
             }
             case InputConstants.KEY_DELETE,InputConstants.KEY_BACKSPACE -> {
                 if(overCard(cursorX,cursorY)) return true;

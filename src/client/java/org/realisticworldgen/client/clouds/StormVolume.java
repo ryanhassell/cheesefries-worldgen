@@ -129,10 +129,15 @@ public final class StormVolume {
      * sea level, and the ordering base &le; top &le; dome top and base &le; anvil base &le; anvil top is enforced.
      */
     public static StormVolume of(CloudCell cell) {
+        return ofAt(cell, cell.x(), cell.z());
+    }
+
+    /** Build the same volume in the caller's horizontal frame, retaining world heights. */
+    public static StormVolume ofAt(CloudCell cell, double x, double z) {
         Builder b = new Builder();
         b.id = cell.id();
-        b.centreX = b.finite(cell.x(), 0, -COORDINATE_MAX, COORDINATE_MAX);
-        b.centreZ = b.finite(cell.z(), 0, -COORDINATE_MAX, COORDINATE_MAX);
+        b.centreX = b.finite(x, 0, -COORDINATE_MAX, COORDINATE_MAX);
+        b.centreZ = b.finite(z, 0, -COORDINATE_MAX, COORDINATE_MAX);
         b.moveX = b.finite(cell.vx(), 0, -SPEED_MAX, SPEED_MAX);
         b.moveZ = b.finite(cell.vz(), 0, -SPEED_MAX, SPEED_MAX);
         b.radius = b.finite(cell.r(), 0, 0, RADIUS_MAX);

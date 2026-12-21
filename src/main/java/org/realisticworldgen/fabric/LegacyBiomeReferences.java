@@ -5,15 +5,21 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.MapLike;
 import com.mojang.serialization.RecordBuilder;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 
-/** Older custom climate maps can still reference 26.3 Ice Caves even after its dedicated slot was retired. */
+/** Saved custom climate maps can reference retired biomes outside their former dedicated slots. */
 final class LegacyBiomeReferences {
-    private static final String OLD = "realistic_worldgen:ice_caves";
+    // Paired installs still supply the inert Chimneys holder. If missing, match the
+    // vanilla palette default and the original plains temperature and water tint.
+    private static final Map<String, String> FALLBACKS = Map.of(
+            "realistic_worldgen:ice_caves", Biomes.ICE_CAVES.identifier().toString(),
+            "realistic_worldgen:fairy_chimneys", Biomes.PLAINS.identifier().toString());
 
     private LegacyBiomeReferences() {}
 
@@ -22,17 +28,21 @@ final class LegacyBiomeReferences {
             @Override public <T> DataResult<PlanetBiomeSource> apply(DynamicOps<T> ops, MapLike<T> input,
                     DataResult<PlanetBiomeSource> result) {
                 // Keep new JSON packs strict and give installed biomes first claim.
-                if (result.isSuccess() || !(ops.empty() instanceof Tag)
-                        || Biome.CODEC.parse(ops, ops.createString(OLD)).isSuccess()) return result;
+                if (result.isSuccess() || !(ops.empty() instanceof Tag)) return result;
+                var missing = new HashMap<String, String>();
+                FALLBACKS.forEach((id, fallback) -> {
+                    if (Biome.CODEC.parse(ops, ops.createString(id)).isError()) missing.put(id, fallback);
+                });
+                if (missing.isEmpty()) return result;
                 var data = ops.convertTo(NbtOps.INSTANCE, ops.createMap(input.entries()));
                 if (!(data instanceof CompoundTag saved)) return result;
                 var copy = saved.copy();
                 boolean changed = false;
-                for (var slot : PlanetBiomeSource.Named.values()) changed |= replace(copy, slot.field);
+                for (var slot : PlanetBiomeSource.Named.values()) changed |= replace(copy, slot.field, missing);
                 for (var entry : copy.getListOrEmpty("overrides"))
-                    if (entry instanceof CompoundTag rule) changed |= replace(rule, "biome");
+                    if (entry instanceof CompoundTag rule) changed |= replace(rule, "biome", missing);
                 for (var entry : copy.getListOrEmpty("biomes"))
-                    if (entry instanceof CompoundTag point) changed |= replace(point, "biome");
+                    if (entry instanceof CompoundTag point) changed |= replace(point, "biome", missing);
                 if (!changed) return result;
                 var retry = fields.codec().parse(ops, NbtOps.INSTANCE.convertTo(ops, copy));
                 return retry.isSuccess() ? retry : result;
@@ -45,9 +55,10 @@ final class LegacyBiomeReferences {
         });
     }
 
-    private static boolean replace(CompoundTag data, String field) {
-        if (!OLD.equals(data.getStringOr(field, ""))) return false;
-        data.putString(field, Biomes.ICE_CAVES.identifier().toString());
+    private static boolean replace(CompoundTag data, String field, Map<String, String> missing) {
+        String fallback = missing.get(data.getStringOr(field, ""));
+        if (fallback == null) return false;
+        data.putString(field, fallback);
         return true;
     }
 }

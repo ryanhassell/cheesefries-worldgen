@@ -118,6 +118,27 @@ public final class CloudPipelines {
             .withCull(true)
             .build();
 
+    // Matched live growth only. Each half of the atlas has independent depth
+    // and keeps the nearest straight RGBA sample including physical opacity.
+    public static final RenderPipeline GROWTH_CAPTURE = RenderPipeline.builder(MESH)
+            .withLocation(id("pipeline/cloud_growth_capture"))
+            .withShaderDefine("RWG_MOTTLE").withShaderDefine("RWG_CAPTURE")
+            .withColorTargetState(ColorTargetState.DEFAULT)
+            .withDepthStencilState(DepthStencilState.DEFAULT)
+            .withCull(true).build();
+
+    public static final RenderPipeline GROWTH_BLEND = RenderPipeline.builder()
+            .withLocation(id("pipeline/cloud_growth_blend"))
+            .withVertexShader(id("core/rwg_cloud_growth")).withFragmentShader(id("core/rwg_cloud_growth"))
+            .withCull(false)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                    .withUniform("GrowthColour", UniformType.COMBINED_IMAGE_SAMPLER)
+                    .withUniform("GrowthDepth", UniformType.COMBINED_IMAGE_SAMPLER).build())
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+            .withDepthStencilState(DepthStencilState.DEFAULT).build();
+
     /** Rims blend far to near. Only the dedicated cloud target needs their depth. Vanilla's OIT
      * blit reads it even on pixels outside a solid body, where it would otherwise be clear depth. */
     public static final RenderPipeline MESH_RIM = rimPipeline("pipeline/cloud_mesh_rim", false);

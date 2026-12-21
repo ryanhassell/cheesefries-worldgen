@@ -11,9 +11,9 @@ final class RetiredCases {
     private RetiredCases() {}
 
     static void register() {
-        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
-            if (!generated) uncover(chunk);
-        });
+        // A saved 26.3 chunk completing biome retrogen also arrives as generated.
+        // Use the section palette and PLACED flag to identify the retired overlays.
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> uncover(chunk));
     }
 
     private static boolean natural(BlockState state) {

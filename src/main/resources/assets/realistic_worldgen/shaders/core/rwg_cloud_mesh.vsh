@@ -70,8 +70,16 @@ void main() {
     edgeBand.x = ColorModulator.b > 1.0 ? ColorModulator.b : TimeStyle.w;
     // G carries -mix for outgoing and 1+mix for incoming. The 0.5 ownership split is unchanged.
     edgeBand.y = max(-ColorModulator.g, ColorModulator.g - 1.0);
+    #ifdef RWG_CAPTURE
+    // The offscreen pass runs before vanilla binds its cloud camera. Its
+    // ModelViewMat is the frame's view-rotation-projection. Radial compression
+    // commutes with the view rotation, so the depths stay in scene space.
+    gl_Position = ModelViewMat * vec4(cloud_far_compress(world.xyz), 1.0);
+    #else
     vec4 viewPos = ModelViewMat * world;
     gl_Position = ProjMat * vec4(cloud_far_compress(viewPos.xyz), 1.0);
+
+    #endif
 
     // CM-6: the colour is composed here, every frame, from the baked coefficients and the frame uniform, so a rebuild after
     // the camera moved or the sun moved changes no kept face's bytes. Mirrors FaceLightTerms.lit (the constants too):

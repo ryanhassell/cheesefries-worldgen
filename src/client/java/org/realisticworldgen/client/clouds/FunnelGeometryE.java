@@ -279,8 +279,15 @@ public final class FunnelGeometryE {
         double floor = 0.34 - 0.25 * Math.clamp(p.night, 0, 1);
         for (int c = 0; c < 3; c++) {
             double cloud = (p.cloudRgb >> (16 - 8 * c) & 255) / 255.0;
-            DECK[c] = Math.max(floor, 0.85 * (lt[3 + c] + 0.5 * lt[6 + c]) * cloud);
-            DECK_FILL[c] = Math.max(floor, DECK[c] * CloudPalette.faceFactor(CloudPalette.FACE_NORTH));
+            double ambient = 0.85 * (lt[3 + c] + 0.5 * lt[6 + c]) * cloud;
+            DECK[c] = Math.max(floor, ambient);
+            // Dim parents need less reflected light on the shoulder. Keep
+            // direct light, the night floor and flash response intact.
+            double fillFloor = floor;
+            if (p.kind == FunnelGeometry.KIND_TORNADO && p.tier < 3) {
+                fillFloor -= Math.min(.30 * (floor - .09), Math.max(0, .18 - ambient));
+            }
+            DECK_FILL[c] = Math.max(fillFloor, DECK[c] * CloudPalette.faceFactor(CloudPalette.FACE_NORTH));
         }
         double ref = luma(VREF[0], VREF[1], VREF[2]), b = p.backdrop, delta = p.guardDelta;
         double target = ref;
@@ -624,7 +631,7 @@ public final class FunnelGeometryE {
 
     /**
      * The wall cloud: a rotating grid of storm-sized prisms hanging from the base. A domed, terraced volume (the columns step down in
-     * whole terraces toward the axis, never a one-layer plate), a ragged rim that is a full terrace deep, and, near the camera, a sparse
+     * whole terraces toward the axis, never a one-layer plate), a ragged rim tucked into the deck, and, near the camera, a sparse
      * shelf of one-layer scud round it that fades into the storm base. Coloured from the storm base (fog) colour, never lit like the funnel.
      */
     private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double drop, double fade, int tier, double growth, double yTop) {
@@ -704,6 +711,12 @@ public final class FunnelGeometryE {
                         && (b == 0 || COLS[a + 20][b + 20 - Integer.signum(b)] <= 0)) {
                     L = up = 0;
                 }
+                // Pull the broad, shallow outer shelf up into its parent. Keep
+                // the deep rotating folds and the centre of the throat intact.
+                if (shoulder && L > 0) {
+                    if (L == step) L = 1;
+                    else if (L == 2 * step) L -= step / 2;
+                }
                 COLS[a + 20][b + 20] = L;
                 COLU[a + 20][b + 20] = up;
             }
@@ -722,7 +735,7 @@ public final class FunnelGeometryE {
                         && COLS[a + 20][b + 19] <= 0 && COLS[a + 20][b + 21] <= 0) continue;
                 double lx = a * q, lz = b * q;
                 double wx = cx + lx * cr - lz * sr, wz = cz + lx * sr + lz * cr;
-                double yb = scud ? p.baseY - (0.5 + hash(seed, a, b, 33)) * lh : yTop - L * lh;
+                double yb = scud ? (shoulder ? yTop : p.baseY) - (0.5 + hash(seed, a, b, 33)) * lh : yTop - L * lh;
                 double yt = scud ? yTop : yTop + COLU[a + 20][b + 20] * lh;
                 double h2 = q / 2;
                 if (!s.open(FunnelGeometry.WALL)) return;

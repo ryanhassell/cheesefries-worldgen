@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -161,7 +160,16 @@ public final class StyleAObjects<B> {
         PackedTile offeredTile, drawnTile;
         StyleAPart offered, drawn;
         double heldTick = Double.NaN;
-        double startWidth = 1;
+        Growth growth, initial;
+        double[] placedBox;
+        boolean retained;
+        double baseStep;
+        double growthStart = Double.NaN;
+
+        double remaining(double now) {
+            return Double.isFinite(growthStart)
+                    ? 1 - CloudSmoothing.progress(growthStart, now, CloudSmoothing.LIVE_NEAR_INTERVAL) : 0;
+        }
         /** CL-16: the kept, new and ghost face groups of the offered and the drawn tile (null: a plain mesh). */
         LiveHandOver.Groups offeredGroups, drawnGroups;
         /** The range fade it was last placed at (a field write per draw; read only by the CL-17 diagnostic). */
@@ -185,6 +193,11 @@ public final class StyleAObjects<B> {
         double outStart, outMix;
         // A returning object resumes its swap and restores coverage independently.
         double returnStart = Double.NaN;
+
+        void shiftGrowth(double delta) {
+            if (Double.isFinite(current.growthStart)) current.growthStart += delta;
+            if (old != null && Double.isFinite(old.growthStart)) old.growthStart += delta;
+        }
 
         double returnLevel(double clock) {
             return Double.isNaN(returnStart) ? 1
@@ -214,6 +227,80 @@ public final class StyleAObjects<B> {
     }
     /** The game time of the last frame: a fade that starts between frames starts then. */
     private double clock;
+
+    static final class Blend<B> {
+        final long key;
+        final float fraction;
+        final List<Draw<B>> before = new ArrayList<>(2), after = new ArrayList<>(2);
+
+        Blend(long key, float fraction) {
+            this.key = key;
+            this.fraction = fraction;
+        }
+        private double minX = 1, minY = 1, maxX = -1, maxY = -1;
+
+        // Project the two actual boxes, including the foot, before any crop.
+        // Radial compression keeps directions. A box across the eye can fill the screen.
+        void include(View v, double[] box) {
+            var m = v.viewProjection();
+            for (int i = 0; i < 8; ++i) {
+                double x = box[(i & 1) * 3] - v.camX();
+                double y = box[1 + ((i >> 1) & 1) * 3] - v.camY();
+                double z = box[2 + (i >> 2) * 3] - v.camZ();
+                double w = m.m03() * x + m.m13() * y + m.m23() * z + m.m33();
+                if (!(w > 0)) {
+                    minX = minY = -1;
+                    maxX = maxY = 1;
+                    return;
+                }
+                double sx = (m.m00() * x + m.m10() * y + m.m20() * z + m.m30()) / w;
+                double sy = (m.m01() * x + m.m11() * y + m.m21() * z + m.m31()) / w;
+                minX = Math.min(minX, sx);
+                minY = Math.min(minY, sy);
+                maxX = Math.max(maxX, sx);
+                maxY = Math.max(maxY, sy);
+            }
+        }
+
+        Crop crop(int screenWidth, int screenHeight) {
+            int w = Math.min(screenWidth, 1280), h = Math.min(screenHeight, 896);
+            int left = pixel(minX, screenWidth, -6), right = pixel(maxX, screenWidth, 6);
+            int bottom = pixel(minY, screenHeight, -6), top = pixel(maxY, screenHeight, 6);
+            int width = extent(right - left, w, screenWidth);
+            int height = extent(top - bottom, h, screenHeight);
+            int x = Math.clamp((right + left - width) / 2, 0, screenWidth - width);
+            int y = Math.clamp((top + bottom - height) / 2, 0, screenHeight - height);
+            return new Crop(x, y, width, height, w, h);
+        }
+
+        private static int pixel(double ndc, int size, int guard) {
+            return Math.clamp((int) Math.round((.5 + .5 * Math.clamp(ndc, -1, 1)) * size) + guard, 0, size);
+        }
+
+        // Keep full pixel density on small clouds. Above the target size, change
+        // sampling in eighths, never allocating a new texture as the storm moves.
+        private static int extent(int pixels, int target, int screen) {
+            int step = Math.max(1, target / 8);
+            return Math.min(screen, Math.max(target, (pixels + step - 1) / step * step));
+        }
+    }
+
+    record Crop(int x, int y, int width, int height, int targetWidth, int targetHeight) {
+        Matrix4f capture(int w, int h, Matrix4f vp) {
+            return new Matrix4f().translation((w - width - 2f * x) / width, (h - height - 2f * y) / height, 0)
+                    .scale((float) w / width, (float) h / height, 1).mul(vp);
+        }
+
+        Matrix4f restore(int w, int h) {
+            return new Matrix4f().translation((width + 2f * x - w) / w, (height + 2f * y - h) / h, 0)
+                    .scale((float) width / w, (float) height / h, 1);
+        }
+
+    }
+
+    private Blend<B> blend;
+
+    Blend<B> blend() { return blend; }
     private double lastWeather = Double.NaN, beforeJump = Double.NaN, afterJump = Double.NaN;
     private long handOverFaces, handOverChanged, handOverNanos, handOverNanosMax, diffs;
     private long accepted, released, crossFades, handOvers, culled, drawn, droppedLive;
@@ -221,6 +308,7 @@ public final class StyleAObjects<B> {
     private final CloudFadeStats.Tally tally = new CloudFadeStats.Tally();
     /** True while the source is live (CR22): every same-level rebuild cross-fades and a rebuild during a fade is dropped. */
     private boolean live;
+    private boolean withoutShells;
 
     /** Sets whether the cloud source is {@link org.realisticworldgen.client.clouds.CloudSource#live() live}; call before {@link #accept}. */
     public void live(boolean live) {
@@ -229,6 +317,7 @@ public final class StyleAObjects<B> {
     }
 
     private void resetMotion() {
+        withoutShells = false;
         lastWeather = beforeJump = afterJump = Double.NaN;
     }
 
@@ -286,6 +375,7 @@ public final class StyleAObjects<B> {
             return;
         }
         accepted++;
+        if (live && retain(build)) return;
         Obj tower = null, foot = null;
         boolean[] present = new boolean[StyleAPart.KINDS];
         for (StyleAPart part : build.parts()) {
@@ -296,6 +386,12 @@ public final class StyleAObjects<B> {
             tally.add(CloudFadeStats.Cause.REBUILT);
             Key key = new Key(build.key(), part.kind());
             Obj obj = objects.get(key);
+            // A delayed upload may still own the old buffer at the next capture.
+            // Only a single surface is on screen here, so hand it forward once
+            // the vertical join is settled instead of dropping a full interval.
+            boolean advance = live && obj != null && obj.old != null && obj.fadingIn
+                    && clock - obj.current.growthStart >= Growth.VERTICAL_TICKS && obj.returnLevel(clock) >= 1
+                    && obj.current.drawn != null && Growth.regularCapture(obj.current.drawn, part);
             if (obj == null) {
                 obj = new Obj();
                 obj.current = new Slot(HANDLES.getAndIncrement());
@@ -320,9 +416,22 @@ public final class StyleAObjects<B> {
                 obj.lastSwap = clock;
                 tally.add(CloudFadeStats.Cause.RETURN);
                 CloudFadeStats.flips(CloudFadeStats.Cause.RETURN, part.faces());
+                // Resume the shape independently of the returning coverage, even
+                // when the old buffer had already retired before the interruption.
+                obj.shiftGrowth(clock - obj.outStart);
                 // Keep the resident hand-over groups when the same mesh comes back.
                 if (obj.current.drawn == obj.current.offered && sameMesh(obj.current.drawn, part)) continue;
-            } else if (live && obj.current.drawn != null && part.lod() == obj.lod && (obj.old != null || obj.fadingIn)) {
+                if ((obj.current.retained || obj.current.remaining(clock) > 0) && obj.current.drawn != null) {
+                    // A newer capture arrived during retirement. Keep the resident
+                    // surface until that replacement uploads, as on a normal swap.
+                    release(store, gpu, obj.old);
+                    obj.old = obj.current;
+                    obj.current = new Slot(HANDLES.getAndIncrement());
+                    obj.fadeStart = Double.NaN;
+                    if (part.kind() == StyleAPart.STORM) tower = obj;
+                    if (part.kind() == StyleAPart.STORM_FOOT) foot = obj;
+                }
+            } else if (!advance && live && obj.current.drawn != null && part.lod() == obj.lod && (obj.old != null || obj.fadingIn)) {
                 // A live source changes cover all the time: a rebuild that lands while the last one is still fading in
                 // would swap the half-faded mesh hard. The next rebuild is at most LIVE_NEAR_INTERVAL ticks away.
                 droppedLive++;
@@ -331,14 +440,14 @@ public final class StyleAObjects<B> {
                     onDropped.accept(build.key());
                 }
                 continue;
-            } else if (obj.current.drawn != null && (part.lod() != obj.lod || crossFadesSameLevel(obj, part))) {
+            } else if (advance || (obj.current.drawn != null && (part.lod() != obj.lod || crossFadesSameLevel(obj, part)))) {
                 // A new version to fade to: the mesh on screen fades out as the new one fades in. A hand-over still
                 // running is cut short, so at most two versions of an object exist.
                 boolean level = part.lod() != obj.lod;
                 // A face diff puts every outgoing face under the new transform. Moving cells need both
                 // transforms during the fade or their old faces jump back to the previous capture position.
                 LiveHandOver.Result handOver = null;
-                if (!level && sharesTransform(obj.current.drawn, part)) {
+                if (!level && sharesTransform(obj.current.drawn, part) && obj.current.remaining(clock) == 0) {
                     long diffStart = System.nanoTime();
                     handOver = LiveHandOver.diff(obj.current.drawnTile, obj.current.drawnGroups, part.mesh());
                     long took = System.nanoTime() - diffStart;
@@ -380,6 +489,7 @@ public final class StyleAObjects<B> {
                     obj.lastSwap = clock;
                 } else {
                     tally.add(CloudFadeStats.Cause.UNCHANGED);
+                    if (obj.current.remaining(clock) > 0) continue;
                 }
                 obj.lod = part.lod();
             }
@@ -393,17 +503,133 @@ public final class StyleAObjects<B> {
         }
     }
 
+    // Keep a mature pair on its advected grid for one capture when the change
+    // fits within a few packed cells. Bound against the actual resident geometry.
+    private boolean retain(StyleABuild build) {
+        if (!withoutShells || build.parts().size() != 2) return false;
+        StyleAPart tower = build.parts().getFirst(), foot = build.parts().getLast();
+        if (tower == null || foot == null) return false;
+        if (tower.kind() != StyleAPart.STORM || foot.kind() != StyleAPart.STORM_FOOT
+                || tower.builtTick() != foot.builtTick()) return false;
+        Obj body = objects.get(new Key(build.key(), tower.kind()));
+        Obj shelf = objects.get(new Key(build.key(), foot.kind()));
+        if (!stable(body, tower) || !stable(shelf, foot)) return false;
+        StyleAPart prior = body.current.drawn;
+        // Leave rigid drift, dissipation and active formation on their original paths.
+        int added = tower.faces() - prior.faces();
+        if (body.current.growth != null || added <= 0 || added > .12 * prior.faces()
+                || prior.builtTick() != shelf.current.drawn.builtTick()
+                || Math.min(prior.maxX() - prior.minX(), prior.maxZ() - prior.minZ()) < 8 * prior.mesh().cellX())
+            return false;
+        body.current.retained = shelf.current.retained = true;
+        return true;
+    }
+
+    private static boolean stable(Obj obj, StyleAPart b) {
+        if (obj == null || obj.old != null || obj.fadingIn || obj.fadingOut || obj.current.retained
+                || obj.current.drawn == null || obj.current.drawn != obj.current.offered
+                || obj.current.drawnGroups != null || Double.isFinite(obj.current.heldTick)) return false;
+        StyleAPart a = obj.current.drawn;
+        double dt = b.builtTick() - a.builtTick();
+        double grid = a.mesh().cellX(), layer = a.mesh().cellY();
+        double limit = b.kind() == StyleAPart.STORM ? 2 * grid : grid;
+        return Growth.regularCapture(a, b) && dt <= CloudSmoothing.LIVE_NEAR_INTERVAL + 1
+                && b.mesh().cellX() == grid && b.mesh().cellY() == layer
+                && Math.abs(b.pivotX() - (a.pivotX() + dt * a.velX())) <= 1
+                && Math.abs(b.pivotZ() - (a.pivotZ() + dt * a.velZ())) <= 1
+                && Math.abs(b.velX() - a.velX()) * dt <= 1 && Math.abs(b.velZ() - a.velZ()) * dt <= 1
+                && Math.abs((b.minX() - b.pivotX()) - (a.minX() - a.pivotX())) <= limit
+                && Math.abs((b.maxX() - b.pivotX()) - (a.maxX() - a.pivotX())) <= limit
+                && Math.abs((b.minZ() - b.pivotZ()) - (a.minZ() - a.pivotZ())) <= limit
+                && Math.abs((b.maxZ() - b.pivotZ()) - (a.maxZ() - a.pivotZ())) <= limit
+                && Math.abs(b.minY() - a.minY()) <= 2 * layer && Math.abs(b.maxY() - a.maxY()) <= 2 * layer;
+    }
+
     // A growing storm can more than double its footprint between captures.
     // Match the two moving silhouettes instead of dissolving an entire new
     // outline against empty sky. Use the tower ratio on its shelf as well.
+    private record Growth(double x, double z, double dx, double dz,
+                          double base, double rise, double height, boolean paced) {
+        static final double VERTICAL_TICKS = 24;
+
+        static boolean regularCapture(StyleAPart a, StyleAPart b) {
+            // The worker schedules on ticks, but snapshots include a render
+            // fraction. Consecutive 80-tick jobs can be 79.82 ticks apart.
+            double span = b.builtTick() - a.builtTick();
+            return a.lod() == b.lod() && span >= CloudSmoothing.LIVE_NEAR_INTERVAL - 1
+                    && span <= 2 * CloudSmoothing.LIVE_NEAR_INTERVAL;
+        }
+
+        // Match the outgoing tower bounds relative to its moving pivot. The foot must use
+        // the same horizontal map and base, even when its own footprint differs.
+        static Growth tower(StyleAPart a, StyleAPart b) {
+            double x = (a.maxX() - a.minX()) / (b.maxX() - b.minX());
+            double z = (a.maxZ() - a.minZ()) / (b.maxZ() - b.minZ());
+            double base = b.mesh().originY(), oldBase = a.mesh().originY();
+            return new Growth(x, z,
+                    a.minX() - a.pivotX() - x * (b.minX() - b.pivotX()),
+                    a.minZ() - a.pivotZ() - z * (b.minZ() - b.pivotZ()),
+                    base, oldBase - base, (a.maxY() - oldBase) / (b.maxY() - base),
+                    regularCapture(a, b) && x < 1 && z < 1);
+        }
+
+        // Transform the old surface into the same moving envelope as the
+        // incoming mesh. Undo the native bounds match, then apply this frame's
+        // composed growth, including any residual width from an early upload.
+        Growth retiring(Growth initial, double progress) {
+            double r = 1 - progress, h = verticalWeight(progress, paced);
+            double sx = (1 + r * (x - 1)) / initial.x;
+            double sz = (1 + r * (z - 1)) / initial.z;
+            return new Growth(sx, sz, r * dx - sx * initial.dx, r * dz - sz * initial.dz,
+                    initial.base + initial.rise, h * rise - initial.rise,
+                    (1 + h * (height - 1)) / initial.height, false);
+        }
+
+        Growth foot(StyleAPart a, StyleAPart b) {
+            return new Growth(x, z, dx, dz, base, rise, (base + rise - a.minY()) / (base - b.minY()), paced);
+        }
+
+        // An early capture may replace a still-expanding surface. Compose the
+        // residual transform once at upload, around the same moving pivot.
+        Growth from(Growth prior, double remaining) {
+            double sx = 1 + remaining * (prior.x - 1), sz = 1 + remaining * (prior.z - 1);
+            double h = verticalWeight(1 - remaining, true);
+            return new Growth(x * sx, z * sz, dx * sx + remaining * prior.dx, dz * sz + remaining * prior.dz,
+                    base, rise + h * prior.rise, height * (1 + h * (prior.height - 1)), paced);
+        }
+
+        static double verticalWeight(double progress, boolean paced) {
+            double ticks = paced ? CloudSmoothing.LIVE_NEAR_INTERVAL : CloudSmoothing.FADE_IN_TICKS;
+            double u = Math.min(1, progress * ticks / VERTICAL_TICKS);
+            return 1 - u * u * (3 - 2 * u);
+        }
+
+        boolean valid() {
+            return x > 0 && z > 0 && height > 0 && Double.isFinite(x + z + height + Math.abs(dx) + Math.abs(dz));
+        }
+    }
+
     private static void matchGrowth(Obj tower, Obj foot) {
         StyleAPart a = tower.old.drawn, b = tower.current.offered;
         // Limit matching to adjacent live captures.
         double span = b.builtTick() - a.builtTick();
-        if (!(span > 0 && span <= 2 * CloudSmoothing.LIVE_NEAR_INTERVAL)) return;
-        double oldSpan = Math.max(a.maxX() - a.minX(), a.maxZ() - a.minZ());
-        double newSpan = Math.max(b.maxX() - b.minX(), b.maxZ() - b.minZ());
-        // Skip minor changes in the silhouette. Never stretch a tiny seed beyond 2.5x.
+        if (!(span > 0 && span <= 2 * CloudSmoothing.LIVE_NEAR_INTERVAL + 1)) return;
+        double x = a.maxX() - a.minX(), z = a.maxZ() - a.minZ();
+        double nextX = b.maxX() - b.minX(), nextZ = b.maxZ() - b.minZ();
+        double oldSpan = Math.max(x, z), newSpan = Math.max(nextX, nextZ);
+        // A mature anvil can cross the 10% threshold by growing sideways
+        // alone. Refresh with the normal handover and keep the bases together.
+        if (a.lod() == b.lod() && Math.min(x, z) >= 8 * a.mesh().cellX()
+                && (tower.old.retained || newSpan <= oldSpan * 1.1 || nextX <= x || nextZ <= z)) {
+            double step = a.mesh().originY() - b.mesh().originY();
+            if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
+                    && foot.current.offered.builtTick() == b.builtTick() && Math.abs(step) <= a.mesh().cellY()) {
+                tower.current.baseStep = foot.current.baseStep = step;
+            }
+            return;
+        }
+        if (tower.old.retained || span > 2 * CloudSmoothing.LIVE_NEAR_INTERVAL) return;
+        // Skip minor changes in the silhouette. The old mesh is never magnified.
         if (!(oldSpan > 0 && newSpan > oldSpan * 1.1)) return;
         if (a.lod() != b.lod()) {
             // Only match growth clearly larger than edge rounding across
@@ -411,11 +637,13 @@ public final class StyleAObjects<B> {
             double oldCell = a.mesh().cellX(), newCell = b.mesh().cellX();
             if (oldCell == newCell || newSpan - oldSpan <= 2 * Math.max(oldCell, newCell)) return;
         }
-        double ratio = Math.max(.4, oldSpan / newSpan);
-        tower.current.startWidth = ratio;
+        Growth growth = Growth.tower(a, b);
+        if (!growth.valid()) return;
+        tower.current.growth = growth;
         if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
                 && foot.current.offered.builtTick() == b.builtTick()) {
-            foot.current.startWidth = ratio;
+            Growth shelf = growth.foot(foot.old.drawn, foot.current.offered);
+            if (shelf.valid()) foot.current.growth = shelf;
         }
     }
 
@@ -463,6 +691,10 @@ public final class StyleAObjects<B> {
         PackedTile m = handOver == null ? part.mesh() : handOver.tile();
         PackedTile keyed = new PackedTile(slot.handle, m.body(), m.rim(), m.originX(), m.originY(), m.originZ(),
                 m.cellX(), m.cellY(), m.cellZ());
+        slot.growth = slot.initial = null;
+        slot.retained = false;
+        slot.baseStep = 0;
+        slot.growthStart = Double.NaN;
         slot.offeredTile = keyed;
         slot.offered = part;
         slot.offeredGroups = handOver == null ? null : handOver.groups();
@@ -506,6 +738,8 @@ public final class StyleAObjects<B> {
         obj.fadingIn = false;
         obj.fadingOut = true;
         obj.outStart = clock - (1 - level) * CloudSmoothing.FADE_OUT_TICKS;
+        // outStart may be backdated on a second retirement during a return.
+        obj.shiftGrowth(obj.outStart - clock);
     }
 
     private void release(TileStore<B> store, TileStore.Gpu<B> gpu, Slot slot) {
@@ -561,18 +795,33 @@ public final class StyleAObjects<B> {
         double fraction = Double.isFinite(view.tick()) ? view.tick() - Math.floor(view.tick()) : 0;
         clock = view.gameTick() + fraction;
         List<Draw<B>> out = new ArrayList<>();
+        withoutShells = rims == null;
         List<Draw<B>> rimOut = rims == null ? null : new ArrayList<>();
         double[] planes = view.viewProjection() == null ? null : sidePlanes(view.viewProjection());
         double intro = clamp01(view.intro());
-        Iterator<Obj> it = objects.values().iterator();
+        blend = null;
+        var it = objects.entrySet().iterator();
         while (it.hasNext()) {
-            Obj obj = it.next();
+            var entry = it.next();
+            Obj obj = entry.getValue();
             promote(store, obj.current);
             if (obj.old != null) {
                 promote(store, obj.old);
             }
             if (obj.fadingIn && Double.isNaN(obj.fadeStart) && obj.current.drawn != null) {
                 obj.fadeStart = clock;
+                if (obj.old != null && obj.old.retained && obj.old.drawn != null && obj.old.drawn.lod() == obj.lod && rimOut == null) {
+                    // A retained pair has farther to move. Use the spare part of
+                    // its interval only when upload time leaves room for it.
+                    double available = CloudSmoothing.LIVE_NEAR_INTERVAL - 8 - Math.max(0, clock - obj.lastSwap);
+                    obj.fadeTicks = Math.max(obj.fadeTicks, available);
+                }
+                if (obj.current.growth != null && rimOut == null) {
+                    obj.current.initial = obj.current.growth;
+                    double remaining = obj.old == null ? 0 : obj.old.remaining(clock);
+                    if (remaining > 0) obj.current.growth = obj.current.growth.from(obj.old.growth, remaining);
+                    if (obj.current.growth.paced) obj.current.growthStart = clock;
+                }
             }
             if (obj.old != null && obj.current.drawn != null && obj.current.drawnGroups != null) {
                 // CL-16: the hand-over version carries the outgoing version's vanishing faces itself.
@@ -602,22 +851,52 @@ public final class StyleAObjects<B> {
                 }
             }
             store.markSeen(obj.current.handle, view.gameTick());
-            double start = obj.old != null && rimOut == null ? obj.current.startWidth : 1;
-            // Style A only. Frozen swaps keep their exact width on retirement.
-            double width = start < 1 ? start + (1 - start) * t : 1;
-            // For matched growth, transfer coverage while the two silhouettes
-            // are still small. Finish the transfer in the first 40% of growth. Once
-            // coverage reaches one the complementary draw has no pixels left.
-            double mix = t;
-            if (start < 1) {
-                double u = Math.min(1, t * CloudSmoothing.FADE_IN_TICKS / 24);
-                mix = u * u * (3 - 2 * u);
-            }
-            draw(view, store, obj.current, mix, ceiling, intro, false, planes, out, rimOut, width);
-            obj.lastRangeFade = obj.current.lastRangeFade;
-            if (obj.old != null) {
-                store.markSeen(obj.old.handle, view.gameTick());
-                if (mix < 1) draw(view, store, obj.old, mix, ceiling, intro, true, planes, out, rimOut, width / start);
+            if (obj.old != null) store.markSeen(obj.old.handle, view.gameTick());
+            // Matched live growth has one surface. Until upload keep the resident geometry.
+            // Then deform the replacement from the old envelope, never splitting pixels or
+            // blending two copies of the physical edge. Retirement freezes t as before.
+            // Spend the full live interval on horizontal motion without retaining
+            // the old buffer or delaying the next worker result. Vertical motion
+            // still finishes after 24 ticks.
+            double now = obj.fadingOut ? obj.outStart : clock;
+            double left = rimOut == null ? obj.current.remaining(now) : 0;
+            double previous = rimOut == null && obj.old != null ? obj.old.remaining(now) : 0;
+            Growth growth = rimOut == null && (obj.old != null || left > 0) ? obj.current.growth : null;
+            if (growth != null) {
+                Slot visible = obj.old == null || (t > 0 && obj.current.drawn != null) ? obj.current : obj.old;
+                double remaining = visible == obj.current ? left : previous;
+                int next = out.size();
+                draw(view, store, visible, 1, ceiling, intro, false, planes, out, null,
+                        visible == obj.current || remaining > 0 ? visible.growth : null, remaining > 0 ? 1 - remaining : t, 0);
+                obj.lastRangeFade = visible.lastRangeFade;
+                // Only a fully covered body can be composited here. Intro,
+                // range and retirement keep their ordinary one-surface fades.
+                double progress = remaining > 0 ? 1 - remaining : t;
+                double ticks = growth.paced ? CloudSmoothing.LIVE_NEAR_INTERVAL : CloudSmoothing.FADE_IN_TICKS;
+                float weight = (float) (progress * ticks / Growth.VERTICAL_TICKS);
+                long key = entry.getKey().key();
+                if (view.viewProjection() != null && obj.old != null && visible == obj.current
+                        && visible.initial != null && weight > 0 && weight < 1 && ceiling == 1 && intro == 1
+                        && out.size() == next + 1 && out.get(next).alpha() == 1 && out.get(next).distance() < 2048
+                        && (blend == null || (blend.key == key && blend.fraction == weight))) {
+                    if (blend == null) blend = new Blend<>(key, weight);
+                    int index = blend.before.size();
+                    draw(view, store, obj.old, 1, 1, 1, false, planes, blend.before, null,
+                            growth.retiring(visible.initial, progress), 0, 0);
+                    if (blend.before.size() > index) {
+                        blend.include(view, visible.placedBox);
+                        blend.include(view, obj.old.placedBox);
+                        blend.after.add(out.get(next));
+                    }
+                }
+            } else {
+                double step = rimOut == null && obj.old != null ? obj.current.baseStep : 0;
+                draw(view, store, obj.current, t, ceiling, intro, false, planes, out, rimOut, null, t, step * (1 - t));
+                obj.lastRangeFade = obj.current.lastRangeFade;
+                if (obj.old != null && t < 1) {
+                    draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut,
+                            previous > 0 ? obj.old.growth : null, 1 - previous, -step * t);
+                }
             }
         }
         out.sort(Comparator.comparingDouble(Draw::distance));
@@ -675,7 +954,7 @@ public final class StyleAObjects<B> {
      * keeps it when the hash is at or above that same snapped level and below {@code F}, so a cell in both is drawn once.
      */
     private void draw(View view, TileStore<B> store, Slot slot, double t, double ceiling, double intro, boolean complement,
-                      double[] planes, List<Draw<B>> out, List<Draw<B>> rims, double width) {
+                      double[] planes, List<Draw<B>> out, List<Draw<B>> rims, Growth growth, double progress, double baseOffset) {
         StyleAPart part = slot.drawn;
         PackedTile tile = slot.drawnTile;
         if (part == null || tile == null) {
@@ -702,8 +981,9 @@ public final class StyleAObjects<B> {
             }
             if (Double.isFinite(slot.heldTick)) tick = slot.heldTick;
         }
-        Placement p = place(view, part, tile, tick, width);
+        Placement p = place(view, part, tile, tick, growth, progress, baseOffset);
         slot.lastRangeFade = p.rangeFade;
+        if (slot.growth != null || part.kind() == StyleAPart.STORM || part.kind() == StyleAPart.STORM_FOOT) slot.placedBox = p.box;
         // The slider edge is no longer a per-tile dim: the per-pixel law at the draw's own end shapes it (edgeEnd, band). A
         // tile wholly at or past its range is still not drawn; storm objects keep their level fade.
         if (!part.object() && !(p.rangeFade > 0)) {
@@ -830,10 +1110,11 @@ public final class StyleAObjects<B> {
 
     /** The placement of one part (pure; used by the backend's draws and by the preview). */
     static Placement place(View view, StyleAPart part, PackedTile tile) {
-        return place(view, part, tile, view.tick(), 1);
+        return place(view, part, tile, view.tick(), null, 1, 0);
     }
 
-    private static Placement place(View view, StyleAPart part, PackedTile tile, double tick, double width) {
+    private static Placement place(View view, StyleAPart part, PackedTile tile, double tick,
+                                   Growth growth, double progress, double baseOffset) {
         double cell = tile.cellX(), layer = tile.cellY();
         if (part.object()) {
             double dt = tick - part.builtTick();
@@ -846,23 +1127,32 @@ public final class StyleAObjects<B> {
             double e = FarStormScale.factor(d);
             double vertical = part.stretch() ? e : 1;
             double horizontal = part.stretch() || part.widenOnly() ? Math.sqrt(e) : 1;
-            Matrix4f model = TileTransform.model(tile.originX() + offX, tile.originY(), tile.originZ() + offZ, 0, 0,
-                    view.camX(), view.camY(), view.camZ(), tile.cellX(), tile.cellY(), tile.cellZ(), vertical, horizontal,
-                    (part.pivotX() - tile.originX()) / cell, (part.pivotZ() - tile.originZ()) / cell);
-            if (width != 1) {
-                // Scale around the advected pivot. Keep culling and the depth pass in agreement.
-                float px = (float) ((part.pivotX() - tile.originX()) / cell);
-                float pz = (float) ((part.pivotZ() - tile.originZ()) / cell);
-                model.translate(px, 0, pz).scale((float) width, 1, (float) width).translate(-px, 0, -pz);
-                horizontal *= width;
+            double sx = horizontal, sz = horizontal, y = tile.originY() + baseOffset;
+            if (growth != null) {
+                // Interpolate the horizontal bounds over the whole swap. Ease the base and
+                // height over the original 24-tick transfer, with a shared join on both sides.
+                double remaining = 1 - progress;
+                double old = Growth.verticalWeight(progress, growth.paced);
+                sx *= 1 + remaining * (growth.x - 1);
+                sz *= 1 + remaining * (growth.z - 1);
+                cx += horizontal * remaining * growth.dx;
+                cz += horizontal * remaining * growth.dz;
+                vertical *= 1 + old * (growth.height - 1);
+                y = growth.base + old * growth.rise + (tile.originY() - growth.base) * vertical;
             }
+            Matrix4f model = growth == null ? TileTransform.model(tile.originX() + offX, y, tile.originZ() + offZ, 0, 0,
+                    view.camX(), view.camY(), view.camZ(), tile.cellX(), tile.cellY(), tile.cellZ(), vertical, horizontal,
+                    (part.pivotX() - tile.originX()) / cell, (part.pivotZ() - tile.originZ()) / cell)
+                    : new Matrix4f().translation((float) (cx - view.camX() + (tile.originX() - part.pivotX()) * sx),
+                            (float) (y - view.camY()), (float) (cz - view.camZ() + (tile.originZ() - part.pivotZ()) * sz))
+                            .scale((float) (cell * sx), (float) (layer * vertical), (float) (tile.cellZ() * sz));
             double[] box = {
-                    cx + (part.minX() - part.pivotX()) * horizontal,
-                    tile.originY() + (part.minY() - tile.originY()) * vertical,
-                    cz + (part.minZ() - part.pivotZ()) * horizontal,
-                    cx + (part.maxX() - part.pivotX()) * horizontal,
-                    tile.originY() + (part.maxY() - tile.originY()) * vertical,
-                    cz + (part.maxZ() - part.pivotZ()) * horizontal};
+                    cx + (part.minX() - part.pivotX()) * sx,
+                    y + (part.minY() - tile.originY()) * vertical,
+                    cz + (part.minZ() - part.pivotZ()) * sz,
+                    cx + (part.maxX() - part.pivotX()) * sx,
+                    y + (part.maxY() - tile.originY()) * vertical,
+                    cz + (part.maxZ() - part.pivotZ()) * sz};
             double fade = clamp01((STORM_FADE_END - d) / (STORM_FADE_END - STORM_FADE_START));
             return edged(view, model, box, d, fade, 0);
         }

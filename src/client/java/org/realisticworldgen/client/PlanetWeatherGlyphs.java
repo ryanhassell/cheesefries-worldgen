@@ -1,11 +1,14 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.realisticworldgen.atlas.MapLabels;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.fabric.AtmosphereMapPackets.Storm;
 import org.realisticworldgen.planet.atmosphere.AtmosphereReadout;
 import org.realisticworldgen.planet.atmosphere.VortexRec;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
+
+import java.util.List;
 
 import static org.realisticworldgen.fabric.AtmosphereMapPackets.*;
 
@@ -14,6 +17,28 @@ final class PlanetWeatherGlyphs {
     private static final int INK = 0xff10182c;
 
     private PlanetWeatherGlyphs() {}
+
+    // MapLabels treats unnamed anchors as obstacles. Use only marks actually drawn
+    // this frame, including the final position of a displaced vortex callout.
+    static void reserveLabels(List<MapLabels.Request> requests, int[] x, int[] y, int first, int count) {
+        if (requests.isEmpty() || first == count) return;
+        // Clear the 13 px icon and its rotating arrow. A waypoint inside that
+        // square needs a larger gap or even the nearest side cannot fit a name.
+        int radius = 12;
+        for (int j = 0; j < requests.size(); j++) {
+            var r = requests.get(j);
+            int gap = r.markerRadius();
+            long px = Math.round(r.x()), py = Math.round(r.y());
+            for (int i = first; i < count; i++) {
+                long distance = Math.max(Math.abs(px - x[i]), Math.abs(py - y[i]));
+                if (distance < radius) gap = Math.max(gap, radius - (int) distance);
+            }
+            if (gap > r.markerRadius())
+                requests.set(j, new MapLabels.Request(r.x(), r.y(), r.text(), r.shortText(), r.color(), r.priority(), gap));
+        }
+        for (int i = first; i < count; i++)
+            requests.add(new MapLabels.Request(x[i], y[i], null, 0, 0, radius));
+    }
 
     record Readout(String title, String intensity, String motion) {}
 

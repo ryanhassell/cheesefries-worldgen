@@ -40,6 +40,7 @@ public final class PlanetMapScreen extends Screen {
     private MapRaster.Camera shownCamera;
     // An upload can advance shownCamera between draws. Pick and pin against the last visible view.
     private MapRaster.Camera drawnCamera;
+    private int drawnRevision;
     private MapFramePolicy.Source uploaded;
     private int revision;
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
@@ -215,9 +216,12 @@ public final class PlanetMapScreen extends Screen {
         waypoints.add(new Waypoints.Waypoint("Waypoint "+(waypoints.size()+1),dimension(),(int)Math.floor(x),(int)Math.floor(z),colours[waypoints.size()%colours.length]));
         WaypointFile.save(minecraft,waypoints);invalidateRaster();
     }
-    private void removeWaypointNear(double x,double z) {
-        var shown=drawnCamera!=null?drawnCamera:rasterCamera();
-        int index=WrappedMap.nearest(waypoints,dimension(),shown,x,z);
+    private void removeWaypointNear(double screenX,double screenY) {
+        // A repeated Delete must not erase the next pin under a stale banner.
+        if(!preferences.showWaypoints||drawnCamera==null||drawnRevision!=revision) return;
+        double scale=textureSize/(double)mapSize;
+        int index=WrappedMap.nearestAt(waypoints,dimension(),drawnCamera,textureSize,
+                (screenX-mapX)*scale,(screenY-mapY)*scale);
         if(index>=0) {waypoints.remove(index);WaypointFile.save(minecraft,waypoints);invalidateRaster();}
     }
     @Override public void tick() {
@@ -352,11 +356,11 @@ public final class PlanetMapScreen extends Screen {
             try {
                 var finished=frame.join(); // isDone above, never wait for the worker
                 lastRaster=finished.elapsed();maxRaster=Math.max(maxRaster,lastRaster);
-                // A newer packet may land even after painting. Keep the old aligned pair
-                // until the next job. Allow one slow sweep raster, never delay an exact pose.
+                // A packet can arrive after painting. Never delay an exact pose.
+                // The upload rechecks alignment and expiry after the terrain transfer.
                 boolean holdPair=preferences.atmosphere&&((rotating&&now-lastUpload<2*interval)
                         ||(snapped&&!cam.regional()&&now-lastUpload<interval+lastRaster))
-                        &&sky.superseded(finished.atmosphere(),shownCamera,now)&&!finished.source().matches(wanted);
+                        &&!finished.source().matches(wanted)&&sky.holdForReplacement(finished.atmosphere(),shownCamera,cam,now);
                 if(holdPair&&now-lastFrame<rotationPace.period()) return;
                 // On a slow worker, dropping the last drag frame can leave the screen
                 // frozen for two rasters. Never park a result for this extra preview.
@@ -412,9 +416,7 @@ public final class PlanetMapScreen extends Screen {
 
     // The frame-start timestamp can already be stale after a queue wait, raster or terrain upload.
     private void uploadSky(PlanetAtmosphereLayer.Frame result,MapRaster.Camera target) {
-        if(result==null||!preferences.atmosphere||!result.aligned(target)||sky.current(target,result.data())) return;
-        var selected=sky.select(target,System.nanoTime());
-        if(selected!=null&&selected.data()==result.data()&&selected.received()==result.received())
+        if(result!=null&&preferences.atmosphere&&sky.uploadable(result,target,shownCamera,System.nanoTime()))
             sky.upload(minecraft.getTextureManager(),result);
     }
 
@@ -479,7 +481,7 @@ public final class PlanetMapScreen extends Screen {
         boolean region=camera.mode()==MapCamera.Mode.REGION;
         g.text(font,Component.translatable(region?"gui.realistic_worldgen.map.region_subtitle":"gui.realistic_worldgen.map.globe_subtitle"),15,19,0xff96b1c0,false);
         g.fill(mapX,mapY,mapX+mapSize,mapY+mapSize,style.unexplored());
-        if(rendered) {drawTerrain(g);drawnCamera=shownCamera;}
+        if(rendered) {drawTerrain(g);drawnCamera=shownCamera;drawnRevision=uploaded.revision();}
         g.outline(mapX-1,mapY-1,mapSize+2,mapSize+2,0xff29414f);
         updateSky(now);
         overlays(g,mouseX,mouseY);
@@ -613,6 +615,7 @@ public final class PlanetMapScreen extends Screen {
                 occupiedX[0]=playerX;occupiedY[0]=playerY;occupied=1;
             }
         }
+        int firstWeather=occupied;
         drawStorms(g,cam,toGui,occupied!=0);
         if(player!=null&&player[3]>0) {
             double yaw=Math.toRadians(minecraft.player.getYRot());
@@ -668,6 +671,7 @@ public final class PlanetMapScreen extends Screen {
             }
             if(view!=null&&preferences.showOthers) for(var other:view.others())
                 request(requests,cam,toGui,other.x(),other.z(),other.name(),preferences.style.others(),10,radius);
+            PlanetWeatherGlyphs.reserveLabels(requests,occupiedX,occupiedY,firstWeather,occupied);
             MapLabels.draw(new Canvas(g,font),MapLabels.place(requests,new MapLabels.Bounds(mapX,mapY,mapSize,mapSize),font::width));
         }
         g.disableScissor();
@@ -913,8 +917,11 @@ public final class PlanetMapScreen extends Screen {
             if(event.button()==1&&doubleClick) {var w=worldAt(event.x(),event.y());if(w!=null) {camera.lookAt(w[0],w[1],preferences.animate());dirty=true;}return true;}
             if(event.button()==1) {dragging=true;setDragging(true);pressX=event.x();pressY=event.y();pressDragged=false;return true;}
             if(event.button()==3) {
-                var w=worldAt(event.x(),event.y());
-                if(w!=null) {if(event.hasShiftDown()) removeWaypointNear(w[0],w[1]);else addWaypoint(w[0],w[1]);}
+                if(event.hasShiftDown()) removeWaypointNear(event.x(),event.y());
+                else {
+                    var w=worldAt(event.x(),event.y());
+                    if(w!=null) addWaypoint(w[0],w[1]);
+                }
                 return true;
             }
         }
@@ -982,8 +989,7 @@ public final class PlanetMapScreen extends Screen {
             }
             case InputConstants.KEY_DELETE,InputConstants.KEY_BACKSPACE -> {
                 if(overCard(cursorX,cursorY)) return true;
-                var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;
-                if(w!=null) removeWaypointNear(w[0],w[1]);
+                if(inside(cursorX,cursorY)) removeWaypointNear(cursorX,cursorY);
             }
             case InputConstants.KEY_EQUALS,InputConstants.KEY_ADD,InputConstants.KEY_PAGEUP -> navigate(0,0,1,.5,.5,animate);
             case InputConstants.KEY_MINUS,org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_KP_MINUS,InputConstants.KEY_PAGEDOWN -> navigate(0,0,-1,.5,.5,animate);

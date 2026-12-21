@@ -173,11 +173,39 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
         return reading!=null&&reading.data!=displayed&&dimension.equals(reading.data.dimension())?reading:null;
     }
 
-    boolean superseded(Frame candidate,MapRaster.Camera held,long now) {
+    boolean holdForReplacement(Frame candidate,MapRaster.Camera held,MapRaster.Camera goal,long now) {
         if(candidate==null||candidate.data==latest()||shown==null||held==null||!shown.aligned(held)
                 ||!visible(shown.data,held,shown.received,now)) return false;
         var next=select(candidate.camera,now);
-        return next!=null&&next.data!=candidate.data&&next.data.dimension().equals(shown.data.dimension());
+        if(next==null||next.data==candidate.data||!next.data.dimension().equals(shown.data.dimension())) return false;
+        // A newer packet alone need not cost an entire turn. At fixed zoom
+        // the completed pair can advance the globe with the same observation.
+        // Keep the normal hold across zoom transitions and invalid handoffs.
+        return goal.regional()||goal.zoom()!=candidate.camera.zoom()||held.zoom()!=candidate.camera.zoom()
+                ||!uploadable(candidate,candidate.camera,held,now);
+    }
+
+    boolean uploadable(Frame candidate,MapRaster.Camera target,MapRaster.Camera held,long now) {
+        if(!candidate.aligned(target)||current(target,candidate.data)) return false;
+        var selected=select(target,now);
+        if(selected==null) return false;
+        if(selected.data==candidate.data) return selected.received==candidate.received;
+
+        // A packet arrived between painting and upload. A terrain advance can
+        // still use its matching globe sheet without losing the weather until
+        // the next job. Never replace a forecast on the same pose this way.
+        if(shown==null||held==null||held.regional()||target.regional()||held.surface()!=target.surface()
+                ||!shown.aligned(held)||candidate.aligned(held)) return false;
+        if(candidate.received>=selected.received||candidate.data.weatherTick()>selected.data.weatherTick()
+                ||expiredBy(candidate.data,selected.data)||!visible(candidate.data,target,candidate.received,now))
+            return false;
+
+        // Keep the displayed observation or a newer one, with its original
+        // receive time. A held answer must not rewind the observation clock.
+        if(candidate.data==shown.data) return candidate.received==shown.received;
+        long elapsed=candidate.data.weatherTick()-shown.data.weatherTick();
+        return candidate.received>shown.received&&candidate.data.dimension().equals(shown.data.dimension())
+                &&elapsed>=0&&elapsed+shown.data.ageTicks()>=candidate.data.ageTicks();
     }
 
     void upload(TextureManager manager,Frame frame) {

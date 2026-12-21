@@ -1,6 +1,12 @@
 package org.realisticworldgen.client.clouds.style.a;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -108,6 +114,7 @@ public final class StyleABackend implements CloudBackend {
 
     @Override
     public void prepare(CloudStyleRouter.Frame frame) {
+        prepared = false;
         lastView = null;
         draws = List.of();
         if (closed || frame == null) {
@@ -169,6 +176,12 @@ public final class StyleABackend implements CloudBackend {
                 high, fieldRange, deckRange, environment.intro(), frame.viewRotationProjection());
         draws = objects.frame(frameView, store, gpu);
         lastView = frameView;
+        if (frames == 0) {
+            // Prewarm the optional pair when entering the style, never at storm arrival.
+            CloudPipelines.compiled(CloudPipelines.GROWTH_CAPTURE);
+            CloudPipelines.compiled(CloudPipelines.GROWTH_BLEND);
+        }
+        prepareGrowth(frame);
         if (CloudFadeStats.enabled()) {
             CloudFadeStats.maybeLog("A (vanilla_evolved)", System.nanoTime(), objects.fadeTally(), objects::fadeSnapshot);
             CloudFadeStats.maybeLogNote("A map", System.nanoTime(), this::mapLine);
@@ -262,6 +275,96 @@ public final class StyleABackend implements CloudBackend {
                 ? storm : 0;
     }
 
+    // One transient atlas, with two independent depth buffers side by side.
+    // Keep the regular geometry path as fallback for unavailable shaders or
+    // targets, any concurrent storms, and all frames outside the short swap.
+    private TextureTarget atlas;
+    private Matrix4f restore;
+
+    static Vector4f emptyGrowthPixel() {
+        // JOML's no-argument constructor sets W to one, which would cover the sky.
+        return new Vector4f(0f, 0f, 0f, 0f);
+    }
+    private boolean unavailable, prepared;
+    private int unusedFrames;
+
+    private void closeAtlas() {
+        if (atlas != null) atlas.destroyBuffers();
+        atlas = null;
+        prepared = false;
+    }
+
+    private void prepareGrowth(CloudStyleRouter.Frame frame) {
+        var blend = objects.blend();
+        if (unavailable || blend == null || blend.before.isEmpty() || blend.after.isEmpty()) {
+            if (atlas != null && ++unusedFrames > 600) closeAtlas();
+            return;
+        }
+        var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        if (main.width < 1 || main.height < 1) return;
+        var crop = blend.crop(main.width, main.height);
+        var projection = crop.capture(main.width, main.height, frame.viewRotationProjection());
+        restore = crop.restore(main.width, main.height);
+        var capture = CloudPipelines.compiled(CloudPipelines.GROWTH_CAPTURE);
+        if (capture == null || CloudPipelines.compiled(CloudPipelines.GROWTH_BLEND) == null) return;
+        var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+        GpuBuffer index = indices.getBuffer(), ubo = frame.uniforms().current();
+        if (index == null || ubo == null) return;
+        try {
+            unusedFrames = 0;
+            if (atlas == null || atlas.width != crop.targetWidth() * 2 || atlas.height != crop.targetHeight()) {
+                closeAtlas();
+                atlas = new TextureTarget("Storm growth", crop.targetWidth() * 2, crop.targetHeight(),
+                        GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+            }
+            var descriptor = RenderPassDescriptor.builder(() -> "Storm surfaces", RenderPassLayouts.COLOR_DEPTH);
+            descriptor.withAttachment(atlas.getColorTextureView(), emptyGrowthPixel());
+            descriptor.withAttachment(atlas.getDepthTextureView(), 0f);
+            var encoder = RenderSystem.getDevice().createCommandEncoder();
+            float storm = stormEdge(CloudStyleRouter.frameValues());
+            try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
+                pass.setPipeline(capture);
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setUniform(CloudFrameUniform.BLOCK, ubo);
+                pass.setIndexBuffer(index, indices.type());
+                CloudPipelines.bindNoise(pass);
+                for (int side = 0; side < 2; side++) {
+                    pass.setViewport(side * crop.targetWidth(), 0, crop.targetWidth(), crop.targetHeight());
+                    for (var d : side == 0 ? blend.before : blend.after) {
+                        if (d.buffer() == null || d.buffer().isClosed()) return;
+                        float mix = edgeMix(d.kind(), d.edgeEnd(), storm);
+                        pass.setUniform("DynamicTransforms", RenderSystem.getDynamicUniforms().writeTransform(
+                                projection, new Vector4f(1, 1 + mix, d.edgeEnd(), 1),
+                                new Vector3f(d.cellX(), d.cellY(), d.cellZ()), d.model()));
+                        int[] runs = d.runs();
+                        for (int i = 0; i < runs.length; i += 2) {
+                            long offset = (long) runs[i] * PackedFace.BYTES, length = (long) runs[i + 1] * PackedFace.BYTES;
+                            if (offset + length > d.buffer().size()) return;
+                            pass.setVertexBuffer(0, d.buffer().slice(offset, length));
+                            pass.drawIndexed(6, runs[i + 1], 0, 0, 0);
+                        }
+                    }
+                }
+            }
+            prepared = true;
+        } catch (RuntimeException e) {
+            unavailable = true;
+            closeAtlas();
+            RealisticWorldgen.LOGGER.debug("Storm blend unavailable, retaining geometry growth", e);
+        }
+    }
+
+    private void compositeGrowth(RenderPass pass, CompiledRenderPipeline composite, float u) {
+        pass.setPipeline(composite);
+        var nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+        pass.setUniform("DynamicTransforms", RenderSystem.getDynamicUniforms().writeTransform(
+                new Matrix4f(), new Vector4f(1, 1, 1, u), new Vector3f(), restore));
+        pass.setUniform("GrowthColour", atlas.getColorTextureView(), nearest);
+        pass.setUniform("GrowthDepth", atlas.getDepthTextureView(), nearest);
+        pass.draw(6, 1, 0, 0);
+    }
+
+
     private void drawBodies(RenderPass pass, CloudStyleRouter.Frame frame) {
         List<StyleAObjects.Draw<GpuBuffer>> list = draws;
         if (list.isEmpty() || frame == null) {
@@ -286,6 +389,8 @@ public final class StyleABackend implements CloudBackend {
         // Bodies with an extended shoulder need true alpha even inside the normal 0.75 boundary.
         // Keep the opaque group first, then the blended group, each nearest first.
         long sent = 0;
+        var composite = prepared ? CloudPipelines.compiled(CloudPipelines.GROWTH_BLEND) : null;
+        boolean resolved = false;
         for (int group = 0; group < 2; group++) {
             boolean band = group == 1;
             pass.setPipeline(band ? edgePipeline : pipeline);
@@ -293,6 +398,20 @@ public final class StyleABackend implements CloudBackend {
             for (StyleAObjects.Draw<GpuBuffer> draw : list) {
                 float mix = edgeMix(draw.kind(), draw.edgeEnd(), storm);
                 if ((draw.band() || mix > 0) != band) {
+                    continue;
+                }
+                if (composite != null && objects.blend().after.contains(draw)) {
+                    if (!resolved) {
+                        compositeGrowth(pass, composite, objects.blend().fraction);
+                        for (var old : objects.blend().before) sent += old.faces();
+                        pass.setPipeline(band ? edgePipeline : pipeline);
+                        RenderSystem.bindDefaultUniforms(pass);
+                        pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
+                        pass.setIndexBuffer(indexBuffer, indices.type());
+                        CloudPipelines.bindNoise(pass);
+                        resolved = true;
+                    }
+                    sent += draw.faces();
                     continue;
                 }
                 GpuBuffer buffer = draw.buffer();
@@ -324,12 +443,18 @@ public final class StyleABackend implements CloudBackend {
     }
 
     /**
-     * Stops the worker and forgets every mesh without touching the GPU (this may run inside a render pass): the shared
+     * Stops the worker, closes the private atlas and forgets the meshes. The shared
      * store frees the meshes once they go unseen.
      */
     @Override
     public void close() {
         closed = true;
+        // A backend can be retired inside a render pass. schedule always queues,
+        // unlike execute. Do not create a fence or destroy a target in that pass.
+        TextureTarget retired = atlas;
+        atlas = null;
+        prepared = false;
+        if (retired != null) Minecraft.getInstance().schedule(retired::destroyBuffers);
         worker.close();
         objects.abandon();
         draws = List.of();

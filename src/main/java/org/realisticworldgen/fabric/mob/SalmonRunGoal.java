@@ -136,6 +136,7 @@ public final class SalmonRunGoal extends Goal {
     private SalmonRunHotspots.Kind leapKind=SalmonRunHotspots.Kind.FALL;
     private static final net.minecraft.resources.Identifier FALLS=RiverObservation.id("salmon_falls");
     private BlockPos crest;
+    private SalmonPoolHop hop;
     private boolean leapWin,airborne;
     private int grounded;
     private boolean onRun;
@@ -183,7 +184,8 @@ public final class SalmonRunGoal extends Goal {
         return onRun;
     }
     @Override public boolean canContinueToUse() {
-        // The selector also checks continuation in mid-air. Let leaping() own the bounded landing.
+        // Both kinds of airborne movement have a bounded landing. A pool hop stays in HOLD.
+        if(hop!=null) return freeToHop();
         return stage!=Stage.SPENT&&((stage==Stage.LEAP&&timer>0)||canUse());
     }
     @Override public boolean requiresUpdateEveryTick() {return true;}
@@ -201,6 +203,7 @@ public final class SalmonRunGoal extends Goal {
         heading=null;
         recheck=0;
         crest=null;
+        hop=null;
         RUNNING.remove(fish);
         GUARDS.remove(fish);   // a fish that stops running guards nothing: no stale claim on its redd
     }
@@ -226,24 +229,69 @@ public final class SalmonRunGoal extends Goal {
      *  pool below a fall looks the way it does. RL-20: it holds STATION (swims exactly as hard as the water pushes, and
      *  brakes any drift), faces upstream (rheotaxis) and now and then porpoises. */
     private void holding(ServerLevel level) {
+        if(hop!=null) {porpoise(level);return;}
         brain.vigour(Math.min(VIGOUR,brain.vigour()+REST_GAIN));
         fish.setXRot(0);
         readFlow(level);
         station();
         if(flowKnown) face(upX,upZ);
         fish.setDeltaMovement(fish.getDeltaMovement().multiply(1,.7,1));
-        if(fish.getRandom().nextInt(PORPOISE_ODDS)==0&&level.getFluidState(fish.blockPosition().above()).is(FluidTags.WATER)) {
-            // A hold fish breaks the surface now and then: a small hop, a splash, and straight back.
-            fish.setDeltaMovement(fish.getDeltaMovement().add(0,.34,0));
-            level.playSound(null,fish.blockPosition(),SoundEvents.PLAYER_SPLASH,SoundSource.NEUTRAL,.2F,1.6F);
-        }
         if(restProbeWindow(timer)&&spawningHere(level)) {
             stage=Stage.GRAVEL;onGravel=0;return;
+        }
+        if(fish.getRandom().nextInt(PORPOISE_ODDS)==0&&fish.isInWater()&&freeToHop()
+                &&SalmonPoolHop.window(timer,cEff,fish.getDeltaMovement())) {
+            hop=SalmonPoolHop.open(level,fish.getBoundingBox());
+            if(hop!=null) {porpoise(level);return;}
         }
         if(--timer>0) return;
         brain.resumeAfterRest(cEff);
         stage=Stage.PUSH;
         heading=null;
+    }
+
+    private boolean freeToHop() {
+        return fish.isAlive()&&!fish.fromBucket()&&!fish.hasCustomName()&&!FryGoal.isFry(fish)
+                &&!fish.isPassenger()&&!fish.isVehicle()&&!fish.mayBeLeashed()&&fish.hurtTime==0;
+    }
+
+    /** Pause the rest counter while airborne, so the staggered gravel checks keep their full windows.
+     *  The vanilla water re-entry supplies the splash. A submerged impulse alone is silent. */
+    private void porpoise(ServerLevel level) {
+        var v=fish.getDeltaMovement();
+        var motion=hop.move(fish.getY(),v.y,fish.isInWater(),
+                !freeToHop()||fish.horizontalCollision||fish.verticalCollision&&(!fish.onGround()||!fish.isInWater())
+                        ||!hop.inPool(fish.position(),level.getGameTime()));
+        switch(motion) {
+            case RISE -> {
+                fish.setXRot(-24);
+                fish.setDeltaMovement(v.x*.45,SalmonPoolHop.RISE,v.z*.45);
+                return;
+            }
+            case LIFT -> {
+                // A swimmer rising from depth may now have a new roof or an unloaded landing.
+                if(SalmonPoolHop.open(level,fish.getBoundingBox())!=null) {
+                    fish.setXRot(-45);
+                    fish.setDeltaMovement(flowKnown?upX*.03:0,SalmonPoolHop.LIFT,flowKnown?upZ*.03:0);
+                    return;
+                }
+            }
+            case ARC -> {
+                fish.setXRot((float)Math.clamp(-v.y*150,-45,38));
+                return;
+            }
+            case SETTLE -> {
+                double dy=hop.settle(fish.getY());
+                fish.setXRot((float)(-110*dy));
+                fish.setDeltaMovement(v.x*.55,dy,v.z*.55);
+                return;
+            }
+            case LAND -> fish.setDeltaMovement(v.x,0,v.z);
+            case DONE -> {}
+        }
+        fish.setXRot(0);
+        hop=null;
+        flowAge=0;
     }
 
     /** The initial hold starts at HOLD_MIN. Allow one staggered probe before drift

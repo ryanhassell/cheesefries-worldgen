@@ -79,6 +79,35 @@ class LegacyBiomeReferencesTests {
         }
     }
 
+    @Test void chimneysAndIceAreRecoveredIndependentlyOnlyWhenAbsent() {
+        var codec = PlanetBiomeSource.CODEC.fieldOf("biome_source").codec();
+        String chimneys = "realistic_worldgen:fairy_chimneys";
+        String plains = "minecraft:plains";
+        var input = source(chimneys);
+        input.getCompoundOrEmpty("biome_source").putString("crystal_caves", OLD);
+        for (var fairy : new String[]{chimneys, plains}) {
+            for (var ice : new String[]{OLD, VANILLA}) {
+                var ops = lookup(fairy, ice).createSerializationContext(NbtOps.INSTANCE);
+                var original = input.copy();
+                var saved = codec.encodeStart(ops, codec.parse(ops, input).getOrThrow()).getOrThrow();
+                assertEquals(original, input);
+                var expected = source(fairy);
+                expected.getCompoundOrEmpty("biome_source").putString("crystal_caves", ice);
+                assertEquals(codec.encodeStart(ops, codec.parse(ops, expected).getOrThrow()).getOrThrow(), saved);
+                assertEquals(saved, codec.encodeStart(ops, codec.parse(ops, saved).getOrThrow()).getOrThrow());
+            }
+        }
+        var missing = lookup(plains);
+        var ops = missing.createSerializationContext(NbtOps.INSTANCE);
+        assertFalse(codec.parse(ops, source("other:fairy_chimneys")).isSuccess());
+        assertFalse(codec.parse(lookup(VANILLA).createSerializationContext(NbtOps.INSTANCE), source(chimneys)).isSuccess());
+        assertFalse(codec.parse(missing.createSerializationContext(JsonOps.INSTANCE),
+                NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, source(chimneys))).isSuccess());
+        var bad = source(chimneys);
+        bad.getCompoundOrEmpty("biome_source").putString("glaciers", "other:missing");
+        assertFalse(codec.parse(ops, bad).isSuccess());
+    }
+
     @Test void rejectsNewPackErrorsAndOtherMissingKeys() {
         var codec = PlanetBiomeSource.CODEC.fieldOf("biome_source").codec();
         var registry = lookup(VANILLA);

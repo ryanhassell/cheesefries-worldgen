@@ -62,13 +62,13 @@ class StormLodTests {
     private void checkGrowth(int start, int from, int to) {
         for (int elapsed : new int[]{0, 8, 8, 16, 30, 40}) {
             var draws = frame(start + elapsed);
-            assertEquals(elapsed == 8 ? 4 : 2, draws.size());
+            assertEquals(2, draws.size());
             for (var d : draws) {
                 double width = d.faces() * d.model().m00();
                 assertEquals(from + (to - from) * elapsed / 40., width, .001);
                 assertEquals((start + elapsed) * .5, d.model().m30() + width / 2, .001);
                 assertEquals(8, d.model().m11());
-                assertEquals(elapsed == 8 ? .5 : 1, StyleAObjects.presence(d));
+                assertEquals(1, StyleAObjects.presence(d));
             }
         }
     }

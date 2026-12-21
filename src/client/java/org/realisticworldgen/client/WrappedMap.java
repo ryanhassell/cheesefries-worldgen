@@ -60,6 +60,27 @@ final class WrappedMap {
         return screen;
     }
 
+    // Compare against the drawn pose, not raw longitude/latitude distances.
+    // Two nearby banners may straddle the closing meridian or a polar fold.
+    static int nearestAt(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c,
+                         int size, double px, double py) {
+        var world=pick(size,c,px,py);
+        if (world==null) return -1;
+        if (c.regional()) return nearest(points,dimension,c,world[0],world[1]);
+        int best=-1;
+        double radius=size*.04, limit=radius*radius;
+        for (int i=0;i<points.size();i++) {
+            var point=points.get(i);
+            if (!point.dimension().equals(dimension)) continue;
+            var anchor=screen(size,c,point.x(),point.z());
+            if (anchor[3]<=0 || anchor[0]<0 || anchor[1]<0 || anchor[0]>=size || anchor[1]>=size) continue;
+            double dx=anchor[0]-px, dy=anchor[1]-py;
+            double distance=dx*dx+dy*dy;
+            if (distance<=limit) {best=i;limit=distance;}
+        }
+        return best;
+    }
+
     static int nearest(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c, double x, double z) {
         double radius=c.span()*.04;
         if (!c.regional() || !wraps(c)) return Waypoints.nearest(points,dimension,x,z,radius);

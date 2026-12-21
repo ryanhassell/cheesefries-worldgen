@@ -1,12 +1,14 @@
 package org.realisticworldgen.fabric;
 
-import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.player.Player;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -26,6 +29,7 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -225,6 +229,24 @@ public final class ReddBlock extends Block implements SimpleWaterloggedBlock {
         level.levelEvent(2001,pos,Block.getId(Blocks.GRAVEL.defaultBlockState()));
         MaterialSounds.get(level,BlockSoundSets.GRAVEL).breakSound().ifPresent(sound->
                 level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,.9F));
+    }
+
+    /** Read the gravel without disturbing it. Leave both item interactions (including an offhand bucket) alone. */
+    @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
+        if(!player.isAlive()||player.isSpectator()||!player.getMainHandItem().isEmpty()||!player.getOffhandItem().isEmpty())
+            return InteractionResult.PASS;
+        if(level instanceof ServerLevel server)
+            player.sendOverlayMessage(inspection(state.getValue(PART),state.getValue(STAGE),()->Redds.guarded(server,pos)));
+        return InteractionResult.SUCCESS;
+    }
+
+    /** The hollow has its own clock and never holds roe. Each mound block can hatch independently.
+     *  Ask the same question as a predator only when the clicked gravel still holds a brood. */
+    static Component inspection(Part part,Stage stage,BooleanSupplier guarded) {
+        String key="message.realistic_worldgen.redd.";
+        if(part==Part.PIT) return Component.translatable(key+"pit");
+        var reading=Component.translatable(key+stage.getSerializedName());
+        return stage.alive()&&guarded.getAsBoolean()?Component.translatable(key+"guarded",reading):reading;
     }
 
     /** R397: "breaking one must feel like taking something". It does. The silt goes up, the pit at the head of the

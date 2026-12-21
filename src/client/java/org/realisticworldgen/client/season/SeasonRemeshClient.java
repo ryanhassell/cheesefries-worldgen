@@ -63,7 +63,10 @@ final class SeasonRemeshClient implements SeasonRemesh.Env {
     }
 
     static boolean seasonal(BlockState st) {
-        if (leaves().contains(st.getBlock())) return true;
+        return leaves().contains(st.getBlock()) || extra(st);
+    }
+
+    private static boolean extra(BlockState st) {
         for (var p : EXTRA) if (p.test(st)) return true;
         return false;
     }
@@ -96,13 +99,22 @@ final class SeasonRemeshClient implements SeasonRemesh.Env {
     @Override public boolean columnLoaded(int cx, int cz) { return chunk(cx, cz) != null; }
 
     @Override public boolean mayHaveSeasonal(int cx, int sy, int cz) {
+        return seasonalSection(cx, sy, cz, true);
+    }
+
+    @Override public boolean mayHaveActiveSeasonal(int cx, int sy, int cz) {
+        return seasonalSection(cx, sy, cz, false);
+    }
+
+    private boolean seasonalSection(int cx, int sy, int cz, boolean forceLeaves) {
         var c = chunk(cx, cz);
         var l = level();
         if (c == null || l == null) return false;
         int i = l.getSectionIndexFromSectionY(sy);
         if (i < 0 || i >= c.getSections().length) return false;
         var section = c.getSection(i);
-        return !section.hasOnlyAir() && section.maybeHas(SeasonRemeshClient::seasonal);
+        return !section.hasOnlyAir() && section.maybeHas(forceLeaves || SeasonalLeafColors.enabled()
+                ? SeasonRemeshClient::seasonal : SeasonRemeshClient::extra);
     }
 
     @Override public boolean mayHaveGround(int cx, int sy, int cz) {

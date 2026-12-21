@@ -76,8 +76,8 @@ public class GoldPanItem extends Item {
         var player=context.getPlayer();
         if(player==null) return InteractionResult.PASS;
         var pos=context.getClickedPos();
-        // a refusal is a plain pass: a pan in the hand never blocks normal building
-        if(!check(context.getLevel(),player,pos).ok()) return InteractionResult.PASS;
+        // A valid bed always takes priority over a comparison on bare rock.
+        if(!check(context.getLevel(),player,pos).ok()) return RiverSamples.tryRock(context);
         if(player.isUsingItem()) return InteractionResult.PASS;
         var level=context.getLevel();
         player.startUsingItem(context.getHand());

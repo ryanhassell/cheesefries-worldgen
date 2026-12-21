@@ -12,6 +12,7 @@ final class SectionTreeIds implements TreeId.Access {
     private final long[] ids = new long[4096];
     private final int[] logs = new int[4096];
     private final byte[] distances = new byte[4096];
+    private final TreeId.TrunkCache trunks = new TreeId.TrunkCache();
     private TreeId.Access blocks;
 
     long of(Object region, TreeId.Access access, int x, int y, int z) {
@@ -23,13 +24,14 @@ final class SectionTreeIds implements TreeId.Access {
             Arrays.fill(ids, 0);
             Arrays.fill(logs, -1);
             Arrays.fill(distances, (byte) -2);
+            trunks.clear();
         }
         int i = slot(x, y, z);
         // A zero hash is valid. Recomputing it is harmless.
         if (ids[i] != 0) return ids[i];
         blocks = access;
         try {
-            ids[i] = TreeId.of(this, x, y, z);
+            ids[i] = trunks.of(this, x, y, z);
             return ids[i];
         } finally {
             blocks = null; // the cursor also references the render region and level

@@ -42,6 +42,7 @@ public final class SeepStart {
     private SeepStart() {}
 
     public static final int WINDOW = 33, HALF = 16, RUN_MAX = 16, MAX_PLACEMENTS = 3000;
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final double COS35 = Math.cos(Math.toRadians(35));
 
     public enum Reason {CLASS, LOOK, ARID, COLD, LOW, LAKE, EDGE, GROUND, RUN, FIT, NONE}
@@ -427,7 +428,7 @@ public final class SeepStart {
             // the rim: every 4-neighbour column of every water cell, solid up to the cell's y unless the plan itself puts a solid there
             for (var p : new ArrayList<>(map.values())) {
                 if (!isWater(p.state())) continue;
-                for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                for (int[] d : SIDES) {
                     int x = p.x() + d[0], z = p.z() + d[1];
                     var q = map.get(key3(x, p.y(), z));
                     if (q != null && (isWater(q.state()) || (!q.cut() && !q.state().isAir()))) continue;
@@ -551,7 +552,18 @@ public final class SeepStart {
             Integer rim = plan.rims.get(key(px, pz));
             if (puts.isEmpty() && rim == null) continue;
             if (RiverHeadDecoration.boxed(boxes, x, z, Integer.MIN_VALUE, Integer.MAX_VALUE) || blocked(c, x, z, puts, rim)) continue;
-            if (rim != null) fill(c, x, z, rim, rim - 8, null, true);
+            if (rim != null) {
+                fill(c, x, z, rim, rim - 8, null, true);
+                // The rim stores only its highest level. A solid cap can hide cave air beside a deeper vent.
+                // Consult adjacent plan cells only. Never read another terrain column or fill beneath the water.
+                for (var side : SIDES) {
+                    for (var neighbour : plan.column(px + side[0], pz + side[1])) {
+                        int y = neighbour.y();
+                        if (y < rim && isWater(neighbour.state()) && !hasPut(puts, y) && c.get(x, y, z).isAir())
+                            c.set(x, y, z, stoneOf(c, x, y - 1, z));
+                    }
+                }
+            }
             boolean plantsOk = plantsFit(c, plan, x, z, px, pz, puts);
             for (var p : puts) {
                 if (!plantsOk && isPlant(p)) continue;

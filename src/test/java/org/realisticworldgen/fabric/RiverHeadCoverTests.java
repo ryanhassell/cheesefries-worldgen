@@ -1,0 +1,102 @@
+package org.realisticworldgen.fabric;
+
+import java.util.List;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.RiverNetwork;
+import org.realisticworldgen.planet.riverform.RiverFeatures;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RiverHeadCoverTests {
+    @BeforeAll static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    private static class Column implements RiverHeadDecoration.Canvas {
+        final int x,z;
+        final BlockState[] cells;
+        boolean refuseRemoval;
+        Column(int x,int z,Block plant) {
+            this.x=x;this.z=z;
+            var lower=plant.defaultBlockState();
+            cells=new BlockState[]{Blocks.GRASS_BLOCK.defaultBlockState(),lower,
+                    lower.hasProperty(DoublePlantBlock.HALF)?lower.setValue(DoublePlantBlock.HALF,DoubleBlockHalf.UPPER)
+                            :Blocks.AIR.defaultBlockState()};
+        }
+        @Override public BlockState get(int x,int y,int z) {
+            return this.x==x&&this.z==z&&y>=100&&y<=102?cells[y-100]:Blocks.AIR.defaultBlockState();
+        }
+        @Override public void set(int x,int y,int z,BlockState state) {
+            assertEquals(this.x,x);
+            assertEquals(this.z,z);
+            if(refuseRemoval&&y==101&&state.isAir()) return;
+            cells[y-100]=state;
+        }
+        void dress(boolean cold) {
+            var site=new RiverHeadDecoration.Site(847,1,cold?RiverNetwork.Source.SNOWMELT:RiverNetwork.Source.SEEP,
+                    cold?RiverFeatures.Kind.SNOW_HOLLOW:RiverFeatures.Kind.SEEP_MEADOW,false,
+                    8,8,7,100,1,0,0,new double[]{1,8},new double[]{8,8},0,false,0,0,0,.23,.66,0);
+            RiverHeadDecoration.decorate(this,(a,b)->100,0,0,List.of(site),List.of());
+        }
+    }
+
+    @Test void meadowFernReplacesBothHalvesOfTheOldPlant() {
+        for(var plant:List.of(Blocks.TALL_GRASS,Blocks.LARGE_FERN)) {
+            var c=new Column(2,8,plant);
+            c.dress(false);
+            assertTrue(c.cells[1].is(Blocks.FERN));
+            assertTrue(c.cells[2].isAir());
+        }
+    }
+
+    @Test void coldGrooveAtChunkEdgeRemovesOnlyTheNowUnsupportedCover() {
+        for(var plant:List.of(Blocks.FERN,Blocks.SHORT_GRASS,Blocks.LARGE_FERN,Blocks.TALL_GRASS)) {
+            var c=new Column(0,8,plant);
+            c.dress(true);
+            assertTrue(c.cells[0].is(Blocks.STONE));
+            assertTrue(c.cells[1].isAir());
+            assertTrue(c.cells[2].isAir());
+        }
+        var outside=new Column(0,0,Blocks.LARGE_FERN);
+        var original=outside.cells.clone();
+        outside.dress(true);
+        assertArrayEquals(original,outside.cells);
+    }
+
+    @Test void unrelatedUpperAndDeniedLowerAreLeftAlone() {
+        var c=new Column(2,8,Blocks.TALL_GRASS);
+        c.cells[2]=Blocks.CHEST.defaultBlockState();
+        c.dress(false);
+        assertTrue(c.cells[2].is(Blocks.CHEST));
+        var denied=new Column(0,8,Blocks.TALL_GRASS);
+        denied.refuseRemoval=true;
+        denied.dress(true);
+        assertTrue(denied.cells[1].is(Blocks.TALL_GRASS));
+        assertTrue(denied.cells[2].is(Blocks.TALL_GRASS));
+    }
+
+    @Test void dryBoilProtectsABoxThatOnlyTouchesTheUpperHalf() {
+        var boil=new RiverHeadDecoration.Boil(847,2,8,8,4);
+        for(boolean protect:List.of(false,true)) {
+            var c=new Column(8,8,Blocks.LARGE_FERN);
+            var original=c.cells.clone();
+            var box=new BoundingBox(8,102,8,8,102,8);
+            RiverHeadDecoration.decorate(c,(x,z)->100,0,0,List.of(),List.of(boil),List.of(),protect?List.of(box):List.of());
+            if(protect) assertArrayEquals(original,c.cells);
+            else {
+                assertTrue(c.cells[1].isAir());
+                assertTrue(c.cells[2].isAir());
+            }
+        }
+    }
+}

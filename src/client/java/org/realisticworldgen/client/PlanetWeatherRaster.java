@@ -15,10 +15,15 @@ public final class PlanetWeatherRaster {
     }
 
     static Sampler paintSheet(int[] argb, int size, MapRaster.Camera cam, AtmosphereMapPackets.State sample) {
+        return paintSheet(argb, size, cam, sample, null);
+    }
+
+    static Sampler paintSheet(int[] argb, int size, MapRaster.Camera cam, AtmosphereMapPackets.State sample,
+                              Sampler previous) {
         if (sample == null || cam == null || cam.surface() == null || size <= 0 || argb == null || size > argb.length / size
                 || cam.side() <= 0 || !cam.surface().latitudeLongitude()) return null;
         if (cam.regional() ? !(cam.span() > 0) : !(cam.zoom() > 0)) return null;
-        var field = new Field(cam, sample, size);
+        var field = new Field(cam, sample, size, previous);
         if (!field.empty) field.draw(argb, size, cam);
         return field;
     }
@@ -40,6 +45,7 @@ public final class PlanetWeatherRaster {
     }
 
     private static final class Field implements Sampler {
+        final AtmosphereMapPackets.State packet;
         final int n, stride, frequency;
         final float fine, micro;
         final double twist, amplitude;
@@ -49,7 +55,8 @@ public final class PlanetWeatherRaster {
         final float[] data;
         boolean empty = true;
 
-        Field(MapRaster.Camera cam, AtmosphereMapPackets.State s, int size) {
+        Field(MapRaster.Camera cam, AtmosphereMapPackets.State s, int size, Sampler previous) {
+            packet = s;
             n = s.grid();
             stride = n + 4;
             wrapX = cam.surface().wrapsX();
@@ -70,6 +77,19 @@ public final class PlanetWeatherRaster {
             boolean full = s.span() == cam.side();
             tiled = cam.regional() && full && wrapX && wrapZ && cam.span() == cam.side();
             wholeGlobe = !cam.regional() && full && s.centerX() == 0 && s.centerZ() == 0;
+            // Decoding and polar filtering depend on the immutable packet,
+            // full-world padding and projection, never on the pose. Keep the
+            // zoom-dependent footprint above local to this frame.
+            if (previous instanceof Field old && old.packet == s && old.scale == scale
+                    && old.wrapX == wrapX && old.wrapZ == wrapZ && old.wholeGlobe == wholeGlobe) {
+                data = old.data;
+                northLow = old.northLow;
+                northHigh = old.northHigh;
+                southLow = old.southLow;
+                southHigh = old.southHigh;
+                empty = old.empty;
+                return;
+            }
             data = new float[stride * stride * 4];
             for (int z = 0; z < n; z++) {
                 int j = z + 2;

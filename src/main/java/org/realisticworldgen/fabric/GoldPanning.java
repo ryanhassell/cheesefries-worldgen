@@ -161,8 +161,10 @@ public final class GoldPanning {
             deliver(level,player,at,find);
             boolean recovered=crystal.recovered&&crystal.gem.matches(find);
             if(recovered) crystal.gem.note(level,player);
-            if(!crystal.recovered||recovered)
-                player.sendOverlayMessage(Component.translatable(crystal.key(player.getOffhandItem().is(GoldPanContent.HAND_LENS))));
+            if(!crystal.recovered||recovered) {
+                var line=Component.translatable(crystal.key(player.getOffhandItem().is(GoldPanContent.HAND_LENS)));
+                player.sendOverlayMessage(FieldSurvey.pan(player,RiverSamples.crystal(pos,crystal,find),line));
+            }
             return new Result(Kind.PLAIN,find,pan);
         }
         if(gravel.sign()!=StreamGarnet.Sign.NONE) {
@@ -180,7 +182,8 @@ public final class GoldPanning {
             if(recovered) StreamPlatinum.note(level,player);
             if(grey!=StreamPlatinum.Sign.NUGGET||recovered) {
                 boolean lens=player.getOffhandItem().is(GoldPanContent.HAND_LENS);
-                player.sendOverlayMessage(Component.translatable(grey.key(lens)));
+                player.sendOverlayMessage(FieldSurvey.pan(player,RiverSamples.platinum(pos,grey,grain),
+                        Component.translatable(grey.key(lens))));
             }
             return new Result(Kind.PLAIN,grain,pan);
         }

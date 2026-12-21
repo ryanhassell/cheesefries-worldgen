@@ -46,7 +46,11 @@ final class WrappedMap {
             x=cx+offset(c,x-cx);
             z=cz+offset(c,z-cz);
         }
-        return project(size,c,x,z,c.sea()+8);
+        var p=project(size,c,x,z,c.sea()+8);
+        // A visible cube face can extend outside a zoomed texture. Use the
+        // anchor, not the sprite's overhang, for drawing, names and picking.
+        if (p[0]<0 || p[1]<0 || p[0]>=size || p[1]>=size) p[3]=0;
+        return p;
     }
 
     /** The first cube surface on the camera ray owns the marker. A depth
@@ -80,7 +84,7 @@ final class WrappedMap {
             var point=points.get(i);
             if (!point.dimension().equals(dimension)) continue;
             var anchor=screen(size,c,point.x(),point.z());
-            if (c.regional()?anchor[3]<=0:!onMap(anchor,size)) continue;
+            if (anchor[3]<=0) continue;
             double dx=anchor[0]-px, dy=anchor[1]-py;
             double distance=dx*dx+dy*dy;
             if (distance<=limit) {best=i;limit=distance;}
@@ -99,60 +103,70 @@ final class WrappedMap {
         return new MapRaster.Scene(scene.points(),local);
     }
 
-    // The terrain depth test hides sea-level banners under high ground.
-    // Paint only the globe's selectable pins over the finished relief, in
-    // list order so the last of two coincident pins also wins nearestAt.
-    private static int[] globe(int size, MapRaster.Camera c, MapRaster.Scene scene) {
-        ArrayList<MapRaster.Marker> other=null;
+    private static MapIcons.Sprite locator(MapRaster.Marker.Shape shape) {
+        return switch(shape) {
+            case WAYPOINT -> MapIcons.BANNER;
+            case SPAWN -> MapIcons.POINT;
+            case OTHER -> MapIcons.PIN;
+            default -> null;
+        };
+    }
+
+    // Place the map's locators once, after relief and wrapped strips. A
+    // sea-level depth test can bury a visible spawn under a mountain or
+    // leave fragments of a hidden player's sprite outside the silhouette.
+    static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene) {
         var markers=scene.markers();
         if (markers.size()>512) return MapRaster.render(size,c,scene); // preserve the renderer limit
+        ArrayList<MapRaster.Marker> other=null;
         for (int i=0;i<markers.size();i++) {
             var m=markers.get(i);
-            if (m.shape()==MapRaster.Marker.Shape.WAYPOINT) {
+            if (locator(m.shape())!=null) {
                 if (other==null) other=new ArrayList<>(markers.subList(0,i));
                 continue;
             }
-            // Spawn and other players are rasterized by MapRaster. Keep their
-            // sprites on the same globe image as the overlay labels.
-            double x=offset(c,m.x()), z=offset(c,m.z());
-            if (x!=m.x() || z!=m.z()) {
-                if (other==null) other=new ArrayList<>(markers.subList(0,i));
-                m=new MapRaster.Marker(x,z,m.color(),m.shape(),m.heading());
+            if (!c.regional()) {
+                double x=offset(c,m.x()), z=offset(c,m.z());
+                if (x!=m.x() || z!=m.z()) {
+                    if (other==null) other=new ArrayList<>(markers.subList(0,i));
+                    m=new MapRaster.Marker(x,z,m.color(),m.shape(),m.heading());
+                }
             }
             if (other!=null) other.add(m);
         }
-        if (other==null) return MapRaster.render(size,c,scene);
-        int[] pixels=MapRaster.render(size,c,new MapRaster.Scene(scene.points(),other));
+        if (other==null) return terrain(size,c,scene);
+        int[] pixels=terrain(size,c,new MapRaster.Scene(scene.points(),other));
         int scale=Math.max(1,(int)Math.round(size/160.0*c.style().markerScale()));
-        var icon=MapIcons.BANNER;
         for (var m:markers) {
-            if (m.shape()!=MapRaster.Marker.Shape.WAYPOINT) continue;
+            var icon=locator(m.shape());
+            if (icon==null) continue;
             var p=screen(size,c,m.x(),m.z());
-            if (!onMap(p,size)) continue;
-            int left=(int)Math.round(p[0]-icon.anchorX()*scale);
-            int top=(int)Math.round(p[1]-icon.anchorY()*scale);
+            if (p[3]<=0) continue;
+            // Match MapRaster's whole-texel sprite origin, including half-texel anchors.
+            int left=(int)Math.round(p[0])-(int)Math.floor(icon.anchorX()*scale);
+            int cy=(int)Math.round(p[1]);
+            int top=cy-(int)Math.floor(icon.anchorY()*scale);
+            // Point back at the same anchor from below when a foot-anchored
+            // sprite would leave less than half of its height above the rim.
+            boolean down=icon.anchorY()==icon.rows().length && cy*2<icon.rows().length*scale;
             for (int y=0;y<icon.rows().length;y++) for (int x=0;x<icon.rows()[y].length();x++) {
                 int color=MapIcons.tone(icon.at(x,y),m.color());
                 if (color==0) continue;
                 int x0=Math.max(0,left+x*scale), x1=Math.min(size,left+(x+1)*scale);
                 if (x1<=x0) continue;
-                int end=Math.min(size,top+(y+1)*scale);
-                for (int row=Math.max(0,top+y*scale);row<end;row++)
+                int start=down?cy+(icon.rows().length-1-y)*scale:top+y*scale;
+                int end=Math.min(size,start+scale);
+                for (int row=Math.max(0,start);row<end;row++)
                     java.util.Arrays.fill(pixels,row*size+x0,row*size+x1,color);
             }
         }
         return pixels;
     }
 
-    private static boolean onMap(double[] p, int size) {
-        return p[3]>0 && p[0]>=0 && p[1]>=.5 && p[0]<size && p[1]<size;
-    }
-
     /** Keep the server's original sample coordinates, LOD footprints and exploration counts.
      *  Only render an opposite strip when the current packet actually contains ground there. */
-    static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene) {
-        if (!c.regional()) return globe(size,c,scene);
-        if (!wraps(c)) return MapRaster.render(size,c,scene);
+    private static int[] terrain(int size, MapRaster.Camera c, MapRaster.Scene scene) {
+        if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene);
         var local=markers(c,scene,0,0);
         double edge=c.side()*.5, half=c.span()*.5;
         boolean crossX=Math.abs(c.centerX())+half>edge, crossZ=Math.abs(c.centerZ())+half>edge;

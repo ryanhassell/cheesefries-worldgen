@@ -29,7 +29,7 @@ final class FieldSurvey {
     private FieldSurvey() {}
     static final String KEY="message."+RealisticWorldgen.ID+".field_survey.";
     static final String TAG=RealisticWorldgen.ID+":field_survey";
-    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS}
+    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS,BANK}
     enum Clue {
         PAN_SILVER(Kind.PAN,Ore.SILVER),PAN_GOLD(Kind.PAN,Ore.GOLD),PAN_TIN(Kind.PAN,Ore.TIN),
         SILVER(Kind.FLOAT,Ore.SILVER),GOLD(Kind.FLOAT,Ore.GOLD),TIN(Kind.FLOAT,Ore.TIN),IRON(Kind.FLOAT,Ore.IRON),
@@ -37,12 +37,16 @@ final class FieldSurvey {
         WIRY(Kind.RUST,Ore.SILVER),FLAKY(Kind.RUST,Ore.GOLD),PRISMATIC(Kind.RUST,Ore.TIN),
         BANDED(Kind.RUST,Ore.IRON),CUBIC(Kind.RUST,Ore.LEAD),SPONGY(Kind.RUST,Ore.ZINC),
         VIOLET(Kind.FLOWER,Ore.LEAD,Ore.ZINC),FLOWER(Kind.FLOWER,Ore.COPPER),STAIN(Kind.STAIN,Ore.COPPER),
-        CALCITE(Kind.VEIN,Ore.GOLD,Ore.SILVER),GREISEN(Kind.VEIN,Ore.TIN),FLECKS(Kind.FLECKS,Ore.GOLD);
+        CALCITE(Kind.VEIN,Ore.GOLD,Ore.SILVER),GREISEN(Kind.VEIN,Ore.TIN),FLECKS(Kind.FLECKS,Ore.GOLD),
+        PAN_RUBY(Kind.PAN,Ore.RUBY),PAN_SAPPHIRE(Kind.PAN,Ore.SAPPHIRE),PAN_PLATINUM(Kind.PAN,Ore.PLATINUM),
+        RUBY(Kind.FLOAT,Ore.RUBY),SAPPHIRE(Kind.FLOAT,Ore.SAPPHIRE),PLATINUM(Kind.FLOAT,Ore.PLATINUM),
+        MARBLE(Kind.BANK,Ore.RUBY),BASALT(Kind.BANK,Ore.SAPPHIRE),ULTRAMAFIC(Kind.BANK,Ore.PLATINUM);
 
         final Kind kind;
         final Ore ore,other;
         Clue(Kind kind,Ore ore) {this(kind,ore,null);}
         Clue(Kind kind,Ore ore,Ore other) {this.kind=kind;this.ore=ore;this.other=other;}
+        boolean canStart() {return kind!=Kind.VEIN&&kind!=Kind.BANK;}
         boolean supports(Ore target) {return target!=null&&(target==ore||target==other);}
         String id() {return name().toLowerCase(Locale.ROOT);}
         static Clue parse(String id) {
@@ -82,6 +86,7 @@ final class FieldSurvey {
         Sample(Clue clue,BlockPos pos) {this(clue,pos.getX(),pos.getZ());}
         Component label() {
             if(grain!=Grain.NONE) return text("grain."+grain.name().toLowerCase(Locale.ROOT));
+            if(clue.kind==Kind.BANK) return text("bank."+clue.id());
             return text("kind."+clue.kind.name().toLowerCase(Locale.ROOT));
         }
         boolean within(int bx,int bz,int radius) {
@@ -133,6 +138,8 @@ final class FieldSurvey {
             if(river()) return text("river."+target().id());
             if(second!=null) return text("seek."+target().id());
             if(first.clue==Clue.VIOLET) return text("start.violet");
+            if(first.clue==Clue.RUBY||first.clue==Clue.SAPPHIRE||first.clue==Clue.PLATINUM)
+                return text("float."+first.clue.ore.id());
             return text("start."+first.clue.ore.id());
         }
     }
@@ -140,6 +147,7 @@ final class FieldSurvey {
     // Independent kinds of evidence, or two agreeing pans from separate patches of bed.
     static String conflict(Sample first,Sample next) {
         var a=first.clue;var b=next.clue;
+        if(b.kind==Kind.BANK&&a.kind!=Kind.PAN) return "host";
         boolean pans=a.kind==Kind.PAN&&b.kind==Kind.PAN;
         if(!a.supports(b.ore)&&!a.supports(b.other)) return "different";
         if(a.kind==b.kind&&!pans) return "repeat";
@@ -154,7 +162,7 @@ final class FieldSurvey {
         if(data==null) return null;
         var t=data.copyTag().getCompoundOrEmpty(TAG);
         var first=Sample.load(t.getCompoundOrEmpty("first"));
-        if(first==null||first.clue.kind==Kind.VEIN) return null;
+        if(first==null||!first.clue.canStart()) return null;
         var second=Sample.load(t.getCompoundOrEmpty("second"));
         if(t.contains("second")&&second==null) return null;
         if(second!=null&&conflict(first,second)!=null) return null;
@@ -165,7 +173,7 @@ final class FieldSurvey {
     }
     static Component record(ItemStack lens,Sample sample) {
         var previous=read(lens);
-        if(previous==null&&sample.clue.kind==Kind.VEIN) return text("host");
+        if(previous==null&&!sample.clue.canStart()) return text("host");
         if(previous!=null) {
             if(previous.second!=null) {
                 if(!previous.river()) return previous.status();
@@ -221,7 +229,10 @@ final class FieldSurvey {
         if(sample==null||!lens.is(GoldPanContent.HAND_LENS)) return ordinary;
         var notes=read(lens);
         if(notes!=null&&notes.second!=null&&!notes.river()) return ordinary;
-        if(notes!=null&&conflict(notes.river()?notes.second:notes.first,sample)!=null) return ordinary;
+        if(notes!=null) {
+            var earlier=notes.river()?notes.second:notes.first;
+            if(conflict(earlier,sample)!=null) return RiverSamples.contrast(earlier,sample,ordinary);
+        }
         record(lens,sample);
         return Component.translatable(KEY+"logged",ordinary);
     }

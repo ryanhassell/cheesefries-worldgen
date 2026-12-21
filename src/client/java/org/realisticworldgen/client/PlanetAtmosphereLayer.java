@@ -27,7 +27,7 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     private Frame shown;
     // The terrain and forecast futures can both hold completed frames. Hand
     // back at most one buffer, only after its native texture copy has finished.
-    private final AtomicReference<int[]> spare=new AtomicReference<>();
+    private final AtomicReference<Frame> spare=new AtomicReference<>();
     record Reading(AtmosphereMapPackets.State data,long received) {}
     // One extra packet, never a second texture. A regional response must not erase the last globe.
     private volatile Reading latest,overview;
@@ -59,6 +59,7 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
 
     void reset() {
         latest=null;overview=null;shown=null;returningToDetail=false;
+        spare.set(null);
     }
 
     // Only the render thread makes a request. Keep the choice stable while a raster is in flight,
@@ -134,22 +135,24 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     }
 
     static Frame paint(MapRaster.Camera view, AtmosphereMapPackets.State data, long received) {
-        return paint(view,data,received,new int[SIZE*SIZE]);
+        return paint(view,data,received,new int[SIZE*SIZE],null);
     }
 
     Frame prepare(MapRaster.Camera view, AtmosphereMapPackets.State data, long received) {
-        int[] pixels=spare.getAndSet(null);
-        if(pixels==null) return paint(view,data,received);
-        // Source-over leaves clear cells and the space outside the cube untouched.
-        Arrays.fill(pixels,0);
-        return paint(view,data,received,pixels);
+        var previous=spare.getAndSet(null);
+        if(previous==null || previous.pixels==null) return paint(view,data,received);
+        // Only the transfer pixels change. The displayed sampler may still be
+        // answering hover queries while the worker paints the next pose.
+        Arrays.fill(previous.pixels,0);
+        return paint(view,data,received,previous.pixels,previous.field);
     }
 
-    private static Frame paint(MapRaster.Camera view, AtmosphereMapPackets.State data, long received, int[] pixels) {
+    private static Frame paint(MapRaster.Camera view, AtmosphereMapPackets.State data, long received, int[] pixels,
+                               PlanetWeatherRaster.Sampler previous) {
         var area=view.regional()?new MapRaster.Camera(true,view.yaw(),view.pitch(),view.zoom(),
                 data.centerX(),data.centerZ(),data.span(),view.side(),view.sea(),view.layer(),
                 view.style(),view.level(),view.surface()):view;
-        var field=PlanetWeatherRaster.paintSheet(pixels,SIZE,area,data);
+        var field=PlanetWeatherRaster.paintSheet(pixels,SIZE,area,data,previous);
         return new Frame(data,area,received,MapFramePolicy.nativePixels(pixels),field);
     }
 
@@ -218,7 +221,7 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     // Consume the upload. Drawing and hovering use the sampler, never its transfer pixels.
     void uploaded(Frame frame) {
         shown=new Frame(frame.data,frame.camera,frame.received,null,frame.field);
-        spare.set(frame.pixels);
+        spare.set(frame);
     }
 
     Frame draw(GuiGraphicsExtractor g,MapRaster.Camera view,int x,int y,int size,long now) {
@@ -268,7 +271,6 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     @Override public void close() {
         if(sheet!=null) sheet.close();
         sheet=null;
-        spare.set(null);
         reset();
     }
 }

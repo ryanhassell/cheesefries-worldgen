@@ -173,16 +173,42 @@ public final class RiverHeadDecoration {
             return water(c.get(x+1,g+dy,z))||water(c.get(x-1,g+dy,z))||water(c.get(x,g+dy,z+1))||water(c.get(x,g+dy,z-1));
         }
     }
+    // Vanilla plants are already standing here. The feature pass writes without
+    // neighbour updates, so replacing a foot or its soil can strand the top.
+    private record Surface(int y,BlockState bed,BlockState cover) {
+        boolean tall() {
+            return (cover.is(Blocks.TALL_GRASS)||cover.is(Blocks.LARGE_FERN))
+                    &&cover.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.LOWER;
+        }
+
+        void finish(Canvas c,int x,int z) {
+            boolean pair=tall();
+            if(!pair&&!cover.is(Blocks.SHORT_GRASS)&&!cover.is(Blocks.FERN)) return;
+            if(c.get(x,y+1,z)==cover) {
+                // These four vanilla plants all root on SUPPORTS_VEGETATION.
+                var floor=c.get(x,y,z);
+                if(floor==bed||floor.is(BlockTags.SUPPORTS_VEGETATION)) return;
+                c.set(x,y+1,z,Blocks.AIR.defaultBlockState());
+                if(!c.get(x,y+1,z).isAir()) return;
+            }
+            if(pair) {
+                var upper=c.get(x,y+2,z);
+                if(upper.is(cover.getBlock())&&upper.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.UPPER&&free(upper))
+                    c.set(x,y+2,z,Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
     /** The surface of a column: the highest solid block with open air or water over it within two blocks of the model's estimate. */
-    private static int surface(Canvas c,Ground gd,int x,int z) {
+    private static Surface surface(Canvas c,Ground gd,int x,int z) {
         int g0=gd.top(x,z);
         for(int y=g0+1;y>=g0-2;y--) {
             var bed=c.get(x,y,z);
             if(!solid(bed)) continue;
             var above=c.get(x,y+1,z);
-            if(water(above)||free(above)) return protectedBlock(bed)?Integer.MIN_VALUE:y;
+            if(water(above)||free(above)) return protectedBlock(bed)?null:new Surface(y,bed,above);
         }
-        return Integer.MIN_VALUE;
+        return null;
     }
     private static int waterDepth(Canvas c,int x,int g,int z) {
         int n=0;
@@ -191,8 +217,9 @@ public final class RiverHeadDecoration {
     }
 
     private static void column(Canvas canvas,Ground ground,Site s,int x,int z,boolean seepHead,List<BoundingBox> boxes) {
-        int g=surface(canvas,ground,x,z);
-        if(g==Integer.MIN_VALUE) return;
+        var surface=surface(canvas,ground,x,z);
+        if(surface==null) return;
+        int g=surface.y();
         var col=new Col(canvas,ground,s,x,z);
         col.g=g;col.depth=waterDepth(canvas,x,g,z);
         // Plants and rocks reach two above the bed, bubbles four, karst lichen the step above water.
@@ -216,6 +243,7 @@ public final class RiverHeadDecoration {
         }
         if(s.source()==RiverNetwork.Source.DRY_GULLY) gully(col);
         if(s.seep()) seep(col);
+        surface.finish(canvas,x,z);
     }
 
     // ---- SPRING: a pool of clean sand and gravel with the vent in its floor ------------------------------------------------
@@ -486,9 +514,10 @@ public final class RiverHeadDecoration {
     private static void boilColumn(Canvas canvas,Ground ground,Boil boil,int x,int z,List<BoundingBox> boxes) {
         double d=StrictMath.hypot(x-boil.cx(),z-boil.cz());
         if(d>boil.radius()+1.2) return;
-        int g=surface(canvas,ground,x,z);
-        if(g==Integer.MIN_VALUE) return;
-        if(boxed(boxes,x,z,g,g+1)) return;
+        var surface=surface(canvas,ground,x,z);
+        if(surface==null) return;
+        int g=surface.y();
+        if(boxed(boxes,x,z,g,g+(surface.tall()?2:1))) return;
         int depth=waterDepth(canvas,x,g,z);
         double r=roll(boil.seed(),x,z,0xB01);
         if(depth>=1) {
@@ -497,10 +526,9 @@ public final class RiverHeadDecoration {
         }
         if(d<=boil.radius()) {                                           // no standing water in front of the mouth: the basin is lined dry (gravel and mossy stone)
             canvas.set(x,g,z,r<.6?Blocks.GRAVEL.defaultBlockState():Blocks.MOSSY_COBBLESTONE.defaultBlockState());
-            return;
-        }
-        if(r<.3) canvas.set(x,g,z,Blocks.MOSSY_COBBLESTONE.defaultBlockState());
-        else if(r<.6&&free(canvas.get(x,g+1,z))&&soil(canvas.get(x,g,z))) canvas.set(x,g+1,z,Blocks.MOSS_CARPET.defaultBlockState());
+        } else if(r<.3) canvas.set(x,g,z,Blocks.MOSSY_COBBLESTONE.defaultBlockState());
+        else if(r<.6&&free(surface.cover())&&soil(surface.bed())) canvas.set(x,g+1,z,Blocks.MOSS_CARPET.defaultBlockState());
+        surface.finish(canvas,x,z);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------

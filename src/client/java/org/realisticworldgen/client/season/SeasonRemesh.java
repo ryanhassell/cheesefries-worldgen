@@ -44,6 +44,10 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
         boolean columnLoaded(int chunkX, int chunkZ);
         /** The section is loaded and its palette may hold a block whose look depends on the season. */
         boolean mayHaveSeasonal(int chunkX, int sectionY, int chunkZ);
+        /** Ordinary field updates only need blocks with an active seasonal appearance. */
+        default boolean mayHaveActiveSeasonal(int chunkX, int sectionY, int chunkZ) {
+            return mayHaveSeasonal(chunkX, sectionY, chunkZ);
+        }
         /** SN-15a: the section is loaded and holds a ground block (grass, ferns, bush) whose tint follows {@link GroundTint}. */
         default boolean mayHaveGround(int chunkX, int sectionY, int chunkZ) { return false; }
         void markDirty(int chunkX, int sectionY, int chunkZ);
@@ -55,7 +59,9 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     private final Supplier<Env> envSource;
     // A mixed section can wait for both kinds of change. One rebuild covers both even when
     // the queue drains over several ticks. Recheck the requested kinds at dispatch.
-    private static final int SEASONAL = 1, GROUND = 2;
+    // Keep a colour toggle distinct through both queues. Switching off still needs to
+    // replace the previously baked leaf colours even after ordinary leaf updates stop.
+    private static final int SEASONAL = 1, GROUND = 2, LEAF_TOGGLE = 4;
     private final LinkedHashMap<Long, Integer> queue = new LinkedHashMap<>();
     private final LinkedHashMap<Long, Integer> columns = new LinkedHashMap<>();
     private final int columnsPerTick;
@@ -180,7 +186,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
             it.remove();
             int cx = unpackX(k), sy = unpackY(k), cz = unpackZ(k);
             if (!e.columnLoaded(cx, cz)) continue;
-            if (((kinds & SEASONAL) != 0 && e.mayHaveSeasonal(cx, sy, cz))
+            if (seasonalMatch(e, cx, sy, cz, kinds)
                     || ((kinds & GROUND) != 0 && e.mayHaveGround(cx, sy, cz))) {
                 e.markDirty(cx, sy, cz);
                 done++;
@@ -252,7 +258,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     public void requeueAll() {
         if (perFrame <= 0) return;
         Env e = envSource.get();
-        if (e != null) enqueueAll(e, SEASONAL);
+        if (e != null) enqueueAll(e, LEAF_TOGGLE);
     }
 
     // ---- from cells to sections
@@ -276,11 +282,16 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
         else scanColumn(e, cx, cz, kinds);
     }
 
+    private static boolean seasonalMatch(Env e, int cx, int sy, int cz, int kinds) {
+        if ((kinds & LEAF_TOGGLE) != 0) return e.mayHaveSeasonal(cx, sy, cz);
+        return (kinds & SEASONAL) != 0 && e.mayHaveActiveSeasonal(cx, sy, cz);
+    }
+
     private void scanColumn(Env e, int cx, int cz, int kinds) {
         int top = e.maxSectionY();
         for (int sy = e.minSectionY(); sy <= top; sy++) {
             int matches = 0;
-            if ((kinds & SEASONAL) != 0 && e.mayHaveSeasonal(cx, sy, cz)) matches |= SEASONAL;
+            if (seasonalMatch(e, cx, sy, cz, kinds)) matches |= kinds & (SEASONAL | LEAF_TOGGLE);
             if ((kinds & GROUND) != 0 && e.mayHaveGround(cx, sy, cz)) matches |= GROUND;
             if (matches != 0) queue.merge(pack(cx, sy, cz), matches, (a, b) -> a | b);
         }

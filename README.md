@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.68
+# Cheesefries’ World Generator 0.15.69
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -10,23 +10,31 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 ## Reading a planet
 
-Use a **Globe** to open the rotating planet, weather layers and survey tools. In a crafting table, place an empty map in the center, one copper ingot above and one on either side, and a plank below it.
+**Globe.** Place your Globe and right-click it to open the planet view. Globes from earlier saves work without recrafting. To make one, center an empty map in a crafting table, put copper ingots above it and on both sides, and place a plank below it.
 
-Craft a **pocket Atlas** from a book and an empty map. Use it to see your explored terrain and regional place names on parchment. Inked riverbanks and terrain symbols fade into the page. Zoom in for individual trees and grasses, or out for larger groves and mountain symbols. Drag to pan, scroll to zoom and click the compass or press R to recenter. Right-click to pin a spot. Shift-right-click or hover and press Delete to erase it. Both items use the same existing discoveries and pins. They replace the M shortcut and the pause menu button.
+The illustrated Globe shows coasts and lakes at a distance. Zoom in to see river valleys take color in the relief. Drag to turn the planet. With animations enabled, flick and release to let it spin, then grab it again to stop. Scroll to zoom, click a place to inspect it or press **R** to recenter. **V** switches between globe and regional views, **L** cycles layers, **T** toggles the atmosphere and **O** opens settings.
 
-Click a landmark scroll to give it a personal name. Press Enter to save, Escape to cancel, or clear the entry and press Enter to restore the original. Click **Labels** or press L to hide or restore labels without losing pins. The Atlas uses warm parchment for land, blue-green scrolls for waterways and red ribbons for waypoints.
+**Telescope.** Stack a Brass Hand Lens, a brass ingot and a silver ingot vertically, in that order from top to bottom. In first person, hold Use to look through it and sneak for stronger magnification.
 
-Inspect ore with a brass hand lens, mine it or confirm a site at a prospecting table. Your Atlas records the location. Click the ore control or press O to cycle between element symbols, item pictures and hidden finds. Hover over a mark for the mineral and coordinates. Same-mineral finds within 64 blocks share a mark. Each player can keep 256 sites across dimensions. Once full, the oldest site makes room for the next one. Ore placed by players before this update can still count. Unchecked leads do not count.
+**Telescope Stand.** Put three planks across the bottom row, a stick in the middle and a brass ingot above the stick. Place the stand facing the sky you want to observe. Right-click it with a telescope to mount it. Hold Use with an empty hand to look around and release to stop. Sneak while looking for a closer view. Sneak-right-click the stand to take your telescope back.
+
+**Atlas.** Combine a book and an empty map, then use the Atlas to open your field map. Drag to pan, scroll to zoom and click the compass to recenter. Use the arrows beside **Key** to browse 41 symbols, including gorges, deltas, salt flats and peat bogs. Grass tufts mark plains and wildflowers mark meadows. Waterfall symbols mark falls along rivers you have surveyed. Zoom in to separate nearby features.
+
+The Atlas and Globe share discoveries and pins. Right-click the map to pin a spot. Shift-right-click a pin or hover and press **Delete** to remove it. Pins stay on this computer. In the Atlas, press **L** to toggle labels. Click a landmark name to rename it, then press **Enter** to save or **Escape** to cancel. Save a blank name to restore the original.
 
 With Mobs installed, paw prints show where you first observed each animal form. Select a paw for the name and coordinates, or locate the sighting through *Fauna Minecraftia*.
 
-World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
+## Prospecting maps
+
+On a Planet world, wait for a prospector to stand near their own prospecting table. Hold a compass in your main hand and a sample such as coal or raw iron in your offhand. Right-click the table to request a map for that mineral. You keep the sample. If the prospector confirms a deposit, buy the map from them with emeralds and a compass. Coal, iron and copper unlock at Apprentice. Gem maps require a Master.
+
+Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting table to record it in the Atlas. Unchecked leads stay off the map. Press **O** in the Atlas to cycle between element symbols, item pictures and hidden finds. Hover for the mineral and coordinates. Finds of the same mineral within 64 blocks share a mark. The Atlas keeps the latest 256 sites across dimensions.
 
 ## Install
 
-Use Core 0.14.68. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.69. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.68.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.69.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -34,11 +42,13 @@ Build Core first. Place the matching dependency JARs together and run `./gradlew
 
 ## Compatibility
 
+Changes to food saturation and blast furnace processing can also affect vanilla world types in the same installation.
+
 Allow extra time for the first world load, especially for large planets. Start with Small on slower machines. This release supports bounded worlds only. The project’s separate atmosphere audit has unresolved weather and canopy checks.
 
 ## Matching versions for 26.4.1
 
-Core 0.14.68 · World Generator 0.15.68 · Biomes 0.6.68 · Mobs 0.62.68 · Weather & Effects 0.1.68
+Core 0.14.69 · World Generator 0.15.69 · Biomes 0.6.69 · Mobs 0.62.69 · Weather & Effects 0.1.69
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -143,6 +143,113 @@ class PocketAtlasTests {
         assertTrue(AtlasPress.density(1440)>AtlasPress.density(4096));
     }
 
+    @Test void tinyMeadowKeepsItsOwnMarkAmongRepeatedPeaks() {
+        int n=256;
+        byte peak=AtlasInk.kind(cell(0,0,"minecraft:jagged_peaks",0,1).sample(),63);
+        byte meadow=AtlasInk.kind(cell(0,0,"minecraft:meadow",0,1).sample(),63);
+        assertEquals(1,peak);
+        assertEquals(8,meadow);
+        byte[] mask=new byte[n*n];
+        java.util.Arrays.fill(mask,peak);
+        for(int y=124;y<130;y++) java.util.Arrays.fill(mask,y*n+125,y*n+131,meadow);
+        int[] peaks=new int[112*16],fields=new int[64*16],out=new int[n*n];
+        peaks[8*112+8]=0xffcc2244;
+        fields[8*64+8]=0xff22cc44;
+        new AtlasPress().print(n,camera(false,0,0,0),mask,out,peaks,null,fields,null);
+        int marks=0;
+        for(int p=0;p<out.length;p++) if(out[p]==0xff22cc44) {
+            assertEquals(meadow,mask[p]);
+            marks++;
+        }
+        assertEquals(1,marks);
+        assertTrue(java.util.Arrays.stream(out).anyMatch(pixel->pixel==0xffcc2244));
+    }
+
+    @Test void repeatedPeaksLeaveMorePaperThanMixedTerrain() {
+        int n=256,ink=0xffde2266;
+        byte[] mask=new byte[n*n];
+        int[] sheet=new int[112*16],out=new int[n*n];
+        sheet[8*112+8]=sheet[8*112+24]=ink;
+        var press=new AtlasPress();
+        var cam=camera(false,0,0,0);
+        java.util.Arrays.fill(mask,(byte)1);
+        press.print(n,cam,mask,out,sheet,null,null,null);
+        long repeated=java.util.Arrays.stream(out).filter(pixel->pixel==ink).count();
+        for(int p=0;p<mask.length;p++) mask[p]=(byte)(1+(p%n/12)%2);
+        press.print(n,cam,mask,out,sheet,null,null,null);
+        long mixed=java.util.Arrays.stream(out).filter(pixel->pixel==ink).count();
+        assertTrue(repeated>0&&repeated<mixed,"repeated="+repeated+" mixed="+mixed);
+    }
+
+    // Tag the centres of both rows so the rendered marks identify their source tile.
+    private static int[] variantTags() {
+        int[] tags=new int[128*32];
+        for(int i=0;i<16;i++) tags[(8+16*(i/8))*128+8+16*(i%8)]=0xffec1200+i;
+        return tags;
+    }
+
+    @Test void editionsFollowWorldLocationsAcrossAPan() {
+        int n=256;
+        byte[] mask=new byte[n*n];
+        java.util.Arrays.fill(mask,(byte)1);
+        int[] peaks=new int[112*16],before=new int[n*n],after=new int[n*n];
+        peaks[8*112+8]=0xffec1210;
+        var press=new AtlasPress(null,null,null,variantTags());
+        press.print(n,camera(false,0,0,0),mask,before,peaks,null,null,null);
+        press.print(n,camera(false,16,0,0),mask,after,peaks,null,null,null);
+        var common=new java.util.HashSet<Integer>();
+        // A 16-block pan at span 128 moves shared anchors left 32 pixels.
+        for(int y=32;y<n-32;y++) for(int x=64;x<n-32;x++) {
+            int a=before[y*n+x],b=after[y*n+x-32];
+            if((a&0xffffff00)==0xffec1200&&(b&0xffffff00)==0xffec1200) {
+                assertEquals(a,b,"edition changed at "+x+","+y);
+                common.add(a);
+            }
+        }
+        assertEquals(java.util.Set.of(0xffec1210,0xffec1200,0xffec1208),common);
+    }
+
+    @Test void bothRowsOfRealVariantsPrintInTerrainOrder() throws java.io.IOException {
+        int[] art;
+        try(var stream=getClass().getResourceAsStream("/assets/realistic_worldgen/textures/gui/atlas_variants.png")) {
+            assertNotNull(stream,"missing atlas_variants.png");
+            var image=javax.imageio.ImageIO.read(stream);
+            assertEquals(128,image.getWidth());
+            assertEquals(32,image.getHeight());
+            art=image.getRGB(0,0,128,32,null,0,128);
+        }
+        var tagged=new AtlasPress(null,null,null,variantTags());
+        var actual=new AtlasPress(null,null,null,art);
+        int n=384;
+        int[] sprites=new int[112*16],fields=new int[64*16],tags=new int[n*n],out=new int[n*n];
+        byte[] mask=new byte[n*n];
+        int[] kinds={1,2,3,4,5,6,8,9};
+        var cam=camera(false,0,0,0);
+        for(int slot=0;slot<kinds.length;slot++) {
+            java.util.Arrays.fill(mask,(byte)kinds[slot]);
+            tagged.print(n,cam,mask,tags,sprites,null,fields,null);
+            actual.print(n,cam,mask,out,sprites,null,fields,null);
+            boolean[] seen=new boolean[2];
+            for(int y=56;y<n-56;y++) for(int x=56;x<n-56;x++) {
+                int tag=tags[y*n+x];
+                if((tag&0xffffff00)!=0xffec1200) continue;
+                assertEquals(slot,tag&7,"wrong variant column for "+kinds[slot]);
+                int row=(tag&15)/8;
+                if(seen[row]) continue;
+                int ink=0;
+                for(int v=0;v<16;v++) for(int u=0;u<16;u++) {
+                    int pixel=art[(row*16+v)*128+slot*16+u];
+                    if((pixel>>>24)<128) continue;
+                    assertEquals(pixel&0xffffff,out[(y-8+v)*n+x-8+u]&0xffffff);
+                    ink++;
+                }
+                assertTrue(ink>0,"empty variant for "+kinds[slot]);
+                seen[row]=true;
+            }
+            assertTrue(seen[0]&&seen[1],"missing edition for "+kinds[slot]);
+        }
+    }
+
     @Test void diagonalWaterKeepsAnOpenChannelAndTheExplorationFrontFades() {
         int n=128;
         var mask=new byte[n*n];
@@ -266,5 +373,100 @@ class PocketAtlasTests {
         assertEquals(512,AtlasBook.fit(3840,2160).size());
         assertTrue(AtlasPress.density(128)>AtlasPress.density(768));
         assertTrue(AtlasPress.density(768)>AtlasPress.density(3072));
+    }
+
+    @Test void aWaterfallIsOneRealSiteAndOutranksTheRiverLabel() {
+        var fall=cell(0,0,"realistic_worldgen:cascade_gorge",AtlasSample.WATERFALL|AtlasSample.RIVER,1);
+        var names=AtlasPlaces.names(List.of(fall),63);
+        assertEquals(1,names.size());
+        assertTrue(names.getFirst().text().endsWith(" Falls"));
+        var mask=new byte[128*128];
+        java.util.Arrays.fill(mask,(byte)7);
+        var pixels=new int[mask.length];
+        int[] art=new int[128*16];
+        for(int y=0;y<16;y++) java.util.Arrays.fill(art,y*128,y*128+16,0xffcc3388);
+        var press=new AtlasPress(art,null,null);
+        for(int i=0;i<2;i++) {
+            press.print(128,camera(false,0,0,0),mask,pixels,null,null,null,null,false,List.of(),i==0?List.of():List.of(fall));
+            assertEquals(i*256,java.util.Arrays.stream(pixels).filter(x->x==0xffcc3388).count());
+        }
+    }
+
+    @Test void wetBiomesNeverFlattenTheUnderlyingShore() {
+        String[] wet={"blue_hole","bioluminescent_bay","kelp_forest","blackwater_river","bubble_lakes","meltwater_river","tufa_river"};
+        for(int i=0;i<wet.length;i++) {
+            var id="realistic_worldgen:"+wet[i];
+            byte k=AtlasInk.kind(cell(0,0,id,AtlasSample.WATER,1).sample(),63);
+            assertEquals(18+i,k&63);
+            assertTrue(AtlasPress.wet(k));
+            assertFalse(AtlasPress.wet(AtlasInk.kind(cell(0,0,id,0,1).sample(),63)));
+        }
+    }
+
+    @Test void plainsMarkOnlySurveyedDryGrassland() {
+        var cam=camera(false,0,0,0);
+        for(String biome:List.of("minecraft:plains","minecraft:sunflower_plains")) {
+            assertEquals(41,AtlasInk.kind(cell(0,0,biome,0,1).sample(),63));
+            assertEquals(9,AtlasInk.kind(cell(0,0,biome,AtlasSample.SNOW,1).sample(),63));
+            for(int flags:new int[]{0,AtlasSample.RIVER}) {
+                var site=cell(0,0,biome,flags,1);
+                assertEquals(flags==0?41:7,AtlasInk.kind(site.sample(),63));
+                var scene=new MapRaster.Scene(List.of(site),List.of());
+                byte[] mask=AtlasInk.survey(128,cam,scene,java.util.Map.of(0L,0x1818181818181818L));
+                for(int y=0;y<128;y++) for(int x=0;x<128;x++) {
+                    boolean surveyed=x>=64&&x<80&&y>=64&&y<80;
+                    assertEquals(!surveyed?0:x>=70&&x<74?7:41,mask[y*128+x]);
+                }
+            }
+        }
+        assertEquals(8,AtlasInk.kind(cell(0,0,"minecraft:meadow",0,1).sample(),63));
+        assertEquals(9,AtlasInk.kind(cell(0,0,"minecraft:snowy_plains",0,1).sample(),63));
+    }
+
+    @Test void plainsUseAllThreeGrassStamps() throws java.io.IOException {
+        try(var stream=getClass().getResourceAsStream("/assets/realistic_worldgen/textures/gui/atlas_plains.png")) {
+            assertNotNull(stream);
+            var image=javax.imageio.ImageIO.read(stream);
+            assertEquals(48,image.getWidth());
+            assertEquals(16,image.getHeight());
+            var tiles=new java.util.HashSet<Integer>();
+            for(int i=0;i<3;i++) {
+                int[] tile=image.getRGB(i*16,0,16,16,null,0,16);
+                assertTrue(java.util.Arrays.stream(tile).anyMatch(p->(p>>>24)>=128));
+                assertTrue(tiles.add(java.util.Arrays.hashCode(tile)));
+            }
+        }
+        int n=384;
+        var mask=new byte[n*n];
+        java.util.Arrays.fill(mask,(byte)AtlasInk.PLAINS);
+        int[] tags=new int[48*16],out=new int[n*n];
+        for(int i=0;i<3;i++) tags[48*8+8+16*i]=0xffbc2310+i;
+        var press=new AtlasPress(null,null,null,null,tags);
+        press.print(n,camera(false,0,0,0),mask,out,null,null,null,null);
+        for(int ink:new int[]{0xffbc2310,0xffbc2311,0xffbc2312})
+            assertTrue(java.util.Arrays.stream(out).anyMatch(p->p==ink));
+    }
+
+    @Test void allFortyOneLegendEntriesCanBeReached() {
+        var all=AtlasBook.KEY.clone();
+        java.util.Arrays.sort(all);
+        assertArrayEquals(java.util.stream.IntStream.rangeClosed(1,41).toArray(),all);
+        var book=AtlasBook.fit(720,420);
+        assertEquals(4,book.pages());
+        assertEquals(11,book.firstKey(1));
+        assertTrue(java.util.Arrays.stream(AtlasBook.KEY,0,book.firstKey(1)).anyMatch(k->k==41));
+        assertTrue(java.util.Arrays.stream(AtlasBook.KEY,0,book.firstKey(1)).anyMatch(k->k==8));
+        for(int size=212;size<=512;size++) {
+            var layout=new AtlasBook(0,0,size,140);
+            assertEquals(0,layout.firstKey(0));
+            assertEquals(41,layout.firstKey(layout.pages()));
+            for(int p=0;p<layout.pages();p++) {
+                int rows=layout.firstKey(p+1)-layout.firstKey(p);
+                assertTrue(rows>=41/layout.pages()&&rows<=(41+layout.pages()-1)/layout.pages());
+                assertTrue((size>245?105:97)+16*rows<=size-85);
+            }
+        }
+        assertEquals(6,book.command(book.x()+book.size()+24+book.page()/2-38,book.y()+96));
+        assertEquals(7,book.command(book.x()+book.size()+24+book.page()/2+38,book.y()+96));
     }
 }

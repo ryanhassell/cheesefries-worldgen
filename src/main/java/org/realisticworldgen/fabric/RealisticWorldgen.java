@@ -158,6 +158,7 @@ public final class RealisticWorldgen implements ModInitializer {
         VolcanoUnrest.register();
         LocalWeatherCommands.register();
         AtlasService.register();
+        GlobeChartPackets.register();
         CrystalCaveHeat.register();
         SlotCanyonFlood.register();
         DryWashFlood.register();

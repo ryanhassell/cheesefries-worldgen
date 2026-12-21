@@ -1,6 +1,9 @@
 package org.realisticworldgen.fabric;
 
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -12,6 +15,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.SpyglassItem;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
@@ -21,21 +26,45 @@ public final class CartographyContent {
     /** The client installs a screen opener here. True selects the Atlas, false the Globe. */
     public static Consumer<Boolean> open = atlas -> {};
 
+    public static Consumer<BlockPos> aim = pos -> {};
+    public static Predicate<Player> onStand = player -> false;
+
+    private static void instrument(Identifier id, Block block) {
+        Registry.register(BuiltInRegistries.BLOCK, id, block);
+        var item = new BlockItem(block, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
+                .useBlockDescriptionPrefix().stacksTo(1));
+        Registry.register(BuiltInRegistries.ITEM, id, item);
+        item.registerBlocks(Item.BY_BLOCK, item);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(tab -> tab.accept(item));
+    }
+
     static void register() {
-        Item atlas = register("atlas", true);
-        Item globe = register("globe", false);
+        Item atlas = registerAtlas();
+        var id=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"globe");
+        instrument(id, new GlobeBlock(id));
+        var standId = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "telescope_stand");
+        var stand = new TelescopeStand(standId);
+        instrument(standId, stand);
+        stand.registerMount(standId);
+        var lens=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"telescope");
+        var telescope=Registry.register(BuiltInRegistries.ITEM,lens,new TelescopeItem(new Item.Properties()
+                .setId(ResourceKey.create(Registries.ITEM,lens)).stacksTo(1)));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
             entries.accept(atlas);
-            entries.accept(globe);
+            entries.accept(telescope);
         });
     }
 
-    private static Item register(String path, boolean atlas) {
-        var id = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, path);
+    public static final class TelescopeItem extends SpyglassItem {
+        TelescopeItem(Item.Properties settings) {super(settings);}
+    }
+
+    private static Item registerAtlas() {
+        var id = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "atlas");
         var properties = new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).stacksTo(1);
         return Registry.register(BuiltInRegistries.ITEM, id, new Item(properties) {
             @Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
-                if (level.isClientSide() && player.isLocalPlayer()) open.accept(atlas);
+                if (level.isClientSide() && player.isLocalPlayer()) open.accept(true);
                 return InteractionResult.SUCCESS;
             }
 

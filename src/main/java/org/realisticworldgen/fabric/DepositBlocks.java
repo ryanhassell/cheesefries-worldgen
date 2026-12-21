@@ -183,9 +183,12 @@ final class DepositBlocks {
      *  block it may touch. */
     static void lay(PlanetModel model,Deposits deposits,int minX,int minZ,int floor,Top top,Store store) {
         init();
-        var ribs=layBodies(model,deposits.near(minX,minZ,minX+15,minZ+15),minX,minZ,floor,top,store);
+        var ochre=new OchreStreams();
+        var ribs=layBodies(model,deposits.near(minX,minZ,minX+15,minZ+15),minX,minZ,floor,top,store,
+                (x,z)->SurfaceProspecting.dry(model,x,z),(x,z)->model.lithology.profile(x,z),ochre);
         placers(model,deposits,minX,minZ,top,store);
         if(ribs!=null) ribs.finish(store);
+        ochre.paint(minX,minZ,top,store,(x,z)->RiverCurrents.of(model).flow(x,z));
     }
     /** The deposits of {@code list} laid into the chunk, nothing else: the seam a test lays a fixture body through. */
     static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {
@@ -212,6 +215,11 @@ final class DepositBlocks {
 
     static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,
                                 Store store,SurfaceProspecting.Dry dry,Profiles profiles) {
+        return layBodies(model,list,minX,minZ,floor,top,store,dry,profiles,null);
+    }
+
+    static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,
+                                Store store,SurfaceProspecting.Dry dry,Profiles profiles,OchreStreams ochre) {
         init();
         if(!list.isEmpty()) {
             var stains=new SurfaceProspecting();
@@ -256,8 +264,12 @@ final class DepositBlocks {
                             if(y==tops[i]-1) cliffs.remember(i,d,x,y,z,part,laid);
                             if(y>=tops[i]-VeinTraces.RISE) traces.remember(i,y,tops[i]-y,d,part,laid);
                             if((part==Deposits.Part.ORE||part==Deposits.Part.SECOND)
-                                    &&tops[i]-y<=SurfaceProspecting.LIMIT)
-                                stains.record(i,tops[i]-y,HostOreContent.oreOf(laid.getBlock()),d,x,z);
+                                    &&tops[i]-y<=SurfaceProspecting.LIMIT) {
+                                var ore=HostOreContent.oreOf(laid.getBlock());
+                                stains.record(i,tops[i]-y,ore,d,x,z);
+                                if(ochre!=null&&part==Deposits.Part.ORE&&d.type.ore==Deposits.Ore.IRON&&ore==Deposits.Ore.IRON)
+                                    ochre.remember(i,tops[i]-y,laid);
+                            }
                         }
                     }
                 }

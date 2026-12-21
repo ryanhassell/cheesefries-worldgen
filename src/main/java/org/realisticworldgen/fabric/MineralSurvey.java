@@ -72,13 +72,17 @@ final class MineralSurvey {
     static final int EXTENDED=400;
 
     static Find survey(BlockPos origin,District district,IntFunction<List<Deposit>> bodies,Loaded chunks) {
-        var local=locate(origin,district,bodies.apply(RADIUS),chunks);
+        return survey(origin,district,null,bodies,chunks);
+    }
+
+    static Find survey(BlockPos origin,District district,Ore requested,IntFunction<List<Deposit>> bodies,Loaded chunks) {
+        var local=new Pass(origin,district,requested,chunks,false).search(bodies.apply(RADIUS));
         if(local!=null) return local;
-        return new Pass(origin,district,chunks,true).search(bodies.apply(EXTENDED));
+        return new Pass(origin,district,requested,chunks,true).search(bodies.apply(EXTENDED));
     }
 
     static Find locate(BlockPos origin,District district,List<Deposit> bodies,Loaded chunks) {
-        return new Pass(origin,district,chunks,false).search(bodies);
+        return new Pass(origin,district,null,chunks,false).search(bodies);
     }
 
     // Merchant surveys and explicit table checks use the same cover, column and ore rules.
@@ -104,14 +108,20 @@ final class MineralSurvey {
     private static final class Pass {
         final int x0,z0,radius;
         final District district;
+        final Ore requested;
         final Loaded chunks;
         final boolean outer;
         int reads;
 
-        Pass(BlockPos origin,District district,Loaded chunks,boolean outer) {
+        Pass(BlockPos origin,District district,Ore requested,Loaded chunks,boolean outer) {
             x0=origin.getX();z0=origin.getZ();
-            this.district=district;this.chunks=chunks;this.outer=outer;
+            this.district=district;this.requested=requested;this.chunks=chunks;this.outer=outer;
             radius=outer?EXTENDED:RADIUS;
+        }
+
+        // Filter twice. A single epithermal body can carry both gold and silver.
+        private boolean accepts(Ore ore) {
+            return ore!=null&&District.forOre(ore)==district&&(requested==null||requested==ore);
         }
 
         private boolean local(int x,int z) {
@@ -122,7 +132,7 @@ final class MineralSurvey {
             var areas=new ArrayList<Area>();
             int last=0;
             for(var body:bodies) {
-                if(District.forOre(body.type.ore)!=district&&District.forOre(body.type.second)!=district) continue;
+                if(!accepts(body.type.ore)&&!accepts(body.type.second)) continue;
                 int left=Math.max(x0-radius,body.minX),right=Math.min(x0+radius,body.maxX);
                 int near=Math.max(z0-radius,body.minZ),far=Math.min(z0+radius,body.maxZ);
                 if(left>right||near>far||outer&&local(left,near)&&local(right,far)) continue;
@@ -175,7 +185,7 @@ final class MineralSurvey {
                     if(!surveyable(state)) break;
                     if(y>hi) continue;
                     var ore=ground.ore(state);
-                    if(ore==null||District.forOre(ore)!=district) continue;
+                    if(!accepts(ore)) continue;
                     if(matches(body,x,y,z,ore))
                         return new Find(ore,new BlockPos(x,top,z),top-y);
                 }

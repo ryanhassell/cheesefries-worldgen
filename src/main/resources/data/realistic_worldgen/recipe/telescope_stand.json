@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " B ",
+    " S ",
+    "PPP"
+  ],
+  "key": {
+    "B": "realistic_worldgen:brass_ingot",
+    "S": "minecraft:stick",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "realistic_worldgen:telescope_stand",
+    "count": 1
+  }
+}

@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.core.WritableRegistry;
 import org.realisticworldgen.fabric.AtlasPackets;
+import org.realisticworldgen.fabric.GlobeChartPackets;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.BioBayContent;
 import org.realisticworldgen.fabric.AtmosphereMapPackets;
@@ -125,12 +126,15 @@ public final class PlanetClient implements ClientModInitializer {
         ClientTickEvents.END_LEVEL_TICK.register(Air::tick);
         AtlasWildlife.install();
         ProspectingSites.install();
+        MountedView.install();
         org.realisticworldgen.fabric.CartographyContent.open=atlas->{
             var client=net.minecraft.client.Minecraft.getInstance();
             if(client.player!=null&&client.gui.screen()==null)
                 client.gui.setScreen(new PlanetMapScreen(null,atlas));
         };
         org.realisticworldgen.client.season.SeasonClient.register();
+        ClientPlayNetworking.registerGlobalReceiver(GlobeChartPackets.Reply.TYPE,
+                (packet,context)->PlanetMapScreen.receiveChart(packet));
         ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.View.TYPE,(packet,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receive(packet);
         });
@@ -204,6 +208,7 @@ public final class PlanetClient implements ClientModInitializer {
         // A dimension transfer keeps the play connection, but the new level must not
         // inherit a river window, cave ambience or particles from the previous one.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client,level)->{
+            PlanetMapScreen.cancelChartRequests();
             org.realisticworldgen.client.clouds.CloudStyleRouter.levelChanged(level);
             RiverCurrentView.forget();
             BreathingCaves.forget();
@@ -221,6 +226,7 @@ public final class PlanetClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
             WeatherLoggedCoverRenderer.forget();
             WeatherSurfaceCoatingRenderer.forget();
+            PlanetMapScreen.clearCharts();
             PlanetMapScreen.VIEWS.clear();Surf.forget();BreathingCaves.forget();VolcanicDepthsAmbience.forget();CaveDrips.forget();BlueGrottoLight.forget();RiverCurrentView.forget();LocalWeatherView.forget();ClientAtmosphereGuard.reset();AtmosphereView.forget();AtmosphereFacade.forget();AtmosphereFlashes.forget();AtmosphereSky.forget();DistantStormView.forget();AeolianDustView.forget();VolcanoStates.forget();
             // R367, R377. A storm's light and a fog bank are the only things in this lane held outside the tick, so
             // they are the only ones that could follow a player out of one world and into the next.

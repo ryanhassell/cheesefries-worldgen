@@ -12,7 +12,22 @@ import net.minecraft.resources.Identifier;
 record AtlasBook(int x,int y,int size,int page) {
     private static final int INK=0xff482b20,
             RUST=0xff963a24, FAINT=0xff9e7141, TEAL=0xff235854, CREAM=0xffffe6aa;
-    private static final String[] SYMBOL_NAMES={"peaks","hills","taiga","woods","wetlands","dunes","water"};
+    static final int[] KEY={17,1,2,3,4,5,6,7,AtlasInk.PLAINS,8,9,10,11,12,13,14,15,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40};
+    private static void sample(GuiGraphicsExtractor g,int id,int x,int y) {
+        int u=id<=7?id-1:id<=9?id-8:id<=16?id-10:(id-17)%8;
+        int width=id<=7?112:id<=9?64:id<=16?112:id==AtlasInk.PLAINS?48:128;
+        var sheet=id<=7?AtlasInk.SYMBOLS:id<=9?AtlasInk.FIELDS:id<=16?AtlasInk.SPECIAL:
+                id<=24?AtlasInk.CASCADES:id<=32?AtlasInk.WILDLANDS:id==AtlasInk.PLAINS?AtlasInk.GRASSES:AtlasInk.LANDFORMS;
+        g.blit(GuiPipeline.TEXTURED,sheet,x,y,u*16,0,16,16,width,16);
+    }
+    private int keyY(){return y+(size>245?38:30)+53;}
+    private int keySpace(){return foot()-85-keyY()-14;}
+    private int keyRows(){return Math.clamp(keySpace()/16,1,11);}
+    int pages(){return (KEY.length+keyRows()-1)/keyRows();}
+    int firstKey(int index){
+        int count=pages();
+        return index*(KEY.length/count)+Math.min(index,KEY.length%count);
+    }
     private static final String[] COMMANDS={"minus","center","plus","close"};
     private static String tr(String key) {return Component.translatable("gui.realistic_worldgen.atlas."+key).getString();}
     private int left(){return x+size+24;}
@@ -73,12 +88,14 @@ record AtlasBook(int x,int y,int size,int page) {
     private int commandWidth(int i){return switch(i){case 4,5->90;case 1->56;case 3->52;default->15;};}
     private int commandY(int i){return foot()-(i==5?83:i==4?68:i==3?12:27);}
     int command(double u,double v) {
+        if(foot()-87-keyY()>=32&&v>=keyY()&&v<keyY()+12&&Math.abs(u-middle())<=44)
+            return u<middle()?6:7;
         for(int i=0;i<6;i++) if(u>=commandX(i)&&u<commandX(i)+commandWidth(i)
                 &&v>=commandY(i)&&v<commandY(i)+12) return i;
         return -1;
     }
 
-    void notes(GuiGraphicsExtractor g,Font f,String title,String name,String coords,MapRaster.Camera cam,boolean sighting,AtlasMinerals.Mode minerals,boolean labels) {
+    void notes(GuiGraphicsExtractor g,Font f,String title,String name,String coords,MapRaster.Camera cam,boolean sighting,AtlasMinerals.Mode minerals,boolean labels,int keyPage) {
         int m=middle(),bot=foot();
         compass(g);
         float scale=page>=120?1.75f:1.25f;
@@ -86,7 +103,7 @@ record AtlasBook(int x,int y,int size,int page) {
         g.text(f,AtlasLettering.ink(title),-AtlasLettering.width(f,title)/2,0,INK,false);
         pose.popMatrix();
         rule(g,y+22);
-        int line=y+(size>245?40:30);
+        int line=keyY()-53;
         if(sighting&&size>245) center(g,f,tr("sighting"),line-12,RUST);
         center(g,f,name,line,sighting?RUST:TEAL);
         center(g,f,coords,line+12,INK);
@@ -99,20 +116,22 @@ record AtlasBook(int x,int y,int size,int page) {
         int v=line+49;
         rule(g,v);
         int available=bot-91-v;
-        if(available>=58) {
-            boolean full=available>=184;
-            int rows=full?10:Math.min(7,available/14);
-            int row=Math.min(22,available/rows);
-            int offset=(available-row*rows)/2;
-            for(int i=0;i<rows;i++) {
-                int top=v+5+i*row+offset;
-                g.blit(GuiPipeline.TEXTURED,i<7?AtlasInk.SYMBOLS:AtlasInk.SPECIAL,m-37,top,16*(i%7),0,16,16,112,16);
-                String key=i<7?SYMBOL_NAMES[i]:i==7?"volcano":i==8?"springs":"oasis";
-                g.text(f,AtlasLettering.ink(tr(key)),m-15,top+5,INK,false);
+        if(available>=32) {
+            int pageIndex=Math.floorMod(keyPage,pages());
+            int first=firstKey(pageIndex),rows=firstKey(pageIndex+1)-first;
+            int hot=command(g.mouseX(),g.mouseY());
+            for(int i=0;i<2;i++) {
+                int left=m+(i==0?-44:29);
+                button(g,left,keyY(),15,hot==6+i);
+                g.text(f,AtlasLettering.ink(i==0?"<":">"),left+5,keyY()+2,CREAM,false);
             }
-        } else if(available>=30) {
-            for(int i=0;i<7;i++) {
-                g.blit(GuiPipeline.TEXTURED,AtlasInk.SYMBOLS,m-36+19*(i%4)+(i>=4?9:0),v+4+i/4*16,16*i,0,16,16,112,16);
+            center(g,f,tr("key")+" "+(pageIndex+1)+"/"+pages(),keyY()+2,INK);
+            int pitch=Math.min(21,keySpace()/rows);
+            for(int i=0;i<rows&&first+i<KEY.length;i++) {
+                int top=keyY()+14+i*pitch,id=KEY[first+i];
+                sample(g,id,m-40,top);
+                String text=tr("key_"+id);
+                g.text(f,AtlasLettering.ink(text),m-20,top+5,INK,false);
             }
         }
         if(size>=160) {

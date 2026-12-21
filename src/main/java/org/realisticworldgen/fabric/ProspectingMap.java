@@ -11,6 +11,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.component.MapDecorations;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.VillagerTrade;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.MapColor;
@@ -31,16 +35,45 @@ record ProspectingMap(int level) implements LootItemFunction {
     @Override public MapCodec<ProspectingMap> codec() {return CODEC;}
     @Override public void validate(ValidationContext context) {}
 
+    // VillagerTrade owns the prices, predicates, uses and XP. During this one synchronous
+    // roll defer its map modifier until the full offer has passed validation. No blank
+    // offer leaves the request path and an absent/replaced trade cannot mint a saved ID.
+    private static final ScopedValue<Quote> QUOTE=ScopedValue.newInstance();
+    private static final class Quote {
+        final LootContext context;
+        final int level;
+        int calls;
+        Quote(LootContext context,int level) {this.context=context;this.level=level;}
+    }
+
+    static MerchantOffer quote(VillagerTrade trade,LootContext context,int level) {
+        var state=new Quote(context,level);
+        var offer=ScopedValue.where(QUOTE,state).call(()->trade.getOffer(context));
+        if(offer==null||state.calls!=1||!offer.getCostA().is(Items.EMERALD)
+                ||!offer.getCostB().is(Items.COMPASS)||!offer.getResult().is(Items.FILLED_MAP)
+                ||offer.getResult().getCount()!=1||offer.getResult().has(DataComponents.MAP_ID)
+                ||!offer.getResult().getOrDefault(DataComponents.MAP_DECORATIONS,MapDecorations.EMPTY).decorations().isEmpty()) return null;
+        return offer;
+    }
+
     @Override public ItemStack apply(ItemStack stack,LootContext context) {
+        if(QUOTE.isBound()) {
+            var q=QUOTE.get();
+            return q.context==context&&q.level==level&&++q.calls==1?stack:ItemStack.EMPTY;
+        }
         var world=context.getLevel();
         var point=context.getOptional(LootContextParams.ORIGIN);
         if(point==null||world==null||world.dimension()!=Level.OVERWORLD||!stack.is(Items.FILLED_MAP)
                 ||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return ItemStack.EMPTY;
-        var origin=BlockPos.containing(point);
+        return draw(stack,world,BlockPos.containing(point),Deposits.of(generator.model()),
+                MineralSurvey.District.values()[level-2],null);
+    }
+
+    static ItemStack draw(ItemStack stack,ServerLevel world,BlockPos origin,Deposits deposits,
+                          MineralSurvey.District district,Deposits.Ore requested) {
         int x=origin.getX(),z=origin.getZ();
-        var deposits=Deposits.of(generator.model());
         var chunks=MineralSurvey.loaded(world);
-        var find=MineralSurvey.survey(origin,MineralSurvey.District.values()[level-2],
+        var find=MineralSurvey.survey(origin,district,requested,
                 r->deposits.near(x-r,z-r,x+r,z+r),chunks);
         return issue(stack,find,chunks,pos->{
             MapItem.applyNewSavedData(world,stack,pos.getX(),pos.getZ(),(byte)1,true,true);

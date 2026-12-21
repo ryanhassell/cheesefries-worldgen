@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "realistic_worldgen:block/globe",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "realistic_worldgen:block/globe",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "realistic_worldgen:block/globe",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "realistic_worldgen:block/globe",
+      "y": 270
+    }
+  }
+}

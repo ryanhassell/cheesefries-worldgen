@@ -214,6 +214,16 @@ final class ShoreDeco {
 
     private static final Direction[] FACES=Direction.values();
 
+    /** DB-4: exposed stone at the spray line stays available to the later lichen pass.
+     * A covered cliff face at the same height can still meet the sea sideways. */
+    static boolean musselFace(DecoGround g,DecoSite site,int x,int y,int z) {
+        if(y==site.sea()&&g.get(x,y+1,z).isAir()) return false;
+        for(var d:FACES) {
+            if(seaWaterCell(g,site,x+d.getStepX(),y+d.getStepY(),z+d.getStepZ())) return true;
+        }
+        return false;
+    }
+
     private static void mussels(DecoGround g,DecoSite site,int minX,int minZ,int[] floor) {
         int sea=site.sea();long seed=site.seed();
         var found=new ArrayList<Cand>();
@@ -225,12 +235,7 @@ final class ShoreDeco {
             for(int y=sea-2;y<=sea&&y<=fl;y++) {
                 var here=g.get(bx,y,bz);
                 if(!rock(here)) continue;
-                boolean seaFace=false;
-                for(var d:FACES) {
-                    int ax=bx+d.getStepX(),ay=y+d.getStepY(),az=bz+d.getStepZ();
-                    if(seaWaterCell(g,site,ax,ay,az)) {seaFace=true;break;}
-                }
-                if(!seaFace) continue;
+                if(!musselFace(g,site,bx,y,bz)) continue;
                 if(columnOk==null) columnOk=musselColumn(g,site,bx,bz,fl);
                 if(!columnOk) break;
                 double f=Noise.value(seed^SALT_MUSSEL,bx/6.0,0,bz/6.0);

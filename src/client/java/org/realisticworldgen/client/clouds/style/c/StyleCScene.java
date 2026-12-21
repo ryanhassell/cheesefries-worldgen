@@ -1,6 +1,7 @@
 package org.realisticworldgen.client.clouds.style.c;
 
 import org.realisticworldgen.client.clouds.CloudCell;
+import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.CloudPalette;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CumulusField;
@@ -745,9 +746,44 @@ public final class StyleCScene {
         return new double[]{c.x() + vx * dt, c.z() + vz * dt};
     }
 
+    private record Candidate(CloudCell cell, double x, double z, double distance, int hidden, boolean fringe) {}
+    private static final Comparator<Candidate> NEAREST = Comparator.comparingDouble(Candidate::distance);
+    private static final Comparator<Candidate> DIRECT_FIRST =
+            Comparator.comparingInt((Candidate c) -> c.fringe() ? 1 : 0).thenComparing(NEAREST);
+
+    // stormAnvil can still have density outside the nominal radius. Use the same oriented
+    // box as stormGap in the march, padded for the coarsest voxel centre. Only test cells
+    // rejected by the old disc, before building bubbles, assigning tiers or sampling ground.
+    private static boolean anvilInRange(CloudCell c, double dx, double dz, double distance, double end) {
+        double reach = c.anvilRadius();
+        if (!(reach > 0 && c.r() > 0) || c.stage() == CloudGeometry.STAGE_TOWERING
+                || c.stage() == CloudGeometry.STAGE_MERGED && c.a() < .2) return false;
+
+        double voxel = StyleCTiers.width(StyleCTiers.TIERS - 1);
+        double tower = .14 * c.r();
+        // stormHeight's radial gate, at maximum stretch. Reject remote cells before pow.
+        double maxTower = tower * Math.sqrt(FarStormScale.E_MAX);
+        if (distance > end + Math.max(reach, 4 * maxTower) + 1.6 * maxTower + 2 * voxel) return false;
+
+        double length = Math.hypot(c.anvilDirX(), c.anvilDirZ());
+        boolean directed = length > 1e-12 && Double.isFinite(length);
+        double ax = directed ? c.anvilDirX() / length : 1;
+        double az = directed ? c.anvilDirZ() / length : 0;
+        double along = dx * ax + dz * az;
+        double across = Math.abs(dz * ax - dx * az);
+        double radius = tower * FarStormScale.horizontalFactor(FarStormScale.factor(distance));
+        double back = 1.6 * radius;
+        double front = Math.max(reach, back);
+        double du = Math.max(0, Math.max(along - 1.094 * front, -1.094 * back - along));
+        double dw = Math.max(0, across - 1.094 * (1.5 * radius + .48 * front));
+        double limit = end + .75 * voxel;
+        return du * du + dw * dw <= limit * limit;
+    }
+
     /**
-     * Packs this frame's storms into the bubble and storm textures (cleared first), nearest first into the 16 slots: each
-     * cell moved to {@code tick}, its {@link StormVolume} built at true scale, stretched by {@code E(d)} of its current
+     * Packs this frame's storms into the bubble and storm textures (cleared first), nearest first, prioritising
+     * nominal intersections over conservative anvil fringes if the 16 slots would overflow. Each
+     * cell is moved to {@code tick}, its {@link StormVolume} built at true scale, stretched by {@code E(d)} of its current
      * distance (design 1.5), placed in the camera frame ({@code offX}, {@code offZ}), seeded by its stable id, with its
      * {@link RainShaft} (radius widened by {@code sqrt E}, the ground from {@code groundAt}) and its stepped fade.
      *
@@ -783,33 +819,37 @@ public final class StyleCScene {
         int over = 0;
         double lo = Double.POSITIVE_INFINITY;
         double hi = Double.NEGATIVE_INFINITY;
-        List<double[]> order = new ArrayList<>();
-        for (int i = 0; i < cells.size(); i++) {
-            double[] at = advance(cells.get(i), packTick, tick);
-            order.add(new double[]{Math.hypot(at[0] - camX, at[1] - camZ), i, at[0], at[1]});
-        }
-        order.sort(Comparator.comparingDouble(a -> a[0]));
-        for (double[] o : order) {
-            CloudCell cell = cells.get((int) o[1]);
-            int hidden = stormHiddenSteps(o[0]);
-            // The cloud distance fade: a storm with no part inside the fade end is never packed (the march stops there anyway).
-            if (hidden >= SoftCloudRecords.FADE_STEPS || org.realisticworldgen.client.clouds.CloudDistanceFade
-                    .cellBeyond(o[0], Math.max(cell.r(), cell.anvilRadius()))) {
+        List<Candidate> order = new ArrayList<>();
+        for (CloudCell cell : cells) {
+            double[] at = advance(cell, packTick, tick);
+            double dx = camX - at[0], dz = camZ - at[1];
+            double distance = Math.hypot(dx, dz);
+            int hidden = stormHiddenSteps(distance);
+            boolean fringe = CloudDistanceFade.cellBeyond(distance, Math.max(cell.r(), cell.anvilRadius()));
+            if (hidden >= SoftCloudRecords.FADE_STEPS
+                    || (fringe && !anvilInRange(cell, dx, dz, distance, CloudDistanceFade.fadeEnd()))) {
                 beyond++;
                 continue;
             }
+            order.add(new Candidate(cell, at[0], at[1], distance, hidden, fringe));
+        }
+        // A conservative box must never displace a previously visible cell when the texture is full.
+        order.sort(order.size() <= SoftFieldPack.BUBBLE_SLOTS ? NEAREST : DIRECT_FIRST);
+        for (Candidate candidate : order) {
+            CloudCell cell = candidate.cell();
+            int hidden = candidate.hidden();
             if (slot >= SoftFieldPack.BUBBLE_SLOTS) {
                 over++;
                 continue;
             }
-            CloudCell moved = new CloudCell(cell.id(), cell.kind(), cell.stage(), o[2], o[3], cell.vx(), cell.vz(), cell.r(),
-                    cell.a(), cell.w(), cell.coreRate(), cell.flashPerMin(), cell.baseY(), cell.topY(), cell.elY(),
+            CloudCell moved = new CloudCell(cell.id(), cell.kind(), cell.stage(), candidate.x(), candidate.z(),
+                    cell.vx(), cell.vz(), cell.r(), cell.a(), cell.w(), cell.coreRate(), cell.flashPerMin(), cell.baseY(), cell.topY(), cell.elY(),
                     cell.anvilBaseY(), cell.anvilTopY(), cell.anvilRadius(), cell.anvilDirX(), cell.anvilDirZ());
             StormVolume s = StormVolume.of(moved);
             if (!(s.radius() > 0)) {
                 continue;
             }
-            double e = FarStormScale.factor(o[0]);
+            double e = FarStormScale.factor(candidate.distance());
             double ml = Math.hypot(s.moveX(), s.moveZ());
             double mx = ml > 1e-12 ? s.moveX() / ml : 1;
             double mz = ml > 1e-12 ? s.moveZ() / ml : 0;

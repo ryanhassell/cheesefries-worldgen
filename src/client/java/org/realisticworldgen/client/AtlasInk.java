@@ -24,12 +24,17 @@ final class AtlasInk {
     static final int PAPER=0xffebce91;
     private static final int PEAK=1,HILL=2,FIR=3,GROVE=4,MARSH=5,SAND=6,WATER=7,FIELD=8,SNOW=9;
     private final int[] sprites,special,fields,banks,wayfinders;
-    private final AtlasPress press=new AtlasPress();
+    static final Identifier FIELDS=asset("atlas_fields"),CASCADES=asset("atlas_cascades"),WILDLANDS=asset("atlas_wildlands"),LANDFORMS=asset("atlas_landforms");
+    static final int FALLS=17,PLAINS=41;
+    static final Identifier GRASSES=asset("atlas_plains");
+    private final AtlasPress press;
 
     AtlasInk(ResourceManager resources) {
+        press=new AtlasPress(read(resources,CASCADES,128),read(resources,WILDLANDS,128),read(resources,LANDFORMS,128),
+                read(resources,asset("atlas_variants"),128,32),read(resources,GRASSES,48));
         sprites=read(resources,SYMBOLS,112);
         special=read(resources,SPECIAL,112);
-        fields=read(resources,asset("atlas_fields"),64);
+        fields=read(resources,FIELDS,64);
         banks=read(resources,asset("atlas_banks"),64);
         wayfinders=read(resources,asset("atlas_wayfinders"),64);
     }
@@ -38,9 +43,13 @@ final class AtlasInk {
     }
 
     private static int[] read(ResourceManager resources,Identifier asset,int width) {
+        return read(resources,asset,width,16);
+    }
+
+    private static int[] read(ResourceManager resources,Identifier asset,int width,int height) {
         int[] strip=null;
         try(var stream=resources.open(asset);var img=NativeImage.read(stream)) {
-            if(img.getWidth()==width&&img.getHeight()==16) strip=img.getPixels();
+            if(img.getWidth()==width&&img.getHeight()==height) strip=img.getPixels();
         } catch(IOException e) {
             RealisticWorldgen.LOGGER.warn("Atlas symbols unavailable",e);
         }
@@ -69,25 +78,66 @@ final class AtlasInk {
         }
     }
 
+    private static byte grassland(AtlasSample s) {
+        return switch(s.biome()) {
+            case "minecraft:plains","minecraft:sunflower_plains" -> (byte)(s.has(AtlasSample.SNOW)?SNOW:PLAINS);
+            default -> FIELD;
+        };
+    }
+
     static byte kind(AtlasSample s,int sea) {
         String b=s.biome();
+        boolean wet=s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE);
         if(b.startsWith("realistic_worldgen:")) {
-            byte biome=switch(b.substring(b.indexOf(':')+1)) {
-                case "volcano","caldera","mud_volcanoes","malpais","obsidian_flow","volcanic_depths" -> 10;
+            int symbol=switch(b.substring(b.indexOf(':')+1)) {
+                case "volcano","caldera","mud_volcanoes","malpais","obsidian_flow" -> 10;
                 case "geyser_basins","hot_springs","travertine_terraces","hydrothermal_vents" -> 11;
                 case "oasis","lomas" -> 12;
-                case "tower_karst","drowned_tower_karst","stone_forest","rainbow_mountains","slot_canyon",
-                        "tepui_wall","tepui_summit","tepui_talus","yardangs","tiankeng" -> 13;
+                case "tower_karst","drowned_tower_karst","stone_forest","slot_canyon","yardangs","tiankeng" -> 13;
                 case "ice_shelf","glacier","glacial_flour_lakes" -> 14;
                 case "heather_moor","fynbos","paramo","gale_steppe" -> 15;
-                case "hyperarid_desert","stony_desert","dry_valleys" -> 16;
-                case "inland_delta","peat_bog","prairie_potholes","thermokarst" -> MARSH;
-                case "salt_flats","salar","sabkha","sulfur_flats","gypsum_dunes" -> SAND;
+                case "hyperarid_desert","stony_desert","dry_valleys","gypsum_dunes" -> 16;
+                case "blue_hole","brine_pool" -> 18;
+                case "bioluminescent_bay" -> 19;
+                case "kelp_forest" -> 20;
+                case "blackwater_river","muddy_river" -> 21;
+                case "bubble_lakes","natron_lakes","limnic_gas","soda_lakes","crater_lake" -> 22;
+                case "meltwater_river" -> 23;
+                case "tufa_river" -> 24;
+                case "cascade_gorge" -> 33;
+                case "rainbow_mountains" -> 34;
+                case "tepui_wall","tepui_summit","tepui_talus" -> 35;
+                case "salt_flats","salar","sabkha","sulfur_flats" -> 36;
+                case "patterned_ground","thermokarst" -> 37;
+                case "peat_bog","prairie_potholes" -> 38;
+                case "block_field" -> 39;
+                case "inland_delta" -> 40;
                 default -> 0;
             };
-            if(biome!=0&&(!s.has(AtlasSample.WATER)||biome==11||biome==12||biome==14)) return biome;
+            if(symbol!=0) return (byte)(symbol|(wet?64:0));
         }
-        if(s.has(AtlasSample.WATER)||s.has(AtlasSample.RIVER)||s.has(AtlasSample.LAKE)) return WATER;
+        if(wet) return WATER;
+        if(b.startsWith("minecraft:")) {
+            byte icon=switch(b.substring(10)) {
+                case "badlands","wooded_badlands","eroded_badlands" -> 25;
+                case "savanna","savanna_plateau","windswept_savanna" -> 26;
+                case "jungle","sparse_jungle" -> 27;
+                case "mangrove_swamp" -> 28;
+                case "birch_forest","old_growth_birch_forest" -> 29;
+                case "cherry_grove" -> 30;
+                case "mushroom_fields" -> 31;
+                case "bamboo_jungle" -> 32;
+                case "windswept_gravelly_hills","stony_shore" -> 39;
+                case "ice_spikes" -> 14;
+                case "snowy_slopes","frozen_peaks","jagged_peaks","stony_peaks" -> PEAK;
+                case "grove","snowy_taiga","old_growth_pine_taiga","old_growth_spruce_taiga" -> FIR;
+                case "wooded_badlands_plateau","windswept_hills" -> HILL;
+                case "meadow","plains","sunflower_plains" -> grassland(s);
+                case "pale_garden" -> GROVE;
+                default -> 0;
+            };
+            if(icon!=0) return icon;
+        }
         if(s.height()>sea+88||b.contains("peak")||b.contains("mountain")) return PEAK;
         if(b.contains("swamp")||b.contains("bog")||b.contains("marsh")||b.contains("mangrove")) return MARSH;
         if(b.contains("desert")||b.contains("badlands")||b.contains("dune")||b.contains("beach")) return SAND;
@@ -164,12 +214,13 @@ final class AtlasInk {
                 if(bits==null) {
                     for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,k);
                 } else {
-                    byte dry=k==WATER?FIELD:k;
+                    byte dry=k==WATER?grassland(s):(byte)(k&63);
+                    byte wet=dry>=10&&dry!=PLAINS?(byte)(dry|64):WATER;
                     for(int row=t;row<b;row++) {
                         int sampleRow=Math.clamp((int)((row+.5-top)/(2*scale)),0,7);
                         for(int col=l;col<r;col++) {
                             int a=Math.clamp((int)((col+.5-left)/(2*scale)),0,7);
-                            mask[row*n+col]=(bits&(1L<<(sampleRow*8+a)))==0?dry:WATER;
+                            mask[row*n+col]=(bits&(1L<<(sampleRow*8+a)))==0?dry:wet;
                         }
                     }
                 }
@@ -180,7 +231,7 @@ final class AtlasInk {
 
     int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,Long> shores) {
         int[] out=reuse!=null&&reuse.length==n*n?reuse:new int[n*n];
-        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty(),scene.markers());
+        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty(),scene.markers(),scene.points());
         return out;
     }
 }

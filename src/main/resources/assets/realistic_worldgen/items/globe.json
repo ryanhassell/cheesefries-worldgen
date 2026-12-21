@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "realistic_worldgen:item/globe"
+    "model": "realistic_worldgen:block/globe"
   }
 }

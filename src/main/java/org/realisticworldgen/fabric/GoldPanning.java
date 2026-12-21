@@ -144,7 +144,7 @@ public final class GoldPanning {
             deliver(level,player,at,ItemStack.EMPTY);
             // No supplies and no stock row. Keep this exit free of draws and saved-data lookups.
             player.sendOverlayMessage(PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,
-                    pos,bed,host,isGravel,platinum,1,empty,colourLine(empty)));
+                    pos,bed,host,isGravel,platinum,1,empty,OchreStreams.pan(level,pos,state,empty,colourLine(empty))));
             return new Result(Kind.PLAIN,ItemStack.EMPTY,empty);
         }
         long now=level.getGameTime();
@@ -213,6 +213,7 @@ public final class GoldPanning {
         if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
         var line=silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
                 :panLine(pan,reading,player.getOffhandItem().is(GoldPanContent.HAND_LENS));
+        line=OchreStreams.pan(level,pos,state,pan,line);
         line=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,pos,bed,host,isGravel,
                 platinum,gravel.seen(),pan,line);
         player.sendOverlayMessage(FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line));

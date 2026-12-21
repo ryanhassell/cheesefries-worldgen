@@ -45,7 +45,7 @@ public final class AtmosphereCloudSource implements CloudSource {
         /** Health already included in near samples, but absent from the raw far window. */
         default double farHealth() { return 1; }
 
-        /** Adds to {@code out} the convective cells within {@code radius} blocks of (x, z) at {@link #tick()}. */
+        /** Adds candidates at {@link #tick()}. The source applies the radius in camera-local coordinates. */
         void cells(double x, double z, double radius, List<CellView> out);
 
         /** The steering wind at (x, z) in m/s, east and south, into {@code outXZ[0..1]}. */
@@ -115,6 +115,7 @@ public final class AtmosphereCloudSource implements CloudSource {
     private final double[] ext = new double[5];
     private final LayerStack nearStack = new LayerStack();
     private final LayerStack farStack = new LayerStack();
+    private final double[] cellPeriod = new double[2];
     private final List<CellView> cellBuf = new ArrayList<>();
     private final Map<Long, Node> nodes = new HashMap<>();
     private long samples, farReads, nodesFor = Long.MIN_VALUE;
@@ -560,10 +561,23 @@ public final class AtmosphereCloudSource implements CloudSource {
             return;
         }
         cellBuf.clear();
-        feed.cells(x, z, Math.min(radius, CELL_RADIUS), cellBuf);
+        double range = Math.min(radius, CELL_RADIUS);
+        feed.cells(x, z, range, cellBuf);
+        if (cellBuf.isEmpty()) return;
+        boolean wrapped = feed.wrapSides(cellPeriod) && cellPeriod[0] > 0 && cellPeriod[1] > 0
+                && Double.isFinite(cellPeriod[0]) && Double.isFinite(cellPeriod[1]);
         for (CellView c : cellBuf) {
+            // Match WeatherSampler's minimum image. Keep it for the meshes and the march, too:
+            // the canonical position can jump a whole planet width while a storm passes overhead.
+            double cx = c.x, cz = c.z;
+            if (wrapped) {
+                cx -= cellPeriod[0] * Math.rint((cx - x) / cellPeriod[0]);
+                cz -= cellPeriod[1] * Math.rint((cz - z) / cellPeriod[1]);
+            }
+            double dx = cx - x, dz = cz - z;
+            if (!(dx * dx + dz * dz <= range * range)) continue;
             // The ring fields and the hail diameter are not part of CloudCell and are dropped here.
-            out.add(new CloudCell(c.id, c.kind, c.stage, c.x, c.z, c.vx, c.vz, c.r, c.a, c.w, c.coreRate, c.flashPerMin,
+            out.add(new CloudCell(c.id, c.kind, c.stage, cx, cz, c.vx, c.vz, c.r, c.a, c.w, c.coreRate, c.flashPerMin,
                     c.baseY, c.topY, c.elY, c.anvilBaseY, c.anvilTopY, c.anvilRadius, c.anvilDirX, c.anvilDirZ));
         }
     }

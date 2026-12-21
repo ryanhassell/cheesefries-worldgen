@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "facing=north,mounted=false": {
+      "model": "realistic_worldgen:block/telescope_stand",
+      "y": 0
+    },
+    "facing=north,mounted=true": {
+      "model": "realistic_worldgen:block/mounted_telescope",
+      "y": 0
+    },
+    "facing=east,mounted=false": {
+      "model": "realistic_worldgen:block/telescope_stand",
+      "y": 90
+    },
+    "facing=east,mounted=true": {
+      "model": "realistic_worldgen:block/mounted_telescope",
+      "y": 90
+    },
+    "facing=south,mounted=false": {
+      "model": "realistic_worldgen:block/telescope_stand",
+      "y": 180
+    },
+    "facing=south,mounted=true": {
+      "model": "realistic_worldgen:block/mounted_telescope",
+      "y": 180
+    },
+    "facing=west,mounted=false": {
+      "model": "realistic_worldgen:block/telescope_stand",
+      "y": 270
+    },
+    "facing=west,mounted=true": {
+      "model": "realistic_worldgen:block/mounted_telescope",
+      "y": 270
+    }
+  }
+}

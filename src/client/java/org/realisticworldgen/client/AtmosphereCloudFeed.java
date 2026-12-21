@@ -82,13 +82,9 @@ final class AtmosphereCloudFeed implements AtmosphereCloudSource.Feed {
 
     @Override
     public void cells(double x, double z, double radius, List<CellView> out) {
-        double r2 = radius * radius;
-        AtmosphereView.forEachCell(partial(), c -> {
-            double dx = c.x - x, dz = c.z - z;
-            if (dx * dx + dz * dz <= r2) {
-                out.add(c);
-            }
-        });
+        // The timeline already selects nearby cells on the planet. Its positions are canonical,
+        // so leave the final radius check to the cloud source after choosing the camera's image.
+        AtmosphereView.forEachCell(partial(), out::add);
     }
 
     @Override

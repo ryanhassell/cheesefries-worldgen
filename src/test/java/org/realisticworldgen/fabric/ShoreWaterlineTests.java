@@ -33,12 +33,22 @@ class ShoreWaterlineTests {
                     int y=(int)args[1];
                     var state=(y>63?above:Blocks.WATER).defaultBlockState();
                     return switch(method.getName()) {
-                        case "anywhere" -> state;
+                        case "get","anywhere" -> state;
                         case "fluid" -> state.getFluidState();
                         case "wetOrFrozen" -> !state.getFluidState().isEmpty()||state.is(Blocks.ICE);
                         default -> throw new AssertionError(method);
                     };
                 });
+    }
+
+    @Test void sprayLineLeavesExposedTopsForLichenButKeepsCliffFacesAndShelves() {
+        var sea=site(Double.NaN);
+        for(var above:List.of(Blocks.AIR,Blocks.CAVE_AIR,Blocks.STONE)) {
+            var edge=water(above);
+            assertEquals(above==Blocks.STONE,ShoreDeco.musselFace(edge,sea,15,63,0));
+            assertTrue(ShoreDeco.musselFace(edge,sea,15,62,0));
+            assertFalse(ShoreDeco.musselFace(edge,site(63),15,63,0));
+        }
     }
 
     @Test void raisedLakeNeverSuppliesWrackOrSubmergedMussels() {

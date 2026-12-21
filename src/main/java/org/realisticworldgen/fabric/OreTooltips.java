@@ -82,6 +82,7 @@ public final class OreTooltips {
             return;
         }
         var key=GossanContent.hint(Block.byItem(item));
+        if(item==Items.RED_SAND) key="tooltip.realistic_worldgen.ochre_stream";
         if(item==NewOreItems.RAW_URANIUM) key="tooltip.realistic_worldgen.prospect.raw_uranium";
         if(item==GoldPanContent.GOLD_FLAKE) key="tooltip.realistic_worldgen.gold_flake";
         if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";

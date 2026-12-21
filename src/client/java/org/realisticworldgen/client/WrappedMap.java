@@ -2,6 +2,7 @@ package org.realisticworldgen.client;
 
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
+import org.realisticworldgen.atlas.GlobeChart;
 import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.atlas.MapIcons;
 import org.realisticworldgen.atlas.MapRaster;
@@ -120,6 +121,10 @@ final class WrappedMap {
     }
 
     static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse) {
+        return render(size,c,scene,reuse,null);
+    }
+
+    static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse, GlobeChart chart) {
         var markers=scene.markers();
         if (markers.size()>512) return MapRaster.render(size,c,scene,reuse); // preserve the renderer limit
         ArrayList<MapRaster.Marker> other=null;
@@ -138,8 +143,8 @@ final class WrappedMap {
             }
             if (other!=null) other.add(m);
         }
-        if (other==null) return terrain(size,c,scene,reuse);
-        int[] pixels=terrain(size,c,new MapRaster.Scene(scene.points(),other),reuse);
+        if (other==null) return terrain(size,c,scene,reuse,chart);
+        int[] pixels=terrain(size,c,new MapRaster.Scene(scene.points(),other),reuse,chart);
         int scale=Math.max(1,(int)Math.round(size/160.0*c.style().markerScale()));
         for (var m:markers) {
             var icon=locator(m.shape());
@@ -169,7 +174,8 @@ final class WrappedMap {
 
     /** Keep the server's original sample coordinates, LOD footprints and exploration counts.
      *  Only render an opposite strip when the current packet actually contains ground there. */
-    private static int[] terrain(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse) {
+    private static int[] terrain(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse, GlobeChart chart) {
+        if (chart!=null) return MapRaster.renderGlobe(size,c,scene,reuse,chart);
         if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene,reuse);
         var local=markers(c,scene,0,0);
         double edge=c.side()*.5, half=c.span()*.5;

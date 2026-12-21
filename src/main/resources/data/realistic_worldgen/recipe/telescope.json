@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "L",
+    "B",
+    "S"
+  ],
+  "key": {
+    "L": "realistic_worldgen:hand_lens",
+    "B": "realistic_worldgen:brass_ingot",
+    "S": "realistic_worldgen:silver_ingot"
+  },
+  "result": {
+    "id": "realistic_worldgen:telescope",
+    "count": 1
+  }
+}

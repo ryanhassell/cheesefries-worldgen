@@ -34,22 +34,24 @@ public final class ProspectorRestock {
                 ||!(trader.level() instanceof ServerLevel world)||world.dimension()!=Level.OVERWORLD
                 ||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator)) return;
         renew(trader.getOffers(),trader.getVillagerData().level(),MineralSurvey.loaded(world),
-                trader.getRandom()::nextInt,level->{
-            var access=world.registryAccess();
-            var trade=access.lookupOrThrow(Registries.VILLAGER_TRADE)
-                    .get(ProspectorContent.id("prospector/"+LISTINGS.get(level-2))).orElse(null);
-            var key=trader.getVillagerData().profession().value().getTrades(level);
-            var set=access.lookupOrThrow(Registries.TRADE_SET).getValue(key);
-            // Respect removed listings and packs which change these levels into a random selection.
-            if(trade==null||set==null||!set.trades().contains(trade)) return null;
-            var params=new LootParams.Builder(world).withParameter(LootContextParams.ORIGIN,trader.position())
-                    .withParameter(LootContextParams.THIS_ENTITY,trader)
-                    .withParameter(LootContextParams.ADDITIONAL_COST_COMPONENT_ALLOWED,Unit.INSTANCE)
-                    .create(LootContextParamSets.VILLAGER_TRADE);
-            var context=new LootContext.Builder(params).create(set.randomSequence());
-            if(set.calculateNumberOfTrades(context)<set.trades().size()) return null;
-            return trade.value().getOffer(context);
-        });
+                trader.getRandom()::nextInt,level->listing(trader,world,level,false));
+    }
+
+    static MerchantOffer listing(Villager trader,ServerLevel world,int level,boolean quote) {
+        var access=world.registryAccess();
+        var trade=access.lookupOrThrow(Registries.VILLAGER_TRADE)
+                .get(ProspectorContent.id("prospector/"+LISTINGS.get(level-2))).orElse(null);
+        var key=trader.getVillagerData().profession().value().getTrades(level);
+        var set=access.lookupOrThrow(Registries.TRADE_SET).getValue(key);
+        // Respect removed listings and packs which change these levels into a random selection.
+        if(trade==null||set==null||!set.trades().contains(trade)) return null;
+        var params=new LootParams.Builder(world).withParameter(LootContextParams.ORIGIN,trader.position())
+                .withParameter(LootContextParams.THIS_ENTITY,trader)
+                .withParameter(LootContextParams.ADDITIONAL_COST_COMPONENT_ALLOWED,Unit.INSTANCE)
+                .create(LootContextParamSets.VILLAGER_TRADE);
+        var context=new LootContext.Builder(params).create(set.randomSequence());
+        if(set.calculateNumberOfTrades(context)<set.trades().size()) return null;
+        return quote?ProspectingMap.quote(trade.value(),context,level):trade.value().getOffer(context);
     }
 
     static void renew(MerchantOffers offers,int level,MineralSurvey.Loaded chunks,IntUnaryOperator pick,

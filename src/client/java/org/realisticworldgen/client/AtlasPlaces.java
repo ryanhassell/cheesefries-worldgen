@@ -10,7 +10,7 @@ final class AtlasPlaces {
     private AtlasPlaces() {}
     record Place(int x,int z,String text,boolean water,int rank,String type,int col,int row) {}
     private enum Type {
-        VOLCANO(1024,10), PEAK(640,8), LAKE(768,8), RIVER(1536,9), FOREST(1152,4),
+        FALLS(128,12), VOLCANO(1024,10), PEAK(640,8), LAKE(768,8), RIVER(1536,9), FOREST(1152,4),
         RANGE(960,5), MARSH(896,6), DESERT(1152,5), BAY(1536,6), PRAIRIE(1280,3);
         final int width,rank;
         Type(int width,int rank) {this.width=width;this.rank=rank;}
@@ -28,6 +28,7 @@ final class AtlasPlaces {
         return h^(h>>>16);
     }
     private static Type feature(AtlasSample s,int sea) {
+        if(s.has(AtlasSample.WATERFALL)) return Type.FALLS;
         String b=s.biome();
         if(b.endsWith(":volcano")||b.endsWith(":caldera")) return Type.VOLCANO;
         if(s.has(AtlasSample.RIVER)||b.contains("river")) return Type.RIVER;
@@ -36,11 +37,11 @@ final class AtlasPlaces {
         if(s.has(AtlasSample.WATER)) return null;
         return switch(AtlasInk.kind(s,sea)) {
             case 1,9,14 -> Type.PEAK;
-            case 2,13 -> Type.RANGE;
-            case 3,4 -> Type.FOREST;
-            case 5 -> Type.MARSH;
-            case 6,16 -> Type.DESERT;
-            case 8,15 -> Type.PRAIRIE;
+            case 2,13,33,34,35,39 -> Type.RANGE;
+            case 3,4,27,29,30,32 -> Type.FOREST;
+            case 5,28,38,40 -> Type.MARSH;
+            case 6,16,25,36 -> Type.DESERT;
+            case 8,15,26,31,37,AtlasInk.PLAINS -> Type.PRAIRIE;
             default -> null;
         };
     }
@@ -68,6 +69,7 @@ final class AtlasPlaces {
             String end=ENDS[Math.floorMod(mix(hash),ENDS.length)];
             String name=root+(root.equalsIgnoreCase(end)?"":end);
             String text=switch(type) {
+                case FALLS -> name+" Falls";
                 case VOLCANO -> "Mt. "+root+"fire";
                 case PEAK -> "Mt. "+name;
                 case LAKE -> "Lake "+name;
@@ -79,7 +81,7 @@ final class AtlasPlaces {
                 case BAY -> name+" Bay";
                 case PRAIRIE -> name+" Vale";
             };
-            return new Place(x,z,text,type==Type.LAKE||type==Type.RIVER||type==Type.BAY,type.rank,
+            return new Place(x,z,text,type==Type.FALLS||type==Type.LAKE||type==Type.RIVER||type==Type.BAY,type.rank,
                     type.name().toLowerCase(Locale.ROOT),district.col,district.row);
         }
     }
@@ -96,7 +98,7 @@ final class AtlasPlaces {
             regions.computeIfAbsent(key,Cluster::new).visit(s);
         }
         return regions.values().stream().filter(c->c.count>=switch(c.district.type) {
-            case VOLCANO -> 1;
+            case FALLS,VOLCANO -> 1;
             case RIVER,LAKE,PEAK,BAY -> 2;
             default -> 5;
         }).sorted(Comparator.comparingInt((Cluster c)->c.district.type.rank).thenComparingInt(c->c.count).reversed())

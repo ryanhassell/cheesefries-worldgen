@@ -24,6 +24,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.TradeSet;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -43,6 +44,7 @@ final class ProspectorContent {
             .setId(ResourceKey.create(Registries.BLOCK,TABLE_ID))) {
         @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,
                                                          Player player,InteractionHand hand,BlockHitResult hit) {
+            if(SurveyOrder.use(stack,player,hand,pos)) return InteractionResult.SUCCESS;
             var lead=SurveyTable.lead(stack);
             if(lead==null) {
                 if(ProspectorGuide.use(stack,player,hand)) return InteractionResult.SUCCESS;
@@ -58,8 +60,9 @@ final class ProspectorContent {
 
         @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
             if(player instanceof ServerPlayer server)
-                server.sendOverlayMessage(Component.translatable("message."+RealisticWorldgen.ID+".prospecting_table"
-                        +(player.isShiftKeyDown()?".restock":"")));
+                server.sendOverlayMessage(Component.translatable(player.isShiftKeyDown()
+                        ?"message."+RealisticWorldgen.ID+".prospecting_table.restock"
+                        :SurveyOrder.KEY+(player.getMainHandItem().is(Items.COMPASS)?"sample":"hint")));
             return InteractionResult.SUCCESS;
         }
     };

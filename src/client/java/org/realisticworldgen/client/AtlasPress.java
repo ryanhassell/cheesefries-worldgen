@@ -2,6 +2,7 @@ package org.realisticworldgen.client;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import org.realisticworldgen.atlas.MapRaster;
 
 /** The survey remains discrete for picking. Only water and the extent of the
@@ -9,6 +10,8 @@ import org.realisticworldgen.atlas.MapRaster;
 final class AtlasPress {
     private static final int WATER=7,FIELD=8,SNOW=9;
     private static final int LAND_INK=0xffe6c887;
+    // One page texel is one ink pixel, for both the pen and every sprite.
+    private static final int TILE=16;
     private int[] scratch,coverage;
     // Pool classification is finished before printing, so reuse its buffer
     // for the footprint of each accepted sprite.
@@ -66,11 +69,11 @@ final class AtlasPress {
     // Print a staircase of square pen marks. One block of dark ink sits on
     // dry ground, so even a one-mark stream keeps its blue centre. Light
     // catches north- and west-facing banks, not the full perimeter.
-    private static int coast(int[] edge,int p,int n,int x,int y,int pitch) {
+    private static int coast(int[] edge,int p,int n,int x,int y) {
         int k=edge[p];
         if(k==0) return LAND_INK;
-        int left=x>=pitch?edge[p-pitch]:0,right=x+pitch<n?edge[p+pitch]:0;
-        int top=y>=pitch?edge[p-pitch*n]:0,bottom=y+pitch<n?edge[p+pitch*n]:0;
+        int left=x>0?edge[p-1]:0,right=x+1<n?edge[p+1]:0;
+        int top=y>0?edge[p-n]:0,bottom=y+1<n?edge[p+n]:0;
         if(k==2) {
             if((top==1&&bottom==2)||(left==1&&right==2)) return 0xffa7c9aa;
             if(bottom==1||right==1) return 0xff57948b;
@@ -78,7 +81,7 @@ final class AtlasPress {
         }
         if(top==2||left==2) return 0xff385d55;
         if(bottom==2||right==2) return 0xff615537;
-        if((y>=2*pitch&&edge[p-2*pitch*n]==2)||(x>=2*pitch&&edge[p-2*pitch]==2))
+        if((y>=2&&edge[p-2*n]==2)||(x>=2&&edge[p-2]==2))
             return 0xfff6dea2;
         return LAND_INK;
     }
@@ -89,8 +92,8 @@ final class AtlasPress {
         return a^(a>>>15);
     }
 
-    // Continuous change in print scale. At high magnification several
-    // impressions describe one stand of trees. Distant stands read as a grove.
+    // Zoom changes how many impressions describe a stand of trees, never
+    // their pixel size. Distant stands read as a grove.
     static double density(double span) {
         return 11+15/(1+span/840.0);
     }
@@ -146,45 +149,41 @@ final class AtlasPress {
         return true;
     }
 
-    private void stamp(int n,int[] out,byte[] mask,Stamp s,int size,
+    private void stamp(int n,int[] out,byte[] mask,Stamp s,
                        int[] sprites,int[] special,int[] fields,int[] banks) {
         int k=s.kind,pick=(s.key>>>16)&15;
         int[] sheet=sprites;
         int slot=k-1;
-        int w=size;
         if(k==WATER) {
             if(pick<11&&banks!=null) {sheet=banks;slot=2;}
-            w=size*3/4;
             // Ripples belong on open water, never on a bank.
-            if(!clear(s.x,s.y,n,w/2,2)) return;
+            if(!clear(s.x,s.y,n,TILE/2,2)) return;
         } else if(k>=10) {
             sheet=special;slot=k-10;
-        } else if(!clear(s.x,s.y,n,wooded(k)?size*3/5:size*2/5,1)) {
+        } else if(!clear(s.x,s.y,n,wooded(k)?10:7,1)) {
             // Leave space beside a channel. Where there is a dry ledge,
             // place a whole small bank detail in place of a tree or hill.
-            if(k==SNOW||banks==null||pick>=6||!clear(s.x,s.y,n,size/4,1)) return;
-            sheet=banks;slot=pick&1;w=size*3/4;
+            if(k==SNOW||banks==null||pick>=6||!clear(s.x,s.y,n,4,1)) return;
+            sheet=banks;slot=pick&1;
         } else if(k==FIELD||k==SNOW) {
             if(k==FIELD&&pick<5&&banks!=null) {sheet=banks;slot=3;}
             else {sheet=fields;slot=k==SNOW?1:0;}
-            w=size*4/5;
         } else if(wooded(k)&&pick<8&&fields!=null) {
             sheet=fields;slot=k==3?3:2;
-            w=size*4/5;
         }
         if(sheet==null) return;
-        int width=sheet.length/16;
-        int left=s.x-w/2,top=s.y-w/2;
+        int width=sheet.length/TILE;
+        int left=s.x-TILE/2,top=s.y-TILE/2;
         // Accept or reject the impression as a whole. Once placed, its ink
         // is above the bank and water. Nothing cuts a canopy or a peak in half.
-        if(left<0||top<0||left+w>n||top+w>n) return;
+        if(left<0||top<0||left+TILE>n||top+TILE>n) return;
         for(int pass=0;pass<2;pass++) {
-            for(int y=top;y<top+w;y++) {
-                int row=((y-top)*16+8)/w*width+slot*16;
-                for(int x=left;x<left+w;x++) {
-                    int rgba=sheet[row+((x-left)*16+8)/w];
+            for(int y=0;y<TILE;y++) {
+                int row=y*width+slot*TILE;
+                for(int x=0;x<TILE;x++) {
+                    int rgba=sheet[row+x];
                     if((rgba>>>24)<128) continue;
-                    int p=y*n+x;
+                    int p=(top+y)*n+left+x;
                     if(pass==0) {
                         if(mask[p]==0||pools[p]==OCCUPIED) return;
                         if(k==WATER&&scratch[p]!=2) return;
@@ -245,15 +244,13 @@ final class AtlasPress {
         double to=(key(a+1,salt)&65535)/32768.0-1;
         return from+t*(to-from);
     }
-    private record Guide(int[] pen,int[] bend,int[] bank) {}
-    private static Guide guide(int n,MapRaster.Camera c,double centre,int pitch,int salt,double weight) {
+    private record Guide(int[] bend,int[] bank) {}
+    private static Guide guide(int n,MapRaster.Camera c,double centre,int salt,double weight) {
         double dots=n/c.span();
         double offset=centre*dots-n*.5;
-        int origin=Math.floorMod((int)Math.round(offset),pitch);
-        int[] pen=new int[n],bend=new int[n],bank=new int[n];
+        int[] bend=new int[n],bank=new int[n];
         for(int i=0;i<n;i++) {
-            pen[i]=i-(i+origin)%pitch+pitch/2;
-            double b=(pen[i]+offset)/dots;
+            double b=(i+offset)/dots;
             // Alternate the side of the cut bank, but vary the length and
             // strength of each reach so tributaries do not look like rulers.
             double run=(b+stroke(b,71,salt)*12)/(salt==41?29:38);
@@ -266,7 +263,7 @@ final class AtlasPress {
             bend[i]=(int)Math.round(dots*weight*(bendAt+stroke(b,17,salt+1)*1.6));
             bank[i]=(int)Math.round(dots*weight*stroke(b,13,salt+2)*1.55);
         }
-        return new Guide(pen,bend,bank);
+        return new Guide(bend,bank);
     }
 
     // A pool known from just one sample has no downstream course. Keep its
@@ -296,40 +293,50 @@ final class AtlasPress {
         }
     }
 
-    // Pixel size is independent of survey page boundaries. Far away use
-    // bolder marks. Up close increase the number of marks across the page
-    // without reallocating the texture at a zoom threshold.
-    static int penSize(int n,double span) {
-        return Math.max(1,(int)Math.round(n/512.0*(2+2*span/(span+700))));
+    // Navigation marks are drawn live. Leave their footprints free of decoration,
+    // but preserve the coastline underneath them. Reject a whole tree, never part of it.
+    private void reserve(int n,MapRaster.Camera c,List<MapRaster.Marker> markers) {
+        for(var marker:markers) {
+            var p=WrappedMap.screen(n,c,marker.x(),marker.z());
+            if(p[3]<=0) continue;
+            boolean flag=marker.shape()==MapRaster.Marker.Shape.WAYPOINT;
+            int x=Math.clamp((int)p[0]-(flag?3:8),0,n-16)+8;
+            int y=Math.clamp((int)p[1]-(flag?14:8),0,n-16)+8;
+            int pad=switch(marker.shape()) {
+                case OTHER -> 5;
+                case PLAYER -> 10;
+                default -> 9;
+            };
+            for(int row=Math.max(0,y-pad);row<Math.min(n,y+pad);row++)
+                java.util.Arrays.fill(pools,row*n+Math.max(0,x-pad),row*n+Math.min(n,x+pad),OCCUPIED);
+        }
     }
 
     void print(int n,MapRaster.Camera c,byte[] mask,int[] out,
                int[] sprites,int[] special,int[] fields,int[] banks) {
-        print(n,c,mask,out,sprites,special,fields,banks,false);
+        print(n,c,mask,out,sprites,special,fields,banks,false,List.of());
     }
     synchronized void print(int n,MapRaster.Camera c,byte[] mask,int[] out,
-                            int[] sprites,int[] special,int[] fields,int[] banks,boolean local) {
+                            int[] sprites,int[] special,int[] fields,int[] banks,boolean local,List<MapRaster.Marker> markers) {
         double cell=16.0*(1<<c.level())*n/c.span();
         // Reduce smoothing and decorative meander as real shore detail emerges.
         double weight=local?Math.clamp((c.span()-80)/432.0,0,1):1;
         int radius=Math.clamp(Math.round(cell*(local?.07+.10*weight:.32)),1,Math.min(24,n/12));
         contours(mask,n,radius);
-        int pitch=penSize(n,c.span());
         findPools(n,Math.max(2,(int)Math.ceil(cell*1.35)));
-        var east=guide(n,c,c.centerX(),pitch,41,weight);
-        var south=guide(n,c,c.centerZ(),pitch,129,weight);
-        for(int y=0;y<n;y++) for(int x=0;x<n;x++) {
-            int u=Math.clamp(east.pen[x]+south.bend[y]+east.bank[x],0,n-1);
-            int v=Math.clamp(south.pen[y]+east.bend[x]+south.bank[y],0,n-1);
-            int original=Math.clamp(south.pen[y],0,n-1)*n+Math.clamp(east.pen[x],0,n-1);
+        var east=guide(n,c,c.centerX(),41,weight);
+        var south=guide(n,c,c.centerZ(),129,weight);
+        for(int y=0,p=0;y<n;y++) for(int x=0;x<n;x++,p++) {
+            int u=Math.clamp(x+south.bend[y]+east.bank[x],0,n-1);
+            int v=Math.clamp(y+east.bend[x]+south.bank[y],0,n-1);
             int sample=v*n+u;
-            if(pools[original]==3||pools[sample]==3) sample=original;
-            scratch[y*n+x]=(coverage[sample]>>>16)==0?0:pools[sample]!=0?2:1;
+            if(pools[p]==3||pools[sample]==3) sample=p;
+            scratch[p]=(coverage[sample]>>>16)==0?0:pools[sample]!=0?2:1;
         }
         for(int y=0,p=0;y<n;y++) for(int x=0;x<n;x++,p++)
-            out[p]=coast(scratch,p,n,x,y,pitch);
-        int size=(int)Math.round(n/density(c.span())*1.13);
-        for(var s:plan(n,c,mask)) stamp(n,out,mask,s,size,sprites,special,fields,banks);
+            out[p]=coast(scratch,p,n,x,y);
+        reserve(n,c,markers);
+        for(var s:plan(n,c,mask)) stamp(n,out,mask,s,sprites,special,fields,banks);
         feather(n,mask,out);
     }
 }

@@ -194,7 +194,6 @@ class PocketAtlasTests {
         byte[] mask=new byte[out.length];
         int testInk=0xffde2266;
         var strip=new int[112*16];
-        int size=(int)Math.round(n/AtlasPress.density(c.span())*1.13);
         for(int kind:new int[]{1,2,3,4,5,6,7,10,11,12,13,14,15,16}) {
             for(int i=0;i<mask.length;i++) {
                 int x=i%n,y=i/n;
@@ -207,11 +206,10 @@ class PocketAtlasTests {
                 java.util.Arrays.fill(strip,left,left+16,testInk);
             }
             press.print(n,c,mask,out,kind<10?strip:null,kind>=10?strip:null,null,null);
-            int width=kind==7?size*3/4:size;
             int total=0;
             for(int rgb:out) if((rgb&0xffffff)==(testInk&0xffffff)) total++;
             assertTrue(total>0);
-            assertEquals(0,total%(width*width),"partial symbol for "+kind);
+            assertEquals(0,total%(16*16),"partial symbol for "+kind);
         }
     }
 
@@ -230,11 +228,42 @@ class PocketAtlasTests {
         assertArrayEquals(normal,AtlasInk.survey(128,cam,view,java.util.Map.of()));
     }
 
-    @Test void penAndSymbolScalesAreIndependentOfSurveyLevel() {
-        assertEquals(2,AtlasPress.penSize(512,128));
-        assertEquals(3,AtlasPress.penSize(512,768));
-        assertEquals(4,AtlasPress.penSize(512,3072));
-        assertEquals(AtlasPress.penSize(512,1023),AtlasPress.penSize(512,1025));
+    @Test void navigationLeavesWholeTreeStampsOutsideItsFootprint() {
+        int n=192,color=0xffde2266;
+        byte[] mask=new byte[n*n];
+        java.util.Arrays.fill(mask,(byte)4);
+        int[] sheet=new int[112*16],out=new int[n*n];
+        java.util.Arrays.fill(sheet,color);
+        var arrow=new MapRaster.Marker(0,0,0,MapRaster.Marker.Shape.PLAYER,0);
+        new AtlasPress().print(n,camera(false,0,0,0),mask,out,sheet,null,null,null,false,List.of(arrow));
+        int total=0;
+        for(int y=0;y<n;y++) for(int x=0;x<n;x++) if((out[y*n+x]&0xffffff)==(color&0xffffff)) {
+            total++;
+            assertFalse(x>=86&&x<106&&y>=86&&y<106);
+        }
+        assertTrue(total>0);
+        assertEquals(0,total%256);
+    }
+
+    @Test void headingRotatesOnTheSameGridWithoutBleedingIntoTheDot() {
+        var sheet=new int[64*16];
+        for(int y=0;y<16;y++) {
+            for(int x=0;x<16;x++) sheet[y*64+x]=1+y*16+x;
+            java.util.Arrays.fill(sheet,y*64+16,y*64+64,9999);
+        }
+        for(int y=-8;y<8;y++) for(int x=-8;x<8;x++) {
+            assertEquals(sheet[(8+y)*64+8+x],AtlasInk.headingInk(sheet,x,y,1,0));
+            assertEquals(sheet[(7-x)*64+8+y],AtlasInk.headingInk(sheet,x,y,0,1));
+            assertEquals(sheet[(7-y)*64+7-x],AtlasInk.headingInk(sheet,x,y,-1,0));
+        }
+        double diagonal=Math.sqrt(.5);
+        for(int y=-11;y<11;y++) for(int x=-11;x<11;x++)
+            assertTrue(AtlasInk.headingInk(sheet,x,y,diagonal,diagonal)<=256);
+    }
+
+    @Test void zoomChangesDensityWithinThePageBudget() {
+        assertEquals(366,AtlasBook.fit(720,420).size());
+        assertEquals(512,AtlasBook.fit(3840,2160).size());
         assertTrue(AtlasPress.density(128)>AtlasPress.density(768));
         assertTrue(AtlasPress.density(768)>AtlasPress.density(3072));
     }

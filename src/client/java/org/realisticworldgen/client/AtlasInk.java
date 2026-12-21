@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -22,7 +23,7 @@ final class AtlasInk {
     static final Identifier SPECIAL=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_biomes.png");
     static final int PAPER=0xffebce91;
     private static final int PEAK=1,HILL=2,FIR=3,GROVE=4,MARSH=5,SAND=6,WATER=7,FIELD=8,SNOW=9;
-    private final int[] sprites,special,fields,banks;
+    private final int[] sprites,special,fields,banks,wayfinders;
     private final AtlasPress press=new AtlasPress();
 
     AtlasInk(ResourceManager resources) {
@@ -30,6 +31,7 @@ final class AtlasInk {
         special=read(resources,SPECIAL,112);
         fields=read(resources,asset("atlas_fields"),64);
         banks=read(resources,asset("atlas_banks"),64);
+        wayfinders=read(resources,asset("atlas_wayfinders"),64);
     }
     private static Identifier asset(String name) {
         return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/"+name+".png");
@@ -43,6 +45,28 @@ final class AtlasInk {
             RealisticWorldgen.LOGGER.warn("Atlas symbols unavailable",e);
         }
         return strip;
+    }
+
+    // Rotate the source in page pixels. Rotating a GUI quad would draw slanted subpixels
+    // at non-cardinal headings. Sample only the first cell, even at its diagonal corners.
+    static int headingInk(int[] sheet,int x,int y,double cos,double sin) {
+        int u=(int)Math.floor(8+(x+.5)*cos+(y+.5)*sin);
+        int v=(int)Math.floor(8+(y+.5)*cos-(x+.5)*sin);
+        return u>=0&&u<16&&v>=0&&v<16?sheet[v*64+u]:0;
+    }
+    void heading(GuiGraphicsExtractor g,int cx,int cy,double yaw) {
+        if(wayfinders==null) return;
+        double cos=-Math.cos(yaw),sin=-Math.sin(yaw);
+        for(int y=-11;y<11;y++) {
+            int start=-11,last=0;
+            for(int x=-11;x<=11;x++) {
+                int color=x==11?0:headingInk(wayfinders,x,y,cos,sin);
+                if(color==last) continue;
+                if((last>>>24)!=0) g.fill(cx+start,cy+y,cx+x,cy+y+1,last);
+                last=color;
+                start=x;
+            }
+        }
     }
 
     static byte kind(AtlasSample s,int sea) {
@@ -156,7 +180,7 @@ final class AtlasInk {
 
     int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,Long> shores) {
         int[] out=reuse!=null&&reuse.length==n*n?reuse:new int[n*n];
-        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty());
+        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty(),scene.markers());
         return out;
     }
 }

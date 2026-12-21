@@ -26,6 +26,11 @@ final class PlanetTexture implements AutoCloseable {
                 terrainSampler(RenderSystem.getSamplerCache()));
     }
 
+    static PlanetTexture page(TextureManager manager, Identifier id, int size) {
+        return new PlanetTexture(manager, id, "Pocket Atlas", size, size,
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+    }
+
     // Fractional previews and the final map share one sampler. Never blend the far edge of a cropped survey.
     static GpuSampler terrainSampler(SamplerCache cache) {
         return cache.getClampToEdge(FilterMode.LINEAR);

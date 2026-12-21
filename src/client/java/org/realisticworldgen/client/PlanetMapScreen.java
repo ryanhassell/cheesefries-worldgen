@@ -90,6 +90,7 @@ public final class PlanetMapScreen extends Screen {
     private AtlasBook book;
     private AtlasLettering lettering;
     private AtlasInk ink;
+    private double inkX,inkZ;
     public PlanetMapScreen(Screen parent) {this(parent,false);}
     public PlanetMapScreen(Screen parent,boolean pocket) {
         super(Component.translatable(pocket?"item.realistic_worldgen.atlas":"gui.realistic_worldgen.map"));
@@ -117,12 +118,16 @@ public final class PlanetMapScreen extends Screen {
         } else {
             mapY=40;int bottom=height-44;mapSize=Math.max(64,Math.min(bottom-mapY,width-162));mapX=Math.max(6,(width-152-mapSize)/2);
         }
-        // Allocate once per opening. Settings, GUI scale and widget rebuilds retain the last good image.
+        // The printed page and every overlay use the same integer GUI grid. Only a
+        // page resize changes the allocation. Zooming changes the survey, never the pitch.
+        if(pocket&&texture!=null&&textureSize!=mapSize) {
+            texture.close();
+            texture=null;
+        }
         if(texture==null) {
-            textureSize=MapFramePolicy.resolution(minecraft.getWindow().getGuiScale()*mapSize);
-            // The book prints 16-pixel stamps. A larger globe buffer adds no detail here.
-            if(pocket) textureSize=Math.min(512,textureSize);
-            texture=PlanetTexture.terrain(minecraft.getTextureManager(),TEXTURE,textureSize);
+            textureSize=pocket?mapSize:MapFramePolicy.resolution(minecraft.getWindow().getGuiScale()*mapSize);
+            texture=pocket?PlanetTexture.page(minecraft.getTextureManager(),TEXTURE,textureSize)
+                    :PlanetTexture.terrain(minecraft.getTextureManager(),TEXTURE,textureSize);
             invalidateAccess();
         }
         if(pocket) {dirty=true;return;}
@@ -287,6 +292,10 @@ public final class PlanetMapScreen extends Screen {
         if(closed) return;
         if(preferences.controller&&!editingLabel()) pollGamepad(now);
         if(closed) return; // Controller actions can replace this screen inside pollGamepad.
+        if(pocket&&preferences.showPlayer&&minecraft.player!=null&&rendered&&frame==null) {
+            double delta=Math.max(Math.abs(minecraft.player.getX()-inkX),Math.abs(minecraft.player.getZ()-inkZ));
+            if(delta*mapSize>=3*camera.span()) invalidateRaster();
+        }
         // A second level may have the same topology but a much earlier weather clock.
         if(stormReplies.enter(minecraft.level==null?null:dimension())) {sky.reset();stormRequestSpan=-1;}
         if(!pocket&&preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
@@ -463,6 +472,10 @@ public final class PlanetMapScreen extends Screen {
         if(!dragging&&zoomFinish.defer(camera,wanted,uploaded,lastRaster,now)) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
+        if(pocket&&preferences.showPlayer&&minecraft.player!=null) {
+            inkX=minecraft.player.getX();inkZ=minecraft.player.getZ();
+            scene.markers().add(new MapRaster.Marker(inkX,inkZ,0,MapRaster.Marker.Shape.PLAYER,0));
+        }
         var shores=pocket?ink.shores(minecraft.level,cam,scene):Map.<Long,Long>of();
         // Capture GUI-owned state now. The packet may change during the terrain pass.
         // A first regional frame replaces a globe-specific sheet. Project
@@ -504,7 +517,7 @@ public final class PlanetMapScreen extends Screen {
         var bitmap=uploaded.camera();
         var goal=rasterCamera();
         if(frame!=null) pendingPreview.observe(goal);
-        if(bitmap.equals(goal)) {
+        if(bitmap.equals(goal)||pocket&&bitmap.span()!=goal.span()) {
             shownCamera=bitmap;
             g.blit(GuiPipeline.TEXTURED,TEXTURE,mapX,mapY,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
             return;
@@ -517,7 +530,9 @@ public final class PlanetMapScreen extends Screen {
         var pose=g.pose();pose.pushMatrix();
         pose.translate(mapX,mapY);
         if(preview!=null) {
-            pose.translate((float)(preview.x()*mapSize),(float)(preview.y()*mapSize));
+            float dx=(float)(preview.x()*mapSize),dy=(float)(preview.y()*mapSize);
+            if(pocket) {dx=Math.round(dx);dy=Math.round(dy);}
+            pose.translate(dx,dy);
             pose.scale((float)preview.scale(),(float)preview.scale());
         }
         g.blit(GuiPipeline.TEXTURED,TEXTURE,0,0,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
@@ -851,13 +866,16 @@ public final class PlanetMapScreen extends Screen {
         int firstWeather=occupied;
         if(pocket) atlasPins(g,cam);
         else drawStorms(g,cam,toGui,occupied!=0);
+        if(pocket) {
+            if(player!=null&&player[3]>0) ink.heading(g,playerX,playerY,Math.toRadians(minecraft.player.getYRot()));
+            atlasLettering(g,cam,player);
+            g.disableScissor();return;
+        }
         if(player!=null&&player[3]>0) {
             double yaw=Math.toRadians(minecraft.player.getYRot());
             var pose=g.pose();
             pose.pushMatrix();pose.translate(playerX,playerY);
-            // The embroidered arrow points north at zero rotation. Minecraft yaw zero is south.
-            if(pocket) pose.rotate((float)(yaw+Math.PI));
-            else if(cam.regional()) pose.rotate((float)(yaw+Math.PI*.5));
+            if(cam.regional()) pose.rotate((float)(yaw+Math.PI*.5));
             else {
                 // Fold the origin first. The one-block heading tangent stays on this face.
                 double[] next=MapRaster.screen(textureSize,cam,WrappedMap.offset(cam,minecraft.player.getX())-Math.sin(yaw),
@@ -866,24 +884,16 @@ public final class PlanetMapScreen extends Screen {
             }
             float factor=(float)preferences.style.markerScale();
             pose.scale(factor,factor);
-            if(pocket) {
-                g.blit(GuiPipeline.TEXTURED,WAYFINDERS,-8,-8,0,0,16,16,64,16);
-            } else {
-                int accent=preferences.style.player();
-                for(int dx=-3;dx<=4;dx++) {
-                    int r=(4-dx)/2+1;
-                    g.fill(dx-1,-r-1,dx+2,r+1,0xff0c202a);
-                }
-                for(int dx=-3;dx<=4;dx++) {
-                    int r=(4-dx)/2+1;
-                    g.fill(dx,-r,dx+1,r,dx>1?0xffffffff:accent);
-                }
+            int accent=preferences.style.player();
+            for(int dx=-3;dx<=4;dx++) {
+                int r=(4-dx)/2+1;
+                g.fill(dx-1,-r-1,dx+2,r+1,0xff0c202a);
+            }
+            for(int dx=-3;dx<=4;dx++) {
+                int r=(4-dx)/2+1;
+                g.fill(dx,-r,dx+1,r,dx>1?0xffffffff:accent);
             }
             pose.popMatrix();
-        }
-        if(pocket) {
-            atlasLettering(g,cam,player);
-            g.disableScissor();return;
         }
         // Compass: north is wherever the ground a little north of the centre projects to.
         double[] c=MapRaster.screen(textureSize,cam,cam.centerX(),cam.centerZ(),cam.sea());

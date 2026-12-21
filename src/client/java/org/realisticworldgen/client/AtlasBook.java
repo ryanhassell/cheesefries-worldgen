@@ -20,7 +20,7 @@ record AtlasBook(int x,int y,int size,int page) {
     private int foot(){return y+size;}
     static AtlasBook fit(int w,int h) {
         int page=Math.clamp(w/5,98,158);
-        int size=Math.max(64,Math.min(h-54,w-page-74));
+        int size=Math.clamp(Math.min(h-54,w-page-74),64,512);
         return new AtlasBook((w-size-page-24)/2,(h-size)/2,size,page);
     }
 

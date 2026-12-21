@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:archaeology",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:sapphire"
+        }
+      ],
+      "rolls": 1
+    }
+  ]
+}

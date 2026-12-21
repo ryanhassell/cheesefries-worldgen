@@ -82,4 +82,44 @@ class WeatherSilenceTimerTests {
         health.observe(1600);
         assertEquals(0, health.factor(1600));
     }
+
+    @Test void aTimeCorrectionCannotStrandRecoveryOnTheOldPredictedClock() {
+        for (boolean windowFirst : new boolean[]{false, true}) {
+            health.reset();
+            timeline.forget();
+            point(100, 100);
+            health.observe(2500);
+            assertEquals(0, health.factor(2900));
+            if (windowFirst) window(2501, 2901);
+            else point(2501, 2901);
+            double before = health.factor(2919);
+            health.observe(2520);
+            health.observe(2520);
+            assertEquals(before, health.factor(2520), 1e-12);
+            for (int i = 1; i <= 182; i++) {
+                int game = 2520 + i;
+                if (i % 20 == 1) point(game, game);
+                if (i % 20 == 0) health.observe(game);
+                double t = (18 + i) / 200.;
+                assertEquals(t * t * (3 - 2 * t), health.factor(game), 1e-12);
+            }
+            health.observe(2400);
+            assertEquals(1, health.factor(2400));
+        }
+    }
+
+    @Test void aTimeCorrectionCannotReviveAFailedSky() {
+        for (int code : new int[]{AtmosphereHealthFade.PAUSED_UNTIL_RESTART_CODE, AtmosphereHealthFade.FAILED_CODE}) {
+            var packet = new WindowCodec.Point(847, code, 200, new WindowCodec.Clock(100, 24000, 1),
+                    false, 1, .5f, 0, 1, false, 0, 0, 0, 0, 0);
+            health.acceptPoint(timeline, 100, WindowCodec.decodePoint(WindowCodec.encodePoint(packet)));
+            assertEquals(.5, health.factor(500));
+            health.observe(120);
+            assertEquals(.5, health.factor(120));
+            assertEquals(0, health.factor(720));
+            health.reset();
+            timeline.forget();
+            assertEquals(1, health.factor(0));
+        }
+    }
 }

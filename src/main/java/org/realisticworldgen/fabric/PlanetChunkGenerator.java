@@ -106,16 +106,35 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private final HolderGetter<NormalNoise> noises;
     private final HolderGetter<DensityFunction> functions;
     private volatile Runtime runtime;
-    /** R228. The planet's sand provenance, built on the first shore the surface pass lays; see {@link Sands}. */
-    private volatile Sands sands;
-    private Sands sands(PlanetModel model) {
-        Sands built=sands;
-        if(built==null) sands=built=Sands.of(model);
-        return built;
+    /** Reinitializing a generator publishes a new runtime. Keep its lazy surfaces
+     *  with that runtime so a late worker can only populate its own planet's caches. */
+    static final class SurfaceDetails {
+        private final PlanetModel model;
+        private volatile Sands sands;
+        private volatile RiverHeadDecoration heads;
+
+        SurfaceDetails(PlanetModel model) {this.model=model;}
+
+        Sands sands() {
+            var built=sands;
+            if(built==null) sands=built=Sands.of(model);
+            return built;
+        }
+
+        RiverHeadDecoration riverHeads() {
+            var built=heads;
+            if(built==null) {
+                synchronized(this) {
+                    built=heads;
+                    if(built==null) heads=built=new RiverHeadDecoration(model);
+                }
+            }
+            return built;
+        }
     }
     private java.nio.file.Path manifestPath;
     private record Runtime(PlanetModel model,NoiseBasedChunkGenerator delegate,NoiseGeneratorSettings settings,RandomState random,
-                           WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids) {}
+                           WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids,SurfaceDetails surface) {}
     public PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                 HolderGetter<NormalNoise> noises,HolderGetter<DensityFunction> functions) {
         this(config,biomes,settings,false,noises,functions);
@@ -212,7 +231,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // Rebuild immutable optical sources on both new worlds and saved-world reloads. Packet ticks never derive them.
         BlueGrottos.of(model);
         runtime=new Runtime(model,delegate,settings,state,materials,new NoiseExtent(model,config.seaLevel()),
-                createFluidPicker(settings));
+                createFluidPicker(settings),new SurfaceDetails(model));
         var structureState=super.createState(structures,state,seed);
         LoadingProgress.strongholds(progress,structureState);
         return structureState;
@@ -846,7 +865,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 if(floor==null) {
                     var s=r.model.column(bx,bz);
                     floor=r.materials.sediment(Shores.sediment(r.model,bx,bz,s),profile.at(y),province,rockStrata&&RockFamily.expandedBed(profile,y),seed,bx,y,bz);
-                    if(floor.is(Blocks.SAND)) floor=WorldgenContent.sand(GroundCover.sand(sands(r.model),sea,bx,bz,s)).defaultBlockState();
+                    if(floor.is(Blocks.SAND)) floor=WorldgenContent.sand(GroundCover.sand(r.surface.sands(),sea,bx,bz,s)).defaultBlockState();
                 }
                 return floor;
             }
@@ -1677,7 +1696,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 else if(depth<sandDepth&&(baseStone||soilBlock||old.is(net.minecraft.tags.BlockTags.SAND)||old.is(Blocks.GRAVEL)
                         ||old.is(Blocks.CLAY)||old.is(Blocks.TERRACOTTA)||old.is(Blocks.SANDSTONE))) {
                     soilAbove=false;
-                    if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(sands(r.model),sea,bx,bz,s)).defaultBlockState();
+                    if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(r.surface.sands(),sea,bx,bz,s)).defaultBlockState();
                     if(sandLaid!=old) chunk.setBlockState(pos,sandLaid);
                 }
                 // R386. An oasis's green: soil the water table keeps damp, a grass top over dirt, laid over whatever the
@@ -1728,7 +1747,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     // [rivers] The bed block comes from the RT-4 dispatch (RiverBedPainters): the painter of the column's river type, the
                     // legacy bed (LegacyBedPainter: a rapid exposes the rock it cannot move, quiet beds take the transported sediment) by default.
                     if(bedColumn==null) bedColumn=new RiverBedPainters.Column(r.model,r.materials,s,bx,bz,sea,profile,province,rockStrata,marble,
-                            gravelSource,gravelExpanded,rapidBed,()->sands(r.model));
+                            gravelSource,gravelExpanded,rapidBed,r.surface::sands);
                     bedColumn.laidClass=laidClass;bedColumn.sandLaid=sandLaid;bedColumn.y=y-depth;bedColumn.depth=depth;
                     BlockState laid=RiverBedPainters.paint(bedColumn);
                     laidClass=bedColumn.laidClass;sandLaid=bedColumn.sandLaid;
@@ -1741,14 +1760,14 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     if(laidClass==null) laidClass=r.model.rivers.bedSediment(r.model.grid.cellAt(bx,bz),s.sediment());
                     var laid=r.materials.sediment(laidClass,gravelSource,province,gravelExpanded,r.model.seed,bx,y-depth,bz);
                     if(laid.is(Blocks.SAND)) {
-                        if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(sands(r.model),sea,bx,bz,s)).defaultBlockState();
+                        if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(r.surface.sands(),sea,bx,bz,s)).defaultBlockState();
                         laid=sandLaid;
                     }
                     if(laid!=old) chunk.setBlockState(pos,laid);
                 }
                 // R228. The vanilla beach sand above the berm, laid as the shore's own sand; sandstone beneath is left.
                 else if(fringe&&old.is(Blocks.SAND)) {
-                    if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(sands(r.model),sea,bx,bz,s)).defaultBlockState();
+                    if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(r.surface.sands(),sea,bx,bz,s)).defaultBlockState();
                     if(sandLaid!=old) chunk.setBlockState(pos,sandLaid);
                 }
                 else if(mountainSoil!=null) {
@@ -2017,7 +2036,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             int level=oases.pond(bx,bz),rim=level==Integer.MIN_VALUE?oases.rim(bx,bz):Integer.MIN_VALUE;
             if(level==Integer.MIN_VALUE&&rim==Integer.MIN_VALUE) continue;
             var s=r.model.column(bx,bz);
-            var sand=WorldgenContent.sand(GroundCover.sand(sands(r.model),sea,bx,bz,s)).defaultBlockState();
+            var sand=WorldgenContent.sand(GroundCover.sand(r.surface.sands(),sea,bx,bz,s)).defaultBlockState();
             int was=Math.max(Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x,z),Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x,z));
             if(level!=Integer.MIN_VALUE) {
                 int floor=Math.min(s.top(sea),level-1);
@@ -3316,17 +3335,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             }
         }
     }
-    private volatile RiverHeadDecoration headDecoration;
     /** RR-10 (3.7, 3.8): the blocks of every river head and resurgence mouth in the chunk; a no-op with the headwaters switch off. */
     private void placeRiverHeads(WorldGenLevel level,ChunkAccess chunk,StructureManager structures) {
-        var deco=headDecoration;
-        if(deco==null) {
-            synchronized(this) {
-                deco=headDecoration;
-                if(deco==null) headDecoration=deco=new RiverHeadDecoration(model());
-            }
-        }
-        deco.decorate(level,chunk,getMinY(),topY(),structures);
+        ready().surface.riverHeads().decorate(level,chunk,getMinY(),topY(),structures);
     }
     /** Renders the model's waterfall spray field as climate-banded blocks; never places fluids or meltable ice. */
     private void placeSprayAccents(WorldGenLevel level,ChunkAccess chunk) {

@@ -36,6 +36,7 @@ final class AtmosphereHealthFade {
     /** Server-confirmed ticks since the last atmosphere packet. */
     private long silentTicks;
     private long syncGame = Long.MIN_VALUE;
+    private long lastLocalGame = Long.MIN_VALUE;
     private boolean unhealthy;
     private long unhealthyGame;
     private int unhealthyStale;
@@ -44,7 +45,7 @@ final class AtmosphereHealthFade {
 
     /** Forgets everything (disconnect, dimension change): the view is healthy again. */
     void reset() {
-        syncGame = recoverStart = Long.MIN_VALUE;
+        syncGame = lastLocalGame = recoverStart = Long.MIN_VALUE;
         silentTicks = 0;
         unhealthy = false;
         recoverFrom = 1;
@@ -102,12 +103,22 @@ final class AtmosphereHealthFade {
 
     /** Called only by the server time packet hook. Repeated times and rewinds add no silence. */
     void observe(long game) {
+        // A weather packet can start a local fade while the client is predicting
+        // ahead. Keep the elapsed animation when vanilla corrects that prediction.
+        // Packet order, stale age and silence still use their original clocks.
+        if (game < lastLocalGame) {
+            long correction = game - lastLocalGame;
+            if (unhealthy) unhealthyGame += correction;
+            if (recoverStart != Long.MIN_VALUE) recoverStart += correction;
+            lastLocalGame = game;
+        }
         if (syncGame != Long.MIN_VALUE) silentTicks += Math.max(0, game - syncGame);
         syncGame = game;
     }
 
     /** The factor 0..1 every output is multiplied by at {@code game}; 1 when healthy. */
     double factor(long game) {
+        lastLocalGame = game;
         double elapsed = 0;
         if (unhealthy) elapsed = unhealthyStale + Math.max(0, game - unhealthyGame);
         elapsed = Math.max(elapsed, silentTicks - SILENCE_TICKS);

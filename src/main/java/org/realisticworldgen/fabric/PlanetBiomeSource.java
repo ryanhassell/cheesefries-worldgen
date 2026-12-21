@@ -252,6 +252,7 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final Optional<Holder<Biome>> bubbleLakes;
     /** RT-22. Whether this source names any water-colour river biome: a river quart asks for its reach's class only where it does. */
     private final boolean riverClasses;
+    private final boolean caveRiverClaims;
     // Earlier saves already named both habitats. Only a new preset opts into the claims.
     private final boolean moorDeltaClaims;
     // A separate opt-in: r21 and r22 already placed moors and named malpais.
@@ -280,6 +281,9 @@ public final class PlanetBiomeSource extends BiomeSource {
         glowCaves=named(Named.GLOW_CAVES);
         saltFlats=named(Named.SALT_FLATS);
         subterraneanRiver=named(Named.SUBTERRANEAN_RIVER);
+        caveRiverClaims=subterraneanRiver.isPresent()||glowCaves.isPresent()
+                ||this.named.containsKey(Named.DEEP_CAVE_LAKE)||this.named.containsKey(Named.GLOWWORM_LAKE)
+                ||this.named.containsKey(Named.CASCADE_GORGE)||this.named.containsKey(Named.SUBTERRANEAN_DELTA);
         sodaLakes=named(Named.SODA_LAKES);
         natronLakes=named(Named.NATRON_LAKES);
         sulfurFlats=named(Named.SULFUR_FLATS);
@@ -1225,6 +1229,9 @@ public final class PlanetBiomeSource extends BiomeSource {
      *  one above it is the passage's. A quart of dry rock beside a passage has its centre outside both and is left
      *  to whatever the depth parameter chose. Open cuts and shafts are daylight, and are left to the surface. */
     Holder<Biome> caveRiverBiome(PlanetModel p,int x,int y,int z,PlanetModel.Sample s) {
+        // Standalone and partial presets can lack every result below. Avoid indexing
+        // river geometry during biome searches, including distant stronghold rings.
+        if(!caveRiverClaims) return null;
         // A sub-biome names an authored water/air/one-block bank volume. No noise region invents its geometry.
         var habitat=RiverCaveHabitats.of(p).at(x+2,y+2,z+2);
         Named featureName=switch(habitat.type()) {

@@ -193,6 +193,25 @@ final class DepositBlocks {
     }
     static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,
                                 Store store,SurfaceProspecting.Dry dry) {
+        return layBodies(model,list,minX,minZ,floor,top,store,dry,(x,z)->model.lithology.profile(x,z));
+    }
+
+    @FunctionalInterface interface Profiles {Lithology.Profile at(int x,int z);}
+
+    /** A fifth of skeletons can show an actual surviving bone on a bare ledge. Do not move
+     *  a bed up, expose its coal, alter its shell pavement or manufacture a missing cell. */
+    static boolean boneLedge(Deposit d,int i,int x,int y,int z,Top top,Store store) {
+        if(d.type==Deposits.Type.AMMONITE_PAVEMENT||d.seed%5!=0||y<d.minY||y>d.maxY
+                ||d.partAtDepth(x,y,z,0)!=Deposits.Part.GANGUE) return false;
+        var over=store.get(x,y,z);
+        if(!host(over)||over.is(Blocks.CINNABAR)||!over.getFluidState().isEmpty()
+                ||!store.get(x,y+1,z).isAir()||!store.openForRib(x,y,z)) return false;
+        var below=store.get(x,y-1,z);
+        return !below.isAir()&&below.getFluidState().isEmpty()&&CliffLodes.ledge(i,x,y,z,top,store);
+    }
+
+    static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,
+                                Store store,SurfaceProspecting.Dry dry,Profiles profiles) {
         init();
         if(!list.isEmpty()) {
             var stains=new SurfaceProspecting();
@@ -214,15 +233,16 @@ final class DepositBlocks {
                         if(!d.type.hosts.contains(province[i])) continue;
                     }
                     if(tops[i]==Integer.MIN_VALUE) tops[i]=top.at(x,z);
-                    int hi=Math.min(d.maxY,tops[i]-1);
                     boolean fossil=d.type.fossil();
+                    int hi=Math.min(d.maxY,tops[i]-1);
+                    if(fossil&&tops[i]>floor&&boneLedge(d,i,x,tops[i],z,top,store)) hi=tops[i];
                     Lithology.Profile profile=null;
                     for(int y=Math.max(d.minY,floor);y<=hi;y++) {
                         // A fossil is weathered by its depth under the column's ground (6.3) and stands only in the units it was buried in.
                         var part=fossil?d.partAtDepth(x,y,z,tops[i]-y):d.part(x,y,z);
                         if(part==Deposits.Part.NONE) continue;
                         if(fossil) {
-                            if(profile==null) profile=model.lithology.profile(x,z);
+                            if(profile==null) profile=profiles.at(x,z);
                             if(!d.type.units.contains(profile.at(y))) continue;
                         }
                         var over=store.get(x,y,z);

@@ -61,6 +61,8 @@ final class HandLensItem extends Item {
                 line=JadeTrail.bank(server,context.getItemInHand(),pos);
             } else if(context.getHand()==InteractionHand.MAIN_HAND) {
                 if(!server.isShiftKeyDown()&&PipeStudy.reference(map)) line=PipeStudy.inspect(server,pos,state,line);
+                else if(!server.isShiftKeyDown()&&FossilStudy.equipped(map,state))
+                    line=FossilStudy.inspect(server,pos,state,line);
                 else line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
             }
             server.sendOverlayMessage(line);
@@ -139,6 +141,7 @@ final class HandLensItem extends Item {
                     ProspectingMap.mineral(lead.ore()),example.getName());
         }
         if(state.is(GreisenContent.GREISEN)) return Component.translatable(KEY+"greisen");
+        if(state.is(Blocks.BONE_BLOCK)) return FossilStudy.text("brush");
         if(state.is(Blocks.CALCITE)) return Component.translatable(KEY+"calcite");
         if(state.is(TepuiContent.QUARTZITE)) return Component.translatable(KEY+"quartzite");
         if(PipeStudy.reference(map)&&PipeStudy.candidate(state)) return PipeStudy.line("reference");

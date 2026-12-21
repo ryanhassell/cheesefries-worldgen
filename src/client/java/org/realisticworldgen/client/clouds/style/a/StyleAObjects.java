@@ -159,6 +159,8 @@ public final class StyleAObjects<B> {
         final long handle;
         PackedTile offeredTile, drawnTile;
         StyleAPart offered, drawn;
+        // Only a fresh slot receives a face diff. Keep the unexpanded part for the next capture.
+        StyleAPart fadingBounds;
         double heldTick = Double.NaN;
         Growth growth, initial;
         double[] placedBox;
@@ -512,6 +514,9 @@ public final class StyleAObjects<B> {
                     handOverFaces += handOver.kept() + handOver.changed();
                     handOverChanged += handOver.changed();
                     CloudFadeStats.flips(CloudFadeStats.Cause.HAND_OVER, handOver.changed());
+                    if (handOver.removed() > 0) {
+                        obj.current.fadingBounds = fadingBounds(obj.old.drawn, part);
+                    }
                     offer(store, obj.current, part, handOver);
                     continue;
                 }
@@ -720,6 +725,25 @@ public final class StyleAObjects<B> {
                 && java.util.Arrays.equals(x.rim().bytes(), y.rim().bytes());
     }
 
+    // LiveHandOver moves outgoing faces into the new grid by an integer number
+    // of cells. Account for any fractional origin change before bounding both
+    // sets. Share only the new mesh; the old upload can still be freed at once.
+    private static StyleAPart fadingBounds(StyleAPart old, StyleAPart next) {
+        PackedTile a = old.mesh(), b = next.mesh();
+        double dx = gridShift(a.originX(), b.originX(), b.cellX());
+        double dy = gridShift(a.originY(), b.originY(), b.cellY());
+        double dz = gridShift(a.originZ(), b.originZ(), b.cellZ());
+        return new StyleAPart(next.kind(), b, next.lod(), next.faces(), next.tile(),
+                Math.min(old.minX() + dx, next.minX()), Math.min(old.minY() + dy, next.minY()),
+                Math.min(old.minZ() + dz, next.minZ()), Math.max(old.maxX() + dx, next.maxX()),
+                Math.max(old.maxY() + dy, next.maxY()), Math.max(old.maxZ() + dz, next.maxZ()),
+                next.stretch(), next.widenOnly(), next.pivotX(), next.pivotZ(), next.velX(), next.velZ(), next.builtTick());
+    }
+
+    private static double gridShift(double old, double next, double size) {
+        return next - old + (CloudMeshHash.originCell(old, size) - CloudMeshHash.originCell(next, size)) * size;
+    }
+
     private static <B> void offer(TileStore<B> store, Slot slot, StyleAPart part) {
         offer(store, slot, part, null);
     }
@@ -888,6 +912,7 @@ public final class StyleAObjects<B> {
                 if (t >= 1 && ceiling >= 1) {
                     obj.returnStart = Double.NaN;
                     obj.fadingIn = false;
+                    obj.current.fadingBounds = null;
                     if (obj.old != null) {
                         release(store, gpu, obj.old);
                         obj.old = null;
@@ -1020,6 +1045,7 @@ public final class StyleAObjects<B> {
             slot.drawn = slot.offered;
             slot.heldTick = Double.NaN;
             slot.drawnGroups = slot.offeredGroups;
+            if (slot.drawnGroups == null) slot.fadingBounds = null;
         }
     }
 
@@ -1056,7 +1082,10 @@ public final class StyleAObjects<B> {
             }
             if (Double.isFinite(slot.heldTick)) tick = slot.heldTick;
         }
-        Placement p = place(view, part, tile, tick, growth, progress, baseOffset);
+        // A fading face can still be visible when its replacement is outside
+        // the frustum, range or facing mask. Complement draws emit only LIVE.
+        StyleAPart bounds = !complement && t < ceiling && slot.fadingBounds != null ? slot.fadingBounds : part;
+        Placement p = place(view, bounds, tile, tick, growth, progress, baseOffset);
         slot.lastRangeFade = p.rangeFade;
         if (slot.growth != null || part.kind() == StyleAPart.STORM || part.kind() == StyleAPart.STORM_FOOT) slot.placedBox = p.box;
         // The slider edge is no longer a per-tile dim: the per-pixel law at the draw's own end shapes it (edgeEnd, band). A

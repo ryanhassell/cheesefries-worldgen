@@ -98,4 +98,21 @@ final class MapAtlasPages {
                 &&previous.spawnX()==next.spawnX()&&previous.spawnZ()==next.spawnZ()
                 &&previous.others().equals(next.others())?previous:next;
     }
+
+    // Terrain retains the latest marker set even on a header-only refresh.
+    // LOD and position may change during a drag; topology and access must match.
+    static AtlasPackets.View displayedMarkers(MapFramePolicy.Source uploaded,AtlasPackets.View terrain) {
+        if(uploaded==null||terrain==null||!(uploaded.atlas() instanceof AtlasPackets.View shown)) return null;
+        if(shown==terrain) return shown;
+        return shown.side()==terrain.side()&&shown.topology()==terrain.topology()
+                &&shown.debug()==terrain.debug()&&shown.shared()==terrain.shared()
+                &&shown.dimension().equals(terrain.dimension())?shown:null;
+    }
+
+    static boolean stillTracked(AtlasPackets.View shown,AtlasPackets.View terrain,AtlasPackets.PlayerMarker pin) {
+        if(shown==terrain) return true;
+        // Only while a replacement is pending. The packet caps this list at 32.
+        for(var player:terrain.others()) if(player.name().equals(pin.name())) return true;
+        return false;
+    }
 }

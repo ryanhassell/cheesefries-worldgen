@@ -47,13 +47,10 @@ public final class WorldgenContent {
     /** Duckweed on calm river water. Instant to break, no collision, broken by pistons; randomly ticked, because the film washes out and creeps (RL-11, {@link DuckweedLife}). */
     public static final DuckweedBlock DUCKWEED=new DuckweedBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("duckweed")))
             .mapColor(MapColor.PLANT).instabreak().sound(BlockSoundSets.LILY_PAD).noOcclusion().noCollision().randomTicks().pushReaction(PushReaction.POPPED));
-    /** R474. A flowering lily pad ({@link FloweringLilyPadBlock}): vanilla's own lily pad with a water lily standing on
-     *  it. Vanilla's lily pad's own properties, to the letter -- a plant, instantly broken, the lily pad's sound, a
-     *  piston pops it -- so that it behaves as one; and randomly ticked, because the flower opens and shuts with the
-     *  year. Vanilla's own {@code LilyPadBlock} keeps the collision that lets a player stand on it. */
+    /** Flowering pads use vanilla lily pad collision and need no seasonal random ticks. */
     public static final FloweringLilyPadBlock FLOWERING_LILY_PAD=new FloweringLilyPadBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("flowering_lily_pad")))
-            .mapColor(MapColor.PLANT).instabreak().sound(BlockSoundSets.LILY_PAD).noOcclusion().randomTicks()
+            .mapColor(MapColor.PLANT).instabreak().sound(BlockSoundSets.LILY_PAD).noOcclusion()
             .pushReaction(PushReaction.POPPED));
     public static final Block TUFA=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("tufa")))
             .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.CALCITE).strength(.9F,3F).requiresCorrectToolForDrops()

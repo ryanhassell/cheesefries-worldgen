@@ -210,12 +210,11 @@ final class RiverMarginDecoration {
         set(level,at,RiverMargins.flowers(model.seed,x,z,s.temperature())?flowering(model,s,x,z)
                 :Blocks.LILY_PAD.defaultBlockState());
     }
-    /** A flowering pad's state: the colour the climate gives, and always CLOSED (SN-6b): generation reads no clock, and the
-     *  pad's random tick opens it within minutes in its local summer, so a chunk written in any season is the same chunk. */
+    /** Open in every season, with the petal colour chosen by local climate. */
     static BlockState flowering(PlanetModel model,PlanetModel.Sample s,int x,int z) {
         return WorldgenContent.FLOWERING_LILY_PAD.defaultBlockState()
                 .setValue(FloweringLilyPadBlock.PINK,RiverMargins.pink(model.seed,x,z,s.temperature()))
-                .setValue(FloweringLilyPadBlock.OPEN,Boolean.FALSE);
+                .setValue(FloweringLilyPadBlock.OPEN,Boolean.TRUE);
     }
     /** R474. A few of the lily pads standing in this chunk are in flower -- a swamp's, a pond's, the margin's -- and
      *  which ones is the climate's answer, not this pass's: {@link RiverMargins#flowers}. A pad already flowering was

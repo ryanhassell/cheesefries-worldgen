@@ -1,0 +1,44 @@
+{
+  "parent": "realistic_worldgen:prospecting/lens",
+  "display": {
+    "icon": {
+      "id": "minecraft:brush"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.fossil_study.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.fossil_study.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "head": {
+      "trigger": "minecraft:impossible"
+    },
+    "spine": {
+      "trigger": "minecraft:impossible"
+    },
+    "frame": {
+      "trigger": "minecraft:impossible"
+    },
+    "shell": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "head"
+    ],
+    [
+      "spine"
+    ],
+    [
+      "frame"
+    ],
+    [
+      "shell"
+    ]
+  ]
+}

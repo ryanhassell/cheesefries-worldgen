@@ -541,23 +541,35 @@ public final class AtmosphereMapPackets {
             }
             return out;
         }
+        // Each axis is independent. Resolve wrapping and window membership once per
+        // column/row, keeping the exact sub-cell position only for close zoom.
+        int[] columns = new int[grid];
+        double[] positions = step < f.cellWidth() ? new double[grid] : null;
+        for (int x = 0; x < grid; x++) {
+            double wx = cx + (x + .5 - grid * .5) * step;
+            if (wrapped) wx = wrap(wx, side);
+            else if (wx < -halfSide || wx >= halfSide) {
+                columns[x] = -1;
+                continue;
+            }
+            columns[x] = f.globalColumnOf(wx) - f.originX();
+            if (positions != null) positions[x] = wx;
+        }
         for (int z = 0; z < grid; z++) {
+            double wz = cz + (z + .5 - grid * .5) * step;
+            if (wrapped) wz = wrap(wz, side);
+            else if (wz < -halfSide || wz >= halfSide) continue;
+            int gz = f.globalRowOf(wz) - f.originZ();
+            if (gz < 0 || gz >= f.cellsZ()) continue;
             for (int x = 0; x < grid; x++) {
-                double wx = cx + (x + .5 - grid * .5) * step, wz = cz + (z + .5 - grid * .5) * step;
-                if (wrapped) {
-                    wx = wrap(wx, side);
-                    wz = wrap(wz, side);
-                } else if (wx < -halfSide || wx >= halfSide || wz < -halfSide || wz >= halfSide) {
-                    continue;
-                }
-                int gx = f.globalColumnOf(wx) - f.originX(), gz = f.globalRowOf(wz) - f.originZ();
-                if (gx < 0 || gz < 0 || gx >= f.cellsX() || gz >= f.cellsZ()) continue;
-                int cell = f.index(gx, gz);
+                int gx = columns[x];
+                if (gx < 0 || gx >= f.cellsX()) continue;
                 int o = (z * grid + x) * LAYERS;
-                if (step < f.cellWidth()) {
-                    interpolate(time, wx, wz, halfSide, wrapped, out, o);
+                if (positions != null) {
+                    interpolate(time, positions[x], wz, halfSide, wrapped, out, o);
                     continue;
                 }
+                int cell = f.index(gx, gz);
                 out[o] = quantize(Math.max(time.value(cell, WeatherFrame.Field.CLOUD_LOW), time.value(cell, WeatherFrame.Field.CLOUD_MID)));
                 out[o + 1] = quantize(time.value(cell, WeatherFrame.Field.CLOUD_HIGH));
                 double wet = time.value(cell, WeatherFrame.Field.PRECIP);

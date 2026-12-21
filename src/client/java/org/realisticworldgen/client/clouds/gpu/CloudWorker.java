@@ -4,9 +4,11 @@ import org.realisticworldgen.client.clouds.CloudCell;
 import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.CloudSmoothing;
 import org.realisticworldgen.client.clouds.CloudSource;
+import org.realisticworldgen.client.clouds.FarStormScale;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
 import org.realisticworldgen.client.clouds.SkyTileGrid;
+import org.realisticworldgen.client.clouds.StormVolume;
 import org.realisticworldgen.planet.atmosphere.AtmosCells;
 import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 
@@ -427,12 +429,13 @@ public final class CloudWorker<R> implements AutoCloseable {
                 if (cell == null) {
                     continue;
                 }
-                double d = Math.hypot(cell.x() - v.camX(), cell.z() - v.camZ());
+                double dx = cell.x() - v.camX(), dz = cell.z() - v.camZ();
+                double d = Math.hypot(dx, dz);
                 if (!Double.isFinite(d)) {
                     continue;
                 }
                 // The cloud distance fade: a storm with no part inside the fade end is never planned, built or drawn.
-                if (CloudDistanceFade.cellBeyond(d, Math.max(cell.r(), cell.anvilRadius()))) {
+                if (outsideFade(cell, dx, dz, d)) {
                     continue;
                 }
                 consider(Kind.STORM, stormKey(cell.id()), null, cell, d, live, tick, gen, busy,
@@ -466,6 +469,35 @@ public final class CloudWorker<R> implements AutoCloseable {
             seen[i] = visible.get(i);
         }
         return new Cycle(snapshot, dueCount, take, dueCount - take, seen, expired);
+    }
+
+    // Packed storm meshes widen about the cell centre at draw time. The tip of
+    // a downshear anvil can be fully visible before its raw radius reaches us.
+    private static boolean outsideFade(CloudCell cell, double dx, double dz, double distance) {
+        double reach = cell.anvilRadius();
+        if (!CloudDistanceFade.cellBeyond(distance, Math.max(cell.r(), reach))) return false;
+        if (!(reach > 0) || cell.kind() == CloudCell.KIND_FAIR_CUMULUS) return true;
+
+        // Enclose the anvil about the midpoint of StormVolume's ellipse. 0.60
+        // covers the wobbled 0.57 semi-axis and the puffy lobe centres. Allow
+        // a half-diagonal of the coarsest 192-block cell or a puffy lobe.
+        double offset = .5 * (StormVolume.ANVIL_DOWNSHEAR - StormVolume.ANVIL_UPWIND) * reach;
+        double radius = .60 * reach + Math.max(136, .08 * cell.r() + 16);
+        if (CloudDistanceFade.cellBeyond(distance, Math.sqrt(FarStormScale.E_MAX) * (offset + radius))) return true;
+        double width = FarStormScale.horizontalFactor(FarStormScale.factor(distance));
+        if (CloudDistanceFade.cellBeyond(distance, width * (offset + radius))) return true;
+
+        // Match StormVolume's direction fallback and keep distant upwind and
+        // crosswind cells out of the worker queue.
+        double x = cell.anvilDirX(), z = cell.anvilDirZ();
+        double length = Math.hypot(x, z);
+        if (!(length > 1e-12) || !Double.isFinite(length)) {
+            x = 1;
+            z = 0;
+            length = 1;
+        }
+        double shift = offset * width / length;
+        return CloudDistanceFade.cellBeyond(Math.hypot(dx + x * shift, dz + z * shift), radius * width);
     }
 
     /**

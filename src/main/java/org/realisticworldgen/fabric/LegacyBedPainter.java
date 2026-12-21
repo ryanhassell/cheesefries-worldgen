@@ -2,11 +2,15 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverRapidBeds;
 import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.RockFamily;
 import org.realisticworldgen.planet.Sediment;
 import org.realisticworldgen.planet.Shores;
+import org.realisticworldgen.planet.Wetlands;
+import org.realisticworldgen.planet.riverform.ChannelLayer;
+import org.realisticworldgen.planet.riverform.RiverFeatures;
 
 /**
  * The default wet-bed painter: a rapid exposes the rock it cannot move
@@ -30,6 +34,18 @@ final class LegacyBedPainter {
             var owner = c.where();
             if (owner != null && owner.cell() != cell && !RiverTypes.standingWater(model, c.x, c.z, s))
                 cell = owner.cell();
+        }
+        return model.rivers.bedSediment(cell, s.sediment());
+    }
+
+    // The surface pass has already selected a bare, dry bank. Its sediment
+    // follows the same reach as the wet bed across coarse map cell boundaries.
+    static Sediment bankSediment(PlanetModel model, int x, int z, PlanetModel.Sample s) {
+        int cell = model.grid.cellAt(x, z);
+        if (s.channelDistance() >= 1 && s.wetland() < Wetlands.BIOME_BAR && s.sediment() != Sediment.ORGANIC) {
+            long owner = model.channelOwner(x, z);
+            // Rill keys identify a head, not a reach. Leave their original material alone.
+            if (owner != ChannelLayer.NO_OWNER && !RiverFeatures.isRill(owner)) cell = ChannelLayer.reachOf(owner);
         }
         return model.rivers.bedSediment(cell, s.sediment());
     }

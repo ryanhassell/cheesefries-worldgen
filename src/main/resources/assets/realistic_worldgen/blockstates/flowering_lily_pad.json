@@ -36,35 +36,35 @@
     ],
     "open=false,pink=true": [
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed_pink"
+        "model": "realistic_worldgen:block/flowering_lily_pad_pink"
       },
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed_pink",
+        "model": "realistic_worldgen:block/flowering_lily_pad_pink",
         "y": 90
       },
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed_pink",
+        "model": "realistic_worldgen:block/flowering_lily_pad_pink",
         "y": 180
       },
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed_pink",
+        "model": "realistic_worldgen:block/flowering_lily_pad_pink",
         "y": 270
       }
     ],
     "open=false,pink=false": [
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed"
+        "model": "realistic_worldgen:block/flowering_lily_pad"
       },
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed",
+        "model": "realistic_worldgen:block/flowering_lily_pad",
         "y": 90
       },
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed",
+        "model": "realistic_worldgen:block/flowering_lily_pad",
         "y": 180
       },
       {
-        "model": "realistic_worldgen:block/flowering_lily_pad_closed",
+        "model": "realistic_worldgen:block/flowering_lily_pad",
         "y": 270
       }
     ]

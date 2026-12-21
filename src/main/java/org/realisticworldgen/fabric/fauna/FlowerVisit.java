@@ -20,9 +20,9 @@ import java.util.function.Predicate;
 /** SF2-16 (2.10). THE HUMMINGBIRD'S ROUND OF FLOWERS, as pure rules over {@link Spots.Env}, so they are tested without a world.
  *
  *  <ul>
- *  <li><b>Only a flower in BLOOM</b> ({@link #bloom}): the display state of {@link FlowerPhenology} read from the published season
- *      field's cell for the place ({@link #source}), the one the client draws the flower from, so a bird never sips at a bud, a seed
- *      head or a dormant rosette. Where no field is published (a level without a planet, the field not ready), or the block is a
+ *  <li><b>Seasonal nectar</b> ({@link #bloom}) follows {@link FlowerPhenology} in the published season
+ *      field ({@link #source}) independently of the flower's year-round appearance.
+ *      Where no field is published or the block is a
  *      flower the phenology table does not list, the bloom is the breeding season ({@link BirdSeason#breeding} above .12).</li>
  *  <li><b>Never the same flower twice in {@link #FORGET} ticks</b> ({@link Memory}: six entries, the oldest forgotten first).</li>
  *  <li><b>Loose</b>: the flower is picked through {@link Spots#choose} (scan, softmax, CLAIM with capacity one), so a few birds

@@ -1789,7 +1789,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 else if(riverBank&&soiled==0&&scree==0&&depth<bankCover&&(baseStone||soilBlock||old.is(net.minecraft.tags.BlockTags.SAND)
                         ||old.is(Blocks.GRAVEL)||old.is(Blocks.CLAY)||old.is(Blocks.TERRACOTTA))) {
                     soilAbove=false;
-                    if(laidClass==null) laidClass=r.model.rivers.bedSediment(r.model.grid.cellAt(bx,bz),s.sediment());
+                    if(laidClass==null) laidClass=LegacyBedPainter.bankSediment(r.model,bx,bz,s);
                     var laid=r.materials.sediment(laidClass,gravelSource,province,gravelExpanded,r.model.seed,bx,y-depth,bz);
                     if(laid.is(Blocks.SAND)) {
                         if(sandLaid==null) sandLaid=WorldgenContent.sand(GroundCover.sand(r.surface.sands(),sea,bx,bz,s)).defaultBlockState();

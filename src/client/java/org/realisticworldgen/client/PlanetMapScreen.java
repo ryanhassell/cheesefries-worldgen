@@ -700,14 +700,19 @@ public final class PlanetMapScreen extends Screen {
             int radius=(int)Math.round(4*preferences.style.markerScale());
             if(preferences.showPlayer&&minecraft.player!=null)
                 request(requests,cam,toGui,minecraft.player.getX(),minecraft.player.getZ(),"You",preferences.style.player(),100,radius+2);
-            if(view!=null&&preferences.showSpawn&&view.spawnKnown())
-                request(requests,cam,toGui,view.spawnX(),view.spawnZ(),"Spawn",preferences.style.spawn(),90,radius);
-            if(preferences.showWaypoints) for(var w:waypoints) {
+            // Pins are baked into the last uploaded texture. A newer header
+            // can withdraw a name now, but cannot move it ahead of its pin.
+            var pins=MapAtlasPages.displayedMarkers(rendered?uploaded:null,terrain);
+            if(pins!=null&&preferences.showSpawn&&pins.spawnKnown()&&terrain.spawnKnown())
+                request(requests,cam,toGui,pins.spawnX(),pins.spawnZ(),"Spawn",preferences.style.spawn(),90,radius);
+            if(preferences.showWaypoints&&rendered&&uploaded!=null&&uploaded.revision()==revision) for(var w:waypoints) {
                 if(!w.dimension().equals(dimension())) continue;
                 request(requests,cam,toGui,w.x(),w.z(),w.name(),w.color(),50,radius);
             }
-            if(view!=null&&preferences.showOthers) for(var other:view.others())
+            if(pins!=null&&preferences.showOthers) for(var other:pins.others()) {
+                if(!MapAtlasPages.stillTracked(pins,terrain,other)) continue;
                 request(requests,cam,toGui,other.x(),other.z(),other.name(),preferences.style.others(),10,radius);
+            }
             PlanetWeatherGlyphs.reserveLabels(requests,occupiedX,occupiedY,firstWeather,occupied);
             MapLabels.draw(new Canvas(g,font),MapLabels.place(requests,new MapLabels.Bounds(mapX,mapY,mapSize,mapSize),font::width));
         }

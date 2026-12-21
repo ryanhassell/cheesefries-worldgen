@@ -14,34 +14,43 @@ public final class PlanetWeatherRaster {
         if (sample == null || cam == null || cam.surface() == null || size <= 0 || argb == null || size > argb.length / size
                 || cam.side() <= 0 || !cam.surface().latitudeLongitude()) return;
         if (cam.regional() ? !(cam.span() > 0) : !(cam.zoom() > 0)) return;
-        var field = new Field(cam, sample);
+        var field = new Field(cam, sample, size);
         if (!field.empty) field.draw(argb, size, cam);
     }
 
     private static final class Field {
         final int n, stride, frequency;
+        final float fine, micro;
+        final double twist;
         final double cx, cz, scale;
         final boolean wrapX, wrapZ;
         final float[] data;
         boolean empty = true;
 
-        Field(MapRaster.Camera cam, AtmosphereMapPackets.State s) {
+        Field(MapRaster.Camera cam, AtmosphereMapPackets.State s, int size) {
             n = s.grid();
-            stride = n + 2;
+            stride = n + 4;
             wrapX = cam.surface().wrapsX();
             wrapZ = cam.surface().wrapsZ();
             cx = s.centerX() / (double) cam.side();
             cz = s.centerZ() / (double) cam.side();
             scale = n * (double) cam.side() / s.span();
-            frequency = Integer.highestOneBit(Math.clamp(Math.round(cam.side() / 1800f), 8, 128));
+            // Tune detail to the footprint of a texel. Unresolved octaves
+            // shimmer and fracture a continuous sheet when viewed from orbit.
+            frequency = Integer.highestOneBit(Math.clamp(Math.round(cam.side() / 4300f), 4, 32));
+            double dx = cam.regional() ? cam.span() / cam.side() : 1 / (MapCamera.GLOBE_SCALE * cam.zoom());
+            float footprint = (float)(dx * frequency / size);
+            fine = 1 - smooth((footprint * 5.4f - .19f) / .34f);
+            micro = 1 - smooth((footprint * 11.7f - .18f) / .31f);
+            twist = cam.side() * .00005741;
             // Pad with the adjacent cell only for a complete wrapped axis.
             // Never join the two edges of a partial packet across a seam.
             boolean full = s.span() == cam.side();
             data = new float[stride * stride * 4];
             for (int j = 0; j < stride; j++) {
-                int z = full && wrapZ ? Math.floorMod(j - 1, n) : Math.clamp(j - 1, 0, n - 1);
+                int z = full && wrapZ ? Math.floorMod(j - 2, n) : Math.clamp(j - 2, 0, n - 1);
                 for (int i = 0; i < stride; i++) {
-                    int x = full && wrapX ? Math.floorMod(i - 1, n) : Math.clamp(i - 1, 0, n - 1);
+                    int x = full && wrapX ? Math.floorMod(i - 2, n) : Math.clamp(i - 2, 0, n - 1);
                     int at = (j * stride + i) * 4;
                     float rain = s.strength(x, z) / 255f;
                     data[at] = s.lowCloud(x, z) / 255f;
@@ -100,11 +109,18 @@ public final class PlanetWeatherRaster {
             return Math.abs(d) < 1e-12 ? Double.POSITIVE_INFINITY : (Math.copySign(1, d) - p) / d;
         }
 
+        // Centred quadratic B-splines join adjacent cells with a continuous slope.
+        // Nonnegative weights preserve the phase mixture without ringing beyond
+        // the local footprint or inventing new precipitation peaks.
+        private float row(int i, float l, float r) {
+            return data[i] + l * (data[i - 4] - data[i]) + r * (data[i + 4] - data[i]);
+        }
+
         private float read(int i, float x, float z) {
-            float top = data[i] + x * (data[i + 4] - data[i]);
-            i += stride * 4;
-            float bottom = data[i] + x * (data[i + 4] - data[i]);
-            return top + z * (bottom - top);
+            float l = .5f * (1 - x) * (1 - x), r = .5f * x * x;
+            float centre = row(i, l, r);
+            return centre + .5f * ((1 - z) * (1 - z) * (row(i - stride * 4, l, r) - centre)
+                    + z * z * (row(i + stride * 4, l, r) - centre));
         }
 
         float shade(int[] pixels, int at, double u, double v, float nw) {
@@ -116,12 +132,12 @@ public final class PlanetWeatherRaster {
             if (gx < 0 || gz < 0 || gx >= n || gz >= n) return 0;
             // World-anchored, periodic turbulence. The packet and camera can
             // move independently without reseeding or stretching the texture.
-            double x = u * frequency, z = v * frequency;
+            double x = u * frequency + twist, z = v * frequency - .67 * twist;
             float flow = noise(x, z, frequency);
             float curl = noise(z + 3.71, -x + 2.19, frequency);
-            double amplitude = Math.min(.28, scale / frequency * .12);
-            gx += .5 + flow * amplitude;
-            gz += .5 + curl * amplitude;
+            double amplitude = Math.min(.22, scale / frequency * .07);
+            gx += 2 + flow * amplitude;
+            gz += 2 + curl * amplitude;
             int a = (int) gx, b = (int) gz;
             int cell = (a + b * stride) * 4;
             float fx = (float) (gx - a), fz = (float) (gz - b);
@@ -130,20 +146,27 @@ public final class PlanetWeatherRaster {
             float rate = read(cell + 2, fx, fz);
             if (low + high < .04f && rate < .012f) return 0;
 
-            x += .38 * flow;
-            z += .38 * curl;
+            // The visible body comes from the simulated sheet. Its shoulder
+            // carries high ice across the gaps between individual rain cores.
+            // Fine turbulence changes relief, never cuts holes through the deck.
+            x += .62 * curl;
+            z -= .57 * flow;
             float billow = noise(2*x + z, 2*z - x, frequency);
-            float detail = noise(5*x - 2*z, 5*z + 2*x, frequency);
-            float grain = noise(11*x + 4*z, 11*z - 4*x, frequency);
-            float streak = noise(x + z, 5*z - 4*x, frequency);
-            float texture = .20f * flow + .22f * billow + .14f * detail + .08f * grain;
-            float depth = smooth((low + .27f * high + texture - .19f) * 1.48f) * smooth(low * 5);
-            float veil = smooth((high + .28f * streak + .11f * grain - .16f) * 1.65f) * smooth(high * 6);
-            float height = depth * (.82f + .14f * detail + .1f * grain) + .27f * veil;
+            float detail = fine > 0 ? fine * noise(5*x - 2*z, 5*z + 2*x, frequency) : 0;
+            float grain = micro > 0 ? micro * noise(11*x + 4*z, 11*z - 4*x, frequency) : 0;
+            float streak = fine > 0 ? fine * noise(x + z, 5*z - 4*x, frequency) : 0;
+            float texture = .12f * flow + .13f * billow + .09f * detail + .045f * grain;
+            float column = unit(low + .24f * high);
+            float body = smooth((column - .09f) * 1.4f);
+            float rim = smooth((column + texture - .125f) * 1.7f);
+            float depth = (.53f * body + .47f * rim) * smooth(low * 6);
+            float veil = (.64f * smooth((high - .07f) * 2.25f)
+                    + .36f * smooth((high + .14f * streak + .10f * billow - .11f) * 2.15f)) * smooth(high * 6);
+            float height = depth * (.83f + .12f * billow + .11f * detail + .07f * grain) + .36f * veil;
             // Difference along the light direction gives a bright NW rim and
             // shadow on the SE flank of the same cloud, including on the globe.
             if (Float.isNaN(nw)) nw = height;
-            float light = unit(.58f + .29f * depth + 2.5f * (height - nw) + .14f * grain);
+            float light = unit(.71f + .18f * depth + 1.6f * (height - nw) + .09f * grain + .06f * detail);
             int color = lerp(0x344f71, 0xfcffff, light);
             float alpha = .78f * depth + .32f * veil * (1 - depth);
             int out = over(0, color, alpha);
@@ -154,10 +177,11 @@ public final class PlanetWeatherRaster {
                 int radar = r < .27f ? lerp(0x58ffe3, 0x02cfee, r / .27f)
                         : r < .52f ? lerp(0x02cfee, 0x1863f3, (r - .27f) * 4)
                         : lerp(0x1863f3, 0x372088, unit((r - .52f) * 3.4f));
-                float coverage = smooth((r - .012f) * 8);
-                float wet = coverage * (.52f + .40f * smooth(r * 1.75f));
+                float coverage = smooth((r - .012f) * 4.4f);
+                float wet = coverage * (.39f + .52f * smooth(r * 1.68f));
                 if (snow > 0) {
-                    float fleck = stipple(u, v, frequency * 4);
+                    // Ice follows the same folds as the cloud above it.
+                    float fleck = smooth((.46f * streak + .28f * detail + .42f * billow + .10f) * 1.9f);
                     radar = lerp(radar, lerp(0x78bef3, 0xf4ffff, unit(.19f + .36f * r + fleck)), snow);
                     wet = unit(wet + coverage * snow * .28f * fleck);
                 }
@@ -208,14 +232,6 @@ public final class PlanetWeatherRaster {
         a += tx * (NOISE[top + right] - a);
         b += tx * (NOISE[bottom + right] - b);
         return a + tz * (b - a);
-    }
-
-    private static float stipple(double u, double v, int period) {
-        double x = (u + .5) * period, z = (v + .5) * period;
-        int ix = (int) Math.floor(x), iz = (int) Math.floor(z);
-        int a = ix & (period - 1), b = iz & (period - 1);
-        double dx = x - ix - .5 + .26 * hash(a, b), dz = z - iz - .5 + .26 * hash(b + 3, a + 1);
-        return smooth((float) (1 - 26 * (dx * dx + dz * dz)));
     }
 
     private static int lerp(int a, int b, float t) {

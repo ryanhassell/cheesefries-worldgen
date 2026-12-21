@@ -7,6 +7,7 @@ import org.realisticworldgen.client.clouds.RainShaft;
 import org.realisticworldgen.client.clouds.StormVolume;
 import org.realisticworldgen.planet.atmosphere.AtmosMath;
 import org.realisticworldgen.planet.atmosphere.CellShape;
+import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -442,9 +443,9 @@ public abstract class StyleAEnvelope {
     }
 
     /**
-     * A convective cell as a stepped tower (A's five tiers with squircle rims and wobble), dome turrets on the four lower
+     * Overlapping thermals grow into a stepped tower with five tiers, dome turrets on the four lower
      * ledges, an overshooting dome over the updraft, a flat anvil with an underside that thins toward its rim, and near
-     * the player a one-layer shelf cloud on the leading arc. The base is flat except under the rain core, where the floor
+     * the player a one-layer shelf cloud on the leading arc. The mature base is flat except under the rain core, where it
      * is lowered in steps. Every column is solid from its floor to its top.
      */
     static final class Storm extends StyleAEnvelope {
@@ -463,6 +464,9 @@ public abstract class StyleAEnvelope {
         private final double[] turBase = new double[StormVolume.LEDGES], turRadius = new double[StormVolume.LEDGES];
         private final int[] turCount = new int[StormVolume.LEDGES];
         private final boolean shelfOn;
+        /** Fraction of the pre-anvil silhouette, fading to zero as the tower matures. */
+        private final double growing;
+        private final Lobe[] risingLobes;
 
         /** The storm at true scale; {@code shaft} is {@link RainShaft#of} for the same storm and ground. */
         Storm(StormVolume s, RainShaft shaft, int lod) {
@@ -516,11 +520,37 @@ public abstract class StyleAEnvelope {
                 }
             }
             this.shelfOn = layer <= 8;
+            // Before the rising tower reaches its anvil, use overlapping thermals. Blend
+            // back into the existing tiers as the crown reaches the anvil underside.
+            double headroom = anvilBase - baseY;
+            double gap = headroom > 0 ? (anvilBase - s.towerTopY()) / headroom : 0;
+            this.growing = s.stage() == CloudGeometry.STAGE_TOWERING && reach == 0 && rb > 0
+                    ? AtmosMath.smooth(gap / .24) : 0;
+            this.risingLobes = growing > 0 ? buildRisingLobes() : null;
+        }
+
+        private Lobe[] buildRisingLobes() {
+            // Fixed in cell space, including the short, trailing bank over the shaft.
+            // The real updraft determines height. No turret rises past the sampled top.
+            double depth = s.towerHeight();
+            var rnd = new SplittableRandom(id ^ SALT_TURRET);
+            var lobes = new Lobe[10];
+            lobes[0] = new Lobe(tierX[3], tierZ[3], .65 * rb, depth, .57);
+            lobes[1] = new Lobe(cx, cz, 1.08 * rb, depth * .44, .6);
+            lobes[2] = new Lobe(shaftX, shaftZ, .81 * coreR, depth * .32, .57);
+            for (int i = 3; i < lobes.length; i++) {
+                double angle = phase + (i + rnd.nextDouble(-.23, .23)) * Math.PI * 2 / (lobes.length - 3);
+                double offset = rb * rnd.nextDouble(.53, .95);
+                double r = rb * rnd.nextDouble(.38, .65);
+                double h = depth * rnd.nextDouble(.45, .93);
+                lobes[i] = new Lobe(cx + offset * Math.cos(angle), cz + offset * Math.sin(angle), r, h, .56);
+            }
+            return lobes;
         }
 
         /**
-         * The Y of the drawn flat base: the layer boundary at or below the storm's base, where every column outside the
-         * rain core starts. Everything drawn above it is the tower and anvil; everything below hangs under the base.
+         * The layer boundary at or below the storm's base, before the shallow rise toward a young cloud's rim.
+         * Everything drawn above it is the tower and anvil. The wet foot hangs below.
          */
         public double drawnBaseY() {
             return y0 + Math.floor((baseY - y0) / layer) * layer;
@@ -547,17 +577,7 @@ public abstract class StyleAEnvelope {
             return u * u + v * v;
         }
 
-        @Override
-        int[] compute(double x, double z) {
-            double dx = x - cx, dz = z - cz, rho = Math.hypot(dx, dz), theta = Math.atan2(dz, dx);
-            double cdx = x - shaftX, cdz = z - shaftZ, coreRho = Math.hypot(cdx, cdz);
-            double coreLobe = 1 + 0.1 * Math.sin(3 * theta + phase);
-            boolean inCore = coreRho < coreR * coreLobe;
-            // Floor: the flat base, lowered in steps under the rain core.
-            double floor = baseY;
-            if (inCore) {
-                floor = baseY - (baseY - coreBase) * clamp01((coreR * coreLobe - coreRho) / (coreR * 0.45));
-            }
+        private double tierHeight(double x, double z, double rho, boolean inCore) {
             // Tower: the highest tier whose squircle rim (exponent 4, wobbling with a three- and five-lobed shape) holds
             // the column, then the dome turrets on the ledges and the overshooting dome over the updraft. h is above baseY.
             double h = 0;
@@ -590,6 +610,38 @@ public abstract class StyleAEnvelope {
             if (inCore) {
                 h = Math.max(h, (flatTop - baseY) * 0.12 * (0.8 + 0.4 * valueNoise(x / 90, z / 90, 17)));
             }
+            return h;
+        }
+
+        @Override
+        int[] compute(double x, double z) {
+            double dx = x - cx, dz = z - cz, rho = Math.hypot(dx, dz), theta = Math.atan2(dz, dx);
+            // With no anvil, the widest feature is the rain foot, offset from the centre.
+            if (growing == 1 && rho > .6 * s.radius()) return EMPTY;
+            double cdx = x - shaftX, cdz = z - shaftZ, coreRho = Math.hypot(cdx, cdz);
+            double coreLobe = 1 + 0.1 * Math.sin(3 * theta + phase);
+            boolean inCore = coreRho < coreR * coreLobe;
+            // Lower the floor in steps under the rain core.
+            double floor = baseY;
+            if (inCore) {
+                floor = baseY - (baseY - coreBase) * clamp01((coreR * coreLobe - coreRho) / (coreR * 0.45));
+            }
+            double h = growing < 1 ? tierHeight(x, z, rho, inCore) : 0;
+            if (growing > 0) {
+                // No solid disk just because the nominal shaft has a radius. Ease in
+                // the foot as rain develops, retaining the physical core lowering.
+                double crown = 0;
+                for (Lobe lobe : risingLobes) crown = Math.max(crown, lobe.height(x, z));
+                double rim = clamp01(rho / (1.55 * rb));
+                double rise = Math.min(16, .16 * s.towerHeight()) * rim * rim * (2 - rim * rim);
+                if (inCore) {
+                    double wet = shaft.intensity * clamp01((coreR * coreLobe - coreRho) / (.4 * coreR));
+                    crown = Math.max(crown, .26 * s.towerHeight() * wet);
+                    rise *= 1 - wet;
+                }
+                floor += growing * rise;
+                h += growing * (crown - h);
+            }
             int[] out = new int[6];
             int n = 0;
             if (h > 0) {
@@ -621,7 +673,7 @@ public abstract class StyleAEnvelope {
             // Shelf cloud on the leading arc, only where a layer is 8 blocks or less.
             if (shelfOn && rho > 0) {
                 double cosA = (dx * moveUnitX + dz * moveUnitZ) / rho;
-                if (cosA > 0.5 && rho > rb * 1.2 && rho < rb * 1.55) {
+                if (cosA > .5 + growing && rho > rb * 1.2 && rho < rb * 1.55) {
                     int slo = (int) Math.floor((baseY - 14 - y0) / layer), shi = (int) Math.round((baseY - 6 - y0) / layer);
                     if (shi > slo) {
                         n = union(out, n, slo, shi);

@@ -4,14 +4,14 @@ import org.realisticworldgen.planet.atmosphere.AtmosMath;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
  * Placement of the cumulus clouds (CLOUD-RENDERER design 1.3), shared by every style.
  *
- * <p>The field lives in cloud space (world minus the layer's accumulated drift), so drift never reshuffles it. One
- * candidate cloud per 180-block grid cell has its centre in the middle 76% of the cell. It exists while its hashed
- * threshold {@code h} is below {@code p · cluster}: {@code p} is the birth chance solved from the column's cover, and
- * {@code cluster} is a 1.4 km value noise scaled to 0.2 to 1.8, so clouds come in groups.
+ * <p>The field lives in cloud space (world minus accumulated drift). A jittered seed per 180-block cell
+ * converges toward a nearby peak. Seeds sharing a peak form a bank with a common axis and birth bias.
+ * The final centre determines both tile ownership and which atmospheric column supplies the cloud.
  *
  * <p>Growth is {@code g = smoothstep(h, h + 0.08, p · cluster)}, which is continuous in cover. Each cell re-draws its
  * threshold once per hashed life of 10 to 20 minutes, staggered per cell; the re-draw crossfades over
@@ -29,15 +29,8 @@ import java.util.List;
  * distribution instead: the sorted values of a 48 km square, indexed by the cell's rank hash. The patch then fixes the
  * geometry and the world fixes the cluster statistics.
  *
- * <p><b>Accuracy.</b> The ±0.02 target holds for the expected cover over the 2.4 km patch. A 20 km square's realised
- * cover is one draw of the 1.4 km cluster noise, which is spatially correlated, so it can differ from its target by up
- * to about 0.09 for a single seed (0.083 at cover 0.5 in 50 seeds measured). The mean over seeds reads low by up to
- * about 0.015 at covers 0.35 and 0.5. Both figures are checked by {@code CumulusFieldTests}.
- *
- * <p><b>Limit.</b> One cloud per cell with the design's radii cannot cover more than about {@link #maxCover()} of the
- * sky (about 0.59 to 0.72 by seed over 50 seeds). Covers above that saturate at the maximum. Cover above the usable
- * range belongs to the deck layers. The atmosphere's cumulus type stops at a cover of 0.35, so it never reaches the
- * limit.
+ * <p>The calibration is an expectation. Local cover varies with the banks and can differ substantially from the
+ * reference. Once all candidates are present, cover saturates at the patch's geometry-dependent maximum.
  *
  * <p>Pure: it imports only {@code java.*} and the planet's atmosphere maths, so focused tests run without Minecraft. It
  * is not thread-safe for concurrent use of the calibration; the calibration methods are synchronised.
@@ -45,7 +38,7 @@ import java.util.List;
 public final class CumulusField {
     /** Grid cell size in blocks (design 1.3). */
     public static final double CELL = 180.0;
-    /** The centre of a cloud sits in the middle 76% of its cell: from 12% to 88% of the cell width. */
+    /** The initial seed sits in the middle 76% of its cell: from 12% to 88% of the cell width. */
     public static final double CENTRE_MIN = 0.12;
     public static final double CENTRE_SPAN = 0.76;
     /** Footprint radius range in blocks. */
@@ -87,6 +80,13 @@ public final class CumulusField {
     private static final long S_CLUSTER = 0x7C0D_0009_0000_0009L;
     private static final long S_RANK = 0x7C0D_000A_0000_000AL;
 
+    private static final long S_BANK = 0x7C0D_000B_0000_000BL;
+    private static final int REACH = 3;
+
+    // A seed has the same bank throughout every capture and life. Reuse its search across tiles and
+    // levels. The cache is local to the field and bounded independently of travel distance.
+    private static final int SIDE = 64;
+    private final AtomicReferenceArray<Centre> centres = new AtomicReferenceArray<>(SIDE * SIDE);
     private final long seed;
     private final double[] nodes = new double[COVER_NODES + 1];
     /** Sorted cluster values of the 9.6 km reference square, fixed at construction (see {@link #worldClusterQuantiles}). */
@@ -198,11 +198,8 @@ public final class CumulusField {
      * a cloud exists only where the column's low type is {@link LayerStack#CUMULUS} with positive cover. Its depth is
      * capped by the slab top. Only clouds with a growth above 0 are added.
      *
-     * <p><b>Continuity contract for the caller.</b> Growth is continuous in cover, but it is not slew-limited here. At a
-     * fixed cover the largest per-tick growth change is about 0.0006. If the cover changes by {@code δ} per tick, growth
-     * changes by about {@code 52 · δ} per tick (measured at a ramp of 1e-4 per tick: 0.0052 per tick). The caller, the
-     * cloud scene (CR5 and later), must therefore slew the cover it passes in to at most 2e-5 per tick, which keeps growth
-     * under about 0.001 per tick. The field itself does not check this.
+     * <p>Growth is continuous in cover. Neighbours share the bank's bias but have independent life timing
+     * and threshold draws. The caller still owns the slew of the sampled cover.
      *
      * @param source the cloud source (for the column's low slab)
      * @param groundY the ground under the rectangle, as for {@link CloudSource#layers}
@@ -219,16 +216,17 @@ public final class CumulusField {
         if (!(x1 > x0 && z1 > z0) || x1 - x0 > MAX_SPAN || z1 - z0 > MAX_SPAN) {
             return;
         }
-        long gx0 = (long) Math.floor(x0 / CELL) - 1;
-        long gx1 = (long) Math.floor(x1 / CELL) + 1;
-        long gz0 = (long) Math.floor(z0 / CELL) - 1;
-        long gz1 = (long) Math.floor(z1 / CELL) + 1;
+        // Max per-axis shift is (.34 + .26 * sqrt(2)) * (REACH + CENTRE_SPAN) < 3 cells.
+        long gx0 = (long) Math.floor(x0 / CELL) - REACH;
+        long gx1 = (long) Math.floor(x1 / CELL) + REACH;
+        long gz0 = (long) Math.floor(z0 / CELL) - REACH;
+        long gz1 = (long) Math.floor(z1 / CELL) + REACH;
         LayerStack column = new LayerStack();
         for (long gz = gz0; gz <= gz1; gz++) {
             for (long gx = gx0; gx <= gx1; gx++) {
-                long key = AtmosMath.mixId(seed, S_CELL, gx, gz);
-                double cx = gx * CELL + CELL * (CENTRE_MIN + CENTRE_SPAN * AtmosMath.unit(key, S_JX, 0, 0));
-                double cz = gz * CELL + CELL * (CENTRE_MIN + CENTRE_SPAN * AtmosMath.unit(key, S_JZ, 0, 0));
+                long key = cellId(gx, gz);
+                Centre centre = centre(gx, gz, key);
+                double cx = centre.x, cz = centre.z;
                 if (cx < x0 || cx >= x1 || cz < z0 || cz >= z1) {
                     continue;
                 }
@@ -250,16 +248,74 @@ public final class CumulusField {
                 double f = u - k;
                 double w = LIFE_BLEND_TICKS / life;
                 double s = smoothstep01(clamp01((f - (1.0 - w)) / w));
-                double x = birthChance(column.lowCover) * clusterAt(cx, cz);
+                double x = birthChance(column.lowCover) * bankDrive(clusterAt(cx, cz), centre.lift);
                 double g = (1.0 - s) * growth(AtmosMath.unit(key, S_HIT, k, 0), x)
                         + s * growth(AtmosMath.unit(key, S_HIT, k + 1, 0), x);
                 if (!(g > 0)) {
                     continue;
                 }
-                double radius = RADIUS_MIN + (RADIUS_MAX - RADIUS_MIN) * AtmosMath.unit(key, S_RADIUS, 0, 0);
+                double radius = radius(key);
                 out.add(new CumulusInstance(key, wx, wz, radius, Math.min(depth, radius * 1.42), column.lowBaseY, g, f));
             }
         }
+    }
+
+    // Independent signed coordinates can otherwise alias across the origin and cause two tiles
+    // to update the same retained shape. Both grid indices fit in 32 bits throughout the world.
+    private static long coordinates(long x, long z) {
+        return (x << 32) | (z & 0xffff_ffffL);
+    }
+
+    private long cellId(long x, long z) {
+        return AtmosMath.mixId(seed, S_CELL, 0, coordinates(x, z));
+    }
+
+    private record Centre(long gx, long gz, double x, double z, double lift) {}
+
+    private static double bankDrive(double cluster, double lift) {
+        // Preserve the broad gradient and the minimum chance. The cubic concentrates the excess in
+        // fewer banks with mean multiplier one, because the mean of a uniform draw cubed is 1/4.
+        return CLUSTER_MIN + (cluster - CLUSTER_MIN) * (.02 + 3.92 * lift * lift * lift);
+    }
+
+    private Centre centre(long gx, long gz, long key) {
+        int slot = ((int) gz & (SIDE - 1)) * SIDE + ((int) gx & (SIDE - 1));
+        Centre previous = centres.get(slot);
+        if (previous != null && previous.gx == gx && previous.gz == gz) return previous;
+
+        // Overlapping neighbourhoods share peaks, with no shared boundaries at render tile edges.
+        long bx = gx, bz = gz;
+        double best = -1;
+        for (long j = gz - REACH; j <= gz + REACH; j++) {
+            for (long i = gx - REACH; i <= gx + REACH; i++) {
+                double rank = AtmosMath.unit(seed, S_BANK, 0, coordinates(i, j));
+                if (rank > best) {
+                    best = rank;
+                    bx = i;
+                    bz = j;
+                }
+            }
+        }
+        long bank = cellId(bx, bz);
+        double x = jitter(gx, key, S_JX), z = jitter(gz, key, S_JZ);
+        double dx = jitter(bx, bank, S_JX) - x, dz = jitter(bz, bank, S_JZ) - z;
+        // Contract by 60% across the bank but only 8% along it. The symmetric matrix
+        // rotates these two axes by half the sampled angle, giving each bank its own orientation.
+        double angle = 2 * Math.PI * AtmosMath.unit(bank, S_BANK, 0, 1);
+        double u = .26 * Math.cos(angle), v = .26 * Math.sin(angle);
+        Centre result = new Centre(gx, gz, x + (.34 + u) * dx + v * dz,
+                z + (.34 - u) * dz + v * dx, AtmosMath.unit(bank, S_BANK, 0, 2));
+        centres.lazySet(slot, result);
+        return result;
+    }
+
+    private static double jitter(long index, long key, long salt) {
+        return index * CELL + CELL * (CENTRE_MIN + CENTRE_SPAN * AtmosMath.unit(key, salt, 0, 0));
+    }
+
+    private static double radius(long key) {
+        double t = AtmosMath.unit(key, S_RADIUS, 0, 0);
+        return RADIUS_MIN + (RADIUS_MAX - RADIUS_MIN) * smoothstep01(t);
     }
 
     /** The growth smoothstep of one threshold draw: {@code smoothstep(h, h + 0.08, x)}. */
@@ -303,8 +359,8 @@ public final class CumulusField {
         }
         double half = PATCH / 2.0;
         int n = (int) Math.round(PATCH / PATCH_STEP);
-        long g0 = (long) Math.floor((-half - RADIUS_MAX) / CELL);
-        long g1 = (long) Math.floor((half + RADIUS_MAX) / CELL);
+        long g0 = (long) Math.floor((-half - RADIUS_MAX) / CELL) - REACH;
+        long g1 = (long) Math.floor((half + RADIUS_MAX) / CELL) + REACH;
         int cellCount = (int) ((g1 - g0 + 1) * (g1 - g0 + 1));
         double[] cxs = new double[cellCount];
         double[] czs = new double[cellCount];
@@ -314,11 +370,15 @@ public final class CumulusField {
         int m = 0;
         for (long gz = g0; gz <= g1; gz++) {
             for (long gx = g0; gx <= g1; gx++) {
-                long key = AtmosMath.mixId(seed, S_CELL, gx, gz);
-                cxs[m] = gx * CELL + CELL * (CENTRE_MIN + CENTRE_SPAN * AtmosMath.unit(key, S_JX, 0, 0));
-                czs[m] = gz * CELL + CELL * (CENTRE_MIN + CENTRE_SPAN * AtmosMath.unit(key, S_JZ, 0, 0));
-                rs[m] = RADIUS_MIN + (RADIUS_MAX - RADIUS_MIN) * AtmosMath.unit(key, S_RADIUS, 0, 0);
-                cs[m] = worldClusters[(int) (AtmosMath.unit(key, S_RANK, 0, 0) * worldClusters.length)];
+                long key = cellId(gx, gz);
+                Centre centre = centre(gx, gz, key);
+                cxs[m] = centre.x;
+                czs[m] = centre.z;
+                rs[m] = radius(key);
+                // The patch spans too few banks to estimate their strength. Sample the same distribution
+                // independently here, as for the larger-scale cluster field.
+                double cluster = worldClusters[(int) (AtmosMath.unit(key, S_RANK, 0, 0) * worldClusters.length)];
+                cs[m] = bankDrive(cluster, AtmosMath.unit(key, S_RANK, 0, 1));
                 ws[m] = LIFE_BLEND_TICKS / lifeTicks(key);
                 m++;
             }

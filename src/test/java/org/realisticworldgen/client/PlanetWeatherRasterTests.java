@@ -147,4 +147,13 @@ class PlanetWeatherRasterTests {
         assertTrue(Arrays.stream(snow).anyMatch(p -> (p >> 16 & 255) > 230));
         assertTrue(Arrays.stream(snow).anyMatch(p -> (p >> 16 & 255) < 190));
     }
+
+    @Test void quarterCoverStaysConnectedAtEveryScale() {
+        State uniform=sample(0,0,SIDE,uniform(64,0,0,RAIN));
+        for(int span:new int[]{SIDE, SIDE/4, SIDE/32}) {
+            int[] pixels=paint(view(true,false,0,0,span),uniform,0);
+            assertTrue(Arrays.stream(pixels).allMatch(p -> (p >>> 24)>0));
+            assertTrue(Arrays.stream(pixels).distinct().count()>25);
+        }
+    }
 }

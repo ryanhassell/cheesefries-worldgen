@@ -300,7 +300,7 @@ public final class SalmonRunGoal extends Goal {
         for(int depth=1;depth<=Redds.DEEPEST;depth++) {
             if(!level.getBlockState(cursor).is(Blocks.WATER)) return null;
             cursor.move(net.minecraft.core.Direction.DOWN);
-            if(level.getBlockState(cursor).is(Blocks.GRAVEL)) return cursor.immutable();
+            if(Redds.spawningGravel(level.getBlockState(cursor))) return cursor.immutable();
         }
         return null;
     }

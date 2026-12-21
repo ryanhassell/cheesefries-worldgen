@@ -1,0 +1,139 @@
+package org.realisticworldgen.client;
+
+import org.realisticworldgen.atlas.AtlasSample;
+import org.realisticworldgen.atlas.AtlasStore;
+import org.realisticworldgen.atlas.MapRaster;
+import org.realisticworldgen.atlas.Waypoints;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Display the nearest copy on a flat wrapped survey, but pick in the planet's canonical coordinates. */
+final class WrappedMap {
+    private WrappedMap() {}
+
+    private static boolean wraps(MapRaster.Camera c) {
+        return c.surface().latitudeLongitude() && c.surface().wrapsX() && c.surface().wrapsZ();
+    }
+
+    // Positive half belongs to the negative edge, as in MapCamera. IEEEremainder alternates on ties.
+    static double offset(MapRaster.Camera c, double delta) {
+        if (!wraps(c)) return delta;
+        double half=c.side()*.5;
+        if (delta>=-half && delta<half) return delta;
+        return delta-c.side()*Math.floor((delta+half)/c.side());
+    }
+
+    static double[] pick(int size, MapRaster.Camera c, double px, double py) {
+        var world=MapRaster.unproject(size,c,px,py);
+        if (world!=null && c.regional() && wraps(c)) {
+            world[0]=offset(c,world[0]);
+            world[1]=offset(c,world[1]);
+        }
+        return world;
+    }
+
+    static double[] screen(int size, MapRaster.Camera c, double x, double z) {
+        if (c.regional() && wraps(c)) {
+            x=c.centerX()+offset(c,x-c.centerX());
+            z=c.centerZ()+offset(c,z-c.centerZ());
+        }
+        return MapRaster.screen(size,c,x,z,c.sea()+8);
+    }
+
+    static int nearest(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c, double x, double z) {
+        double radius=c.span()*.04;
+        if (!c.regional() || !wraps(c)) return Waypoints.nearest(points,dimension,x,z,radius);
+        int best=-1;
+        double limit=radius*radius;
+        for (int i=0;i<points.size();i++) {
+            var point=points.get(i);
+            if (!point.dimension().equals(dimension)) continue;
+            double dx=offset(c,point.x()-x), dz=offset(c,point.z()-z);
+            double distance=dx*dx+dz*dz;
+            if (distance<=limit) {best=i;limit=distance;}
+        }
+        return best;
+    }
+
+    private static MapRaster.Scene markers(MapRaster.Camera c, MapRaster.Scene scene, double dx, double dz) {
+        if (scene.markers().isEmpty()) return scene;
+        var local=new ArrayList<MapRaster.Marker>(scene.markers().size());
+        for (var m:scene.markers()) {
+            double x=c.centerX()+offset(c,m.x()-c.centerX())+dx;
+            double z=c.centerZ()+offset(c,m.z()-c.centerZ())+dz;
+            local.add(new MapRaster.Marker(x,z,m.color(),m.shape(),m.heading()));
+        }
+        return new MapRaster.Scene(scene.points(),local);
+    }
+
+    /** Keep the server's original sample coordinates, LOD footprints and exploration counts.
+     *  Only render an opposite strip when the current packet actually contains ground there. */
+    static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene) {
+        if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene);
+        var local=markers(c,scene,0,0);
+        double edge=c.side()*.5, half=c.span()*.5;
+        boolean crossX=Math.abs(c.centerX())+half>edge, crossZ=Math.abs(c.centerZ())+half>edge;
+        if ((!crossX && !crossZ) || scene.points().isEmpty()) return MapRaster.render(size,c,local);
+        // All presets tile exactly. Only an antipodal cell split across both image edges
+        // needs more than one copy. The on-wire survey limit stays at 4096 distinct cells.
+        if (c.side()%32==0 && c.side()%(16<<c.level())==0)
+            return MapRaster.renderPlanet(size,c,new MapRaster.Scene(visibleCells(c,scene.points()),local.markers()));
+        // A custom side can end partway through a LOD cell. Translating that cell by one
+        // world would snap it to another grid. Clip the original grid at the seam instead.
+        int[] pixels=MapRaster.render(size,c,local);
+        double dx=-Math.copySign(c.side(),c.centerX()), dz=-Math.copySign(c.side(),c.centerZ());
+        int cutX=cut(c.centerX(),c,size), cutZ=cut(c.centerZ(),c,size);
+        for (int tile=1;tile<=3;tile++) {
+            boolean x=(tile&1)!=0, z=(tile&2)!=0;
+            if ((x&&!crossX) || (z&&!crossZ)) continue;
+            int x0=crossX && x==(dx<0)?cutX:0, x1=crossX && x!=(dx<0)?cutX:size;
+            int z0=crossZ && z==(dz<0)?cutZ:0, z1=crossZ && z!=(dz<0)?cutZ:size;
+            if (x1<=x0 || z1<=z0) continue;
+            double sx=x?dx:0, sz=z?dz:0;
+            var other=new MapRaster.Camera(true,c.yaw(),c.pitch(),c.zoom(),c.centerX()+sx,c.centerZ()+sz,
+                    c.span(),c.side(),c.sea(),c.layer(),c.style(),c.level(),c.surface());
+            if (!hasSamples(other,scene)) continue;
+            int[] part=MapRaster.render(size,other,markers(c,scene,sx,sz));
+            for (int row=z0;row<z1;row++) System.arraycopy(part,row*size+x0,pixels,row*size+x0,x1-x0);
+        }
+        return pixels;
+    }
+
+    static List<AtlasStore.Cell> visibleCells(MapRaster.Camera c,List<AtlasStore.Cell> points) {
+        int period=c.side()/16, group=1<<c.level();
+        double x=c.centerX()/16, z=c.centerZ()/16, half=c.span()/32;
+        var out=new ArrayList<AtlasStore.Cell>(points.size());
+        for (var cell:points) {
+            var s=cell.sample();
+            int width=cell.explored()==(long)group*group?group:1;
+            int x0=s.chunkX()-Math.floorMod(s.chunkX()+period/2,width);
+            int z0=s.chunkZ()-Math.floorMod(s.chunkZ()+period/2,width);
+            // Inclusive ranges of copies intersecting the viewport, in units of whole planets.
+            int minX=(int)Math.floor((x-half-x0-width)/period)+1, maxX=(int)Math.ceil((x+half-x0)/period)-1;
+            int minZ=(int)Math.floor((z-half-z0-width)/period)+1, maxZ=(int)Math.ceil((z+half-z0)/period)-1;
+            for (int i=minX;i<=maxX;i++) for (int j=minZ;j<=maxZ;j++) {
+                if (i==0 && j==0) {out.add(cell);continue;}
+                var copy=new AtlasSample(s.chunkX()+i*period,s.chunkZ()+j*period,s.height(),s.floor(),
+                        s.color(),s.biomeColor(),s.biome(),s.temperature(),s.precipitation(),s.age(),s.uplift(),
+                        s.flow(),s.basin(),s.plate(),s.sediment(),s.currentX(),s.currentZ(),s.province(),s.boundary(),s.flags());
+                out.add(new AtlasStore.Cell(copy,cell.explored()));
+            }
+        }
+        return out;
+    }
+
+    private static int cut(double center, MapRaster.Camera c, int size) {
+        double seam=Math.copySign(c.side()*.5,center);
+        return Math.clamp((int)Math.ceil(((seam-center)/c.span()+.5)*size-.5),0,size);
+    }
+
+    private static boolean hasSamples(MapRaster.Camera c, MapRaster.Scene scene) {
+        double reach=c.span()*.5+(16L<<c.level());
+        for (var cell:scene.points()) {
+            var s=cell.sample();
+            if (Math.abs(s.chunkX()*16.0-c.centerX())<reach && Math.abs(s.chunkZ()*16.0-c.centerZ())<reach) return true;
+        }
+        return false;
+    }
+}

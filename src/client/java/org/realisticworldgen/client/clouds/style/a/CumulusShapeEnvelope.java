@@ -15,7 +15,10 @@ final class CumulusShapeEnvelope extends StyleAEnvelope {
     private final int i0, k0, ni, nk;
 
     private CumulusShapeEnvelope(CumulusShapes.Shape s, int[] units) {
-        super(KIND_CUMULUS, s.level(), s.baseY(), s.baseY() + s.maxUnits() * (double) CumulusShapes.UNIT + 8,
+        // A retained shape can move to a coarser level before its base height changes.
+        // Snap both limits to the active packing grid, keeping its thickness intact.
+        super(KIND_CUMULUS, s.level(), gridRound(s.baseY(), s.level()),
+                gridRound(s.baseY(), s.level()) + s.maxUnits() * (double) CumulusShapes.UNIT + 8,
                 s.i0() * StyleAMesher.cellSize(s.level()), s.k0() * StyleAMesher.cellSize(s.level()),
                 (s.i0() + s.ni()) * StyleAMesher.cellSize(s.level()) - 1e-6,
                 (s.k0() + s.nk()) * StyleAMesher.cellSize(s.level()) - 1e-6, CUMULUS_AMB_SCALE, CUMULUS_OCCLUSION, 0, 14, 1, 150);

@@ -2,10 +2,14 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -233,10 +237,18 @@ public final class Redds {
         return -1;
     }
 
+    // The river painter uses source-rock gravel on current presets and plain gravel on legacy maps.
+    private static final TagKey<Block> GRAVELS=TagKey.create(Registries.BLOCK,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"gravels"));
+
+    public static boolean spawningGravel(BlockState state) {
+        return state.is(Blocks.GRAVEL)||state.is(GRAVELS);
+    }
+
     /** Whether a redd may be cut at this bed block: the model says the reach is spawning gravel, the block really is
      *  gravel, and the water over it is shallow, open and moving. The cheap half is asked first. */
     public static boolean canCut(LevelAccessor level,BlockPos bed) {
-        if(!level.getBlockState(bed).is(Blocks.GRAVEL)) return false;
+        if(!spawningGravel(level.getBlockState(bed))) return false;
         int surface=surfaceY(level,bed);
         if(surface<0) return false;
         var planet=MobSpawns.planet(level);
@@ -295,6 +307,7 @@ public final class Redds {
         var down=downstream(level,surface,bed.getX(),bed.getZ());
         if(down==null) return null;
         var random=level.getRandom();
+        var original=level.getBlockState(bed);
         if(!level.setBlock(bed,WorldgenContent.REDD.defaultBlockState()
                 .setValue(ReddBlock.PART,ReddBlock.Part.PIT)
                 .setValue(ReddBlock.STAGE,ReddBlock.Stage.EMPTY)
@@ -309,9 +322,9 @@ public final class Redds {
                     bed.getZ()+down[1]*block[0]+acrossZ*block[1]);
             // The mound follows the bed down: one block of give, because a streambed is not a plane.
             if(!level.hasChunkAt(at)) continue;
-            if(!level.getBlockState(at).is(Blocks.GRAVEL)) {
+            if(!spawningGravel(level.getBlockState(at))) {
                 var lower=at.below();
-                if(!level.getBlockState(lower).is(Blocks.GRAVEL)) continue;
+                if(!spawningGravel(level.getBlockState(lower))) continue;
                 at=lower;
             }
             // Not every block of the shape has to land: a nest cut against a boulder is the part of the oval that
@@ -328,7 +341,7 @@ public final class Redds {
         if(first==null) {
             var here=level.getBlockState(bed);
             if(here.is(WorldgenContent.REDD)&&here.getValue(ReddBlock.PART)==ReddBlock.Part.PIT)
-                level.setBlock(bed,Blocks.GRAVEL.defaultBlockState(),3);
+                level.setBlock(bed,original,3);
             return null;
         }
         return first;

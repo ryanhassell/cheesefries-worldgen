@@ -9,8 +9,12 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.atmosphere.CellRec;
+import org.realisticworldgen.planet.atmosphere.CellView;
+import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.SysRec;
+import org.realisticworldgen.planet.atmosphere.SystemView;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -77,7 +81,7 @@ public final class AtmosphereMapPackets {
 
     /**
      * One answer. {@code weatherTick} is the weather tick the packet was built for; the positions of the cells and
-     * systems belong to {@code weatherTick - ageTicks} (the frame's own tick), and the client extrapolates from there.
+     * systems belong to {@code weatherTick - ageTicks}. A held sample has zero map velocity.
      * {@code layers} is {@code grid * grid * 3} bytes, row-major, three bytes per map cell.
      */
     public record State(int token, String dimension, long weatherTick, int ageTicks, int centerX, int centerZ, int span,
@@ -199,7 +203,7 @@ public final class AtmosphereMapPackets {
             var snapshot = AtmosphereService.snapshot(level);
             if (!served(planet, AtmospherePackets.atmosphereAuthority(level), snapshot)) return;
             long target = WeatherClockService.observe(level).targetWeatherTick();
-            var state = build(request, level.dimension().identifier().toString(), target, snapshot.frameA());
+            var state = answer(request, level.dimension().identifier().toString(), target, snapshot);
             if (state != null) ServerPlayNetworking.send(player, state);
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> LAST_REQUEST.remove(handler.player.getUUID()));
@@ -210,8 +214,22 @@ public final class AtmosphereMapPackets {
         return planetGenerator && atmosphereAuthority && s != null && !s.fadesEverything() && s.frameA() != null;
     }
 
+    /** Use the same live bracket as point weather. Keep the target for packet ordering, even
+     * when the simulation is catching up after sleep and the markers have to hold still. */
+    static State answer(Request request, String dimension, long target, AtmosphereService.AtmosphereSnapshot snapshot) {
+        var pair = AtmosphereWeatherAdapter.framesAt(snapshot, target);
+        if (pair == null) return null;
+        WeatherFrame frame = pair.tick() >= pair.b().tick() ? pair.b() : pair.a();
+        return build(request, dimension, target, frame, pair);
+    }
+
     /** The answer to one request from the frame (null for a frame this map cannot show: a cube). */
     static State build(Request request, String dimension, long targetWeatherTick, WeatherFrame frame) {
+        return build(request, dimension, targetWeatherTick, frame, null);
+    }
+
+    private static State build(Request request, String dimension, long targetWeatherTick, WeatherFrame frame,
+                               AtmosphereWeatherAdapter.FramePair pair) {
         if (frame == null || frame.topology() == PlanetConfig.Topology.CUBE) return null;
         double side = frame.globalCellsX() * frame.cellWidth();
         int maxSpan = (int) Math.min(MAX_SPAN, Math.max(64, Math.round(side)));
@@ -231,10 +249,49 @@ public final class AtmosphereMapPackets {
         boolean wrapped = frame.topology() == PlanetConfig.Topology.WRAPPED;
         int cx = centre(request.centerX(), maxSpan, wrapped, span / (double) grid, margin);
         int cz = centre(request.centerZ(), maxSpan, wrapped, span / (double) grid, margin);
-        int age = (int) Math.clamp(targetWeatherTick - frame.tick(), 0L, 0xFFFFL);
+        boolean between = pair != null && pair.tick() > frame.tick();
+        boolean hold = pair != null && pair.held();
+        int age = between ? 0 : (int) Math.clamp(targetWeatherTick - frame.tick(), 0L, 0xFFFFL);
+        // Select by the current position, before sorting and applying the v1 wire caps. Include
+        // the corners of the square search box in the sampler's circular query.
+        double reach = Math.hypot(span * REACH_SPANS, span * REACH_SPANS);
+        CellRec[] storms = between ? stormsAt(pair, cx, cz, reach) : frame.cells();
+        SysRec[] pressure = between ? pressureAt(pair, cx, cz, reach) : frame.systems();
         return new State(request.token(), dimension, Math.max(0L, targetWeatherTick), age, cx, cz, span, grid,
-                layers(frame, cx, cz, span, grid), cells(frame.cells(), cx, cz, span, side, wrapped),
-                systems(frame.systems(), cx, cz, span, side, wrapped));
+                layers(frame, cx, cz, span, grid), cells(storms, cx, cz, span, side, wrapped, hold),
+                systems(pressure, cx, cz, span, side, wrapped, hold));
+    }
+
+    // Reuse the v1 encoders. Only fields carried by map packets are populated.
+    private static CellRec[] stormsAt(AtmosphereWeatherAdapter.FramePair pair, int x, int z, double reach) {
+        List<CellView> views = new ArrayList<>();
+        WeatherSampler.cells(pair.a(), pair.b(), x, z, reach, pair.tick(), views);
+        var tally = new FrameQuantizer.Tally();
+        List<CellRec> out = new ArrayList<>();
+        for (CellView c : views) {
+            if (c.kind < FIRST_STORM_KIND || c.kind == CellView.KIND_TC_TOWER || c.r <= 0) continue;
+            out.add(new CellRec((int) c.id, c.x, c.z, velocity(c.vx, CELL_VELOCITY_STEP), velocity(c.vz, CELL_VELOCITY_STEP),
+                    Math.round(c.r), c.kind | (c.stage << 3), Math.round(c.a * 255), 0,
+                    FrameQuantizer.logCode(c.coreRate, FrameQuantizer.RATE_X0, tally),
+                    (int) Math.round(c.flashPerMin / FrameQuantizer.FLASH_STEP), 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        }
+        return out.toArray(CellRec[]::new);
+    }
+
+    private static SysRec[] pressureAt(AtmosphereWeatherAdapter.FramePair pair, int x, int z, double reach) {
+        List<SystemView> views = new ArrayList<>();
+        WeatherSampler.systems(pair.a(), pair.b(), x, z, reach, pair.tick(), views);
+        SysRec[] out = new SysRec[views.size()];
+        for (int i = 0; i < out.length; i++) {
+            SystemView s = views.get(i);
+            out[i] = new SysRec((int) s.id, s.x, s.z, velocity(s.vx, SYSTEM_VELOCITY_STEP), velocity(s.vz, SYSTEM_VELOCITY_STEP),
+                    Math.round(s.coreRadius), (int) Math.round(s.dpPeak / FrameQuantizer.SYSTEM_DP_STEP), 0, s.high ? 1 : 0, 0, 0, 0);
+        }
+        return out;
+    }
+
+    private static int velocity(float speed, double step) {
+        return Math.clamp(Math.round(speed / step), -128, 127);
     }
 
     private static int centre(int requested, int side, boolean wrapped, double pitch, int margin) {
@@ -252,6 +309,19 @@ public final class AtmosphereMapPackets {
         double side = f.globalCellsX() * f.cellWidth(), halfSide = side / 2;
         boolean wrapped = f.topology() == PlanetConfig.Topology.WRAPPED;
         double step = span / (double) grid;
+        if (step > f.cellWidth()) {
+            // A Large or Very Large overview spans multiple weather cells per pixel.
+            // Integrate their actual overlap, including fractional pans and wrapped edges.
+            double pitch = step / f.cellWidth();
+            double left = (cx + halfSide - span * .5) / f.cellWidth();
+            double top = (cz + halfSide - span * .5) / f.cellWidth();
+            for (int z = 0; z < grid; z++) {
+                for (int x = 0; x < grid; x++) {
+                    area(f, left + x * pitch, top + z * pitch, pitch, wrapped, out, (z * grid + x) * LAYERS);
+                }
+            }
+            return out;
+        }
         for (int z = 0; z < grid; z++) {
             for (int x = 0; x < grid; x++) {
                 double wx = cx + (x + .5 - grid * .5) * step, wz = cz + (z + .5 - grid * .5) * step;
@@ -275,6 +345,36 @@ public final class AtmosphereMapPackets {
             }
         }
         return out;
+    }
+
+    private static void area(WeatherFrame f, double x, double z, double pitch, boolean wrapped, byte[] out, int o) {
+        double right = x + pitch, bottom = z + pitch;
+        double total = 0, deck = 0, high = 0, rate = 0, liquid = 0;
+        for (int j = (int) Math.floor(z); j < bottom; j++) {
+            int gz = (wrapped ? Math.floorMod(j, f.globalCellsZ()) : j) - f.originZ();
+            if (gz < 0 || gz >= f.cellsZ()) continue;
+            double height = Math.min(j + 1, bottom) - Math.max(j, z);
+            for (int k = (int) Math.floor(x); k < right; k++) {
+                int gx = (wrapped ? Math.floorMod(k, f.globalCellsX()) : k) - f.originX();
+                if (gx < 0 || gx >= f.cellsX()) continue;
+                int i = f.index(gx, gz);
+                double weight = height * (Math.min(k + 1, right) - Math.max(k, x));
+                total += weight;
+                deck += weight * Math.max(f.value(i, WeatherFrame.Field.CLOUD_LOW), f.value(i, WeatherFrame.Field.CLOUD_MID));
+                high += weight * f.value(i, WeatherFrame.Field.CLOUD_HIGH);
+                // The visibility threshold belongs to a native cell. Applying it again to
+                // the footprint mean would erase a narrow, otherwise visible shower.
+                double wet = f.value(i, WeatherFrame.Field.PRECIP);
+                if (wet >= MIN_RATE) {
+                    rate += wet * weight;
+                    liquid += wet * weight * f.value(i, WeatherFrame.Field.RAIN_FRAC);
+                }
+            }
+        }
+        if (total == 0) return;
+        out[o] = quantize(deck / total);
+        out[o + 1] = quantize(high / total);
+        if (rate > 0) out[o + 2] = encodeRate(rate / total, liquid / rate);
     }
 
     /** Close zoom only. Interpolate column-centred rates before quantization and weight phase by
@@ -311,6 +411,10 @@ public final class AtmosphereMapPackets {
 
     /** The cells of kind THUNDER and above near the centre, nearest first, at most {@link #MAX_CELLS}, 12 bytes each. */
     static byte[] cells(CellRec[] records, int cx, int cz, int span, double side, boolean wrapped) {
+        return cells(records, cx, cz, span, side, wrapped, false);
+    }
+
+    private static byte[] cells(CellRec[] records, int cx, int cz, int span, double side, boolean wrapped, boolean hold) {
         List<double[]> kept = new ArrayList<>();
         List<CellRec> list = new ArrayList<>();
         for (CellRec c : records) {
@@ -329,7 +433,7 @@ public final class AtmosphereMapPackets {
             CellRec c = list.get(order[k]);
             double[] d = kept.get(order[k]);
             b.putShort((short) quantizeOffset(d[0], span)).putShort((short) quantizeOffset(d[1], span))
-                    .putShort((short) Math.min(c.r(), 0xFFFF)).put((byte) c.vx()).put((byte) c.vz())
+                    .putShort((short) Math.min(c.r(), 0xFFFF)).put((byte) (hold ? 0 : c.vx())).put((byte) (hold ? 0 : c.vz()))
                     .put((byte) c.kindStage()).put((byte) c.coreQ()).put((byte) c.ageQ()).put((byte) c.flashQ());
         }
         return b.array();
@@ -337,6 +441,10 @@ public final class AtmosphereMapPackets {
 
     /** The synoptic systems near the centre, nearest first, at most {@link #MAX_SYSTEMS}, 10 bytes each. */
     static byte[] systems(SysRec[] records, int cx, int cz, int span, double side, boolean wrapped) {
+        return systems(records, cx, cz, span, side, wrapped, false);
+    }
+
+    private static byte[] systems(SysRec[] records, int cx, int cz, int span, double side, boolean wrapped, boolean hold) {
         List<double[]> kept = new ArrayList<>();
         List<SysRec> list = new ArrayList<>();
         for (SysRec s : records) {
@@ -354,7 +462,7 @@ public final class AtmosphereMapPackets {
             SysRec s = list.get(order[k]);
             double[] d = kept.get(order[k]);
             b.putShort((short) quantizeOffset(d[0], span)).putShort((short) quantizeOffset(d[1], span))
-                    .putShort((short) Math.min(s.coreR(), 0xFFFF)).put((byte) s.vx()).put((byte) s.vz())
+                    .putShort((short) Math.min(s.coreR(), 0xFFFF)).put((byte) (hold ? 0 : s.vx())).put((byte) (hold ? 0 : s.vz()))
                     .put((byte) s.dpPeakQ()).put((byte) s.sign());
         }
         return b.array();
@@ -376,7 +484,11 @@ public final class AtmosphereMapPackets {
 
     /** Strength in the high 6 bits (square root of the rate against {@link #FULL_RATE}), phase in the low 2. */
     static byte precipByte(double ratePerTick, double rainFraction) {
-        int strength = ratePerTick < MIN_RATE ? 0 : (int) Math.round(Math.sqrt(Math.clamp(ratePerTick / FULL_RATE, 0, 1)) * 63);
+        return encodeRate(ratePerTick < MIN_RATE ? 0 : ratePerTick, rainFraction);
+    }
+
+    private static byte encodeRate(double ratePerTick, double rainFraction) {
+        int strength = (int) Math.round(Math.sqrt(Math.clamp(ratePerTick / FULL_RATE, 0, 1)) * 63);
         int phase = rainFraction < 96 / 255.0 ? SNOW : rainFraction > 160 / 255.0 ? RAIN : MIXED;
         return (byte) (strength << 2 | phase);
     }

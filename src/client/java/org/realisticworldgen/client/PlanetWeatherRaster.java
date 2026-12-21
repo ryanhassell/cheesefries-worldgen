@@ -11,14 +11,35 @@ public final class PlanetWeatherRaster {
 
     /** Source-over into straight ARGB. Transparent destinations retain full source RGB. */
     public static void paint(int[] argb, int size, MapRaster.Camera cam, AtmosphereMapPackets.State sample) {
-        if (sample == null || cam == null || cam.surface() == null || size <= 0 || argb == null || size > argb.length / size
-                || cam.side() <= 0 || !cam.surface().latitudeLongitude()) return;
-        if (cam.regional() ? !(cam.span() > 0) : !(cam.zoom() > 0)) return;
-        var field = new Field(cam, sample, size);
-        if (!field.empty) field.draw(argb, size, cam);
+        paintSheet(argb, size, cam, sample);
     }
 
-    private static final class Field {
+    static Sampler paintSheet(int[] argb, int size, MapRaster.Camera cam, AtmosphereMapPackets.State sample) {
+        if (sample == null || cam == null || cam.surface() == null || size <= 0 || argb == null || size > argb.length / size
+                || cam.side() <= 0 || !cam.surface().latitudeLongitude()) return null;
+        if (cam.regional() ? !(cam.span() > 0) : !(cam.zoom() > 0)) return null;
+        var field = new Field(cam, sample, size);
+        if (!field.empty) field.draw(argb, size, cam);
+        return field;
+    }
+
+    // Only the cursor needs an object. The raster loop passes a constant null.
+    static final class Reading {
+        float low, high, rate = -1, snow;
+
+        // Same liquid cutoffs as the packet encoder (96 and 160), expressed as snow mass.
+        int phase() {
+            if (snow > rate * (159 / 255f)) return AtmosphereMapPackets.SNOW;
+            if (snow < rate * (95 / 255f)) return AtmosphereMapPackets.RAIN;
+            return AtmosphereMapPackets.MIXED;
+        }
+    }
+
+    interface Sampler {
+        Reading inspect(MapRaster.Camera cam, double x, double z);
+    }
+
+    private static final class Field implements Sampler {
         final int n, stride, frequency;
         final float fine, micro;
         final double twist, amplitude;
@@ -153,7 +174,7 @@ public final class PlanetWeatherRaster {
                         tz = -b * k;
                         depth = c * k * frequency;
                     }
-                    heights[x] = shade(pixels, y * size + x, u, v, tx, tz, depth, y == 0 ? Float.NaN : nw);
+                    heights[x] = shade(pixels, y * size + x, u, v, tx, tz, depth, y == 0 ? Float.NaN : nw, null);
                     nw = prior;
                 }
             }
@@ -182,7 +203,26 @@ public final class PlanetWeatherRaster {
                     + z * z * (row(i + stride * 4, l, r) - centre));
         }
 
-        float shade(int[] pixels, int at, double u, double v, double tx, double tz, double w, float nw) {
+        // Reuse the painted field, including its pole filter, wrap padding and
+        // precipitation-weighted snow. Stop before lighting and fine detail.
+        @Override public Reading inspect(MapRaster.Camera cam, double x, double z) {
+            double u = x / cam.side(), v = z / cam.side();
+            double tx = u, tz = v, depth = 0;
+            if (!cam.regional()) {
+                Vec3 p = cam.surface().direction(x, z);
+                tx = p.x() * .41;
+                tz = -p.y() * .41;
+                depth = p.z() * .41 * frequency;
+                if (u == .5 && !wrapX) u = .5 - Math.ulp(1.0);
+                if (v == .5 && !wrapZ) v = .5 - Math.ulp(1.0);
+            }
+            Reading cursor = new Reading();
+            shade(null, 0, u, v, tx, tz, depth, 0, cursor);
+            return cursor.rate < 0 ? null : cursor;
+        }
+
+        private float shade(int[] pixels, int at, double u, double v, double tx, double tz, double w, float nw,
+                            Reading cursor) {
             if ((!wrapX && (u < -.5 || u >= .5)) || (!wrapZ && (v < -.5 || v >= .5))) return 0;
             double dx = u - cx, dz = v - cz;
             if (wrapX) dx -= Math.floor(dx + .5);
@@ -214,6 +254,13 @@ public final class PlanetWeatherRaster {
                 }
             }
             float rate = read(cell + 2, fx, fz);
+            if (cursor != null) {
+                cursor.low = low;
+                cursor.high = high;
+                cursor.rate = unit(rate);
+                cursor.snow = read(cell + 3, fx, fz);
+                return 0;
+            }
             if (low + high < .04f && rate < .012f) return 0;
 
             // The visible body comes from the simulated sheet. Its shoulder

@@ -18,6 +18,8 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 final class PlanetAtmosphereLayer implements AutoCloseable {
     private static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_sky");
     private static final int SIZE=384;
+    private static final long STALE_TICKS=300;
+    private static final long STALE_NS=STALE_TICKS*50_000_000L;
     private PlanetTexture sheet;
     private Frame shown;
     record Reading(AtmosphereMapPackets.State data,long received) {}
@@ -33,8 +35,20 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     void receive(AtmosphereMapPackets.State data,MapProjection.Surface surface,long now) {
         var next=new Reading(data,now);
         if(whole(data,surface)) overview=next;
+        else if(overview!=null&&expiredBy(overview.data,data)) overview=null;
+        if(shown!=null&&expiredBy(shown.data,data)) shown=null;
         returningToDetail=false;
         latest=next;
+    }
+
+    // A sleep jump advances the target before the simulation catches up.
+    // A later answer can then advance the actual observation at the same
+    // target tick. Apply the same 15 s lifetime to both clocks, in addition
+    // to the wall-time limit. A newly received held answer is still usable.
+    private static boolean expiredBy(AtmosphereMapPackets.State old,AtmosphereMapPackets.State next) {
+        if(!old.dimension().equals(next.dimension())) return true;
+        long elapsed=next.weatherTick()-old.weatherTick();
+        return elapsed>=STALE_TICKS||elapsed+old.ageTicks()-next.ageTicks()>=STALE_TICKS;
     }
 
     void reset() {
@@ -73,7 +87,28 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
                 &&(surface.wrapsZ()||data.centerZ()==0);
     }
 
-    record Frame(AtmosphereMapPackets.State data, MapRaster.Camera camera, long received, int[] pixels) {
+    record Frame(AtmosphereMapPackets.State data, MapRaster.Camera camera, long received, int[] pixels,
+                 PlanetWeatherRaster.Sampler field) {
+        Frame(AtmosphereMapPackets.State data,MapRaster.Camera camera,long received,int[] pixels) {
+            this(data,camera,received,pixels,null);
+        }
+
+        String describe(double x,double z,String localPhase) {
+            var reading=field==null?null:field.inspect(camera,x,z);
+            if(reading==null) return null;
+            int pct=Math.round(Math.max(reading.low,reading.high)*100);
+            int precip=Math.round(reading.rate*255);
+            if(precip<7&&!localPhase.isEmpty()) return localPhase+"   "+pct+"% cloud";
+            if(precip<7) return pct<5?"Clear sky":(reading.high>reading.low?"High cloud  ":"Low cloud  ")+pct+"%";
+            String phase=switch(reading.phase()) {
+                case AtmosphereMapPackets.SNOW -> "snow";
+                case AtmosphereMapPackets.RAIN -> "rain";
+                default -> "mix";
+            };
+            if(!localPhase.isEmpty()&&!localPhase.equalsIgnoreCase(phase)) return localPhase+"   "+pct+"% cloud";
+            return (precip>193?"Heavy ":precip<78?"Light ":"Steady ")+phase+"   "+pct+"% cloud";
+        }
+
         boolean aligned(MapRaster.Camera view) {
             return camera.regional() ? view.regional()&&camera.surface().equals(view.surface()) : camera.equals(view);
         }
@@ -84,7 +119,7 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     }
 
     static boolean visible(AtmosphereMapPackets.State data,MapRaster.Camera view,long received,long now) {
-        if(data==null||view==null||now-received>=15_000_000_000L||data.span()>view.side()
+        if(data==null||view==null||now-received>=STALE_NS||data.span()>view.side()
                 ||!view.surface().latitudeLongitude()) return false;
         if(!view.regional()) return whole(data,view.surface());
         return PlanetMapCloudOverlayPolicy.overlaps(
@@ -97,8 +132,8 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
                 data.centerX(),data.centerZ(),data.span(),view.side(),view.sea(),view.layer(),
                 view.style(),view.level(),view.surface()):view;
         int[] pixels=new int[SIZE*SIZE];
-        PlanetWeatherRaster.paint(pixels,SIZE,area,data);
-        return new Frame(data,area,received,MapFramePolicy.nativePixels(pixels));
+        var field=PlanetWeatherRaster.paintSheet(pixels,SIZE,area,data);
+        return new Frame(data,area,received,MapFramePolicy.nativePixels(pixels),field);
     }
 
     // Render thread only. Let the worker compare identity without reading the texture owner.

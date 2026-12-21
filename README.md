@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.45
+# Cheesefries’ World Generator 0.15.46
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -12,9 +12,9 @@ World Generator also changes survival systems, including food saturation and bla
 
 ## Install
 
-Use Core 0.14.45. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.46. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.45.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.46.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -26,7 +26,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.45 · World Generator 0.15.45 · Biomes 0.6.45 · Mobs 0.62.45 · Weather & Effects 0.1.45
+Core 0.14.46 · World Generator 0.15.46 · Biomes 0.6.46 · Mobs 0.62.46 · Weather & Effects 0.1.46
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -63,6 +63,15 @@ final class SubBiomeDecoration {
             };
         }
 
+        // Even a single tuft used to leave a square of turf in an otherwise sandy village gap.
+        // Only clear short grass once the flat's skin was accepted. Leave other cover alone.
+        static void skin(WorldGenLevel level,BlockPos base,BlockState top) {
+            var above=base.above();
+            var cover=level.getBlockState(above);
+            if(!cover.isAir()&&(!cover.is(Blocks.SHORT_GRASS)||cover.is(EruptionWritesLevel.PLAYER_BUILT))) return;
+            if(level.setBlock(base,top,2)&&!cover.isAir()) SurfacePlants.clear(level,above,cover);
+        }
+
         boolean open(BoundingBox column,BlockState surface) {
             if(!surface.is(Blocks.GRASS_BLOCK)) return false;
             int x=column.minX(),z=column.minZ();
@@ -120,12 +129,11 @@ final class SubBiomeDecoration {
                 var column=new BoundingBox(bx,y-3,bz,bx,y+5,bz);
                 if(protectedBoxes.stream().anyMatch(box->box.intersects(column))) {
                     if(village!=null&&village.open(column,chunk.getBlockState(base))
-                            &&chunk.getBlockState(base.above()).isAir()
                             &&(SubBiomes.sabkha(model,s,bx,bz)||GroundCover.sabkhaFringe(s)&&chunk.getBiome(bx,y,bz).is(SABKHA))) {
                         // Only the exposed skin. Never excavate a crack, raise a dune, or touch a foundation.
                         var ground=Sabkhas.of(model).ground(s,bx,bz);
                         var sand=WorldgenContent.sand(GroundCover.sand(Sands.of(model),sea,bx,bz,s)).defaultBlockState();
-                        set(level,base,sabkhaSkin(ground,sand));
+                        VillageMargin.skin(level,base,sabkhaSkin(ground,sand));
                     }
                     continue;
                 }

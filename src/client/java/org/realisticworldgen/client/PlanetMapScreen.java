@@ -792,23 +792,7 @@ public final class PlanetMapScreen extends Screen {
     }
 
     private String skyAt(double[] point,String localPhase) {
-        if(visibleSky==null||point==null) return null;
-        var data=visibleSky.data();
-        int n=data.grid();
-        int x=(int)Math.floor((WrappedMap.offset(visibleSky.camera(),point[0]-data.centerX())/data.span()+.5)*n);
-        int z=(int)Math.floor((WrappedMap.offset(visibleSky.camera(),point[1]-data.centerZ())/data.span()+.5)*n);
-        if(x<0||x>=n||z<0||z>=n) return null;
-        int pct=(int)Math.round(Math.max(data.lowCloud(x,z),data.highCloud(x,z))*100/255.);
-        int precip=data.strength(x,z);
-        if(precip<7&&!localPhase.isEmpty()) return localPhase+"   "+pct+"% cloud";
-        if(precip<7) return pct<5?"Clear sky":(data.highCloud(x,z)>data.lowCloud(x,z)?"High cloud  ":"Low cloud  ")+pct+"%";
-        String phase=switch(data.phase(x,z)) {
-            case AtmosphereMapPackets.SNOW -> "snow";
-            case AtmosphereMapPackets.RAIN -> "rain";
-            default -> "mix";
-        };
-        if(!localPhase.isEmpty()&&!localPhase.equalsIgnoreCase(phase)) return localPhase+"   "+pct+"% cloud";
-        return (precip>193?"Heavy ":precip<78?"Light ":"Steady ")+phase+"   "+pct+"% cloud";
+        return visibleSky==null||point==null?null:visibleSky.describe(point[0],point[1],localPhase);
     }
 
     // ---------------------------------------------------------------- R476: what is at a place

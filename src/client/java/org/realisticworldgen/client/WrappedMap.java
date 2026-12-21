@@ -116,8 +116,12 @@ final class WrappedMap {
     // sea-level depth test can bury a visible spawn under a mountain or
     // leave fragments of a hidden player's sprite outside the silhouette.
     static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene) {
+        return render(size,c,scene,null);
+    }
+
+    static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse) {
         var markers=scene.markers();
-        if (markers.size()>512) return MapRaster.render(size,c,scene); // preserve the renderer limit
+        if (markers.size()>512) return MapRaster.render(size,c,scene,reuse); // preserve the renderer limit
         ArrayList<MapRaster.Marker> other=null;
         for (int i=0;i<markers.size();i++) {
             var m=markers.get(i);
@@ -134,8 +138,8 @@ final class WrappedMap {
             }
             if (other!=null) other.add(m);
         }
-        if (other==null) return terrain(size,c,scene);
-        int[] pixels=terrain(size,c,new MapRaster.Scene(scene.points(),other));
+        if (other==null) return terrain(size,c,scene,reuse);
+        int[] pixels=terrain(size,c,new MapRaster.Scene(scene.points(),other),reuse);
         int scale=Math.max(1,(int)Math.round(size/160.0*c.style().markerScale()));
         for (var m:markers) {
             var icon=locator(m.shape());
@@ -165,19 +169,19 @@ final class WrappedMap {
 
     /** Keep the server's original sample coordinates, LOD footprints and exploration counts.
      *  Only render an opposite strip when the current packet actually contains ground there. */
-    private static int[] terrain(int size, MapRaster.Camera c, MapRaster.Scene scene) {
-        if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene);
+    private static int[] terrain(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse) {
+        if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene,reuse);
         var local=markers(c,scene,0,0);
         double edge=c.side()*.5, half=c.span()*.5;
         boolean crossX=Math.abs(c.centerX())+half>edge, crossZ=Math.abs(c.centerZ())+half>edge;
-        if ((!crossX && !crossZ) || scene.points().isEmpty()) return MapRaster.render(size,c,local);
+        if ((!crossX && !crossZ) || scene.points().isEmpty()) return MapRaster.render(size,c,local,reuse);
         // All presets tile exactly. Only an antipodal cell split across both image edges
         // needs more than one copy. The on-wire survey limit stays at 4096 distinct cells.
         if (c.side()%32==0 && c.side()%(16<<c.level())==0)
-            return MapRaster.renderPlanet(size,c,new MapRaster.Scene(visibleCells(c,scene.points()),local.markers()));
+            return MapRaster.renderPlanet(size,c,new MapRaster.Scene(visibleCells(c,scene.points()),local.markers()),reuse);
         // A custom side can end partway through a LOD cell. Translating that cell by one
         // world would snap it to another grid. Clip the original grid at the seam instead.
-        int[] pixels=MapRaster.render(size,c,local);
+        int[] pixels=MapRaster.render(size,c,local,reuse);
         double dx=-Math.copySign(c.side(),c.centerX()), dz=-Math.copySign(c.side(),c.centerZ());
         int cutX=cut(c.centerX(),c,size), cutZ=cut(c.centerZ(),c,size);
         for (int tile=1;tile<=3;tile++) {

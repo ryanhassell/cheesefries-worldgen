@@ -38,6 +38,7 @@ public final class PlanetMapScreen extends Screen {
     private PlanetTexture texture;
     private int textureSize;
     private CompletableFuture<RenderedFrame> frame;
+    private int[] sparePixels;
     private MapRaster.Camera shownCamera;
     // An upload can advance shownCamera between draws. Pick and pin against the last visible view.
     private MapRaster.Camera drawnCamera;
@@ -395,6 +396,9 @@ public final class PlanetMapScreen extends Screen {
                     uploaded=finished.source();shownCamera=pendingPreview.handoff(uploaded.camera(),cam);
                     lastUpload=now;rendered=true;frames++;
                 }
+                // The native upload copied the pixels, or the result was discarded.
+                // A parked frame returned above still owns its array.
+                sparePixels=finished.pixels();
             } catch(CompletionException|CancellationException e) {
                 RealisticWorldgen.LOGGER.error("Cannot prepare planet map",e);
                 retryAfter=now+500_000_000L;
@@ -416,9 +420,11 @@ public final class PlanetMapScreen extends Screen {
         String skyDimension=preferences.atmosphere&&(!cam.regional()||now>=skyRetry)?dimension():null;
         var displayed=skyDimension==null?null:sky.displayedAt(cam);
         pendingPreview.begin(cam);
+        int[] transfer=sparePixels;
+        sparePixels=null;
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
-            var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene));
+            var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene,transfer));
             PlanetAtmosphereLayer.Frame weather=null;
             var sample=skyDimension==null?null:sky.terrainReading(cam,prior,skyDimension,displayed,System.nanoTime());
             if(sample!=null) {
@@ -1054,6 +1060,7 @@ public final class PlanetMapScreen extends Screen {
             if(stormReplies.pending()) {stormReplies.retire();stormRequestSpan=-1;}
             return;
         }
+        sparePixels=null;
         worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }

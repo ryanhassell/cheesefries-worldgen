@@ -244,6 +244,11 @@ public final class GoldPanning {
             return new Result(Kind.NONE,ItemStack.EMPTY,null);
         level.playSound(null,pos,gilded.getBrushCompletedSound(),SoundSource.BLOCKS,1f,1f);
         deliver(level,player,at,find);
+        if(find.is(NewOreItems.SILVER_NUGGET)) {
+            var lens=player.isShiftKeyDown()?GildedFind.journal(level,player.getOffhandItem()):ItemStack.EMPTY;
+            var line=GildedFind.recovered(gilded,find,pos,lens);
+            if(line!=null) player.sendOverlayMessage(line);
+        }
         return new Result(Kind.GILDED,find,null);
     }
 

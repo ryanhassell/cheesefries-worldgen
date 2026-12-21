@@ -40,6 +40,22 @@ class TreeHollowInventoryTests {
         assertEquals(11,kinds);
     }
 
+    @Test void aPlayersLitterIsKeptButTheTreesOwnLitterCanStillBeCleared() {
+        int deposits=0;
+        for(var held:Held.values()) {
+            if(held.store()||held.find()) {
+                assertTrue(held.kept(BirdEggs.HOLE_DEFAULT),held.name());
+                continue;
+            }
+            assertFalse(held.kept(BirdEggs.HOLE_DEFAULT),held.name());
+            if(held.litter()&&held.itemId()!=null) {
+                assertTrue(held.kept(TreeHollowBlock.SINGLE_ITEM),held.name());
+                deposits++;
+            } else assertFalse(held.kept(TreeHollowBlock.SINGLE_ITEM),held.name());
+        }
+        assertEquals(8,deposits);
+    }
+
     @Test void speciesOnEggsNestsAndFindsNeverMeansADeposit() {
         for(var held:Held.values()) {
             if(held.eggs()>0||held.nest()||held.find()||held.itemId()==null)

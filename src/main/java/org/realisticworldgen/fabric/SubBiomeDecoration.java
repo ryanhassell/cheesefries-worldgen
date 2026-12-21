@@ -1248,6 +1248,15 @@ final class SubBiomeDecoration {
             clear(level,above,cover);
         }
 
+        // Quicksand has no collision face. Keep the bed under submerged plants and
+        // rooted cover the cleanup below cannot remove, including entire cane stacks.
+        static boolean quicksandCover(BlockState cover) {
+            if(cover.isAir()||cover.is(Blocks.WATER)) return true;
+            if(!cover.getFluidState().isEmpty()||cover.hasBlockEntity()||cover.is(Blocks.DEAD_BUSH)
+                    ||cover.is(EruptionWritesLevel.PLAYER_BUILT)) return false;
+            return cover.canBeReplaced()||flower(cover)||cover.is(Blocks.SNOW)||cover.getBlock() instanceof SaltPileBlock;
+        }
+
         static void clear(WorldGenLevel level,BlockPos above,BlockState cover) {
             if(cover.isAir()||cover.hasBlockEntity()||!cover.getFluidState().isEmpty()||cover.is(EruptionWritesLevel.PLAYER_BUILT)) return;
             if(!cover.canBeReplaced()&&(!flower(cover)||cover.canSurvive(level,above))) return;
@@ -1406,6 +1415,8 @@ final class SubBiomeDecoration {
             var base=new BlockPos(bx,y,bz);
             if(protectedBoxes.stream().anyMatch(box->box.intersects(new BoundingBox(bx,y-Quicksand.MAX_DEPTH,bz,bx,y+2,bz)))) continue;
             if(!loose(level.getBlockState(base))) continue;
+            var above=base.above();var cover=level.getBlockState(above);
+            if(!SurfacePlants.quicksandCover(cover)) continue;
             // Never a drowning trap: a patch under more than a couple of blocks of water is not laid at all, which the
             // rule says too, but the WORLD's water is what a player would swim in and so the world's is what is asked.
             int water=0;
@@ -1424,7 +1435,6 @@ final class SubBiomeDecoration {
             var sand=WorldgenContent.QUICKSAND.defaultBlockState();
             for(int d=0;d<deep;d++) set(level,base.below(d),sand);
             // Nothing grows on it, and no snow lies on it: a patch is wet, moving ground.
-            var above=base.above();var cover=level.getBlockState(above);
             if(!cover.getFluidState().isEmpty()) continue;
             clearPlants(level,above,cover);
             if(level.getBlockState(above).is(Blocks.SNOW)||level.getBlockState(above).is(WorldgenContent.SALT_PILE))

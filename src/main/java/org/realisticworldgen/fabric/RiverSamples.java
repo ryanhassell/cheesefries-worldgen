@@ -36,10 +36,24 @@ final class RiverSamples {
     }
 
     // Same spacing as two agreeing pans. Different colours never replace either prior observation.
-    static Component contrast(Sample earlier,Sample next,Component ordinary) {
-        if(!earlier.within(next.x(),next.z(),192)) return ordinary;
+    private static boolean spaced(Sample earlier,Sample next) {
+        if(!earlier.within(next.x(),next.z(),192)) return false;
         long dx=(long)earlier.x()-next.x(),dz=(long)earlier.z()-next.z();
-        if(dx*dx+dz*dz<64) return ordinary;
+        return dx*dx+dz*dz>=64;
+    }
+
+    // Reserve the cross-metal comparison for a gilded find. A plain pan keeps its grain description.
+    static Component compareBed(Sample earlier,Sample next,Component ordinary) {
+        if(!spaced(earlier,next)) return ordinary;
+        if((earlier.clue()==Clue.BED_SILVER||earlier.clue()==Clue.PAN_SILVER)&&next.clue()==Clue.PAN_GOLD)
+            return GildedFind.text("earlier");
+        if(earlier.clue()==Clue.PAN_GOLD&&next.clue()==Clue.BED_SILVER)
+            return GildedFind.text("later");
+        return ordinary;
+    }
+
+    static Component contrast(Sample earlier,Sample next,Component ordinary) {
+        if(!spaced(earlier,next)) return ordinary;
         if(earlier.clue()==Clue.PAN_RUBY&&next.clue()==Clue.PAN_SAPPHIRE) return FieldSurvey.text("red_blue");
         if(earlier.clue()==Clue.PAN_SAPPHIRE&&next.clue()==Clue.PAN_RUBY) return FieldSurvey.text("blue_red");
         return ordinary;

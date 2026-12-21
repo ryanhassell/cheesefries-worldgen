@@ -294,7 +294,7 @@ public final class Nests {
                 // R336, from play: "birds should be able to nest in the hollows AND the nests". A hollow already lined
                 // with a woven nest and standing empty is the readiest site there is -- a bird moves straight in and
                 // lays -- so it counts beside a bare cavity and a drift of the tree's own litter.
-                return held==TreeHollowBlock.Held.EMPTY||held==TreeHollowBlock.Held.NEST||held.litter();
+                return isNest(here,kind)&&(held==TreeHollowBlock.Held.EMPTY||held==TreeHollowBlock.Held.NEST||held.litter());
             }
             return Hollows.mayBore(level)&&Hollows.boreable(level,at);
         }
@@ -314,7 +314,8 @@ public final class Nests {
      *  build stages, and a squirrel's store in it is not a nest at all. */
     public static boolean isNest(BlockState state,BirdNestBlock.Kind kind) {
         if(kind==BirdNestBlock.Kind.HOLLOW) {
-            return state.getBlock() instanceof TreeHollowBlock&&!state.getValue(TreeHollowBlock.HELD).store();
+            return state.getBlock() instanceof TreeHollowBlock
+                    &&!state.getValue(TreeHollowBlock.HELD).kept(state.getValue(TreeHollowBlock.SPECIES));
         }
         if(kind==BirdNestBlock.Kind.BURROW) return state.is(BirdContent.BIRD_BURROW);
         if(kind==BirdNestBlock.Kind.WALL) return state.is(BirdContent.WALL_NEST);
@@ -331,7 +332,7 @@ public final class Nests {
     /** Whether a block is any nest at all, of any kind: what a defending bird asks of the block it is defending. */
     public static boolean anyNest(BlockState state) {
         return state.is(BirdContent.BIRD_NEST)||state.is(BirdContent.BIRD_BURROW)||state.is(BirdContent.WALL_NEST)
-                ||state.getBlock() instanceof TreeHollowBlock&&!state.getValue(TreeHollowBlock.HELD).store();
+                ||isNest(state,BirdNestBlock.Kind.HOLLOW);
     }
     /** How many eggs are in a nest. */
     public static int eggs(BlockState state) {
@@ -363,7 +364,7 @@ public final class Nests {
         if(!level.hasChunkAt(at)) return null;
         if(kind==BirdNestBlock.Kind.HOLLOW) {
             var here=level.getBlockState(at);
-            if(here.getBlock() instanceof TreeHollowBlock) return here;
+            if(here.getBlock() instanceof TreeHollowBlock) return isNest(here,kind)?here:null;
             return Hollows.bored(level,at);
         }
         if(kind==BirdNestBlock.Kind.BURROW) {
@@ -388,6 +389,7 @@ public final class Nests {
     /** One stage further along the building: a nest's next stage, or a hollow cut deeper -- bore, cavity, bed of chips.
      *  The chips a woodpecker throws out of the hole land at the foot of the tree, so the work shows from the ground. */
     public static void build(net.minecraft.server.level.ServerLevel level,BlockPos at,BlockState state) {
+        if(!canWork(level,at,state)) return;
         if(state.getBlock() instanceof TreeHollowBlock) {
             var held=state.getValue(TreeHollowBlock.HELD);
             var next=held==TreeHollowBlock.Held.BORE?TreeHollowBlock.Held.EMPTY
@@ -407,10 +409,16 @@ public final class Nests {
         if(state.is(BirdContent.WALL_NEST)) {WallNestBlock.build(level,at,state);return;}
         BirdNestBlock.build(level,at,state);
     }
+    // A player may have filled the hollow between site selection, lining and laying.
+    private static boolean canWork(LevelReader level,BlockPos at,BlockState state) {
+        return level.hasChunkAt(at)&&level.getBlockState(at)==state
+                &&(!(state.getBlock() instanceof TreeHollowBlock)||isNest(state,BirdNestBlock.Kind.HOLLOW));
+    }
     /** One more egg laid in a nest. A hollow carries its clutch's species (BN-7: woodpecker, duck, robin, hummingbird):
      *  the first egg of a clutch names it, a later egg joins only a clutch of its own species, and adding to a clutch
      *  never resets its crack stage ({@code Held.withEggs}). */
     public static void lay(net.minecraft.server.level.ServerLevel level,BlockPos at,BlockState state,BirdEggs.Species species) {
+        if(!canWork(level,at,state)) return;
         layBlock(level,at,state,species);
         // The first egg makes the nest an active clutch in the ledger (2.9); every later one refreshes it.
         NestLedger.touch(level,at);

@@ -42,7 +42,8 @@ final class FieldSurvey {
         RUBY(Kind.FLOAT,Ore.RUBY),SAPPHIRE(Kind.FLOAT,Ore.SAPPHIRE),PLATINUM(Kind.FLOAT,Ore.PLATINUM),
         MARBLE(Kind.BANK,Ore.RUBY),BASALT(Kind.BANK,Ore.SAPPHIRE),ULTRAMAFIC(Kind.BANK,Ore.PLATINUM),
         JADE(Kind.FLOAT,Ore.JADE),COBBLE(Kind.COBBLE,Ore.JADE),CLUSTER(Kind.COBBLE,Ore.JADE),
-        ALYSSUM(Kind.FLOWER,Ore.JADE,Ore.PLATINUM),SERPENTINITE(Kind.BANK,Ore.JADE);
+        ALYSSUM(Kind.FLOWER,Ore.JADE,Ore.PLATINUM),SERPENTINITE(Kind.BANK,Ore.JADE),
+        BED_SILVER(Kind.PAN,Ore.SILVER);
 
         final Kind kind;
         final Ore ore,other;
@@ -89,6 +90,7 @@ final class FieldSurvey {
         Sample(Clue clue,int x,int z) {this(clue,x,z,Grain.NONE);}
         Sample(Clue clue,BlockPos pos) {this(clue,pos.getX(),pos.getZ());}
         Component label() {
+            if(clue==Clue.BED_SILVER) return text("kind.bed_silver");
             if(grain!=Grain.NONE) return text("grain."+grain.name().toLowerCase(Locale.ROOT));
             if(clue.kind==Kind.BANK||clue.kind==Kind.COBBLE) return text("bank."+clue.id());
             return text("kind."+clue.kind.name().toLowerCase(Locale.ROOT));

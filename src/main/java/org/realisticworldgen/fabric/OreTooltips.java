@@ -57,6 +57,8 @@ public final class OreTooltips {
             SurveyNotes.tooltip(stack,lines);
             return;
         }
+        if(item==GoldPanContent.GOLD_FLAKE||item==NewOreItems.SILVER_NUGGET)
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.compare_fleck").withStyle(ChatFormatting.GRAY));
         if(item==Items.BRICK) {
             StreakTesting.tooltip(stack,lines);
             return;

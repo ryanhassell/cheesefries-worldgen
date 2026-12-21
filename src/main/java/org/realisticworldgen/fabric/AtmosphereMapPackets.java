@@ -20,6 +20,7 @@ import org.realisticworldgen.planet.atmosphere.SystemView;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -232,6 +233,23 @@ public final class AtmosphereMapPackets {
         return answer(request, dimension, target, snapshot, 0L);
     }
 
+    // Globe requests use the same centred survey for every player. Keep only the last
+    // large overview, never the server or the frames themselves. A concurrent miss can
+    // rebuild independently. A detail request must not evict the common globe.
+    private static volatile Overview lastOverview;
+
+    private record Overview(WeakReference<WeatherFrame> a, WeakReference<WeatherFrame> b,
+                            long target, double fade, State result) {
+        boolean matches(AtmosphereWeatherAdapter.FramePair pair, long tick, double currentFade) {
+            return tick == target && fade == currentFade && a.refersTo(pair.a()) && b.refersTo(pair.b());
+        }
+
+        State reply(int token, String dimension) {
+            return new State(token, dimension, result.weatherTick, result.ageTicks, result.centerX, result.centerZ,
+                    result.span, result.grid, result.layers, result.cells, result.systems);
+        }
+    }
+
     /** Pause age is measured in game ticks, independent of season changes and sleep jumps. */
     static State answer(Request request, String dimension, long target, AtmosphereService.AtmosphereSnapshot snapshot,
                         long game) {
@@ -239,6 +257,15 @@ public final class AtmosphereMapPackets {
         if (pair == null) return null;
         WeatherFrame frame = pair.tick() >= pair.b().tick() ? pair.b() : pair.a();
         double fade = AtmosphereWeatherAdapter.staleFade(AtmospherePackets.staleTicks(snapshot, game));
+        if (request.centerX == 0 && request.centerZ == 0 && frame.globalCellsX() > MAX_GRID
+                && request.span == frame.globalCellsX() * frame.cellWidth()) {
+            Overview cached = lastOverview;
+            if (cached != null && cached.matches(pair, target, fade)) return cached.reply(request.token, dimension);
+            State result = build(request, dimension, target, frame, pair, fade);
+            if (result != null) lastOverview = new Overview(new WeakReference<>(pair.a()), new WeakReference<>(pair.b()),
+                    target, fade, result);
+            return result;
+        }
         return build(request, dimension, target, frame, pair, fade);
     }
 
@@ -292,7 +319,10 @@ public final class AtmosphereMapPackets {
         // where snapping has no spare margin. Keep the view centre for ranking.
         boolean whole = wrapped && span == maxSpan;
         int gridX = whole ? 0 : cx, gridZ = whole ? 0 : cz;
-        byte[] sky = layers(frame, gridX, gridZ, span, grid);
+        // Symbols and the underlying weather sheet must describe the same tick.
+        byte[] sky = between && sameGrid(a, b)
+                ? layers(new LayerTime(a, b, (tick - a.tick()) / (b.tick() - a.tick())), gridX, gridZ, span, grid)
+                : layers(frame, gridX, gridZ, span, grid);
         // A paused worker still serves new map requests. Fade the six strength bits
         // with the point weather, retaining the phase, cloud deck and held markers.
         if (fade < 1) {
@@ -456,6 +486,38 @@ public final class AtmosphereMapPackets {
 
     /** {@code grid * grid} map cells of three bytes: low (and middle) cloud, high cloud, strength and phase. */
     static byte[] layers(WeatherFrame f, int cx, int cz, int span, int grid) {
+        return layers(new LayerTime(f, f, 0), cx, cz, span, grid);
+    }
+
+    // Never address another source or a differently cropped window by the first grid's indices.
+    private static boolean sameGrid(WeatherFrame a, WeatherFrame b) {
+        return a.sourceId() == b.sourceId() && a.topology() == b.topology() && a.cellWidth() == b.cellWidth()
+                && a.globalCellsX() == b.globalCellsX() && a.globalCellsZ() == b.globalCellsZ()
+                && a.originX() == b.originX() && a.originZ() == b.originZ()
+                && a.cellsX() == b.cellsX() && a.cellsZ() == b.cellsZ();
+    }
+
+    // One per reply. Use the live time bracket on the map's native lattice, retaining
+    // the existing spatial filters rather than running the full point sampler per tap.
+    private record LayerTime(WeatherFrame a, WeatherFrame b, double alpha) {
+        double value(int i, WeatherFrame.Field field) {
+            double first = a.value(i, field);
+            return a == b ? first : first + alpha * (b.value(i, field) - first);
+        }
+
+        // Interpolate delivered liquid, not the phase of a potentially dry neighbour.
+        double rainFraction(int i, double rate) {
+            double first = a.value(i, WeatherFrame.Field.RAIN_FRAC);
+            if (a == b || rate == 0) return first;
+            double second = b.value(i, WeatherFrame.Field.RAIN_FRAC);
+            if (first == second) return first;
+            double share = alpha * b.value(i, WeatherFrame.Field.PRECIP) / rate;
+            return first + share * (second - first);
+        }
+    }
+
+    private static byte[] layers(LayerTime time, int cx, int cz, int span, int grid) {
+        WeatherFrame f = time.a();
         byte[] out = new byte[grid * grid * LAYERS];
         double side = f.globalCellsX() * f.cellWidth(), halfSide = side / 2;
         boolean wrapped = f.topology() == PlanetConfig.Topology.WRAPPED;
@@ -464,11 +526,17 @@ public final class AtmosphereMapPackets {
             // A Large or Very Large overview spans multiple weather cells per pixel.
             // Integrate their actual overlap, including fractional pans and wrapped edges.
             double pitch = step / f.cellWidth();
+            if (cx == 0 && cz == 0 && span == side && pitch == (int) pitch
+                    && f.originX() == 0 && f.originZ() == 0
+                    && f.cellsX() == grid * pitch && f.cellsZ() == grid * pitch && f.globalCellsZ() == f.cellsZ()) {
+                overview(time, (int) pitch, out);
+                return out;
+            }
             double left = (cx + halfSide - span * .5) / f.cellWidth();
             double top = (cz + halfSide - span * .5) / f.cellWidth();
             for (int z = 0; z < grid; z++) {
                 for (int x = 0; x < grid; x++) {
-                    area(f, left + x * pitch, top + z * pitch, pitch, wrapped, out, (z * grid + x) * LAYERS);
+                    area(time, left + x * pitch, top + z * pitch, pitch, wrapped, out, (z * grid + x) * LAYERS);
                 }
             }
             return out;
@@ -487,18 +555,48 @@ public final class AtmosphereMapPackets {
                 int cell = f.index(gx, gz);
                 int o = (z * grid + x) * LAYERS;
                 if (step < f.cellWidth()) {
-                    interpolate(f, wx, wz, halfSide, wrapped, out, o);
+                    interpolate(time, wx, wz, halfSide, wrapped, out, o);
                     continue;
                 }
-                out[o] = quantize(Math.max(f.value(cell, WeatherFrame.Field.CLOUD_LOW), f.value(cell, WeatherFrame.Field.CLOUD_MID)));
-                out[o + 1] = quantize(f.value(cell, WeatherFrame.Field.CLOUD_HIGH));
-                out[o + 2] = precipByte(f.value(cell, WeatherFrame.Field.PRECIP), f.value(cell, WeatherFrame.Field.RAIN_FRAC));
+                out[o] = quantize(Math.max(time.value(cell, WeatherFrame.Field.CLOUD_LOW), time.value(cell, WeatherFrame.Field.CLOUD_MID)));
+                out[o + 1] = quantize(time.value(cell, WeatherFrame.Field.CLOUD_HIGH));
+                double wet = time.value(cell, WeatherFrame.Field.PRECIP);
+                out[o + 2] = precipByte(wet, time.rainFraction(cell, wet));
             }
         }
         return out;
     }
 
-    private static void area(WeatherFrame f, double x, double z, double pitch, boolean wrapped, byte[] out, int o) {
+    // Full Large and Very Large surveys cover exact 2x2 or 4x4 groups. Every tap
+    // is in range with weight one. Keep the same row order and native rain cutoff.
+    private static void overview(LayerTime time, int pitch, byte[] out) {
+        int n = time.a().cellsX(), o = 0;
+        double total = (double) pitch * pitch;
+        for (int z = 0; z < n; z += pitch) {
+            for (int x = 0; x < n; x += pitch) {
+                double deck = 0, high = 0, rate = 0, liquid = 0;
+                for (int j = 0; j < pitch; j++) {
+                    int row = (z + j) * n + x;
+                    for (int i = row; i < row + pitch; i++) {
+                        deck += Math.max(time.value(i, WeatherFrame.Field.CLOUD_LOW), time.value(i, WeatherFrame.Field.CLOUD_MID));
+                        high += time.value(i, WeatherFrame.Field.CLOUD_HIGH);
+                        double wet = time.value(i, WeatherFrame.Field.PRECIP);
+                        if (wet >= MIN_RATE) {
+                            rate += wet;
+                            liquid += wet * time.rainFraction(i, wet);
+                        }
+                    }
+                }
+                out[o] = quantize(deck / total);
+                out[o + 1] = quantize(high / total);
+                if (rate > 0) out[o + 2] = encodeRate(rate / total, liquid / rate);
+                o += LAYERS;
+            }
+        }
+    }
+
+    private static void area(LayerTime time, double x, double z, double pitch, boolean wrapped, byte[] out, int o) {
+        WeatherFrame f = time.a();
         double right = x + pitch, bottom = z + pitch;
         double total = 0, deck = 0, high = 0, rate = 0, liquid = 0;
         for (int j = (int) Math.floor(z); j < bottom; j++) {
@@ -511,14 +609,14 @@ public final class AtmosphereMapPackets {
                 int i = f.index(gx, gz);
                 double weight = height * (Math.min(k + 1, right) - Math.max(k, x));
                 total += weight;
-                deck += weight * Math.max(f.value(i, WeatherFrame.Field.CLOUD_LOW), f.value(i, WeatherFrame.Field.CLOUD_MID));
-                high += weight * f.value(i, WeatherFrame.Field.CLOUD_HIGH);
+                deck += weight * Math.max(time.value(i, WeatherFrame.Field.CLOUD_LOW), time.value(i, WeatherFrame.Field.CLOUD_MID));
+                high += weight * time.value(i, WeatherFrame.Field.CLOUD_HIGH);
                 // The visibility threshold belongs to a native cell. Applying it again to
                 // the footprint mean would erase a narrow, otherwise visible shower.
-                double wet = f.value(i, WeatherFrame.Field.PRECIP);
+                double wet = time.value(i, WeatherFrame.Field.PRECIP);
                 if (wet >= MIN_RATE) {
                     rate += wet * weight;
-                    liquid += wet * weight * f.value(i, WeatherFrame.Field.RAIN_FRAC);
+                    liquid += wet * weight * time.rainFraction(i, wet);
                 }
             }
         }
@@ -530,7 +628,8 @@ public final class AtmosphereMapPackets {
 
     /** Close zoom only. Interpolate column-centred rates before quantization and weight phase by
      * actual water, so a dry neighbour cannot turn rain into snow. No extra weather queries. */
-    private static void interpolate(WeatherFrame f, double x, double z, double half, boolean wrapped, byte[] out, int o) {
+    private static void interpolate(LayerTime time, double x, double z, double half, boolean wrapped, byte[] out, int o) {
+        WeatherFrame f = time.a();
         double u = (x + half) / f.cellWidth() - .5, v = (z + half) / f.cellWidth() - .5;
         int ix = (int) Math.floor(u), iz = (int) Math.floor(v);
         double fx = u - ix, fz = v - iz;
@@ -543,12 +642,12 @@ public final class AtmosphereMapPackets {
                 if (gx < 0 || gx >= f.cellsX()) continue;
                 int i = f.index(gx, gz);
                 double weight = (dx == 0 ? 1 - fx : fx) * (dz == 0 ? 1 - fz : fz);
-                low += weight * f.value(i, WeatherFrame.Field.CLOUD_LOW);
-                mid += weight * f.value(i, WeatherFrame.Field.CLOUD_MID);
-                high += weight * f.value(i, WeatherFrame.Field.CLOUD_HIGH);
-                double wet = weight * f.value(i, WeatherFrame.Field.PRECIP);
-                rate += wet;
-                liquid += wet * f.value(i, WeatherFrame.Field.RAIN_FRAC);
+                low += weight * time.value(i, WeatherFrame.Field.CLOUD_LOW);
+                mid += weight * time.value(i, WeatherFrame.Field.CLOUD_MID);
+                high += weight * time.value(i, WeatherFrame.Field.CLOUD_HIGH);
+                double wet = time.value(i, WeatherFrame.Field.PRECIP);
+                rate += weight * wet;
+                liquid += weight * wet * time.rainFraction(i, wet);
             }
         }
         out[o] = quantize(Math.max(low, mid));

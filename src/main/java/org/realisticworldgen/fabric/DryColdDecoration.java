@@ -335,16 +335,31 @@ final class DryColdDecoration {
     // ------------------------------------------------------------------------------- R484, R485 stromatolites, coquina
     static void shallows(PlanetModel model,World world,int minX,int minZ,int minY) {
         int sea=model.config.seaLevel();
-        if(!gate(model,minX,minZ,(s,x,z)->s.temperature()>Beachrock.WARM_LOW&&s.height()<sea+6?1:0,0)) return;
+        boolean coast=gate(model,minX,minZ,(s,x,z)->s.temperature()>Beachrock.WARM_LOW&&s.height()<sea+6?1:0,0);
+        if(!coast) {
+            var soda=SodaLakes.of(model);
+            if(soda.count()==0||!nearHotLake(model.grid,minX,minZ,cell->soda.hot(model.lakes.lake(cell)))) return;
+        }
         var kinds=world.kinds();long seed=model.seed;
         for(int dz=0;dz<16;dz++) for(int dx=0;dx<16;dx++) {
             int x=minX+dx,z=minZ+dz;
             var s=model.column(x,z);
             if(s.temperature()<=Beachrock.WARM_LOW) continue;
-            if(Double.isFinite(s.water())&&s.water()>s.height()) stromatolite(model,world,s,x,z);
-            coquina(model,world,kinds,s,x,z,sea,seed);
+            if(Double.isFinite(s.water())&&s.water()>s.height()&&(coast||s.water()>sea+1)) stromatolite(model,world,s,x,z);
+            if(coast) coquina(model,world,kinds,s,x,z,sea,seed);
         }
     }
+    // Hot soda lakes have their own level. LakeGraph.lakeAt can select a basin one
+    // coarse cell beyond the column. Include that ring even for a narrow lake edge
+    // between all five coast samples. The exact water and bed tests still run below.
+    static boolean nearHotLake(PlanetGrid grid,int minX,int minZ,java.util.function.IntPredicate hot) {
+        int centre=grid.cellAt(minX+8,minZ+8);
+        int reach=grid.cellAt(minX,minZ)==grid.cellAt(minX+15,minZ+15)?1:1+(int)Math.ceil(8/grid.config.cellWidth());
+        for(int dz=-reach;dz<=reach;dz++) for(int dx=-reach;dx<=reach;dx++)
+            if(hot.test(grid.neighbor(centre,dx,dz))) return true;
+        return false;
+    }
+
     static void stromatolite(PlanetModel model,World world,PlanetModel.Sample s,int x,int z) {
         if(s.height()<model.config.seaLevel()-8) return;
         double cause=Math.max(Stromatolites.coast(model,s,x,z),Stromatolites.lake(model,s,x,z));

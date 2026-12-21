@@ -1,0 +1,92 @@
+package org.realisticworldgen.fabric;
+
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BrushableBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.BlockHitResult;
+import static org.realisticworldgen.fabric.FieldSurvey.Clue.*;
+import static org.realisticworldgen.fabric.FieldSurvey.Sample;
+
+/** Compare a visible brush find with a known metal. Never unpack a table, inspect a seed or change the find. */
+final class GildedFind {
+    private GildedFind() {}
+    static final String KEY="message."+RealisticWorldgen.ID+".gilded_find.";
+    static Component text(String key) {return Component.translatable(KEY+key);}
+
+    static boolean reference(ItemStack stack) {
+        return stack.is(Items.GOLD_NUGGET)||stack.is(GoldPanContent.GOLD_FLAKE)||stack.is(NewOreItems.SILVER_NUGGET);
+    }
+
+    static boolean eligible(InteractionHand hand,ItemStack stack,ItemStack off) {
+        return hand==InteractionHand.MAIN_HAND&&reference(stack)&&(off.isEmpty()||off.is(GoldPanContent.HAND_LENS));
+    }
+
+    static boolean use(ItemStack stack,BlockState state,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit) {
+        if(player==null||!eligible(hand,stack,player.getOffhandItem())) return false;
+        if(player instanceof ServerPlayer server&&!server.isSpectator()&&!server.getCooldowns().isOnCooldown(stack)) {
+            var seen=server.pick(server.blockInteractionRange(),1f,false);
+            if(!HandLensItem.sees(pos,seen)||((BlockHitResult)seen).getDirection()!=hit.getDirection()) return true;
+            var level=server.level();
+            server.sendOverlayMessage(compare(stack,state,pos,hit.getDirection(),journal(level,server.getOffhandItem()),
+                    ()->level.getBlockEntity(pos)));
+            server.getCooldowns().addCooldown(stack,6);
+        }
+        return true;
+    }
+
+    static ItemStack journal(ServerLevel level,ItemStack off) {
+        return level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator
+                ?off:ItemStack.EMPTY;
+    }
+
+    static Component compare(ItemStack stack,BlockState state,BlockPos pos,Direction face,ItemStack lens,
+                             Supplier<BlockEntity> visible) {
+        if(state.getValue(BlockStateProperties.DUSTED)==0) return text("brush");
+        if(!(visible.get() instanceof BrushableBlockEntity bed)||bed.isRemoved()||!pos.equals(bed.getBlockPos())
+                ||bed.getBlockState()!=state||bed.getHitDirection()!=face) return text("face");
+        var find=bed.getItem();
+        if(find.isEmpty()) return text("brush");
+        boolean pale=stack.is(NewOreItems.SILVER_NUGGET);
+        if(find.is(NewOreItems.SILVER_NUGGET)) return silver(lens,pos,text(pale?"silver":"paler"));
+        if(!GoldPanning.gold(find.getItem())) return text("other");
+        var line=text(pale?"yellow":"gold");
+        if(!lens.is(GoldPanContent.HAND_LENS)) return line;
+        var notes=FieldSurvey.read(lens);
+        if(notes==null||notes.second()!=null&&!notes.river()) return line;
+        return RiverSamples.compareBed(notes.river()?notes.second():notes.first(),new Sample(PAN_GOLD,pos),line);
+    }
+
+    // Called only after the pan has successfully consumed the bed. The payout might already have been revealed.
+    static Component recovered(GildedBlock bed,ItemStack find,BlockPos pos,ItemStack lens) {
+        return bed instanceof GildedBlock.River&&find.is(NewOreItems.SILVER_NUGGET)
+                ?silver(lens,pos,text("recovered")):null;
+    }
+
+    static Component silver(ItemStack lens,BlockPos pos,Component line) {
+        if(!lens.is(GoldPanContent.HAND_LENS)) return line;
+        var sample=new Sample(BED_SILVER,pos);
+        var notes=FieldSurvey.read(lens);
+        // A first impression of gold flecks at this column is superseded by the exposed silver.
+        // It cannot be used a second time to complete the survey.
+        if(notes!=null&&notes.second()==null&&notes.first().clue()==FLECKS
+                &&notes.first().within(pos.getX(),pos.getZ(),0)) {
+            FieldSurvey.save(lens,new FieldSurvey.Notes(sample,null));
+            return text("refined");
+        }
+        if(notes!=null&&(notes.second()==null||notes.river()))
+            line=RiverSamples.compareBed(notes.river()?notes.second():notes.first(),sample,line);
+        return FieldSurvey.logPan(lens,sample,line);
+    }
+}

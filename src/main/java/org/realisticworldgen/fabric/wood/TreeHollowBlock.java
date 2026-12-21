@@ -170,6 +170,10 @@ public final class TreeHollowBlock extends Block {
         boolean single(BirdEggs.Species species) {
             return species==SINGLE_ITEM&&item!=null&&(store()||litter());
         }
+        /** Nest builders and hoarders can clear natural litter, but must leave a player's item in place. */
+        public boolean kept(BirdEggs.Species species) {
+            return store()||find()||single(species);
+        }
         /** How many eggs are in it. */
         public int eggs() {return eggs;}
         /** Whether the bed under the clutch is a woven nest rather than a woodpecker's bed of chips. */

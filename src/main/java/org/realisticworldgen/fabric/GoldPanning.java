@@ -29,6 +29,7 @@ import org.realisticworldgen.planet.PanStock;
 import org.realisticworldgen.planet.PanYield;
 import org.realisticworldgen.planet.PlacerGold;
 import org.realisticworldgen.planet.PlacerHost;
+import org.realisticworldgen.planet.PlanetModel;
 
 import java.util.List;
 
@@ -42,7 +43,7 @@ import java.util.List;
  *
  *  <p><b>A plain host</b> (sand, gravel, black sand) is never consumed: the yield is {@link PanYield} over the SAME
  *  {@link PlacerGold.Reading} the generator laid its gilded blocks by, scaled by the column's remaining stock ({@link PanStock}), and
- *  the pan then draws that stock down. Off a gold river's own water the reading is null and nothing is ever found.
+ *  the pan draws that stock down once. A missed draw can retain cassiterite, including in a tin stream with no gold.
  *
  *  <p>The pure seams ({@link #gildedSource}, {@link #plain}, {@link #consumesBed}) hold the rules; {@link #complete} wires them to a
  *  level. Nothing here changes world generation. */
@@ -82,9 +83,7 @@ public final class GoldPanning {
      *  returns {@link PanYield}'s verdict at the stock the pan SAW. A null reading (off a gold river's own water) finds nothing and
      *  leaves the stock file alone, so a pan on a dead reach never grows it. Touches only {@code stock}: never a block. */
     public static PanYield.Pan plain(PanStock stock,PlacerGold.Reading reading,PlacerHost host,int x,int z,long now,double u,double pocketRoll) {
-        if(reading==null) return PanYield.pan(null,host,1,u,pocketRoll);
-        double seen=stock.pan(x,z,now);
-        return PanYield.pan(reading,host,seen,u,pocketRoll);
+        return StreamTin.draw(stock,new StreamTin.Sample(reading,null),host,x,z,now,u,pocketRoll).gold();
     }
 
     /** The placer class of a plain bed block: black sand, loose sand (vanilla's two and the {@code #sands} tag) or coarse (gravel). */
@@ -96,12 +95,16 @@ public final class GoldPanning {
 
     /** Plain beds use the same four layers and boulder veto as generation. The sample height
      *  is the natural bed, independent of any pond a player builds above or below that column. */
-    static PlacerGold.Reading reading(PlacerGold.Inputs inputs,int x,int y,int z) {
+    static PlanetModel.Sample bed(PlacerGold.Inputs inputs,int x,int y,int z) {
         var sample=inputs.column(x,z);
         double depth=Math.floor(sample.height())-y;
-        if(!(depth>=0&&depth<=3)||!PlacerGold.wet(inputs.seaLevel(),sample)
-                ||inputs.gold(inputs.cell(x,z))<PlacerGold.P_MIN||inputs.boulder(x,z,sample)) return null;
-        return PlacerGold.evaluate(inputs,x,z,sample);
+        if(!(depth>=0&&depth<=3)||!PlacerGold.wet(inputs.seaLevel(),sample)||inputs.boulder(x,z,sample)) return null;
+        return sample;
+    }
+
+    static PlacerGold.Reading reading(PlacerGold.Inputs inputs,int x,int y,int z) {
+        var sample=bed(inputs,x,y,z);
+        return sample==null?null:PlacerGold.evaluate(inputs,x,z,sample);
     }
 
     // ------------------------------------------------------------------------------------------ the server side
@@ -120,9 +123,12 @@ public final class GoldPanning {
             return new Result(Kind.NONE,ItemStack.EMPTY,null);
         var model=generator.model();
         var inputs=model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
-        var reading=reading(inputs,pos.getX(),pos.getY(),pos.getZ());
         var host=hostOf(state);
-        if(reading==null) {
+        var sample=StreamTin.sample(inputs,pos.getX(),pos.getY(),pos.getZ(),host,
+                cell->Deposits.of(model).placer(Deposits.Ore.TIN,cell),
+                cell->Deposits.of(model).placerReach(Deposits.Ore.TIN,cell));
+        var reading=sample.gold();
+        if(reading==null&&sample.tin()==null) {
             var empty=PanYield.pan(null,host,1,0,0);
             deliver(level,player,at,ItemStack.EMPTY);
             player.sendOverlayMessage(colourLine(empty));
@@ -132,8 +138,15 @@ public final class GoldPanning {
         var data=GoldPanStockService.data(level);
         data.touch(now);
         var random=level.getRandom();
-        var pan=plain(data.stock(),reading,host,pos.getX(),pos.getZ(),now,random.nextDouble(),random.nextDouble());
+        var draw=StreamTin.draw(data.stock(),sample,host,pos.getX(),pos.getZ(),now,random.nextDouble(),random.nextDouble());
         data.setDirty();
+        var pan=draw.gold();
+        if(draw.showsTin()) {
+            var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
+            deliver(level,player,at,tin);
+            player.sendOverlayMessage(draw.line());
+            return new Result(Kind.PLAIN,tin,pan);
+        }
         var find=ItemStack.EMPTY;
         boolean silver=false;
         if(pan.find()) {

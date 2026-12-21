@@ -1,0 +1,31 @@
+{
+  "parent": "realistic_worldgen:prospecting/root",
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:tin_nugget"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.stream_tin.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.stream_tin.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:tin_nugget",
+              "realistic_worldgen:raw_tin"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

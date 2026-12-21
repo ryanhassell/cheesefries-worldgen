@@ -32,7 +32,9 @@
               "realistic_worldgen:copper_flower",
               "realistic_worldgen:zinc_violet",
               "realistic_worldgen:serpentine_alyssum",
-              "realistic_worldgen:milkvetch"
+              "realistic_worldgen:milkvetch",
+              "realistic_worldgen:tin_nugget",
+              "realistic_worldgen:raw_tin"
             ]
           }
         ]

@@ -445,6 +445,26 @@ public final class PlanetBiomeSource extends BiomeSource {
     /** Continentalness the climate table is handed over open sea: just inside vanilla's ocean slice, whose shallow
      *  edge is -0.19, so the table picks the ocean for the water's temperature and nothing from the coast slice. */
     static final double OPEN_SEA=-.2;
+    /** Stronghold rings read quart Y=0. A remote hit on a tongue's coarse box would trace
+     *  the whole valley even when the sample is far below every possible glacier part. */
+    static boolean glacierClaim(PlanetModel p,int x,int y,int z) {
+        var ice=Glaciers.of(p);
+        if(y==2) {
+            // Avoid fetching a centre column outside the exact layout boxes. The cheap bin
+            // check also avoids allocating a list or set in ice-free parts of the map.
+            if(!ice.touches(x&~15,z&~15)||ice.near(x,z,x,z).isEmpty()) return false;
+            if(belowGlacier(y,p.config.seaLevel(),p.column(x,z).height())) return false;
+        }
+        return ice.claims(x,y,z);
+    }
+
+    // Glaciers.claims extends eight below the lower of floor and surface. Only
+    // streams cut below centre ground (<=2.4). Bergs use sea instead, with
+    // radius <=10, freeboard <=4 and draft <=4*2.4+1.5. Round both margins up.
+    static boolean belowGlacier(int y,int sea,double ground) {
+        return y<sea-20&&y<ground-11;
+    }
+
     private volatile Holder<Biome> river,frozenRiver;
     private volatile boolean riversResolved;
     /** 26.3 (R267): a biome source hands out resolvers bound to a climate sampler. The planet's biomes are the model's and
@@ -839,7 +859,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // frost line; what makes a glacier is snow feed, a valley and flow), so the answer has to be stated rather than
         // left to whichever is asked first, and the answer is that the ice wins the ground it is lying on.
         if(paramo.isPresent()&&paramoQuart(p,x,y,z)
-                &&(glaciers.isEmpty()||!Glaciers.of(p).claims(x*4+2,y*4+2,z*4+2))) return paramo.get();
+                &&(glaciers.isEmpty()||!glacierClaim(p,x*4+2,y*4+2,z*4+2))) return paramo.get();
         // R388. The lomas: the green band on a hyperarid coast at exactly the height the coastal fog reaches, read at the
         // quart's CENTRE block as the stone forest and the páramo are, from eight blocks under that column's own
         // ground up to the air over the fog's ceiling -- so a cave beneath keeps the biome the depth parameter gave it,
@@ -899,7 +919,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // the claim reaches over the water in front of it, which is the one place it meets a sea claim: the kelp
         // forests are the only one that can be that cold, and a forest under a calving front loses its quart to the ice
         // -- which is the right way round, because the ice is what a player sees there.
-        if(glaciers.isPresent()&&Glaciers.of(p).claims(x*4+2,y*4+2,z*4+2)) return glaciers.get();
+        if(glaciers.isPresent()&&glacierClaim(p,x*4+2,y*4+2,z*4+2)) return glaciers.get();
         // R269. The gas ground of a limnic lake, read at the quart's centre block as the stone forest is: the hollow
         // floor the heavy carbon dioxide lies in, from a little under that ground to the top of the layer. After the
         // caves, so a passage under a gas pool keeps its cave biome; before the shore, the zoning and the climate
@@ -1226,6 +1246,49 @@ public final class PlanetBiomeSource extends BiomeSource {
             return glowCaves.get();
         return null;
     }
+
+    /** A stronghold search (Y=0) need not build all crystal chambers in a district with
+     *  no possible centre nearby. Leave other depths and uncommon layouts unchanged. */
+    static final class CrystalSearch {
+        // Per planet. A signed cell+1 stores key and answer in one atomic read. Races only evict.
+        private final int[] recent=new int[512];
+        private static final double[] WEIGHT=new double[19];
+        static {
+            for(int i=0;i<WEIGHT.length;i++)WEIGHT[i]=Math.exp(-i/4.5);
+        }
+
+        static boolean possible(PlanetModel p,int x,int z) {
+            double width=p.config.cellWidth();
+            if(width<64||p.config.topology()==PlanetConfig.Topology.CUBE)return true;
+            var memo=p.derived(CrystalSearch.class);
+            if(memo==null)memo=p.derive(CrystalSearch.class,new CrystalSearch());
+            int cell=p.grid.cellAt(x,z),key=cell+1,slot=(int)Noise.mix(cell)&(memo.recent.length-1);
+            int held=memo.recent[slot];
+            if(Math.abs(held)==key)return held>0;
+            // CrystalCaves.Chamber: at most 42 along the spine, 24 for the lobed width,
+            // 13 for an alcove, 12 lean, 16 end shift and 8 padding. Including rounding,
+            // the box stays within 120 blocks of its jittered source cell.
+            boolean hit=nearby(p,cell,width>=128?1:2);
+            memo.recent[slot]=hit?key:-key;
+            return hit;
+        }
+
+        private static boolean nearby(PlanetModel p,int cell,int reach) {
+            var grid=p.grid;
+            for(int dz=-reach;dz<=reach;dz++)for(int dx=-reach;dx<=reach;dx++) {
+                int at=grid.neighbor(cell,dx,dz);
+                if(p.height(at)<=p.config.seaLevel()+1)continue;
+                // CrystalCaves needs 25% of its 7x7 kernel (13.648... total).
+                // Round down to allow borderline sites. Keep repeated edge offsets.
+                double mass=0;
+                for(int j=-3;j<=3;j++)for(int i=-3;i<=3;i++)
+                    if(p.sediment(grid.neighbor(at,i,j))==Sediment.EVAPORITE.ordinal())mass+=WEIGHT[i*i+j*j];
+                if(mass>=3.4&&p.fumaroles.district(grid.face(at),grid.u(at),grid.v(at))>=0)return true;
+            }
+            return false;
+        }
+    }
+
     Holder<Biome> selectCaveBiome(Holder<Biome> base,PlanetModel p,int x,int y,int z,PlanetModel.Sample s) {
         // The cave tier. Only the carved cave rivers claim here now; a quart they do not claim keeps the biome the
         // climate table chose for it.
@@ -1234,7 +1297,8 @@ public final class PlanetBiomeSource extends BiomeSource {
         // R209. Inside a crystal chamber, read at the quart's centre block as the cave river claim is. Bounded twice under the
         // surface: the claim holds only ROOF_MIN under the lowest ground over the chamber, and here only as far under this
         // column's own ground, so it can never name a quart the surface bands above could.
-        if(crystalCaves.isPresent()&&y+2<=s.height()-CrystalCaves.ROOF_MIN&&CrystalCaves.of(p).claims(x+2,y+2,z+2)) return crystalCaves.get();
+        if(crystalCaves.isPresent()&&y+2<=s.height()-CrystalCaves.ROOF_MIN
+                &&(y!=0||CrystalSearch.possible(p,x+2,z+2))&&CrystalCaves.of(p).claims(x+2,y+2,z+2)) return crystalCaves.get();
         // R211. In a lava tube, read at the quart's centre block. Bounded under the surface twice, as the crystal chamber is: here
         // against this quart's corner column, and in the claim against the centre column's own ground, both CLAIM_DEPTH down,
         // so the quart holding the ground over a tube, or the open shaft of a skylight, is never named a cave. Sited off every

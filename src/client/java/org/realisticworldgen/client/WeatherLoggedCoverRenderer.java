@@ -65,9 +65,9 @@ public final class WeatherLoggedCoverRenderer {
             if(cached==null||cached.source()!=chunk) {
                 cached=new CachedChunk(chunk,snapshot.revision(),new ProgressiveMeshCache<>(geometry(snapshot)));CACHE.put(key,cached);
             } else if(cached.revision()!=snapshot.revision()) {
-                var geometry=geometry(snapshot);
-                if(!cached.meshes().matches(geometry))cached=new CachedChunk(chunk,snapshot.revision(),new ProgressiveMeshCache<>(geometry));
-                else cached=new CachedChunk(chunk,snapshot.revision(),cached.meshes());
+                // A changing snow layer must not hide every other covered block
+                // while the per-frame budget rebuilds the chunk.
+                cached=new CachedChunk(chunk,snapshot.revision(),cached.meshes().reconcile(geometry(snapshot)));
                 CACHE.put(key,cached);
             }
             if(buildBudget>0&&!cached.meshes().complete()) {

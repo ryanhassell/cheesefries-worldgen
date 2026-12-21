@@ -57,6 +57,7 @@ public final class PlanetMapScreen extends Screen {
     private int expectedPage;
     private final Map<Integer,String> pendingKeys=new HashMap<>();
     private String shownKey,requestedKey,candidateKey;
+    private MapSurveyWindow requestedWindow;
     private MapRaster.Layer layer=MapRaster.Layer.RELIEF;
     private boolean dirty=true,closed,rendered,dragging;
     private int requestMode=AtlasPackets.VIEW;
@@ -254,6 +255,8 @@ public final class PlanetMapScreen extends Screen {
         }
         if(ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)) {
             var window=MapSurveyWindow.forCamera(camera);
+            if(requestedKey!=null && requestMode==AtlasPackets.VIEW)
+                window=window.retain(camera,requestedWindow);
             int level=window.level(),cx=window.x(),cz=window.z(),side=camera.side();
             boolean wrapped=camera.surface().latitudeLongitude()&&camera.surface().wrapsX()&&camera.surface().wrapsZ();
             int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level,wrapped);
@@ -274,7 +277,7 @@ public final class PlanetMapScreen extends Screen {
                 if(changed) {pendingKeys.clear();pendingKeys.put(++token,key);}
                 else pendingKeys.putIfAbsent(token,key);
                 ClientPlayNetworking.send(new AtlasPackets.Request(token,cx,cz,level,true,requestMode));
-                requestMode=AtlasPackets.VIEW;requestedKey=key;lastRequest=now;
+                requestMode=AtlasPackets.VIEW;requestedKey=key;requestedWindow=window;lastRequest=now;
             }
         }
         if(globeButton!=null) globeButton.active=camera.targetMode()!=MapCamera.Mode.GLOBE;

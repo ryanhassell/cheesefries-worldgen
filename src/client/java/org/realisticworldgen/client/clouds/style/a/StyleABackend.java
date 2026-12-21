@@ -174,7 +174,7 @@ public final class StyleABackend implements CloudBackend {
         StyleAObjects.View frameView = new StyleAObjects.View(frame.cameraX(), frame.cameraY(), frame.cameraZ(),
                 Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial, frame.gameTime(), low, mid,
                 high, fieldRange, deckRange, environment.intro(), frame.viewRotationProjection());
-        draws = objects.frame(frameView, store, gpu);
+        draws = objects.frame(frameView, store, gpu, null, partial);
         lastView = frameView;
         if (frames == 0) {
             // Prewarm the optional pair when entering the style, never at storm arrival.

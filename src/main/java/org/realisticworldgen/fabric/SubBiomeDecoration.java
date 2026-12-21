@@ -576,6 +576,7 @@ final class SubBiomeDecoration {
         }
         var above=new BlockPos(x,Math.max(top,ground)+1,z);
         var cover=level.getBlockState(above);
+        if(SurfacePlants.springDryCover(level,above,cover)) return;
         if(!cover.getFluidState().isEmpty()||!cover.isAir()&&!springMaterial(cover)&&!SurfacePlants.flower(cover)) return;
         clearPlants(level,above,cover);
         if(level.getBlockState(above).is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
@@ -1229,6 +1230,14 @@ final class SubBiomeDecoration {
      *  callback to that exact vanilla class so it only reads this column. */
     static final class SurfacePlants {
         static boolean flower(BlockState state) {return state.getBlock().getClass()==FlowerBlock.class;}
+
+        // The spring may have replaced sand under dry vegetation with open water or
+        // mineral crust. Keep supported plants and the existing veto on a geyser here.
+        static boolean springDryCover(WorldGenLevel level,BlockPos above,BlockState cover) {
+            if(!cover.is(Blocks.DEAD_BUSH)&&!cover.is(Blocks.SHORT_DRY_GRASS)&&!cover.is(Blocks.TALL_DRY_GRASS)) return false;
+            if(!cover.canSurvive(level,above)) clear(level,above,cover);
+            return true;
+        }
 
         // Vanilla vegetation precedes the sabkha skin. Preserve a bush only on a
         // surviving substrate, and leave valid dry grass on an undisturbed flat.

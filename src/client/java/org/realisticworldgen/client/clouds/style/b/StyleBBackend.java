@@ -181,7 +181,7 @@ public final class StyleBBackend implements CloudBackend {
                 Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial, frame.gameTime(), low, mid,
                 high, fieldRange, deckRange, environment.intro(), frame.viewRotationProjection());
         List<StyleAObjects.Draw<GpuBuffer>> shells = new ArrayList<>();
-        draws = objects.frame(frameView, store, gpu, shells);
+        draws = objects.frame(frameView, store, gpu, shells, partial);
         lastView = frameView;
         if (CloudFadeStats.enabled()) {
             CloudFadeStats.maybeLog("B (puffy_voxel)", System.nanoTime(), objects.fadeTally(), objects::fadeSnapshot);

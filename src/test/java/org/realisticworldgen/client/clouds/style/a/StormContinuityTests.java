@@ -61,6 +61,29 @@ class StormContinuityTests {
         return draws.getFirst().model().m30();
     }
 
+    @Test void aWeatherCorrectionCannotRewindAStormDissolve() {
+        objects.live(true);
+        accept(storm(80, -1, 0));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 0));
+        objects.frame(viewAt(0, 0), store, gpu);
+        objects.frame(viewAt(79, 79), store, gpu);
+        accept(storm(0, -1, 80));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 80));
+        for (int i = 0; i <= 180; i++) {
+            double partial = (i % 3) / 3.0;
+            long game = 80 + i / 3;
+            double weather = 80 + (game - 80 + partial) * 1.4;
+            var draws = objects.frame(viewAt(weather, game), store, gpu, null, partial);
+            double incoming = 0;
+            for (var draw : draws) {
+                if (!draw.complement()) incoming += StyleAObjects.presence(draw);
+                assertEquals(80 - weather, draw.model().m30(), 1e-5);
+            }
+            assertEquals(CloudSmoothing.snap(CloudSmoothing.progress(80, game + partial,
+                    CloudSmoothing.FADE_IN_TICKS)), incoming, 1e-7);
+        }
+    }
+
     @Test void sleepHoldsResidentStormUntilTheNextCapture() {
         objects.live(true);
         accept(storm(0, .17, 100));

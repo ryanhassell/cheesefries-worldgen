@@ -826,11 +826,16 @@ public final class StyleAObjects<B> {
      * back to front. Style A's parts have no rims, so for them this is the same frame.
      */
     public List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu, List<Draw<B>> rims) {
-        trackMotion(view);
-        // Fades run on game time plus the partial tick. The source tick is the game time plus the partial tick; its fraction is
-        // the partial, so the clock is exact in the game and still moves in a test that holds the source tick fixed.
         double fraction = Double.isFinite(view.tick()) ? view.tick() - Math.floor(view.tick()) : 0;
-        clock = view.gameTick() + fraction;
+        return frame(view, store, gpu, rims, fraction);
+    }
+
+    /** Live backends supply the render partial. Weather can slew through a whole tick partway through a game
+     * tick, so its fraction would rewind the dissolve. Keep the weather clock for motion and jump detection. */
+    public List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu, List<Draw<B>> rims,
+                               double gamePartial) {
+        trackMotion(view);
+        clock = view.gameTick() + clamp01(gamePartial);
         List<Draw<B>> out = new ArrayList<>();
         withoutShells = rims == null;
         List<Draw<B>> rimOut = rims == null ? null : new ArrayList<>();

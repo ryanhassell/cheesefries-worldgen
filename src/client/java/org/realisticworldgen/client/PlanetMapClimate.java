@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.atlas.AtlasSample;
@@ -10,6 +11,7 @@ import org.realisticworldgen.fabric.season.SeasonClockPackets;
 import org.realisticworldgen.planet.PlanetConfig.Topology;
 import org.realisticworldgen.planet.WeatherEventState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
@@ -43,8 +45,14 @@ final class PlanetMapClimate {
         WeatherSample sample(AtmosphereNow now, double x, double y, double z, double ground);
     }
     private final Sampler sampler;
+    private final Supplier<AtmosphereTimeline.Pair> livePair;
 
-    PlanetMapClimate(Sampler sampler) { this.sampler = sampler; }
+    PlanetMapClimate(Sampler sampler) { this(sampler, null); }
+
+    PlanetMapClimate(Sampler sampler, Supplier<AtmosphereTimeline.Pair> livePair) {
+        this.sampler = sampler;
+        this.livePair = livePair;
+    }
 
     // A detached snapshot has no player surface correction.
     PlanetMapClimate() {
@@ -53,13 +61,8 @@ final class PlanetMapClimate {
     }
 
     static PlanetMapClimate live() {
-        return new PlanetMapClimate((now, x, y, z, ground) -> {
-            // A window can change after the last client tick. Never use a new
-            // pair at coordinates validated against the old window.
-            var held = AtmosphereView.pair();
-            if (held.a() != now.frameA() || held.b() != now.frameB()) return null;
-            return AtmosphereView.sampleAt(x, y, z, ground, 0, null);
-        });
+        return new PlanetMapClimate((now, x, y, z, ground) ->
+                AtmosphereView.sampleAt(x, y, z, ground, 0, null), AtmosphereView::pair);
     }
 
     Reading hover(ClientLevel level, int side, AtlasSample sample, int x, int z) {
@@ -100,6 +103,12 @@ final class PlanetMapClimate {
                 || now.extrapolateTicks() > AtmosState.STEP_TICKS || !Double.isFinite(now.weatherTick())
                 || !valid(now.frameA(), side) || !valid(now.frameB(), side)
                 || !CameraRain.covered(now, x + .5, z + .5)) return EMPTY;
+        // A window can change after the last client tick. A stationary pointer
+        // must reject the old pair just as a newly sampled location would.
+        if (livePair != null) {
+            var held = livePair.get();
+            if (held.a() != now.frameA() || held.b() != now.frameB()) return EMPTY;
+        }
         int ground = sample.height();
         if (now == last && x == lastX && z == lastZ && ground == lastY) return lastReading;
         // The client timeline includes the local surface factor near the player and

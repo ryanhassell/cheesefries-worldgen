@@ -107,9 +107,9 @@ public final class TepuiBlocks {
         store.set(x,y,z,Blocks.GLOW_LICHEN.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.MultifaceBlock.getFaceProperty(SIDES[face]),true));
     }
-    /** R268's wall fern, rooted in a crack of the face: it faces AWAY from the rock it grips, as that block's own state says. */
+    /** Both Column.wallFace and WallFernBlock.FACING point from the fern to its support. */
     private static void wallFern(Store store,int x,int y,int z,int face) {
         if(face<0||!store.get(x,y,z).isAir()) return;
-        store.set(x,y,z,TiankengContent.WALL_FERN.defaultBlockState().setValue(WallFernBlock.FACING,SIDES[face].getOpposite()));
+        store.set(x,y,z,TiankengContent.WALL_FERN.defaultBlockState().setValue(WallFernBlock.FACING,SIDES[face]));
     }
 }

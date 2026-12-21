@@ -1,5 +1,6 @@
 package org.realisticworldgen.fabric;
 
+import java.util.BitSet;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.realisticworldgen.planet.Deposit;
@@ -20,7 +21,10 @@ final class SurfaceProspecting {
         final String path;
         Flower(String path) {this.path=path;}
     }
-    private record Sample(int depth,Ore ore,long seed,int dx,int dz) {}
+    private record Sample(int depth,Ore ore,Deposit body,int dx,int dz) {
+        long seed() {return body.seed;}
+    }
+    private boolean copper;
     private Sample[] samples;
 
     void record(int index,int depth,Ore ore,Deposit body,int x,int z) {
@@ -31,9 +35,10 @@ final class SurfaceProspecting {
             case IRON_CRUST,LATERITE_IRON -> {return;}
             default -> {}
         }
+        if(ore==Ore.COPPER) copper=true;
         if(samples==null) samples=new Sample[256];
         if(samples[index]==null||samples[index].depth()>depth)
-            samples[index]=new Sample(depth,ore,body.seed,x-(int)Math.floor(body.x),z-(int)Math.floor(body.z));
+            samples[index]=new Sample(depth,ore,body,x-(int)Math.floor(body.x),z-(int)Math.floor(body.z));
     }
 
     Stain stain(int index,int x,int z,Dry dry) {
@@ -95,6 +100,20 @@ final class SurfaceProspecting {
             if(!soil(ground.getBlock())&&!DepositBlocks.host(ground)&&!DepositBlocks.gravel(ground)) continue;
             store.set(x,y+1,z,OreFloatBlock.of(sample.ore()).defaultBlockState()
                     .setValue(OreFloatBlock.PIECES,landing.pieces()));
+        }
+    }
+
+    // Reuse the shallowest successful sample in each column. Only the cliff test needs the body.
+    void seeps(int minX,int minZ,int floor,int[] tops,DepositBlocks.Top top,BitSet claims,DepositBlocks.Store store,Dry dry) {
+        if(!copper) return;
+        var occupied=new BitSet(256);
+        int count=0;
+        for(int i=0;i<samples.length;i++) {
+            var s=samples[i];
+            if(s==null||s.ore()!=Ore.COPPER) continue;
+            int x=minX+(i&15),z=minZ+(i>>4),y=tops[i]-s.depth();
+            if(CopperSeeps.trail(i,x,y,z,s.body(),floor,tops,top,claims,store,dry,occupied)
+                    &&++count==CopperSeeps.LIMIT) return;
         }
     }
 

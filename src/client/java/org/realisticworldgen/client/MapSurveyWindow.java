@@ -30,6 +30,24 @@ record MapSurveyWindow(int level,int x,int z) {
         return new MapSurveyWindow(level,(int)Math.floor(x),(int)Math.floor(z));
     }
 
+    // A full survey takes 32 ticks to arrive. Small pointer-anchored zooms
+    // and drags must not keep restarting it while the same detail still fits.
+    MapSurveyWindow retain(MapCamera camera,MapSurveyWindow sent) {
+        if(sent==null || sent.level!=level || camera.mode()!=MapCamera.Mode.REGION) return this;
+        int cell=16<<level, side=camera.side();
+        if(side<=64L*cell || side%(2*cell)!=0 || !camera.surface().latitudeLongitude()) return this;
+        // The origin rounds to a cell boundary (at most one cell). Keep three
+        // more neighbours for edge strokes and the corner height/shade stencil.
+        double slack=28.0*cell-camera.span()*.5;
+        if(slack<0) return this;
+        double dx=camera.centerX()-sent.x, dz=camera.centerZ()-sent.z;
+        if(camera.surface().wrapsX() && camera.surface().wrapsZ()) {
+            dx-=side*Math.rint(dx/side);
+            dz-=side*Math.rint(dz/side);
+        }
+        return Math.abs(dx)<=slack && Math.abs(dz)<=slack?sent:this;
+    }
+
     private static int nearest(double block,int side,int cell) {
         return (int)Math.round((block+side/2)/cell)*cell-side/2;
     }

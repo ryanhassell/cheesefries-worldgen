@@ -328,31 +328,12 @@ public final class Redds {
                 .setValue(ReddBlock.PART,ReddBlock.Part.PIT)
                 .setValue(ReddBlock.STAGE,ReddBlock.Stage.EMPTY)
                 .setValue(ReddBlock.WATERLOGGED,true),3)) return null;
-        BlockPos first=null;
-        var mound=MOUNDS[random.nextInt(MOUNDS.length)];
-        int side=random.nextBoolean()?1:-1;
-        // Across the flow is the flow turned a quarter: (x, z) downstream is (-z, x) across.
-        int acrossX=-down[1]*side,acrossZ=down[0]*side;
-        for(var block:mound) {
-            var at=new BlockPos(bed.getX()+down[0]*block[0]+acrossX*block[1],bed.getY(),
-                    bed.getZ()+down[1]*block[0]+acrossZ*block[1]);
-            // The mound follows the bed down: one block of give, because a streambed is not a plane.
-            if(!level.hasChunkAt(at)) continue;
-            if(!spawningGravel(level.getBlockState(at))) {
-                var lower=at.below();
-                if(!spawningGravel(level.getBlockState(lower))) continue;
-                at=lower;
-            }
-            // Not every block of the shape has to land: a nest cut against a boulder is the part of the oval that
-            // fitted, which is what a real one on a crowded bar looks like.
-            if(surfaceY(level,at)<0) continue;
-            if(!safeBed(level,at)) continue;
-            if(!level.setBlock(at,WorldgenContent.REDD.defaultBlockState()
-                    .setValue(ReddBlock.PART,ReddBlock.Part.TAIL)
-                    .setValue(ReddBlock.STAGE,ReddBlock.Stage.FRESH)
-                    .setValue(ReddBlock.WATERLOGGED,true),3)) continue;
-            if(first==null) first=at;
-        }
+        var tail=WorldgenContent.REDD.defaultBlockState()
+                .setValue(ReddBlock.PART,ReddBlock.Part.TAIL)
+                .setValue(ReddBlock.STAGE,ReddBlock.Stage.FRESH)
+                .setValue(ReddBlock.WATERLOGGED,true);
+        var first=layMound(bed,down,random.nextInt(MOUNDS.length),random.nextBoolean()?1:-1,
+                at->moundSite(level,at),at->level.setBlock(at,tail,3));
         // A pit with no mound below it is not a redd: put the gravel back rather than leave half a nest.
         if(first==null) {
             var here=level.getBlockState(bed);
@@ -361,6 +342,43 @@ public final class Redds {
             return null;
         }
         return first;
+    }
+
+    // Allow one block of drop in the streambed. Check every candidate against the same
+    // loaded-water, building and border protections, including the other side of the pit.
+    private static BlockPos moundSite(LevelAccessor level,BlockPos at) {
+        if(!level.hasChunkAt(at)) return null;
+        if(!spawningGravel(level.getBlockState(at))) {
+            at=at.below();
+            if(!spawningGravel(level.getBlockState(at))) return null;
+        }
+        return surfaceY(level,at)>=0&&safeBed(level,at)?at:null;
+    }
+
+    // A boulder may cover every cell of the chosen outline on a narrow bar. Try its
+    // reflection, then the other outlines, only if there was nowhere to lay at all.
+    static BlockPos layMound(BlockPos bed,int[] down,int shape,int side,
+                             java.util.function.UnaryOperator<BlockPos> fit,
+                             java.util.function.Predicate<BlockPos> place) {
+        int checked=0;
+        for(int attempt=0;attempt<2*MOUNDS.length;attempt++,side=-side) {
+            BlockPos first=null;
+            boolean attempted=false;
+            for(var block:MOUNDS[(shape+attempt/2)%MOUNDS.length]) {
+                int along=block[0],across=block[1]*side;
+                // Across is -1, 0 or 1. Visit each of the seven possible cells at most once.
+                int bit=1<<(along*3+across);
+                if((checked&bit)!=0) continue;
+                checked|=bit;
+                var at=fit.apply(bed.offset(down[0]*along-down[1]*across,0,down[1]*along+down[0]*across));
+                if(at==null) continue;
+                attempted=true;
+                if(place.test(at)&&first==null) first=at;
+            }
+            // Keep partial nests. Never switch outlines to retry a denied write.
+            if(attempted) return first;
+        }
+        return null;
     }
 
     /** Which way is downstream at a block of water surface: toward the nearest riser, snapped to the nearer of the two

@@ -37,19 +37,28 @@ public final class AtmosphereSky {
 
     /** Exposure belongs to the individual block, even for two neighbours in the same weather column. */
     public static Biome.Precipitation precipitationAt(ClientLevel level, BlockPos pos) {
-        if (!AtmosphereView.ready() || !exposed(level, pos)) {
+        AtmosphereNow now = AtmosphereView.player();
+        if (!now.ready() || !exposed(level, pos)) {
             return Biome.Precipitation.NONE;
         }
-        AtmosphereNow now = AtmosphereView.player();
         if (!Minecraft.getInstance().isSameThread()) {
-            // Background readers may only see the published frame pair, never the mutable timeline or cache.
+            // Mirror the server's column without loading a chunk or priming a heightmap on a worker.
             int x = ClientRainColumns.centre(pos.getX()), z = ClientRainColumns.centre(pos.getZ());
-            WeatherSample s = WeatherSampler.sample(now.frameA(), now.frameB(), x, pos.getY(), z, Double.NaN,
-                    now.weatherTick(), null);
-            return AtmosphereWeatherAdapter.phase(AtmosphereWeatherAdapter.columnOf(s,
-                    now.introRamp() * now.staleFactor()));
+            var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            var type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+            double ground = chunk != null && chunk.hasPrimedHeightmap(type)
+                    ? Heights.free(chunk, type, x, z) : Double.NaN;
+            return backgroundPhase(now, x, z, pos.getY(), ground);
         }
         return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, reader(level));
+    }
+
+    // Workers use the published frames only. A query high above the site still sees the phase at the ground.
+    static Biome.Precipitation backgroundPhase(AtmosphereNow now, int x, int z, int queryY, double ground) {
+        double y = Double.isNaN(ground) ? queryY : ground + 1;
+        WeatherSample s = WeatherSampler.sample(now.frameA(), now.frameB(), x, y, z, ground, now.weatherTick(), null);
+        return AtmosphereWeatherAdapter.phase(AtmosphereWeatherAdapter.columnOf(s,
+                now.introRamp() * now.staleFactor()));
     }
 
     /** Client tick only, at the first open block of a loaded site. A camera shower alone cannot cause an impact. */

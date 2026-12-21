@@ -108,4 +108,66 @@ class MapSurveyWindowTests {
         var globe=new MapCamera(MapProjection.wrapped(16384));
         assertEquals(new MapSurveyWindow(4,0,0),MapSurveyWindow.forCamera(globe));
     }
+
+    @Test void pointerZoomKeepsAFullTransferAliveAcrossCellBoundaries() {
+        for(boolean wrapped:new boolean[]{false,true}) for(boolean animate:new boolean[]{false,true}) {
+            var c=new MapCamera(wrapped?MapProjection.wrapped(16384):MapProjection.bounded(16384));
+            c.setMode(MapCamera.Mode.REGION,false);
+            c.lookAt(wrapped?8160:0,0,false);
+            c.zoomTo(512,false);
+            var sent=MapSurveyWindow.forCamera(c);
+            boolean crossed=false;
+            for(int tick=1;tick<=88;tick++) {
+                if(tick%11==0) c.zoomAt(tick<=44?1:-1,1,.84,.26,animate);
+                for(int i=0;i<3;i++) c.update(1./60,animate);
+                var exact=MapSurveyWindow.forCamera(c);
+                crossed|=Math.floorDiv(exact.x(),16)!=Math.floorDiv(sent.x(),16);
+                assertEquals(sent,exact.retain(c,sent));
+            }
+            assertTrue(crossed);
+        }
+    }
+
+    @Test void sendsAgainForEdgeMovementNewDetailAndCustomPeriods() {
+        var c=map(16384,0,0,512);
+        var sent=MapSurveyWindow.forCamera(c);
+        c.lookAt(192,-192,false);
+        var near=MapSurveyWindow.forCamera(c);
+        assertSame(near,near.retain(c,null));
+        assertSame(sent,near.retain(c,sent));
+        c.lookAt(192,-192.01,false);
+        var far=MapSurveyWindow.forCamera(c);
+        assertSame(far,far.retain(c,sent));
+        c.lookAt(0,0,false);
+        c.zoomTo(1200,false);
+        var coarse=MapSurveyWindow.forCamera(c);
+        assertNotEquals(sent.level(),coarse.level());
+        assertSame(coarse,coarse.retain(c,sent));
+        c.zoomTo(512,false);
+        assertSame(sent,sent.retain(c,coarse));
+        var custom=map(16400,32,0,512);
+        var next=MapSurveyWindow.forCamera(custom);
+        assertSame(next,next.retain(custom,sent));
+    }
+
+    @Test void retainedSurveyMatchesRecentredPixelsAtTheWrappedCorner() {
+        var c=map(16384,8160,-8160,544);
+        var sent=MapSurveyWindow.forCamera(c);
+        c.lookAt(8336,-8336,false);
+        var exact=MapSurveyWindow.forCamera(c);
+        assertNotEquals(sent,exact);
+        assertEquals(sent,exact.retain(c,sent));
+        var pose=MapRaster.Camera.of(c,63,MapRaster.Layer.RELIEF,MapStyle.defaults(),0);
+        var grant=new AtlasReveal();
+        grant.add(new AtlasReveal.Region(-512,490,-493,511));
+        AtlasReveal.Samples sample=(x,z)->new AtlasSample(x,z,70+Math.floorMod(x+z,24),64,
+                0xff408533,0xff339911,"minecraft:plains",.3f,.6f,0,0,0,0,0,0,0,0,0);
+        try(var pool=new ForkJoinPool(1)) {
+            var a=pool.submit(()->AtlasReveal.window(List.of(),grant,1024,0,sent.x(),sent.z(),true,sample)).join();
+            var b=pool.submit(()->AtlasReveal.window(List.of(),grant,1024,0,exact.x(),exact.z(),true,sample)).join();
+            assertFalse(a.isEmpty());
+            assertArrayEquals(WrappedMap.render(256,pose,new MapRaster.Scene(a,List.of())),
+                    WrappedMap.render(256,pose,new MapRaster.Scene(b,List.of())));
+        }
+    }
 }

@@ -119,4 +119,37 @@ class PlanetMapWindTests {
         assertEquals("", display.observe(ok, SIDE, survey(6400), 6400, 0).wind().speed());
         assertEquals("", display.observe(ok, SIDE * 2, survey(0), 0, 0).wind().speed());
     }
+
+    @Test void cachedHoverMustRecheckTheLivePairBeforeTheNextPlayerTick() {
+        var t = timeline(new AtmosphereTimeline());
+        int[] calls = {0};
+        var display = new PlanetMapClimate((now, x, y, z, ground) -> {
+            calls[0]++;
+            return t.sampleAt(x, y, z, ground, 0, null);
+        }, t::pair);
+        var published = t.now();
+        var first = display.observe(published, SIDE, survey(0), 0, 0);
+        assertEquals("Wind 9 m/s to NE", first.wind().direction());
+        assertSame(first, display.observe(published, SIDE, survey(0), 0, 0));
+        assertEquals(1, calls[0]);
+
+        // The window changes on receipt. The last published player sample
+        // still belongs to the previous pair until the next client tick.
+        var clock = new WindowCodec.Clock(251, 251, 1);
+        assertTrue(t.tryOfferWindow(251, WindowCodec.decode(WindowCodec.encode(frame(3, 0), null, clock))));
+        assertNotSame(published.frameB(), t.pair().b());
+        var stale = display.observe(published, SIDE, survey(0), 0, 0);
+        assertEquals("", stale.local());
+        assertEquals("", stale.phase());
+        assertEquals(PlanetMapClimate.Wind.NONE, stale.wind());
+        assertEquals(1, calls[0]);
+
+        var eye = new AtmosphereTimeline.Probe(.5, 65, .5, 64);
+        var current = t.advance(251, eye, eye);
+        assertEquals(first.wind(), display.observe(current, SIDE, survey(0), 0, 0).wind());
+        assertEquals(2, calls[0]);
+        t.forget();
+        assertEquals(stale, display.observe(current, SIDE, survey(0), 0, 0));
+        assertEquals(2, calls[0]);
+    }
 }

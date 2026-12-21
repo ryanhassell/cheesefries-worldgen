@@ -189,6 +189,10 @@ final class DepositBlocks {
     }
     /** The deposits of {@code list} laid into the chunk, nothing else: the seam a test lays a fixture body through. */
     static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {
+        return layBodies(model,list,minX,minZ,floor,top,store,(x,z)->SurfaceProspecting.dry(model,x,z));
+    }
+    static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,
+                                Store store,SurfaceProspecting.Dry dry) {
         init();
         if(!list.isEmpty()) {
             var stains=new SurfaceProspecting();
@@ -238,10 +242,12 @@ final class DepositBlocks {
                     }
                 }
             }
-            stains.finish(minX,minZ,tops,store,(x,z)->SurfaceProspecting.dry(model,x,z));
+            stains.finish(minX,minZ,tops,store,dry);
             stains.scatter(minX,minZ,tops,top,store);
             cliffs.finish(minX,minZ,tops,top,store);
-            return traces.finish(minX,minZ,floor,tops,province,claimed,store);
+            var ribs=traces.finish(minX,minZ,floor,tops,province,claimed,store);
+            stains.seeps(minX,minZ,floor,tops,top,claimed,store,dry);
+            return ribs;
         }
         return null;
     }

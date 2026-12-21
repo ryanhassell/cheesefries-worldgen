@@ -50,7 +50,9 @@ final class Rainbows implements AirEffect {
         skyStrength=0;sprayStrength=0;clouds=List.of();
         // Remember that it has rained. The client's own rain level is all that is needed: when it falls away, the air is
         // still full of water for a while, and that while is when a bow stands.
-        if(s.rain>.35F) wetUntil=s.time+AFTER_RAIN;
+        // The wet air belongs to the previous site after a teleport. Spray has its own source below.
+        if(s.localWeather&&!AtmosphereView.localPrecipitation(s)) wetUntil=Long.MIN_VALUE;
+        else if(s.rain>.35F) wetUntil=s.time+AFTER_RAIN;
         if(s.underwater) return 0;
         double bow=RainbowGeometry.brightness(s.sunY);
         if(bow<=0) return 0;

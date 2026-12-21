@@ -18,7 +18,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
 
 /** Bounded loaded-view discovery and maintenance for thin natural frost and glaze on native block faces. */
@@ -27,7 +26,7 @@ public final class WeatherSurfaceCoatingService {
             TOP_PROBES_PER_PASS=256,ENVELOPE_PROBES_PER_PASS=256,
             MAX_ENTRY_MAINTENANCE_PER_CHUNK=64,MAX_PENDING_ENTRIES=8192,
             PENDING_CHECKPOINTS_PER_PASS=4,MAX_HISTORY_CELLS=4096;
-    private static final Map<ServerLevel,LinkedHashMap<Long,Cursor>> CURSORS=new WeakHashMap<>();
+    private static final Map<ServerLevel,CursorView> CURSORS=new WeakHashMap<>();
     private static final Map<ServerLevel,PendingState> PENDING=new WeakHashMap<>();
     private static final Map<ServerLevel,LinkedHashMap<Integer,Long>> HISTORY_TICKS=new WeakHashMap<>();
 
@@ -50,11 +49,6 @@ public final class WeatherSurfaceCoatingService {
             if(entries.isEmpty())chunks.remove(chunk);
         }
         void removeChunk(long chunk) {var removed=chunks.remove(chunk);if(removed!=null)size-=removed.size();}
-        void retainChunks(Set<Long> retained) {
-            var iterator=chunks.entrySet().iterator();while(iterator.hasNext()) {
-                var entry=iterator.next();if(!retained.contains(entry.getKey())){size-=entry.getValue().size();iterator.remove();}
-            }
-        }
         int size(){return size;}
     }
     private WeatherSurfaceCoatingService(){}
@@ -243,16 +237,48 @@ public final class WeatherSurfaceCoatingService {
         ticks.put(cell,now);return prior==null?-1:prior;
     }
 
+    /** LoadedSnowChunks publishes immutable, signed-key-sorted snapshots. The processing queue
+     *  rotates independently. Keep survivors in that order and append arrivals in snapshot order. */
+    static final class CursorView {
+        private List<Long> snapshot=List.of();
+        private final LinkedHashMap<Long,Cursor> cursors=new LinkedHashMap<>();
+        private final HashSet<Long> forgotten=new HashSet<>();
+
+        LinkedHashMap<Long,Cursor> sync(List<Long> active,PendingState pending) {
+            // Unload and a failed getChunkNow both forget immediately. Even an identical
+            // snapshot must re-admit such a key with a fresh cursor if it is visible again.
+            if(snapshot==active&&forgotten.isEmpty())return cursors;
+            int old=0;
+            for(Long key:active) {
+                while(old<snapshot.size()&&snapshot.get(old)<key)drop(snapshot.get(old++),pending);
+                if(old<snapshot.size()&&snapshot.get(old).equals(key)) {
+                    old++;
+                    if(forgotten.isEmpty()||!forgotten.contains(key))continue;
+                }
+                cursors.put(key,new Cursor());
+            }
+            while(old<snapshot.size())drop(snapshot.get(old++),pending);
+            forgotten.clear();
+            snapshot=active;
+            return cursors;
+        }
+
+        void forget(long key,PendingState pending) {
+            if(drop(key,pending))forgotten.add(key);
+        }
+
+        private boolean drop(Long key,PendingState pending) {
+            if(pending!=null)pending.removeChunk(key);
+            return cursors.remove(key)!=null;
+        }
+    }
+
     private static LinkedHashMap<Long,Cursor> sync(ServerLevel level,List<Long> active) {
-        var cursors=CURSORS.computeIfAbsent(level,ignored->new LinkedHashMap<>());Set<Long> retained=new HashSet<>(active);
-        cursors.keySet().removeIf(key->!retained.contains(key));
-        var pending=PENDING.get(level);if(pending!=null)pending.retainChunks(retained);
-        for(long key:active)cursors.putIfAbsent(key,new Cursor());return cursors;
+        return CURSORS.computeIfAbsent(level,ignored->new CursorView()).sync(active,PENDING.get(level));
     }
     private static PendingState pending(ServerLevel level) {return PENDING.computeIfAbsent(level,ignored->new PendingState());}
     private static void forget(ServerLevel level,long key) {
-        var cursors=CURSORS.get(level);if(cursors!=null)cursors.remove(key);
-        var pending=PENDING.get(level);if(pending!=null)pending.removeChunk(key);
+        var view=CURSORS.get(level);if(view!=null)view.forget(key,PENDING.get(level));
     }
 
     private static boolean hasDeposition(WeatherSurfaceCoatingHistorySavedData.Historical history) {

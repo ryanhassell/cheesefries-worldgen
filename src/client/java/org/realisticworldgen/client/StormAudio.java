@@ -78,13 +78,11 @@ final class StormAudio implements AirEffect {
         boolean open=live&&s.skyOpen&&!under&&!wet;
         boolean roofed=live&&!s.skyOpen&&!under&&!wet;
 
-        gRain=StormAudioLaws.slew(gRain,open?StormAudioLaws.rainBedGain(rainI):0);
-        gRoof=StormAudioLaws.slew(gRoof,roofed?StormAudioLaws.roofBedGain(rainI):0);
+        precipitation(s,live,open,roofed,rainI,hail);
         double roarTarget=live&&!under&&!wet?StormAudioLaws.roarGain(coreBlocks,coreIntensity,rainI)*(open?1:ROAR_INDOOR):0;
         gRoar=StormAudioLaws.slew(gRoar,roarTarget);
         double windTarget=live&&!under&&!wet?StormAudioLaws.windBedGain(speed,gustMps)*(open?1:INDOOR):0;
         gWind=StormAudioLaws.slew(gWind,windTarget);
-        gPatter=StormAudioLaws.slew(gPatter,StormAudioLaws.hailPatterGain(hail,open));
 
         rain=loop(rain,s,"weather.rain.heavy",gRain,1,0,0,false);
         roof=loop(roof,s,"weather.rain.roof",gRoof,1,0,0,false);
@@ -100,6 +98,22 @@ final class StormAudio implements AirEffect {
             s.level.playLocalSound(s.x,s.y,s.z,AtmosphereContent.sound("weather.wind.gust").value(),SoundSource.WEATHER,
                     volume,.9F+.2F*s.random.nextFloat(),false);
         }
+    }
+
+    // Wind and the distant roar have their own sources. A local rain or hail loop
+    // must not follow the player while the camera still samples the departure storm.
+    void precipitation(Air.State s,boolean live,boolean open,boolean roofed,double rainI,double hail) {
+        if(live&&!AtmosphereView.localPrecipitation(s)) {
+            if(rain!=null)rain.stopNow();
+            if(roof!=null)roof.stopNow();
+            if(patter!=null)patter.stopNow();
+            rain=roof=patter=null;
+            gRain=gRoof=gPatter=0;
+            return;
+        }
+        gRain=StormAudioLaws.slew(gRain,open?StormAudioLaws.rainBedGain(rainI):0);
+        gRoof=StormAudioLaws.slew(gRoof,roofed?StormAudioLaws.roofBedGain(rainI):0);
+        gPatter=StormAudioLaws.slew(gPatter,StormAudioLaws.hailPatterGain(hail,open));
     }
 
     private static AirLoopVoice loop(AirLoopVoice voice,Air.State s,String sound,double gain,double pitch,double dx,double dz,boolean unattenuated) {

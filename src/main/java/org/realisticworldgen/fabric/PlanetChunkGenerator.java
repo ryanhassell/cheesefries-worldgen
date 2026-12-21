@@ -133,8 +133,32 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         }
     }
     private java.nio.file.Path manifestPath;
+    /** The first structures can start before the planet's background jobs are finished.
+     *  Once both demand and landforms exist, give the mandatory hypogene pass a head start.
+     *  No chunk is captured, and neither the status chain nor the server waits on this future.
+     *  HypogeneCaves.of still owns publication, waits, failure propagation and lazy retry. */
+    static final class HypogenePreparation {
+        private final java.util.concurrent.atomic.AtomicBoolean requested=new java.util.concurrent.atomic.AtomicBoolean();
+        private final CompletableFuture<Void> landforms;
+        private final Runnable prepare;
+        private final java.util.concurrent.Executor executor;
+
+        HypogenePreparation(CompletableFuture<Void> landforms,Runnable prepare,java.util.concurrent.Executor executor) {
+            this.landforms=landforms;
+            this.prepare=prepare;
+            this.executor=executor;
+        }
+
+        void request() {
+            if(requested.get()||!requested.compareAndSet(false,true))return;
+            landforms.thenRunAsync(prepare,executor).whenComplete((ignored,error)->{
+                if(error!=null)RealisticWorldgen.LOGGER.warn("Hypogene preparation unavailable, retaining on-demand generation",error);
+            });
+        }
+    }
+
     private record Runtime(PlanetModel model,NoiseBasedChunkGenerator delegate,NoiseGeneratorSettings settings,RandomState random,
-                           WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids,SurfaceDetails surface) {}
+                           WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids,SurfaceDetails surface,HypogenePreparation hypogene) {}
     public PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                 HolderGetter<NormalNoise> noises,HolderGetter<DensityFunction> functions) {
         this(config,biomes,settings,false,noises,functions);
@@ -192,7 +216,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // What the sampler reads lazily, here and now; then every landform the biome claims and the generator build lazily,
         // side by side on their own threads, rather than one after another behind the first chunk that asks for each.
         model.prepareSampler();
-        model.warmUp();
+        var landforms=model.warmUp();
         NoiseRouter r=original.noiseRouter();
         // R244: vanilla's cave functions hung from the planet's surface, not vanilla's final density (PlanetCaves).
         // 26.3 (R267): the engine no longer adds structure beards to the final density itself; vanilla's own final_density
@@ -231,7 +255,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // Rebuild immutable optical sources on both new worlds and saved-world reloads. Packet ticks never derive them.
         BlueGrottos.of(model);
         runtime=new Runtime(model,delegate,settings,state,materials,new NoiseExtent(model,config.seaLevel()),
-                createFluidPicker(settings),new SurfaceDetails(model));
+                createFluidPicker(settings),new SurfaceDetails(model),new HypogenePreparation(landforms,
+                        ()->HypogeneCaves.of(model),java.util.concurrent.ForkJoinPool.commonPool()));
         var structureState=super.createState(structures,state,seed);
         LoadingProgress.strongholds(progress,structureState);
         return structureState;
@@ -262,6 +287,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     @Override public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk,Blender blender,RandomState random,StructureManager structures,
                                                               @Nullable WorldGenRegion carverBiomeRegion,Set<Holder<Biome>> possibleBiomes) {
         var r=ready();
+        r.hypogene.request(); // Also covers disabled structures and partially generated chunks.
         return CompletableFuture.supplyAsync(()->{
             var pos=chunk.getPos();
             var volume=new DensityVolume(16,WORLD_HEIGHT,16,pos.getMinBlockX(),WORLD_MIN_Y,pos.getMinBlockZ());
@@ -3419,6 +3445,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     @Override public CompletableFuture<ChunkAccess> createStructures(HolderGetter.Provider access,ChunkGeneratorStructureState state,StructureManager structures,ChunkAccess chunk,
                                            net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager templates,
                                            net.minecraft.resources.ResourceKey<Level> level) {
+        var current=runtime;
+        if(current!=null)current.hypogene.request();
         return super.createStructures(access,state,structures,chunk,templates,level).thenApply(built->{
             PlanetSeams.discardStructuresAcrossSeams(config,built);
             return built;

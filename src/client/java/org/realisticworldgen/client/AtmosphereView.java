@@ -204,6 +204,12 @@ public final class AtmosphereView {
         return ready() && CAMERA_RAIN.visible(level);
     }
 
+    /** True for a covered sample at this site, including dry air and hail without liquid rain. */
+    static boolean localPrecipitation(Air.State s) {
+        var view = player();
+        return view.ready() && CAMERA_RAIN.localTo(s, view.alpha() > 0 ? view.frameB() : view.frameA());
+    }
+
     /** Hand-built, locally covered test samples have no level, player or packet frames. */
     static void publishForTest(AtmosphereNow state) {
         CAMERA_RAIN.update(state, null, null, 0, 0, 0, true);

@@ -68,6 +68,8 @@ public final class SurfaceRiverFlowSavedData extends SavedData {
 
     private long graphFingerprint;
     private RiverVolumeRouter.Snapshot snapshot;
+    private record Validation(RiverVolumeRouter router,RiverVolumeRouter.Snapshot value) {}
+    private transient Validation validation;
     private byte[] canopyDay;
     private SnowRunoffBridge.State snowRunoffBridge;
     private SnowMeltRoutingLedger.State pendingSnowMelt;
@@ -95,6 +97,18 @@ public final class SurfaceRiverFlowSavedData extends SavedData {
 
     public long graphFingerprint(){return graphFingerprint;}
     public RiverVolumeRouter.Snapshot snapshot(){return snapshot;}
+    /** Both the router graph and the snapshot are immutable. Snapshot's constructor
+     *  already copies and sorts the storage, so after a successful graph check
+     *  the saved value itself is canonical. Never reuse a check across routers,
+     *  ledger writes or loads. The caller still checks authority and time on every tick. */
+    RiverVolumeRouter.Snapshot validatedSnapshot(RiverVolumeRouter router) {
+        if(router==null)throw new IllegalArgumentException("missing surface-river router");
+        if(validation==null||validation.router()!=router||validation.value()!=snapshot) {
+            router.restore(snapshot);
+            validation=new Validation(router,snapshot);
+        }
+        return snapshot;
+    }
     public boolean hasCanopyDay(){return canopyDay!=null||slice!=null;}
     public byte[] canopyDay(){
         if(slice!=null)return canopyBytesOfSlice().clone();
@@ -132,7 +146,7 @@ public final class SurfaceRiverFlowSavedData extends SavedData {
     boolean riverEffectInstalledInProcess(){return riverEffectIntent!=null&&riverEffectInstalledInProcess;}
     boolean persistedCodecOrigin(){return persistedCodecOrigin;}
     long canopyCheckpointIdentity(){if(slice!=null)canopyBytesOfSlice();return canopyCheckpointIdentity;}
-    private void changed(){persistedCodecOrigin=false;setDirty();}
+    private void changed(){validation=null;persistedCodecOrigin=false;setDirty();}
 
     /** Replaces the complete ledger only after routing has returned a validated, conservative snapshot. */
     public void set(long graphFingerprint,RiverVolumeRouter.Snapshot snapshot) {

@@ -13,6 +13,7 @@ final class CameraRain {
     private static final float HAZARD_EPSILON = Math.ulp(1f);
     // Use one chunk as the cutoff for a discontinuous move of the local streak and splash volume.
     private static final double JUMP = 16;
+    private static final double LONG_MOVE = 64;
     private Object world, viewer;
     private long source, game;
     private double weather, x, y, z;
@@ -37,7 +38,7 @@ final class CameraRain {
         }
         // A same-source hold ending can change generation during a blend. Only a real discontinuity resets us.
         boolean continued = initialized && level == world && viewer == player && source == now.sourceId()
-                && now.gameTime() >= game && now.weatherTick() >= weather && !jumped(now.frameB(), cx, cy, cz);
+                && now.gameTime() >= game && now.weatherTick() >= weather && !jumped(now.frameB(), cx, cy, cz, JUMP);
         if (continued && now.gameTime() == game) return;
         var p = now.camera();
         boolean hazard = p.lightningPotential() > HAZARD_EPSILON || p.hailMm() > HAZARD_EPSILON
@@ -56,13 +57,21 @@ final class CameraRain {
         initialized = true;
     }
 
-    private boolean jumped(WeatherFrame frame, double cx, double cy, double cz) {
+    // Air runs before the next camera publication. A teleport can still be inside
+    // the old window. Use the long-move boundary, independent of streak hysteresis.
+    boolean localTo(Air.State s, WeatherFrame frame) {
+        return initialized && world == s.level && viewer == s.player
+                && Double.isFinite(s.x) && Double.isFinite(s.y) && Double.isFinite(s.z)
+                && !jumped(frame, s.x, s.y, s.z, LONG_MOVE);
+    }
+
+    private boolean jumped(WeatherFrame frame, double cx, double cy, double cz, double limit) {
         double dx = cx - x, dy = cy - y, dz = cz - z;
         if (frame != null && frame.topology() == PlanetConfig.Topology.WRAPPED) {
             dx = Math.IEEEremainder(dx, frame.globalCellsX() * frame.cellWidth());
             dz = Math.IEEEremainder(dz, frame.globalCellsZ() * frame.cellWidth());
         }
-        return dx * dx + dy * dy + dz * dz > JUMP * JUMP;
+        return dx * dx + dy * dy + dz * dz > limit * limit;
     }
 
     /** The sampler clamps to packet edges. Only trust frames actually covering this camera. */

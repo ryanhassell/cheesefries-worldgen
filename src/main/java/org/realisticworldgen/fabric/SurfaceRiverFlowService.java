@@ -385,7 +385,7 @@ public final class SurfaceRiverFlowService {
             throw new IllegalArgumentException("invalid surface-river reconstruction boundary");
         if(data.graphFingerprint()==authorityFingerprint) {
             try {
-                RiverVolumeRouter.Snapshot restored=flow.router().restore(data.snapshot());
+                RiverVolumeRouter.Snapshot restored=data.validatedSnapshot(flow.router());
                 if(restored.tick()<=canonicalNow)return restored;
             } catch(IllegalArgumentException ignored) {
                 // A graph fingerprint collision or damaged payload cannot safely inherit stored water.

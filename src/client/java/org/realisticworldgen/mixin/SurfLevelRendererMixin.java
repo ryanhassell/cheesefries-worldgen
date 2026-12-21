@@ -5,7 +5,6 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import org.realisticworldgen.client.DustWallRenderer;
 import org.realisticworldgen.client.SalarMirror;
-import org.realisticworldgen.client.SurfRenderer;
 import org.realisticworldgen.client.TrackDecals;
 import org.realisticworldgen.client.StormFunnelRenderer;
 import org.realisticworldgen.client.StormShadowRenderer;
@@ -29,7 +28,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class SurfLevelRendererMixin {
     @Inject(method="submitFeatures",at=@At("TAIL"))
     private void realistic_worldgen$surf(LevelRenderState level,SubmitNodeCollector collector,boolean outline,CallbackInfo info) {
-        SurfRenderer.submit(level,collector);
         // R384. The salar's mirror, drawn the same way and for the same reasons: its own sheet over vanilla's water,
         // submitted with everything else translucent, changing nothing about the water under it.
         SalarMirror.submit(level,collector);

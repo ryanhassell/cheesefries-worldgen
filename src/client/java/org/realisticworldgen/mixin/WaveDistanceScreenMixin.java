@@ -9,7 +9,6 @@ import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.network.chat.Component;
 import org.realisticworldgen.client.ParticleSettingsScreen;
-import org.realisticworldgen.client.WaveDistance;
 import org.realisticworldgen.client.clouds.CloudOptionValues;
 import org.realisticworldgen.client.clouds.CloudOptions;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** R379. Puts the water wave options in Video Settings, at the end of the quality options beside the cloud and
- *  entity distances it belongs with. */
+/** Additional visual settings for the planet client. */
 @Mixin(VideoSettingsScreen.class)
 public abstract class WaveDistanceScreenMixin extends OptionsSubScreen {
     protected WaveDistanceScreenMixin(Screen parent,Options options,Component title) {super(parent,options,title);}
@@ -27,11 +25,9 @@ public abstract class WaveDistanceScreenMixin extends OptionsSubScreen {
     private static void realistic_worldgen$waveDistance(Options options,CallbackInfoReturnable<OptionInstance<?>[]> info) {
         // CR19: Cloud Style and Cloud Detail go straight after Cloud Distance, where the cloud options belong.
         var have=CloudOptionValues.<OptionInstance<?>>splice(info.getReturnValue(),CloudOptions.screenOptions(),options.cloudRange());
-        var more=java.util.Arrays.copyOf(have,have.length+4);
-        more[have.length]=WaveDistance.WATER_WAVES;
-        more[have.length+1]=WaveDistance.OPTION;
-        more[have.length+2]=org.realisticworldgen.client.FogDensityOption.OPTION;
-        more[have.length+3]=org.realisticworldgen.client.season.SeasonalLeafColors.OPTION;
+        var more=java.util.Arrays.copyOf(have,have.length+2);
+        more[have.length]=org.realisticworldgen.client.FogDensityOption.OPTION;
+        more[have.length+1]=org.realisticworldgen.client.season.SeasonalLeafColors.OPTION;
         info.setReturnValue(more);
     }
 

@@ -54,15 +54,15 @@ final class OasisDecoration {
                 case FERN->write(level,pos.set(x,top+1,z),Blocks.FERN.defaultBlockState());
                 case BUSH->write(level,pos.set(x,top+1,z),Blocks.BUSH.defaultBlockState());
                 case TALL_GRASS->{
-                    if(!level.getBlockState(pos.set(x,top+2,z)).isAir()) yield false;
-                    write(level,pos.set(x,top+1,z),Blocks.TALL_GRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,DoubleBlockHalf.LOWER));
-                    yield write(level,pos.set(x,top+2,z),Blocks.TALL_GRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,DoubleBlockHalf.UPPER));
+                    var lower=Blocks.TALL_GRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,DoubleBlockHalf.LOWER);
+                    yield pair(level,pos,x,top,z,lower,lower.setValue(DoublePlantBlock.HALF,DoubleBlockHalf.UPPER));
                 }
                 default->false;
             };
             if(laid) count[3]++;
         }
         // 2. The palms, every one whose trunk or crown reaches this chunk, each standing on its own base's ground.
+        var fronds=new java.util.ArrayList<BlockPos>();
         var dates=new java.util.ArrayList<int[]>();
         for(var palm:stand.palms(minX,minZ,minX+15,minZ+15)) {
             int base=model.column(palm.x(),palm.z()).top(sea);
@@ -73,18 +73,23 @@ final class OasisDecoration {
                 switch(b.part()) {
                     case TRUNK->{
                         var here=level.getBlockState(pos.set(x,y,z));
-                        if(!(here.isAir()||here.canBeReplaced()&&here.getFluidState().isEmpty()||here.is(Blocks.JUNGLE_LEAVES))) continue;
-                        level.setBlock(pos,OasisContent.DATE_PALM_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS,Direction.Axis.Y),2);
-                        count[0]++;
+                        if(!here.isAir()) {
+                            if(!here.getFluidState().isEmpty()||SolverBlocks.protectedCell(here)) continue;
+                            if(here.is(Blocks.JUNGLE_LEAVES)) {
+                                if(here.getValue(BlockStateProperties.PERSISTENT)) continue;
+                            } else if(!here.canBeReplaced()) continue;
+                        }
+                        if(level.setBlock(pos,OasisContent.DATE_PALM_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS,Direction.Axis.Y),2))
+                            count[0]++;
                     }
-                    case FRONDS->{
-                        if(write(level,pos.set(x,y,z),crown())) count[1]++;
-                    }
+                    case FRONDS->fronds.add(new BlockPos(x,y,z));
                     case DATES->dates.add(new int[]{x,y,z});
                     default->{}
                 }
             }
         }
+        // Let trunks win over this pass's crowns without treating existing persistent leaves as disposable.
+        for(var at:fronds) if(write(level,at,crown())) count[1]++;
         // 3. The dates, last, so each hangs only where the palm it hangs from has been laid over it.
         for(int[] d:dates) {
             var state=OasisContent.DATES.defaultBlockState();
@@ -104,19 +109,20 @@ final class OasisDecoration {
         var rush=WorldgenContent.BULRUSH.defaultBlockState();
         var over=level.getBlockState(pos.set(x,top+1,z));
         boolean wet=over.is(Blocks.WATER)&&over.getFluidState().isSource();
-        if(wet&&!level.getBlockState(pos.set(x,top+2,z)).isAir()) return false;
         if(!wet&&!over.isAir()) return false;
-        if(!level.getBlockState(pos.set(x,top+2,z)).isAir()) return false;
         var foot=rush.setValue(BulrushBlock.PART,BulrushBlock.Part.BOTTOM).setValue(BulrushBlock.WATERLOGGED,wet);
-        if(!foot.canSurvive(level,pos.set(x,top+1,z))) return false;
-        level.setBlock(pos,foot,2);
-        level.setBlock(pos.set(x,top+2,z),rush.setValue(BulrushBlock.PART,BulrushBlock.Part.TOP),2);
-        return true;
+        return pair(level,pos,x,top,z,foot,rush.setValue(BulrushBlock.PART,BulrushBlock.Part.TOP));
+    }
+
+    /** Callers checked the lower cell, which may be source water for a reed. */
+    private static boolean pair(WorldGenLevel level,BlockPos.MutableBlockPos pos,int x,int top,int z,BlockState foot,BlockState head) {
+        if(!foot.canSurvive(level,pos.set(x,top+1,z))||!level.ensureCanWrite(pos)) return false;
+        if(!level.getBlockState(pos.set(x,top+2,z)).isAir()||!level.ensureCanWrite(pos)) return false;
+        return level.setBlock(pos.set(x,top+1,z),foot,2)&&level.setBlock(pos.set(x,top+2,z),head,2);
     }
     private static boolean write(WorldGenLevel level,BlockPos pos,BlockState state) {
         var here=level.getBlockState(pos);
         if(!here.isAir()) return false;
-        level.setBlock(pos,state,2);
-        return true;
+        return level.setBlock(pos,state,2);
     }
 }

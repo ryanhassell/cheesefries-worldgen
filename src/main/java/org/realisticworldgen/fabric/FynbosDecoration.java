@@ -11,7 +11,7 @@ import org.realisticworldgen.planet.FynbosStands.Part;
 import org.realisticworldgen.planet.PlanetModel;
 
 /** R392. Lays a fynbos stand -- {@link FynbosStands} decides every block of it, this turns the decision into blocks:
- *  the restios and ericas at the AGE their fire patch is, the proteas two or three blocks tall, the rootstocks of a
+ *  the restios and ericas at the AGE their fire patch is, the protea seedlings and taller plants, the rootstocks of a
  *  young burn, and vanilla's litter, dead bush and grass where the stand calls for them.
  *
  *  The age is written into each plant's block state, which is the whole of how the three stages exist in the world:
@@ -30,30 +30,37 @@ final class FynbosDecoration {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         var pos=new BlockPos.MutableBlockPos();
         int[] count=new int[5];
-        FynbosStands.of(model).chunk(minX,minZ,new FynbosStands.Sink() {
-            /** The stand sends a protea as BASE, then STEM where the plant is old, then HEAD, one plant at a time and
-             *  bottom up. Each is written from the ground the chunk actually has -- the base on the first air over the
-             *  heightmap, which may be a block off the model's own ground -- and a stem or a head only onto the protea
-             *  block this pass has just laid under it, so no part of a plant is ever hung in the air. */
-            private boolean open;private int px,pz,next;
+        var sink=new FynbosStands.Sink() {
+            // A BASE alone is a seedling. Wait until the next plant, ground cover or end of
+            // the stand to distinguish it from the start of a two- or three-block protea.
+            private int px,pz,base,height;
             @Override public void at(int x,int y,int z,Part part) {
-                if(x<minX||z<minZ||x>=minX+16||z>=minZ+16) return;
                 if(part==Part.PROTEA_BASE) {
-                    open=false;
-                    int top=Heights.free(level,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
-                    if(Math.abs(top-y)>2||top+3>=level.getMaxY()-1) return;
-                    if(!level.getBlockState(pos.set(x,top,z)).isAir()) return;
-                    if(!FynbosPlantBlock.roots(level.getBlockState(pos.set(x,top-1,z)))) return;
-                    level.setBlock(pos.set(x,top,z),protea(ProteaBlock.Part.BASE),2);
-                    open=true;px=x;pz=z;next=top+1;count[2]++;
-                    return;
+                    finish();
+                    if(x<minX||z<minZ||x>=minX+16||z>=minZ+16) return;
+                    px=x;pz=z;base=y;height=1;
+                } else if(height!=0&&x==px&&z==pz) {
+                    if(part==Part.PROTEA_STEM) height=2;
+                    if(part==Part.PROTEA_HEAD) {height++;finish();}
                 }
-                if(!open||x!=px||z!=pz) return;
-                if(!level.getBlockState(pos.set(x,next,z)).isAir()) {open=false;return;}
-                level.setBlock(pos.set(x,next,z),protea(part==Part.PROTEA_STEM?ProteaBlock.Part.STEM:ProteaBlock.Part.HEAD),2);
-                next++;
+            }
+            void finish() {
+                if(height==0) return;
+                int size=height;
+                height=0;
+                int top=Heights.free(level,Heightmap.Types.OCEAN_FLOOR_WG,px,pz);
+                if(top<=level.getMinY()||Math.abs(top-base)>2||top+3>=level.getMaxY()-1) return;
+                if(!FynbosPlantBlock.roots(level.getBlockState(pos.set(px,top-1,pz)))) return;
+                for(int i=0;i<size;i++)
+                    if(!level.getBlockState(pos.set(px,top+i,pz)).isAir()||!level.ensureCanWrite(pos)) return;
+                for(int i=0;i<size;i++) {
+                    var part=i==0?ProteaBlock.Part.BASE:i==size-1?ProteaBlock.Part.HEAD:ProteaBlock.Part.STEM;
+                    if(!level.setBlock(pos.set(px,top+i,pz),protea(part),2)) return;
+                }
+                count[2]++;
             }
             @Override public void ground(int x,int z,Part part,int age,int kind) {
+                finish();
                 int top=Heights.top(level,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
                 if(top<=level.getMinY()) return;
                 var at=pos.set(x,top+1,z);
@@ -67,12 +74,14 @@ final class FynbosDecoration {
                     default->Blocks.SHORT_GRASS.defaultBlockState();
                 };
                 if(!state.canSurvive(level,pos.set(x,top+1,z))) return;
-                level.setBlock(pos.set(x,top+1,z),state,2);
+                if(!level.setBlock(pos.set(x,top+1,z),state,2)) return;
                 switch(part) {
                     case RESTIO->count[0]++;case ERICA->count[1]++;case ROOTSTOCK->count[3]++;default->count[4]++;
                 }
             }
-        });
+        };
+        FynbosStands.of(model).chunk(minX,minZ,sink);
+        sink.finish();
         return new Laid(count[0],count[1],count[2],count[3],count[4]);
     }
     private static net.minecraft.world.level.block.state.BlockState protea(ProteaBlock.Part part) {

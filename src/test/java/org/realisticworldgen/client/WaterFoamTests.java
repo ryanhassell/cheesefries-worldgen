@@ -49,25 +49,19 @@ class WaterFoamTests {
                 Appearance.of(true, .01, .02, .03, 4, .2F, .9F));
     }
 
-    @Test void missingAddonAndZeroBandsNeverReadTheNeighbour() {
-        var disabled = new WeatherVisuals() {};
-        for (int requested : new int[]{disabled.foamBand(255, -7, 9), 0, -1}) {
-            assertEquals(0, RiverWaterLook.surfaceBand(requested, () -> fail("read above an unaccented cell")));
+    private static org.realisticworldgen.fabric.RiverCurrentPackets.Column column(int height, int rapid) {
+        return new org.realisticworldgen.fabric.RiverCurrentPackets.Column(0,60,height,
+                (short)1,(short)0,(short)50,(byte)rapid);
+    }
+
+    @Test void changingRapidIntensityAloneDoesNotRebuildWater() {
+        var calm=column(62,0);
+        for(int rapid=0;rapid<256;rapid++) {
+            assertFalse(RiverWaterLook.needsRemesh(calm,column(62,rapid),-7,9));
         }
     }
 
-    @Test void positiveBandsCheckWaterOnceAndStayWithinTheRendererArray() {
-        int[] reads = {0};
-        for (int requested : new int[]{1, 2, 3, 255}) {
-            assertEquals(Math.min(3, requested), RiverWaterLook.surfaceBand(requested, () -> {
-                reads[0]++;
-                return false;
-            }));
-            assertEquals(0, RiverWaterLook.surfaceBand(requested, () -> {
-                reads[0]++;
-                return true;
-            }));
-        }
-        assertEquals(8, reads[0]);
+    @Test void aRealWaterLevelChangeStillRebuildsTheColumn() {
+        assertTrue(RiverWaterLook.needsRemesh(column(62,0),column(63,255),-7,9));
     }
 }

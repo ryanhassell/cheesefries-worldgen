@@ -4,8 +4,6 @@ import org.realisticworldgen.fabric.RiverCurrentPackets;
 import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.planet.RiverFlowLaw.SpeedClass;
 
-import java.util.function.BooleanSupplier;
-
 /**
  * RAPIDS-SPEED RS-3: the pure rules of the river water look. Which speed-class sprite a river cell draws, how the class
  * frays over a boundary (a deterministic per-cell dither, because the chunk mesher is stateless and cannot use the 6 %
@@ -88,12 +86,6 @@ public final class RiverWaterLook {
         return cellClass(speed, x, z);
     }
 
-    /** Only a visible foam band needs a neighbouring fluid sample from the mesh region. */
-    static int surfaceBand(int requested, BooleanSupplier waterAbove) {
-        int band = Math.clamp(requested, 0, 3);
-        return band > 0 && !waterAbove.getAsBoolean() ? band : 0;
-    }
-
     /**
      * Whether a resent column needs its chunk section re-meshed: it appeared or vanished, its water range moved, its quantized
      * direction changed, or the class it draws (after the dither) changed. A scale resend that moves the speed within a class
@@ -103,10 +95,6 @@ public final class RiverWaterLook {
         if(old == null || now == null) return old != now;
         if(old.minY() != now.minY() || old.maxY() != now.maxY()) return true;
         if(old.directionX() != now.directionX() || old.directionZ() != now.directionZ()) return true;
-        if (old.rapid() != now.rapid()) {
-            var layer = WeatherVisuals.current();
-            if (layer.foamBand(old.rapid() & 255, x, z) != layer.foamBand(now.rapid() & 255, x, z)) return true;
-        }
         return cellClass(old.speedBlocksPerTick(), x, z) != cellClass(now.speedBlocksPerTick(), x, z);
     }
 }

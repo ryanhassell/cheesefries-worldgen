@@ -45,6 +45,7 @@ public final class PlanetMapScreen extends Screen {
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
     private final MapFramePolicy.StepMotion instantMotion=new MapFramePolicy.StepMotion();
     private final MapFramePolicy.StepMotion snappedMotion=new MapFramePolicy.StepMotion();
+    private final MapFramePolicy.PendingPreview pendingPreview=new MapFramePolicy.PendingPreview();
     private long lastUpload, retryAfter, lastStickMotion;
     private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
@@ -356,7 +357,11 @@ public final class PlanetMapScreen extends Screen {
                         ||(snapped&&!cam.regional()&&now-lastUpload<interval+lastRaster))
                         &&sky.superseded(finished.atmosphere(),shownCamera,now)&&!finished.source().matches(wanted);
                 if(holdPair&&now-lastFrame<rotationPace.period()) return;
-                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,inMotion||snapped)) {
+                // On a slow worker, dropping the last drag frame can leave the screen
+                // frozen for two rasters. Never park a result for this extra preview.
+                boolean release=!inMotion&&!snapped&&now-lastFrame>=interval&&now-lastUpload>=interval
+                        &&uploaded!=null&&pendingPreview.reachesRelease(finished.source().camera(),cam,uploaded.camera());
+                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,inMotion||snapped||release)) {
                     if(rendered&&now-lastUpload<(rotating?rotationPace.uploadGap():interval)) return;
                     long start=System.nanoTime();
                     uploadPixels(finished.pixels());
@@ -365,7 +370,7 @@ public final class PlanetMapScreen extends Screen {
                     maxUpload=Math.max(maxUpload,upload);
                     if(!cam.regional()) rotationPace.record(lastRaster,upload);
                     if(!rendered) firstFrame=System.nanoTime()-opened;
-                    uploaded=finished.source();shownCamera=uploaded.camera();
+                    uploaded=finished.source();shownCamera=pendingPreview.handoff(uploaded.camera(),cam);
                     lastUpload=now;rendered=true;frames++;
                 }
             } catch(CompletionException|CancellationException e) {
@@ -387,6 +392,7 @@ public final class PlanetMapScreen extends Screen {
         var prior=shownCamera;
         String skyDimension=preferences.atmosphere&&(!cam.regional()||now>=skyRetry)?dimension():null;
         var displayed=skyDimension==null?null:sky.displayedAt(cam);
+        pendingPreview.begin(cam);
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
             var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene));
@@ -418,6 +424,7 @@ public final class PlanetMapScreen extends Screen {
     private void drawTerrain(GuiGraphicsExtractor g) {
         var bitmap=uploaded.camera();
         var goal=rasterCamera();
+        if(frame!=null) pendingPreview.observe(goal);
         if(bitmap.equals(goal)) {
             shownCamera=bitmap;
             g.blit(GuiPipeline.TEXTURED,TEXTURE,mapX,mapY,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
@@ -913,6 +920,7 @@ public final class PlanetMapScreen extends Screen {
     }
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if(event.button()==1&&dragging) {
+            if(pressDragged&&frame!=null&&region()) pendingPreview.release(rasterCamera(),camera.targetSpan());
             dragging=false;
             setDragging(false);
             if(!pressDragged&&inside(event.x(),event.y())) describeAt(event.x(),event.y());

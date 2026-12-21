@@ -453,6 +453,10 @@ public final class FunnelGeometryE {
                 double b = 1 - Math.min(1, sv / sMax);
                 r *= 1 + 0.6 * b * b;
             }
+            // Wisps used to be widest at the same vertices where they were
+            // brightest and most opaque. Tuck the upper fringe into the throat.
+            double tuck = layer == WISP && p.kind == FunnelGeometry.KIND_TORNADO
+                    ? Math.clamp((sv - .36) * 4, 0, 1) : 0;
             double dk = Math.sqrt((RX[k] - p.camX) * (RX[k] - p.camX) + (RY[k] - p.camY) * (RY[k] - p.camY) + (RZ[k] - p.camZ) * (RZ[k] - p.camZ));
             // Grow the pixel minimum too, so the first ring cannot outsize its wall.
             r = neckGrowth * Math.max(r, pixelHalf(dk, pxr, n, hh, ef));
@@ -478,7 +482,7 @@ public final class FunnelGeometryE {
                         : layer == CORE ? .96 : .71 + .25 * density;
                 double top = Math.max(0, (sv - .76) / .24);
                 if (sheath) opacity *= 1 - sv / sMax;
-                if (layer == WISP) opacity *= 1 - top;
+                if (layer == WISP) opacity *= (1 - top) * (1 - .35 * tuck * density);
                 if (sLo > 0 && !sheath) opacity *= Math.min(1, .34 + 6 * (sv - sLo));
                 // Keep the directional shading visible under heavy cloud,
                 // where the ambient contrast guard flattens the palette.
@@ -496,6 +500,7 @@ public final class FunnelGeometryE {
                 }
                 VCOLOR[k][j] = argb(alpha * opacity, rgb);
                 double rr = r * (1 + 1.42 * amp * noise);
+                if (tuck > 0) rr -= tuck * r * (.07 + .30 * Math.max(0, noise));
                 if (!sheath && layer != CORE) {
                     double skirt = Math.max(0, 1 - sv * 5);
                     rr *= 1 + .65 * skirt * skirt;
@@ -631,6 +636,8 @@ public final class FunnelGeometryE {
         int umax = Math.max(1, (int) Math.round(0.45 * lmax));
         boolean shelf = tier == 0;
         boolean shoulder = tier < 3 && p.kind == FunnelGeometry.KIND_TORNADO;
+        double wing = Math.sqrt(.5) / rw;
+        double wingX = (seed & 1) == 0 ? wing : -wing, wingZ = (seed & 2) == 0 ? wing : -wing;
         centre(p, 1.0, 0);
         double cx = RX[0], cz = RZ[0];
         double rot = FunnelDeck.rotation(p);
@@ -641,8 +648,12 @@ public final class FunnelGeometryE {
             COLS[19 - half][20 + i] = COLS[21 + half][20 + i] = 0;
             COLS[20 + i][19 - half] = COLS[20 + i][21 + half] = 0;
         }
-        for (int a = -half; a <= half; a++) {
-            for (int b = -half; b <= half; b++) {
+        // Visit the axis first, then each half in increasing distance. Both
+        // inward neighbours are known before a rim column can be admitted.
+        for (int i = 0; i <= 2 * half; i++) {
+            int a = i <= half ? i : half - i;
+            for (int j = 0; j <= 2 * half; j++) {
+                int b = j <= half ? j : half - j;
                 double lx = a * q, lz = b * q;
                 double rho = Math.hypot(lx, lz) / rw;
                 if (rho > (shelf ? 1.63 : 1.45)) {
@@ -650,7 +661,15 @@ public final class FunnelGeometryE {
                     continue;
                 }
                 double fold = FunnelDeck.folds(seed, Math.atan2(lz, lx) / TAU, rho);
-                double u = rho / (1 + 0.34 * fold);
+                // Pull one broad fold out along the grid diagonal and gather the
+                // return side. Work in the rotating column frame so neighbouring
+                // steps still share their edges and the centre stays on the neck.
+                double span = 1 + 0.34 * fold;
+                if (shoulder) {
+                    double x = lx * wingX, z = lz * wingZ;
+                    span += .30 * (x + z) - .15 * Math.abs(x - z);
+                }
+                double u = rho / span;
                 int L = 0, up = 0;
                 if (u < 1.05) {
                     double uu = Math.min(1, u);
@@ -680,6 +699,11 @@ public final class FunnelGeometryE {
                 } else if (shelf && u < 1.21 && hash(seed, a + 100, b + 100, 11) < 0.65) {
                     L = -1;
                 }
+                if (shoulder && L > 0 && (a != 0 || b != 0)
+                        && (a == 0 || COLS[a + 20 - Integer.signum(a)][b + 20] <= 0)
+                        && (b == 0 || COLS[a + 20][b + 20 - Integer.signum(b)] <= 0)) {
+                    L = up = 0;
+                }
                 COLS[a + 20][b + 20] = L;
                 COLU[a + 20][b + 20] = up;
             }
@@ -704,7 +728,9 @@ public final class FunnelGeometryE {
                 if (!s.open(FunnelGeometry.WALL)) return;
                 double deep = scud ? 0.0 : (double) L / Math.max(1, lmax);
                 double fill = FunnelDeck.ambientFill(yTop - yb, drop);
-                int cu = argb(scud ? 0.5 * fade : fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_DOWN) * (1 - 0.3 * deep), fill));
+                // Keep hanging folds readable against the already shaded neck.
+                double down = CloudPalette.faceFactor(CloudPalette.FACE_DOWN) * (1 - (shoulder ? .16 : .30) * deep);
+                int cu = argb(scud ? 0.5 * fade : fade, baseShade(p, down, fill));
                 for (int i = 0; i < 4; i++) {
                     wallPoint(s, cx, cz, anchor, slope, wx + (EX[i] * cr - EZ[i] * sr) * h2, yb, wz + (EX[i] * sr + EZ[i] * cr) * h2, cu);
                 }

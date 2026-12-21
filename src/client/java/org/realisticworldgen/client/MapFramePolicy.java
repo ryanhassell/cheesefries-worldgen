@@ -150,6 +150,50 @@ final class MapFramePolicy {
         return new Preview((1-scale)*.5+dx, (1-scale)*.5+dz, scale);
     }
 
+    /** While a regional raster is in flight, remember the last actual input pose
+     *  its texture can still display. The old bitmap may already be previewing
+     *  beyond the submitted pose when the worker returns. GUI thread only. */
+    static final class PendingPreview {
+        private MapRaster.Camera pending, last, released;
+        private double releaseSpan;
+
+        void begin(MapRaster.Camera bitmap) {
+            pending = bitmap.regional() ? bitmap : null;
+            last = released = null;
+        }
+
+        void release(MapRaster.Camera goal, double targetSpan) {
+            // Drag fixes the regional centre immediately. A simultaneous zoom
+            // may still be easing toward its final span after button-up.
+            released = goal;
+            releaseSpan = targetSpan;
+        }
+
+        // The extra upload must reach the exact released pose. A partial step
+        // could delay reaching the cursor if the next raster completes quickly.
+        boolean reachesRelease(MapRaster.Camera bitmap, MapRaster.Camera goal, MapRaster.Camera current) {
+            return released != null && pending == bitmap && current != null
+                    && compatible(released, goal) && compatible(current, goal)
+                    && released.centerX() == goal.centerX() && released.centerZ() == goal.centerZ()
+                    && releaseSpan == goal.span() && !bitmap.equals(goal)
+                    && preview(bitmap, goal) != null && preview(current, goal) == null;
+        }
+
+        void observe(MapRaster.Camera goal) {
+            if (pending == null) return;
+            if (!compatible(pending, goal)) last = null;
+            else if (preview(pending, goal) != null) last = goal;
+        }
+
+        MapRaster.Camera handoff(MapRaster.Camera bitmap, MapRaster.Camera goal) {
+            if (pending != bitmap || !compatible(bitmap, goal)) return bitmap;
+            // A tick may upload before the next draw crosses the preview limit.
+            if (preview(bitmap, goal) != null) return goal;
+            return last != null && !last.equals(bitmap) && distance(last, goal) < distance(bitmap, goal)
+                    ? last : bitmap;
+        }
+    }
+
     /** Same conversion as NativeImage.setPixel. The raster owns its output until completion. */
     static int[] nativePixels(int[] pixels) {
         for (int i=0; i<pixels.length; i++) pixels[i]=ARGB.toABGR(pixels[i]);

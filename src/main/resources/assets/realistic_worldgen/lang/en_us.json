@@ -25,6 +25,8 @@
   "tooltip.realistic_worldgen.prospect.serpentine_alyssum": "Wild alyssum favours jade or platinum country.",
   "block.realistic_worldgen.milkvetch": "Milkvetch",
   "tooltip.realistic_worldgen.prospect.milkvetch": "Wild milkvetch can mark uranium. Bring a Geiger counter.",
+  "advancements.realistic_worldgen.prospecting.veins.title": "Follow the Seam",
+  "advancements.realistic_worldgen.prospecting.veins.description": "Trace narrow seams through bends. Calcite may lead to gold or silver, greisen to tin. Broad patches can be barren. Bring an iron pick.",
   "advancements.realistic_worldgen.prospecting.pan.title": "Reading a River",
   "advancements.realistic_worldgen.prospecting.pan.description": "Stand in shallow water and hold Use on sand or gravel for four seconds. Brush gilded sediment on dry ground.",
   "advancements.realistic_worldgen.prospecting.silver.title": "A Pale Grain",

@@ -1,0 +1,55 @@
+{
+  "parent": "realistic_worldgen:prospecting/root",
+  "display": {
+    "icon": {
+      "id": "minecraft:calcite"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.veins.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.veins.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "field_sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:gold_pan",
+              "realistic_worldgen:gold_flake",
+              "realistic_worldgen:silver_nugget",
+              "realistic_worldgen:raw_silver",
+              "realistic_worldgen:oxide_rock"
+            ]
+          }
+        ]
+      }
+    },
+    "vein_rock": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "minecraft:calcite",
+              "realistic_worldgen:greisen"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "field_sample"
+    ],
+    [
+      "vein_rock"
+    ]
+  ]
+}

@@ -51,7 +51,7 @@ public final class RainPuddleService {
         if(puddle==null||level.getGameTime()%INTERVAL_TICKS!=11
                 ||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
         var clock=WeatherClockService.observe(level);
-        // The router is the only gate: a level whose precipitation ledger is not answering has no weather to read.
+        // A ledger gap cannot answer weather. Stale rain is filtered separately so drying can continue.
         if(!RegionalWeatherService.ledgerLevel(level,clock))return;
         long now=level.getGameTime();
         var data=level.getDataStorage().computeIfAbsent(RainPuddleSavedData.TYPE);
@@ -59,7 +59,7 @@ public final class RainPuddleService {
         for(var player:level.players()) {
             if(player.isRemoved()||!player.isAlive()||player.isSpectator())continue;
             var sample=RegionalWeatherService.at(level,generator.model(),clock,null,player.getX(),player.getZ());
-            if(!forms(sample,true,true,true))continue;
+            if(!liveRain(sample,AtmosphereService.snapshot(level)))continue;
             for(int attempt=0;attempt<ATTEMPTS_PER_PLAYER;attempt++) {
                 // Two three-block, edge-connected patches. Each member is still independently rejected by terrain,
                 // roof and loaded-chunk checks, so a patch conforms to the ground instead of becoming a sheet.
@@ -84,7 +84,7 @@ public final class RainPuddleService {
             if(partial!=null) {
                 if(!level.canSeeSky(partial.above()))return;
                 var sample=RegionalWeatherService.at(level,generator.model(),clock,null,x+.5,z+.5);
-                if(!forms(sample,true,true,true))return;
+                if(!liveRain(sample,AtmosphereService.snapshot(level)))return;
                 int cell=generator.model().grid.cellAt(x+.5,z+.5);double wetness=wetness(level,cell);
                 long dry=RainPuddlePolicy.dryTicks(temperature(generator,cell,clock.processedWeatherTick()),
                         Math.hypot(sample.windXMps(),sample.windZMps()),wetness);
@@ -97,7 +97,7 @@ public final class RainPuddleService {
         if(!level.canSeeSky(skyProbe))return;
         var ground=pos.below();if(open&&!level.getBlockState(ground).isFaceSturdy(level,ground,Direction.UP))return;
         var sample=RegionalWeatherService.at(level,generator.model(),clock,null,x+.5,z+.5);
-        if(!forms(sample,true,true,true))return;
+        if(!liveRain(sample,AtmosphereService.snapshot(level)))return;
         BlockPos anchor=open?pos:vegetation.lowerPos();long key=anchor.asLong();
         // An existing owner is brought up to date (evaporation and rain) by the maintenance pass; only a new puddle forms here.
         if(data.get(key)!=null||!data.set(key,RainPuddlePolicy.FORM_MM,now))return;
@@ -155,7 +155,7 @@ public final class RainPuddleService {
         boolean exposed=level.canSeeSky(exposureProbe(pos,state));
         var env=environment(level,generator,clock,pos,sample,exposed,gap);
         return RainPuddlePolicy.advance(entry.depthMm(),env.airC(),env.windMps(),env.sun(),env.humidity(),
-                exposed&&liquidWeather(sample)?sample.rain():0,gap);
+                exposed&&liveRain(sample,AtmosphereService.snapshot(level))?sample.rain():0,gap);
     }
 
     /**
@@ -252,10 +252,23 @@ public final class RainPuddleService {
     static boolean forms(RegionalWeatherService.Sample sample,boolean skyOpen,boolean replaceable,boolean sturdyGround) {
         return sample!=null&&skyOpen&&replaceable&&sturdyGround&&liquidWeather(sample);
     }
+    // A paused or failed engine can still supply its last shower while the client fades to clear.
+    // Keep evaporation running, but never create or replenish water from a stale reading.
+    static boolean liveRain(RegionalWeatherService.Sample sample,AtmosphereService.AtmosphereSnapshot snapshot) {
+        return snapshot!=null&&!snapshot.stale()&&forms(sample,true,true,true);
+    }
+
     static boolean liquidWeather(RegionalWeatherService.Sample sample) {
+        if(sample==null||!Double.isFinite(sample.rain())||!Double.isFinite(sample.snow())
+                ||sample.snow()>sample.rain())return false;
+        // Match CameraRain's entry gate. A persistent world block cannot assume that any observer
+        // already saw a shower, so don't use the client's lower continuation threshold.
+        boolean freezing=sample.event()!=null&&sample.event().kind()==WeatherEventState.Kind.FREEZING_RAIN;
+        boolean hazard=freezing||sample.convective()>Math.ulp(1f)
+                ||sample.event()!=null&&sample.event().kind()==WeatherEventState.Kind.HAIL;
+        if(sample.rain()<=(hazard?AtmosphereWeatherAdapter.PHASE_MIN:.15))return false;
         return RainPuddlePolicy.forms(sample.rain(),sample.snow(),true,true,true)
-                ||sample.event().kind()==WeatherEventState.Kind.FREEZING_RAIN
-                &&sample.rain()>=IceSheetPolicy.MIN_INTENSITY;
+                ||freezing&&sample.rain()>=IceSheetPolicy.MIN_INTENSITY;
     }
 
     static double wetness(ServerLevel level,int cell) {

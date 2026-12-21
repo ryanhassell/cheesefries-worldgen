@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "S": [
+      "realistic_worldgen:limestone",
+      "realistic_worldgen:marble",
+      "realistic_worldgen:slate",
+      "realistic_worldgen:shale",
+      "realistic_worldgen:gneiss",
+      "realistic_worldgen:dolerite",
+      "realistic_worldgen:breccia",
+      "realistic_worldgen:quartzite",
+      "realistic_worldgen:serpentinite",
+      "realistic_worldgen:peridotite",
+      "realistic_worldgen:ignimbrite",
+      "realistic_worldgen:travertine",
+      "realistic_worldgen:pahoehoe_basalt",
+      "realistic_worldgen:karst",
+      "realistic_worldgen:coquina",
+      "realistic_worldgen:skarn",
+      "realistic_worldgen:greisen",
+      "realistic_worldgen:jaspilite"
+    ]
+  },
+  "pattern": [
+    "SSS"
+  ],
+  "result": {
+    "id": "minecraft:stone_slab",
+    "count": 6
+  }
+}

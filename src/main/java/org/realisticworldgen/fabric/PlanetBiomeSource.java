@@ -914,7 +914,12 @@ public final class PlanetBiomeSource extends BiomeSource {
         // way round -- the quart's middle, which is how every other claim here is read -- the biome would stop up to
         // two blocks UNDER the surface, and R376's haze, which reads this biome, would leave the top of the layer
         // undrawn. The warning must always be the larger of the two.
-        if(limnicGas.isPresent()&&LimnicLakes.of(p).claims(x*4+2,y*4,z*4+2)) return limnicGas.get();
+        // Deep ring queries can otherwise start the whole lake layout. The band only selects
+        // when to preflight: dry valleys below sea level still qualify. Use the exact centre
+        // from LimnicLakes.look, also needed for fynbos below, never the corner sample s.
+        var gasColumn=limnicGas.isPresent()&&!landBand?p.column(x*4+2,z*4+2):null;
+        if(limnicGas.isPresent()&&(gasColumn==null||possibleLimnicGas(y*4,gasColumn.height(),gasColumn.water()))
+                &&LimnicLakes.of(p).claims(x*4+2,y*4,z*4+2)) return limnicGas.get();
         // SURFACE-1. A block field's quart, read at its centre block as the stone forest is, from a little under the ground to a little
         // over the tallest boulder, and STRAIGHT AFTER the glaciers and the limnic gas: the bare plateau a block field covers lies
         // beside a glacier's ground and under its nival belt, and where the ice is lying the ice wins (the rule fades out over the
@@ -930,7 +935,10 @@ public final class PlanetBiomeSource extends BiomeSource {
         // same ground scrub or savanna. Disjoint from the páramo
         // by climate (a semi-arid maritime band against a wet windward mountain) and by the treeline (it stops under
         // it), and from the wetlands, channels and water by its own dry-ground gate.
-        if(fynbos.isPresent()&&y*4>=p.column(x*4+2,z*4+2).height()-8&&fynbosQuart(p,x,z)) return fynbos.get();
+        if(fynbos.isPresent()) {
+            var centre=gasColumn!=null?gasColumn:p.column(x*4+2,z*4+2);
+            if(y*4>=centre.height()-8&&fynbosQuart(p,x,z)) return fynbos.get();
+        }
         // R227. The shore before the zoning, and on BOTH sides of the waterline, which is why it also comes before
         // zoning's above-sea gate. Zoning had no shore to give, so it named the band the surface builder covers in
         // sand for the forest behind it, and that forest could root nowhere. And a shore claimed only on the land
@@ -1128,6 +1136,12 @@ public final class PlanetBiomeSource extends BiomeSource {
     boolean bioluminescentBay(PlanetModel p,int x,int y,int z) {
         return BioBays.of(p).claimsQuart(x,y,z,blueHoles.isPresent(),sabkha.isPresent());
     }
+
+    // Necessary conditions only. LimnicLakes.claims still decides coverage and gas top.
+    static boolean possibleLimnicGas(int bottom,double ground,double water) {
+        return bottom>=(int)Math.floor(ground)-4&&!(Double.isFinite(water)&&water>ground);
+    }
+
     static boolean saltSurface(PlanetModel.Sample sample,int y,int sea) {
         return y>=sample.height()-8&&y<=sample.height()+32&&SubBiomes.saltFlat(sample,sea);
     }

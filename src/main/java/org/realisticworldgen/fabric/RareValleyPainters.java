@@ -102,6 +102,10 @@ final class RareValleyPainters {
         static long bucket(int x, int z) { return ((long) (x >> 6) << 32) ^ ((z >> 6) & 0xFFFFFFFFL); }
 
         static Index build(PlanetModel model) {
+            return build(model, true);
+        }
+
+        private static Index build(PlanetModel model, boolean validateFloors) {
             Index ix = new Index();
             RiverTypes store = model.riverTypes();
             int next = 0;
@@ -136,7 +140,7 @@ final class RareValleyPainters {
                         (t == RiverType.UNDERFIT ? ix.underfit : ix.lava).add(b);
                     }
                 }
-                if (under) for (KettleSite site : kettleSites(model, store, slot, cell, next)) {
+                if (under) for (KettleSite site : kettleSites(model, store, slot, cell, next, validateFloors)) {
                     next++;
                     ix.kettles.add(site);
                     ix.sites.computeIfAbsent(bucket((int) site.cx(), (int) site.cz()), b -> new ArrayList<>()).add(site);
@@ -146,7 +150,7 @@ final class RareValleyPainters {
         }
 
         /** Kettle sites of an UNDERFIT reach: about one per 300 blocks of the underfit run, at a hashed arc position and side, on dry flat floor. */
-        private static List<KettleSite> kettleSites(PlanetModel model, RiverTypes store, int slot, int cell, int firstId) {
+        private static List<KettleSite> kettleSites(PlanetModel model, RiverTypes store, int slot, int cell, int firstId, boolean validateFloors) {
             List<KettleSite> out = new ArrayList<>();
             int first = -1, lastK = -1;
             for (int k = 0; k <= 16; k++) if (store.station(slot, k) == RiverType.UNDERFIT) { if (first < 0) first = k; lastK = k; }
@@ -159,7 +163,7 @@ final class RareValleyPainters {
                 double off = side * (half + 10 + 28 * RiverMath.unit(model.seed, cell, 50 + i, SALT_KETTLE));
                 double[] f = RiverTypes.frame(model, cell, t);
                 double cx = f[0] + f[2] * off, cz = f[1] + f[3] * off;
-                if (!dryFlat(model, (int) Math.floor(cx), (int) Math.floor(cz))) continue;
+                if (validateFloors && !dryFlat(model, (int) Math.floor(cx), (int) Math.floor(cz))) continue;
                 out.add(new KettleSite(firstId + out.size(), cell, cx, cz, 4 + 5 * RiverMath.unit(model.seed, cell, 70 + i, SALT_KETTLE)));
             }
             return out;
@@ -176,6 +180,39 @@ final class RareValleyPainters {
             }
             return hi - lo <= 4;
         }
+    }
+
+    // A distant column needs only the river frames. Include every proposed kettle before
+    // the expensive 5x5 ground test. The exact index is a subset in the same buckets.
+    // Provisional IDs must never reach basin caches or the ID-seeded kettle generator.
+    private static final class Coverage {
+        private final Index outside = new Index();
+        private final java.util.Set<Long> basins;
+        private volatile Index resolved;
+
+        Coverage(PlanetModel model) {
+            var candidates = Index.build(model, false);
+            outside.lava.addAll(candidates.lava);
+            outside.underfit.addAll(candidates.underfit);
+            basins = new java.util.HashSet<>(candidates.sites.keySet());
+        }
+
+        Index at(PlanetModel model, int x, int z) {
+            Index ready = resolved;
+            if (ready != null) return ready;
+            // Same neighbourhood as basinNear, including falls, negative buckets and chunk edges.
+            if (!near(basins, x, z)) return outside;
+            // Let the existing memo publish the complete, ordered inventory. Do not hold a
+            // lock across column reads: a tile wait may run another terrain job on this worker.
+            ready = index(model);
+            resolved = ready;
+            return ready;
+        }
+    }
+
+    private static Index indexAt(PlanetModel model, int x, int z) {
+        Coverage coverage = model.riverTypes().memo("rare.coverage", () -> new Coverage(model));
+        return coverage.at(model, x, z);
     }
 
     static Index index(PlanetModel model) {
@@ -417,7 +454,7 @@ final class RareValleyPainters {
 
     /** The reading of a sampler column ({@code s} may already be another family's reading). */
     static Reading read(PlanetModel model, PlanetModel.Sample s, int x, int z) {
-        Index ix = index(model);
+        Index ix = indexAt(model, x, z);
         if (!ix.any()) return Reading.none(s);
         if (!ix.sites.isEmpty()) {
             boolean[] kettle = new boolean[1];

@@ -20,7 +20,7 @@ import java.util.function.IntToDoubleFunction;
  *  ({@link HostOreContent#of}: a vein type's in its vein rock, a country type's in the rock it replaces, a pair the table does
  *  not lay is skipped, a promoted body falls back to vanilla's stone and deepslate ores). A body is laid in the
  *  columns whose rock is one of its type's hosts, over blocks that are stone or its kin (never air, water, a cave, soil or
- *  sand) and never in the top block of a column. A weathered cap may stain that top after the ore is laid. Everything
+ *  sand). Bare cliffs can expose the connected tip of a shallow vein after the surface clues are laid. Everything
  *  it reads is its own chunk's blocks and the planet model, never a neighbour's, so a body that crosses a chunk border is
  *  laid by each side from the same answer and the world comes out the same whichever chunk was made first
  *  ({@code DepositBlockTests}).
@@ -31,7 +31,7 @@ import java.util.function.IntToDoubleFunction;
 final class DepositBlocks {
     private DepositBlocks() {}
 
-    /** The chunk, as this pass sees it. {@code top} is the highest block of a column: the pass keeps off it. */
+    /** The chunk, as this pass sees it. {@code top} is the original highest solid block of a column. */
     interface Store {
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
@@ -181,6 +181,8 @@ final class DepositBlocks {
         init();
         if(!list.isEmpty()) {
             var stains=new SurfaceProspecting();
+            var cliffs=new CliffLodes();
+            var traces=new VeinTraces();
             Geology.Province[] province=null;
             int[] tops=new int[256];
             for(int i=0;i<256;i++) tops[i]=Integer.MIN_VALUE;
@@ -216,6 +218,8 @@ final class DepositBlocks {
                         if(laid!=over) {
                             store.set(x,y,z,laid);
                             if(claimed!=null) claimed.set(claim);
+                            if(y==tops[i]-1) cliffs.remember(i,d,x,y,z,part,laid);
+                            if(y>=tops[i]-VeinTraces.RISE) traces.remember(i,y,tops[i]-y,d,part,laid);
                             if((part==Deposits.Part.ORE||part==Deposits.Part.SECOND)
                                     &&tops[i]-y<=SurfaceProspecting.LIMIT)
                                 stains.record(i,tops[i]-y,HostOreContent.oreOf(laid.getBlock()),d,x,z);
@@ -225,6 +229,8 @@ final class DepositBlocks {
             }
             stains.finish(minX,minZ,tops,store,(x,z)->SurfaceProspecting.dry(model,x,z));
             stains.scatter(minX,minZ,tops,top,store);
+            cliffs.finish(minX,minZ,tops,top,store);
+            traces.finish(minX,minZ,floor,tops,province,claimed,store);
         }
     }
 

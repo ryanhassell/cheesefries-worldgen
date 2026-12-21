@@ -196,7 +196,7 @@ public final class WeatherLoggedCoverService {
                 long growth=IceSheetPolicy.growthTicks(sample.event().intensity());
                 batch.put(pos,entry.withKind(Kind.ICE,1)
                         .withTiming(new Timing(Math.addExact(now,growth),-1,now)));
-            } else if(exposed&&RainPuddleService.liquidWeather(sample)) {
+            } else if(exposed&&RainPuddleService.liveRain(sample,AtmosphereService.snapshot(level))) {
                 int cell=generator.model().grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
                 long dry=RainPuddlePolicy.dryTicks(RainPuddleService.temperature(generator,cell,clock.processedWeatherTick()),
                         Math.hypot(sample.windXMps(),sample.windZMps()),RainPuddleService.wetness(level,cell));

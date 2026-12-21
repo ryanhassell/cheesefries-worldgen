@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import java.util.function.ToIntFunction;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.client.season.SeasonClientClock;
@@ -19,9 +20,45 @@ import org.realisticworldgen.planet.season.SeasonWindow;
 final class PlanetMapClimate {
     private AtmosphereNow last;
     private int lastX, lastY, lastZ;
-    record Reading(String local, String phase) {}
-    private static final Reading EMPTY = new Reading("", "");
+    private static final String[] TOWARD = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    record Wind(String speed, String direction, String gust) {
+        static final Wind NONE = new Wind("", "", "");
+        static final Wind CALM = new Wind("Wind calm", "", "");
+
+        // Fit complete readings in one line. Never clip a unit or a compass point.
+        String fit(int room, ToIntFunction<String> width) {
+            if (!gust.isEmpty() && width.applyAsInt(gust) <= room) return gust;
+            if (!direction.isEmpty() && width.applyAsInt(direction) <= room) return direction;
+            return !speed.isEmpty() && width.applyAsInt(speed) <= room ? speed : "";
+        }
+    }
+
+    record Reading(String local, String phase, Wind wind) {}
+    private static final Reading EMPTY = new Reading("", "", Wind.NONE);
     private Reading lastReading;
+
+    @FunctionalInterface interface Sampler {
+        WeatherSample sample(AtmosphereNow now, double x, double y, double z, double ground);
+    }
+    private final Sampler sampler;
+
+    PlanetMapClimate(Sampler sampler) { this.sampler = sampler; }
+
+    // A detached snapshot has no player surface correction.
+    PlanetMapClimate() {
+        this((now, x, y, z, ground) -> WeatherSampler.sample(now.frameA(), now.frameB(),
+                x, y, z, ground, now.weatherTick(), null));
+    }
+
+    static PlanetMapClimate live() {
+        return new PlanetMapClimate((now, x, y, z, ground) -> {
+            // A window can change after the last client tick. Never use a new
+            // pair at coordinates validated against the old window.
+            var held = AtmosphereView.pair();
+            if (held.a() != now.frameA() || held.b() != now.frameB()) return null;
+            return AtmosphereView.sampleAt(x, y, z, ground, 0, null);
+        });
+    }
 
     Reading hover(ClientLevel level, int side, AtlasSample sample, int x, int z) {
         var window = SeasonClientField.windowFor(level.dimension().identifier());
@@ -30,7 +67,7 @@ final class PlanetMapClimate {
                 ? observe(AtmosphereView.player(), side, sample, x, z) : EMPTY;
         if (season.isEmpty()) return reading;
         String text = reading.local().isEmpty() ? season : reading.local() + "  " + season;
-        return new Reading(text, reading.phase());
+        return new Reading(text, reading.phase(), reading.wind());
     }
 
     static String season(SeasonWindow window, SeasonClientClock.State clock, long game, int side, int x, int z) {
@@ -63,15 +100,33 @@ final class PlanetMapClimate {
                 || !CameraRain.covered(now, x + .5, z + .5)) return EMPTY;
         int ground = sample.height();
         if (now == last && x == lastX && z == lastZ && ground == lastY) return lastReading;
-        var point = WeatherSampler.sample(now.frameA(), now.frameB(), x + .5, ground + 1., z + .5,
-                ground, now.weatherTick(), null);
+        // The client timeline includes the local surface factor near the player and
+        // fades it to neutral farther away. All three readings share this one query.
+        var point = sampler.sample(now, x + .5, ground + 1., z + .5, ground);
+        if (point == null) return EMPTY;
         String air = Float.isFinite(point.airC) ? "Air " + Math.round(point.airC) + "\u00b0C" : "";
         last = now;
         lastX = x;
         lastY = ground;
         lastZ = z;
-        lastReading = new Reading(air, now.introRamp() >= 1 ? phase(point) : "");
+        lastReading = now.introRamp() >= 1 ? new Reading(air, phase(point), wind(point))
+                : new Reading(air, "", Wind.NONE);
         return lastReading;
+    }
+
+    // Match /planet atmosphere: +X east, +Z south, direction of travel. The
+    // sample's gust is an increment in m/s, separate from the steady vector.
+    static Wind wind(WeatherSample point) {
+        double speed = Math.hypot(point.windX, point.windZ);
+        if (!Double.isFinite(speed)) return Wind.NONE;
+        if (speed < .3) return Wind.CALM;
+        int sector = Math.floorMod(Math.round(Math.atan2(point.windX, -point.windZ) * 4 / Math.PI), 8);
+        String magnitude = speed < 1 ? Double.toString(Math.round(speed * 10) / 10.) : Long.toString(Math.round(speed));
+        String shortLine = "Wind " + magnitude + " m/s";
+        String bearing = TOWARD[sector];
+        String full = Float.isFinite(point.gust) && point.gust >= 1
+                ? "Wind to " + bearing + " " + magnitude + ", gust +" + Math.round(point.gust) + " m/s" : "";
+        return new Wind(shortLine, shortLine + " to " + bearing, full);
     }
 
     // Reuse the sampled column and the game's hazard thresholds. Pellets are already

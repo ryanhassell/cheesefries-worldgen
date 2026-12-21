@@ -35,6 +35,7 @@ public final class FunnelGeometryE {
 
     /** Per-build state. */
     private static double gf = 1, gadd, fogR, fogG, fogB, pxr, hazeW, ux, uz, yF, hh, sLo, seedPhase, sg, lowBend;
+    private static double neckGrowth;
     private static long seed;
     private static int sense = 1, ef;
     /** Diagnostics of the last built tornado: the mean funnel luma after guard, the backdrop luma, the guard factor. */
@@ -320,8 +321,22 @@ public final class FunnelGeometryE {
         // The foot projection can lengthen the funnel but cannot deepen a lowering in the parent cloud.
         double h = Math.max(20, p.baseY - p.groundY);
         double drop = moundDrop(p, Math.max(20, p.baseY - sg));
+        double reach = Math.max(0, Math.min(1, p.reach));
+        // The wall writes depth. An opacity-only ramp hides it below the cutout
+        // threshold, then reveals the whole footprint at once. Grow it from the
+        // join instead, using the same reach for the neck and the wall.
+        double growth = 1;
+        if (tier < 3 && p.kind == FunnelGeometry.KIND_TORNADO && p.stage == FunnelGeometry.FORMING && reach < .125) {
+            double t = Math.min(1, (.125 - reach) / (.125 - .02));
+            growth = 1 - t * t * t;
+        }
+        // Condensation gathers in the middle first. The narrow tip trails the
+        // expanding wall, including on tiers with a smaller wall footprint.
+        neckGrowth = growth * (.7 + .3 * growth);
+        double join = FunnelDeck.joinY(p);
+        if (growth < 1) join = p.baseY + growth * (join - p.baseY);
         // Exaggeration above the storm base must never stretch the neck up through it.
-        yF = Math.min(p.baseY, FunnelDeck.joinY(p) - 0.48 * drop);
+        yF = Math.min(p.baseY, join - 0.48 * drop * growth);
         hh = Math.max(10, yF - p.groundY);
         double sp = Math.hypot(p.vx, p.vz);
         ux = sp > 1e-6 ? p.vx / sp : 1;
@@ -334,9 +349,9 @@ public final class FunnelGeometryE {
             COS[j] = Math.cos(TAU * j / 24.0);
             SIN[j] = Math.sin(TAU * j / 24.0);
         }
-        double reach = Math.max(0, Math.min(1, p.reach));
         sLo = Math.max(0, 1 - reach);
-        if (reach >= 0.02) mound(p, s, drop, fade * Math.min(1, reach * 8), tier);
+        double wallAlpha = growth < 1 ? .6 + .4 * growth : Math.min(1, reach * 8);
+        if (reach >= 0.02 && growth > 0) mound(p, s, drop, fade * wallAlpha, tier, growth, join);
         if (tier == 3) {
             far(p, s, fade);
         } else {
@@ -431,7 +446,8 @@ public final class FunnelGeometryE {
                 r *= 1 + 0.6 * b * b;
             }
             double dk = Math.sqrt((RX[k] - p.camX) * (RX[k] - p.camX) + (RY[k] - p.camY) * (RY[k] - p.camY) + (RZ[k] - p.camZ) * (RZ[k] - p.camZ));
-            r = Math.max(r, pixelHalf(dk, pxr, n, hh, ef));
+            // Grow the pixel minimum too, so the first ring cannot outsize its wall.
+            r = neckGrowth * Math.max(r, pixelHalf(dk, pxr, n, hh, ef));
             for (int j = 0; j <= n; j++) {
                 double a = TAU * (j % n) / n;
                 // Follow the same rising eddy across rings. A fixed angular
@@ -581,7 +597,7 @@ public final class FunnelGeometryE {
      * whole terraces toward the axis, never a one-layer plate), a ragged rim that is a full terrace deep, and, near the camera, a sparse
      * shelf of one-layer scud round it that fades into the storm base. Coloured from the storm base (fog) colour, never lit like the funnel.
      */
-    private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double drop, double fade, int tier) {
+    private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double drop, double fade, int tier, double growth, double yTop) {
         double rw = moundRadius(p) * MOUND_SCALE[tier];
         int dd = new int[] {19, 13, 8, 5}[tier];
         double q = 2 * rw / dd, lh = Math.min(q, drop) / 3;
@@ -589,7 +605,6 @@ public final class FunnelGeometryE {
         int step = Math.max(1, Math.round(lmax / 5f));
         int umax = Math.max(1, (int) Math.round(0.45 * lmax));
         boolean shelf = tier == 0;
-        double yTop = FunnelDeck.joinY(p);
         centre(p, 1.0, 0);
         double cx = RX[0], cz = RZ[0];
         double rot = FunnelDeck.rotation(p);
@@ -634,6 +649,9 @@ public final class FunnelGeometryE {
                 COLU[a + 20][b + 20] = up;
             }
         }
+        // Scale after choosing terraces so the rotating folds keep their identity.
+        q *= growth;
+        lh *= neckGrowth;
         for (int a = -half; a <= half; a++) {
             for (int b = -half; b <= half; b++) {
                 int L = COLS[a + 20][b + 20];

@@ -16,8 +16,11 @@ import net.minecraft.world.level.gamerules.GameRules;
 import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverNetwork;
+import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.SalmonRuns;
 import org.realisticworldgen.planet.Sediment;
+import org.realisticworldgen.planet.riverform.ChannelLayer;
+import org.realisticworldgen.planet.riverform.RiverFeatures;
 
 /** R397. WHERE A REDD CAN BE, and nowhere else.
  *
@@ -99,13 +102,26 @@ public final class Redds {
      *  The three bands are MULTIPLIED rather than added, so no single clause can carry a site: a perfect depth on a
      *  dead-flat reach is still zero, which is R202's rule applied to a nest. */
     public static double gravelAt(PlanetModel model,SalmonRuns runs,int x,int z) {
-        int cell=model.grid.cellAt(x,z);
-        if(!runs.reaches(cell)) return 0;
-        double progress=runs.progressAt(x,z);
-        if(progress<HEAD_SHARE) return 0;
         var column=model.column(x,z);
         if(!Double.isFinite(column.riverWater())||column.channelDistance()>=CHANNEL) return 0;
         if(column.riverWater()<=model.config.seaLevel()+TIDAL) return 0;
+        // RR-15b. A bend can lie in another reach's drainage cell. Use the same cached
+        // owner as SalmonRun.runBend for the run, progress, bedload, rapid and grade.
+        long owner=model.channelOwner(x,z);
+        if(owner==ChannelLayer.NO_OWNER||RiverFeatures.isRill(owner)) return 0;
+        int cell=ChannelLayer.reachOf(owner);
+        if(!runs.reaches(cell)) return 0;
+        double progress;
+        var grid=model.grid;
+        if(cell==grid.cellAt(x,z)) progress=runs.progressAt(x,z);
+        else {
+            if(!Double.isFinite(column.water())||RiverTypes.standingWater(model,x,z,column)) return 0;
+            // progressAt takes block coordinates. Only the run's cell lookup moves;
+            // depth and the downstream step are still measured under the fish.
+            var center=grid.block(grid.face(cell),grid.x(cell),grid.z(cell));
+            progress=runs.progressAt(center[0],center[1]);
+        }
+        if(progress<HEAD_SHARE) return 0;
         // Silt is not gravel, and the model already classed every cell's bed.
         if(model.rivers.bedSediment(cell,Sediment.values()[model.sediment(cell)])!=Sediment.GRAVEL) return 0;
         // A cataract has no bed left to cut a nest in, whatever its gradient says.

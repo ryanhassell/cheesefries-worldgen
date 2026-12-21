@@ -38,7 +38,7 @@ public final class PlanetWeatherRaster {
             scale = n * (double) cam.side() / s.span();
             // Tune detail to the footprint of a texel. Unresolved octaves
             // shimmer and fracture a continuous sheet when viewed from orbit.
-            frequency = Integer.highestOneBit(Math.clamp(Math.round(cam.side() / 4300f), 4, 32));
+            frequency = Integer.highestOneBit(Math.clamp(Math.round(cam.side() / 4300f), 4, MAX_FREQUENCY));
             double dx = cam.regional() ? cam.span() / cam.side() : 1 / (MapCamera.GLOBE_SCALE * cam.zoom());
             float footprint = (float)(dx * frequency / size);
             fine = 1 - smooth((footprint * 5.4f - .19f) / .34f);
@@ -275,7 +275,8 @@ public final class PlanetWeatherRaster {
     }
 
     private static float unit(float x) { return Math.clamp(x, 0, 1); }
-    private static float smooth(float x) { x = unit(x); return x * x * (3 - 2 * x); }
+    private static float smooth(float x) { return fade(unit(x)); }
+    private static float fade(float x) { return x * x * (3 - 2 * x); }
 
     private static float hash(int x, int z) {
         int h = x * 0x6b43a9b5 ^ z * 0x4ef34c21 ^ 0x73bc45a9;
@@ -284,20 +285,23 @@ public final class PlanetWeatherRaster {
         return (h >>> 8) * 0x1.0p-23f - 1;
     }
 
-    // Immutable 64 KiB lattice shared by all workers. Power-of-two periods
+    // Immutable 4 KiB lattice shared by all workers. Power-of-two periods
     // avoid modulo and repeated hash calculations inside the pixel loop.
+    private static final int MAX_FREQUENCY = 32;
     private static final float[] NOISE = lattice();
     private static float[] lattice() {
-        float[] result = new float[128 * 128];
-        for (int i = 0; i < result.length; i++) result[i] = hash(i & 127, i >> 7);
+        float[] result = new float[MAX_FREQUENCY * MAX_FREQUENCY];
+        for (int i = 0; i < result.length; i++) result[i] = hash(i % MAX_FREQUENCY, i / MAX_FREQUENCY);
         return result;
     }
 
     private static float noise(double x, double z, int period) {
         int ix = (int) Math.floor(x), iz = (int) Math.floor(z), mask = period - 1;
-        float tx = smooth((float) (x - ix)), tz = smooth((float) (z - iz));
+        // Subtracting floor already bounds both fractions in [0,1], including
+        // negative coordinates and a possible round up to 1 when cast to float.
+        float tx = fade((float) (x - ix)), tz = fade((float) (z - iz));
         int left = ix & mask, right = (ix + 1) & mask;
-        int top = (iz & mask) << 7, bottom = ((iz + 1) & mask) << 7;
+        int top = (iz & mask) * MAX_FREQUENCY, bottom = ((iz + 1) & mask) * MAX_FREQUENCY;
         float a = NOISE[top + left], b = NOISE[bottom + left];
         a += tx * (NOISE[top + right] - a);
         b += tx * (NOISE[bottom + right] - b);

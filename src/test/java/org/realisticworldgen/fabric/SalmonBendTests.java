@@ -3,20 +3,32 @@ package org.realisticworldgen.fabric;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
 import org.realisticworldgen.planet.RiverFlowChunk;
 import org.realisticworldgen.planet.SalmonRuns;
+import org.realisticworldgen.planet.Sediment;
+import org.realisticworldgen.planet.MountainBeds;
+import org.realisticworldgen.planet.RiverRapidBeds;
+import org.realisticworldgen.planet.riverform.ChannelLayer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SalmonBendTests {
-    @Test void tributaryCrossesANonRunCellWithoutLeavingTheRiver() {
+    private PlanetModel model;
+
+    @BeforeAll void buildRiver() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        var model=new PlanetModel(847,PlanetConfig.Size.SMALL.config());
+        model=new PlanetModel(847,PlanetConfig.Size.SMALL.config());
+    }
+
+    @Test void tributaryCrossesANonRunCellWithoutLeavingTheRiver() {
         var runs=SalmonRuns.of(model);
         var currents=RiverCurrents.of(model);
         int x=-5576,z=-3908;
@@ -32,5 +44,31 @@ class SalmonBendTests {
         assertFalse(SalmonRun.runBend(model,fish.above(),flow));
         assertFalse(SalmonRun.runBend(model,new BlockPos(x,flow.minY()-1,z),flow));
         assertFalse(SalmonRun.runBend(model,fish,null));
+    }
+
+    @Test void nestingGravelUsesTheReachThatCutTheBend() {
+        int x=-4382,z=4444;
+        var runs=SalmonRuns.of(model);
+        var sample=model.column(x,z);
+        int local=model.grid.cellAt(x,z);
+        int owner=ChannelLayer.reachOf(model.channelOwner(x,z));
+        assertNotEquals(local,owner);
+        assertTrue(runs.reaches(owner));
+        assertTrue(model.rivers.gradient(local)>Redds.MOST_GRADE);
+        assertTrue(model.rivers.gradient(owner)<Redds.MOST_GRADE);
+        var bed=new RiverBedPainters.Column(model,null,sample,x,z,model.config.seaLevel(),
+                null,null,false,null,null,false,RiverRapidBeds.at(model,x,z,sample),null);
+        assertEquals(owner,bed.where().cell());
+        assertEquals(Sediment.GRAVEL,LegacyBedPainter.sediment(bed));
+        assertTrue(MountainBeds.read(model,bed.where(),bed.type(),x,z).line()<0);
+        assertTrue(Redds.gravelAt(model,runs,x,z)>0);
+
+        // The adjacent steep reach and the deep pool on this same bend still fail.
+        assertEquals(local,ChannelLayer.reachOf(model.channelOwner(-4388,4446)));
+        assertEquals(0.0,Redds.gravelAt(model,runs,-4388,4446));
+        var pool=model.column(-4371,4446);
+        assertEquals(owner,ChannelLayer.reachOf(model.channelOwner(-4371,4446)));
+        assertTrue(pool.riverWater()-pool.height()>Redds.MOST_DEPTH);
+        assertEquals(0.0,Redds.gravelAt(model,runs,-4371,4446));
     }
 }

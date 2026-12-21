@@ -369,6 +369,7 @@ public final class StyleAMesher {
                 // Sides: a run of exposed layers with an equal colour is one quad.
                 for (int d = 0; d < 4; d++) {
                     int faceId = d == 0 ? FACE_NORTH : d == 1 ? FACE_SOUTH : d == 2 ? FACE_WEST : FACE_EAST;
+                    int blend = 0;
                     int runStart = -1, runColor = 0;
                     for (int l = 0; l <= nL; l++) {
                         boolean exposed = false;
@@ -380,7 +381,13 @@ public final class StyleAMesher {
                                 double yc = env.originY() + (layerIdx + 0.5) * layer;
                                 col = shade(faceId, yc, above[l], path(path, l, env, lo, cxm, czm, layer, jit,
                                         exit, step, maxPath), env);
+                                if (l == 0 && !frame.styleB() && env.kind() == StyleAEnvelope.KIND_STORM) {
+                                    blend = undersideBlend(lo, hi, nb[d], layer, cell);
+                                }
+                                if (blend > 0) col = shelteredSide(col, cb, blend);
                                 st.faces++;
+                            } else {
+                                blend = 0; // A gap higher in the column is not part of this step.
                             }
                         }
                         if (runStart >= 0 && (!exposed || col != runColor)) {
@@ -503,6 +510,29 @@ public final class StyleAMesher {
             }
             return false;
         }
+    }
+
+    // A short vertical step between overlapping storm columns belongs to the
+    // sloping underside. An open flank or a detached anvil receives ordinary side light.
+    private static int undersideBlend(int lo, int hi, int[] neighbour, double layer, double cell) {
+        for (int i = 0; i < neighbour.length; i += 2) {
+            if (neighbour[i + 1] <= lo) continue;
+            int rise = neighbour[i] - lo;
+            if (rise <= 0 || neighbour[i] >= hi) break;
+            double slope = rise * layer / cell;
+            // Leave at least 3/16 side light for relief. Steep walls approach open lighting.
+            return (int) Math.round(208 / (1 + 0.5 * slope * slope));
+        }
+        return 0;
+    }
+
+    // Blend the existing light coefficients while retaining the side normal for the shader.
+    private static int shelteredSide(int side, int bottom, int blend) {
+        int keep = 256 - blend;
+        int ambient = FaceLightTerms.ambientByte(side) * keep + FaceLightTerms.ambientByte(bottom) * blend;
+        int key = FaceLightTerms.keyByte(side) * keep + FaceLightTerms.keyByte(bottom) * blend;
+        int bounce = FaceLightTerms.bounceByte(bottom) * blend;
+        return ((ambient + 128) >> 8) << 16 | ((key + 128) >> 8) << 8 | ((bounce + 128) >> 8);
     }
 
     /**

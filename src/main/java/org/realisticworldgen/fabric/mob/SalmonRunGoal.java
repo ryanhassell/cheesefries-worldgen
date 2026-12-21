@@ -227,8 +227,12 @@ public final class SalmonRunGoal extends Goal {
             fish.setDeltaMovement(fish.getDeltaMovement().add(0,.34,0));
             level.playSound(null,fish.blockPosition(),SoundEvents.PLAYER_SPLASH,SoundSource.NEUTRAL,.2F,1.6F);
         }
+        // Probe once on the first staggered check of a rest, before drift can carry
+        // the fish off a short gravel bar. The ordinary check on departure still runs.
+        if((timer==1 || (timer<=HOLD_MIN && timer>HOLD_MIN-LEAP_CHECK)) && spawningHere(level)) {
+            stage=Stage.GRAVEL;onGravel=0;return;
+        }
         if(--timer>0) return;
-        if(spawningHere(level)) {stage=Stage.GRAVEL;onGravel=0;return;}
         stage=Stage.PUSH;
         heading=null;
     }

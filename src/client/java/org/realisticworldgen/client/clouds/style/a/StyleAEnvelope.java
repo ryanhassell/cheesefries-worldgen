@@ -528,11 +528,14 @@ public abstract class StyleAEnvelope {
         private final double young;
 
         private static double origin(StormVolume s, RainShaft shaft, int lod, SupercellProfile profile) {
-            double y = Math.min(shaft.baseCoreY, s.baseY() - 14) - 1;
-            if (profile == null) return y;
-            // Extend the same layer grid downward without moving the top or the stretch pivot.
+            double dry = s.baseY() - 15; // 14 blocks for the shelf plus one below it
+            double bottom = Math.min(shaft.baseCoreY - 1, dry);
+            if (profile == null) return bottom;
+            // Keep the supercell on its dry grid. Lowering the shaft by a fraction
+            // of a layer must not shift the entire underside during a live fade.
             double layer = StyleAMesher.layerSize(lod);
-            return y - layer * Math.ceil(Math.max(0, y - s.baseY() + profile.maxDrop()) / layer);
+            bottom = Math.min(bottom, s.baseY() - profile.maxDrop());
+            return dry - layer * Math.ceil((dry - bottom) / layer);
         }
 
         Storm(StormVolume s, RainShaft shaft, int lod) {

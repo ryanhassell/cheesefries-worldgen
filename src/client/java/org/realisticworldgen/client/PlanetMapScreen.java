@@ -62,7 +62,8 @@ public final class PlanetMapScreen extends Screen {
             stormToken=ThreadLocalRandom.current().nextInt(1,1_000_000_000),acceptedStormToken=stormToken,
             mapX,mapY,mapSize,frames;
     private long firstFrame,maxRaster,maxUpload,lastRaster;
-    private final PlanetMapClimate climate = new PlanetMapClimate();
+    private final PlanetMapClimate climate = PlanetMapClimate.live();
+    private String localWind = "";
     private double cursorX=-1,cursorY=-1;
     private byte[] previousButtons;
     private Button layerButton,globeButton,mapButton;
@@ -475,6 +476,7 @@ public final class PlanetMapScreen extends Screen {
             String status=system!=null?system:conditions!=null?conditions:visibleSky!=null?"Hover to inspect sky":
                     ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)?"Sampling atmosphere...":"Weather unavailable";
             y=legendText(g,status,sx+2,y,136,mint,true);
+            if(!localWind.isEmpty()) y=info(g,localWind,y,white);
             if(preferences.legend&&y+23<height-29) {
                 y=Math.max(swatch(g,sx+2,y,58,0xffecf6ff,"Cloud"),swatch(g,sx+72,y,58,0xff0d98f0,"Rain"));
                 y=Math.max(swatch(g,sx+2,y,58,0xff5ab7f4,"Mixed"),swatch(g,sx+72,y,58,0xffa7d7f7,"Snow"))+4;
@@ -535,6 +537,7 @@ public final class PlanetMapScreen extends Screen {
         g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scale,scale);g.text(font,text,0,0,color,false);g.pose().popMatrix();
     }
     private void overlays(GuiGraphicsExtractor g,int mouseX,int mouseY) {
+        localWind="";
         var cam=shownCamera!=null?shownCamera:rasterCamera();double toGui=mapSize/(double)textureSize;
         g.enableScissor(mapX,mapY,mapX+mapSize,mapY+mapSize);
         int playerX=0,playerY=0;
@@ -627,6 +630,7 @@ public final class PlanetMapScreen extends Screen {
                     var reading=climate.hover(minecraft.level,view.side(),sample,(int)Math.floor(world[0]),(int)Math.floor(world[1]));
                     String local=reading.local();
                     localPhase=reading.phase();
+                    localWind=reading.wind().fit((int)(136/(float)preferences.uiScale),font::width);
                     if(!local.isEmpty()&&font.width(hover+"   "+local)<=mapSize-6) hover+="   "+local;
                 }
                 conditions=skyAt(world,localPhase);

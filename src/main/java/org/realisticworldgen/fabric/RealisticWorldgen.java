@@ -27,13 +27,22 @@ public final class RealisticWorldgen implements ModInitializer {
         return landforms.thenRunAsync(classify,java.util.concurrent.ForkJoinPool.commonPool());
     }
 
+    // Both the placed block and the Silk Touch item used our namespace before vanilla added icicles.
+    static void registerLegacyAliases(FabricRegistry blocks, FabricRegistry items) {
+        legacyAlias(blocks, items, "blackstone_copper_ore", "deepslate_copper_ore");
+        legacyAlias(blocks, items, "icicle", "icicle");
+    }
+
+    private static void legacyAlias(FabricRegistry blocks, FabricRegistry items, String oldPath, String vanillaPath) {
+        var oldId = Identifier.fromNamespaceAndPath(ID, oldPath);
+        var target = Identifier.withDefaultNamespace(vanillaPath);
+        blocks.addAlias(oldId, target);
+        items.addAlias(oldId, target);
+    }
+
     @Override public void onInitialize() {
         WorldgenContent.register();
-        // Preserve placed blocks and inventory stacks from before the host ore cleanup.
-        var retiredCopper = Identifier.fromNamespaceAndPath(ID, "blackstone_copper_ore");
-        var darkCopper = Identifier.parse("minecraft:deepslate_copper_ore");
-        ((FabricRegistry) BuiltInRegistries.BLOCK).addAlias(retiredCopper, darkCopper);
-        ((FabricRegistry) BuiltInRegistries.ITEM).addAlias(retiredCopper, darkCopper);
+        registerLegacyAliases((FabricRegistry) BuiltInRegistries.BLOCK, (FabricRegistry) BuiltInRegistries.ITEM);
         // MU-1. Vanilla's stage and wax maps are opened by Fabric's mixin, so the ladders' transitions are the initializer's, never WorldgenContent's.
         org.realisticworldgen.fabric.ageing.AgeingRegistry.registerTransitions();
         // NO-19: the five-slot blast furnace menu, opened by BlastFurnaceBlockEntityMixin. Here and not in WorldgenContent.register(),

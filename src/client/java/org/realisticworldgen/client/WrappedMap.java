@@ -2,8 +2,10 @@ package org.realisticworldgen.client;
 
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
+import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.atlas.Waypoints;
+import org.realisticworldgen.planet.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +40,24 @@ final class WrappedMap {
             x=c.centerX()+offset(c,x-c.centerX());
             z=c.centerZ()+offset(c,z-c.centerZ());
         }
-        return MapRaster.screen(size,c,x,z,c.sea()+8);
+        return project(size,c,x,z,c.sea()+8);
+    }
+
+    /** The first cube surface on the camera ray owns the marker. A depth
+     *  above zero only selects a hemisphere and can include a hidden face. */
+    static double[] project(int size, MapRaster.Camera c, double x, double z, double height) {
+        var screen=MapRaster.screen(size,c,x,z,height);
+        if(c.regional()) return screen;
+        var p=c.surface().direction(x,z);
+        var eye=MapCamera.unrotate(new Vec3(0,0,1),c.yaw(),c.pitch());
+        // On a fold either incident face may be visible. Ignore roundoff on
+        // axis-aligned cameras so a face seen exactly edge-on stays hidden.
+        double edge=Math.max(Math.abs(p.x()),Math.max(Math.abs(p.y()),Math.abs(p.z())))-1e-12;
+        boolean visible=Math.abs(p.x())>=edge&&p.x()*eye.x()>1e-12
+                ||Math.abs(p.y())>=edge&&p.y()*eye.y()>1e-12
+                ||Math.abs(p.z())>=edge&&p.z()*eye.z()>1e-12;
+        screen[3]=visible?1:0;
+        return screen;
     }
 
     static int nearest(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c, double x, double z) {

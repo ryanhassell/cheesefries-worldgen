@@ -17,7 +17,7 @@ class PlanetStormMotionTests {
     }
 
     private static double heading(MapRaster.Camera cam, double x, double z, double vx, double vz, double age) {
-        var pos = MapRaster.screen(SIZE, cam, x, z, cam.sea());
+        var pos = PlanetWeatherGlyphs.project(cam, SIZE, x, z, cam.sea());
         return PlanetWeatherGlyphs.heading(cam, SIZE, x, z, pos, vx, vz, age);
     }
 
@@ -70,8 +70,58 @@ class PlanetStormMotionTests {
         assertTrue(Math.abs(direction) > .05);
         assertEquals(Math.atan2(q[1] - p[1], q[0] - p[0]), direction, 1e-8);
         var front = view(false, 0, 0);
+        // At zero yaw the front cube face ends at 45 degrees. A track
+        // moving across that edge disappears, one running along it remains.
+        assertTrue(Double.isNaN(heading(front, SIDE / 8 - 1, 0, 1, 0, 0)));
+        assertTrue(Double.isFinite(heading(front, SIDE / 8 - 1, 0, 0, 1, 0)));
         assertTrue(Double.isNaN(heading(front, SIDE / 4 - 1, 0, 1, 0, 0)));
         assertTrue(Double.isNaN(heading(front, SIDE / 2, 0, 1, 0, 0)));
-        assertTrue(Double.isFinite(heading(front, SIDE / 4 - 1, 0, 0, 1, 0)));
+        assertTrue(Double.isNaN(heading(front, SIDE / 4 - 1, 0, 0, 1, 0)));
+    }
+
+    @Test void obliqueCameraShowsTheFirstFaceEvenBehindTheCentrePlane() {
+        var cam = view(false, .35, 0);
+        int hidden = 2700, shown = hidden - SIDE / 2;
+        assertTrue(MapRaster.screen(SIZE, cam, hidden, 128, 63)[2] > 0);
+        assertTrue(MapRaster.screen(SIZE, cam, shown, 128, 63)[2] < 0);
+        assertTrue(Double.isNaN(heading(cam, hidden, 128, 0, 4, 0)));
+        assertTrue(Double.isFinite(heading(cam, shown, 128, 0, 4, 0)));
+        assertEquals(0, WrappedMap.screen(SIZE, cam, hidden, 128)[3]);
+        assertEquals(1, WrappedMap.screen(SIZE, cam, shown, 128)[3]);
+    }
+
+    @Test void exactFoldsKeepTheirVisibleFaceAndEdgeOnFacesDoNotBleedThrough() {
+        var front = view(false, 0, 0);
+        for (int sign : new int[]{-1, 1}) {
+            int x = sign * SIDE / 8;
+            assertEquals(1, PlanetWeatherGlyphs.project(front, SIZE, x, 0, 63)[3]);
+            assertEquals(0, PlanetWeatherGlyphs.project(front, SIZE, x + sign, 0, 63)[3]);
+            assertEquals(1, PlanetWeatherGlyphs.project(front, SIZE, 0, 2 * x, 63)[3]);
+            assertEquals(0, PlanetWeatherGlyphs.project(front, SIZE, 0, 2 * x + sign, 63)[3]);
+        }
+    }
+
+    @Test void spinningStormAndElevatedContourAgreeWithTheTerrainRayAtEveryZoom() {
+        int checked = 0;
+        for (int i = 0; i < 24; i++) for (double zoom : new double[]{.7, 1, 1.6, 2.1}) {
+            var cam = new MapRaster.Camera(false, .017 + i * Math.PI / 12, .48, zoom, 0, 0, SIDE,
+                    SIDE, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 0, MapProjection.bounded(SIDE));
+            for (int x = -7800; x < 8192; x += 1100) for (int z = -7350; z < 8192; z += 1550) {
+                var marker = PlanetWeatherGlyphs.project(cam, SIZE, x, z, 63);
+                double half = SIZE * .5;
+                // Undo MapRaster's small marker lift to pick the terrain surface.
+                double px = half + (marker[0] - half) / 1.002;
+                double py = half + (marker[1] - half) / 1.002;
+                if (px < 1 || py < 1 || px >= SIZE - 1 || py >= SIZE - 1) continue;
+                double[] hit = MapRaster.unproject(SIZE, cam, px, py);
+                assertNotNull(hit);
+                boolean visible = Math.hypot(hit[0] - x, hit[1] - z) < .001;
+                assertEquals(visible, marker[3] > 0);
+                assertEquals(visible, PlanetWeatherGlyphs.project(cam, SIZE, x, z, 71)[3] > 0);
+                assertEquals(visible, WrappedMap.screen(SIZE, cam, x, z)[3] > 0);
+                checked++;
+            }
+        }
+        assertTrue(checked > 8000);
     }
 }

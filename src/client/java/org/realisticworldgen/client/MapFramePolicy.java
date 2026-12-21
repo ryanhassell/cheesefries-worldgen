@@ -26,9 +26,25 @@ final class MapFramePolicy {
         private static final long FAST_NS=33_000_000L;
         private long period=GLOBE_NS, uploadGap=GLOBE_NS, lastMotion;
 
+        // Polling a 50 ms deadline at 65 Hz can turn every interval into 61.5 ms.
+        // Carry at most one 60 Hz refresh of lateness across consecutive turns.
+        // Never bank idle time or compress a costly upload or a slow raster.
+        private long late, floor=GLOBE_NS;
+        private boolean continuous;
+
+        long delay() {return Math.max(floor,period-late);}
+
+        void submitted(boolean turning,long elapsed) {
+            long missed=elapsed-delay();
+            late=turning&&continuous&&missed>=0&&missed<FAST_NS
+                    ?Math.min(missed,GLOBE_NS/3):0;
+            continuous=turning;
+        }
+
         boolean active(Source wanted,Source shown,boolean moving,long now) {
             if(!wanted.rotatesFrom(shown)) {
-                lastMotion=0;
+                lastMotion=late=0;
+                continuous=false;
                 return false;
             }
             if(moving) lastMotion=now;
@@ -42,6 +58,13 @@ final class MapFramePolicy {
             // upload thread. Keep the normal 50 ms limit on expensive machines.
             uploadGap=Math.max(uploadGap-4_000_000L, Math.clamp(20*upload,FAST_NS,GLOBE_NS));
             period=Math.max(period-4_000_000L, Math.max(uploadGap,Math.clamp(raster+raster/2,FAST_NS,GLOBE_NS)));
+            // Keep at least 20% headroom on a shortened interval. A raster
+            // taking 40 ms or more therefore gets no catch-up at all.
+            floor=Math.max(uploadGap, Math.min(GLOBE_NS,raster+raster/4));
+            if(floor==GLOBE_NS) {
+                late=0;
+                continuous=false;
+            }
         }
 
         long period() {return period;}

@@ -62,7 +62,7 @@ final class PlanetWeatherGlyphs {
                 if (x < -half || x >= half || z < -half || z >= half) return null;
             }
         }
-        return MapRaster.screen(size, cam, x, z, height);
+        return WrappedMap.project(size, cam, x, z, height);
     }
 
     // Follow translation, never peak winds or the offset of a player callout. A flat

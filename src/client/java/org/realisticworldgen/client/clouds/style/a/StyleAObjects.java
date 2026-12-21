@@ -161,6 +161,7 @@ public final class StyleAObjects<B> {
         PackedTile offeredTile, drawnTile;
         StyleAPart offered, drawn;
         double heldTick = Double.NaN;
+        double startWidth = 1;
         /** CL-16: the kept, new and ghost face groups of the offered and the drawn tile (null: a plain mesh). */
         LiveHandOver.Groups offeredGroups, drawnGroups;
         /** The range fade it was last placed at (a field write per draw; read only by the CL-17 diagnostic). */
@@ -285,6 +286,7 @@ public final class StyleAObjects<B> {
             return;
         }
         accepted++;
+        Obj tower = null, foot = null;
         boolean[] present = new boolean[StyleAPart.KINDS];
         for (StyleAPart part : build.parts()) {
             if (part == null || part.kind() < 0 || part.kind() >= StyleAPart.KINDS || part.faces() == 0) {
@@ -355,6 +357,10 @@ public final class StyleAObjects<B> {
                 obj.fadeTicks = level ? CloudSmoothing.LOD_FADE_TICKS : CloudSmoothing.FADE_IN_TICKS;
                 obj.lastSwap = clock;
                 if (handOver == null) {
+                    if (live && !level) {
+                        if (part.kind() == StyleAPart.STORM) tower = obj;
+                        if (part.kind() == StyleAPart.STORM_FOOT) foot = obj;
+                    }
                     crossFades++;
                     tally.add(level ? CloudFadeStats.Cause.LOD : CloudFadeStats.Cause.LIVE_WHOLE);
                     // the outgoing version fades out and the incoming one fades in: every face of both flips
@@ -379,10 +385,31 @@ public final class StyleAObjects<B> {
             }
             offer(store, obj.current, part);
         }
+        if (tower != null) matchGrowth(tower, foot);
         for (int kind = 0; kind < StyleAPart.KINDS; kind++) {
             if (!present[kind]) {
                 retire(new Key(build.key(), kind), store, gpu, CloudFadeStats.Cause.EMPTY);
             }
+        }
+    }
+
+    // A growing storm can more than double its footprint between captures.
+    // Match the two moving silhouettes instead of dissolving an entire new
+    // outline against empty sky. Use the tower ratio on its shelf as well.
+    private static void matchGrowth(Obj tower, Obj foot) {
+        StyleAPart a = tower.old.drawn, b = tower.current.offered;
+        // Limit matching to adjacent live captures.
+        double span = b.builtTick() - a.builtTick();
+        if (!(span > 0 && span <= 2 * CloudSmoothing.LIVE_NEAR_INTERVAL)) return;
+        double oldSpan = Math.max(a.maxX() - a.minX(), a.maxZ() - a.minZ());
+        double newSpan = Math.max(b.maxX() - b.minX(), b.maxZ() - b.minZ());
+        // Skip minor changes in the silhouette. Never stretch a tiny seed beyond 2.5x.
+        if (!(oldSpan > 0 && newSpan > oldSpan * 1.1)) return;
+        double ratio = Math.max(.4, oldSpan / newSpan);
+        tower.current.startWidth = ratio;
+        if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
+                && foot.current.offered.builtTick() == b.builtTick()) {
+            foot.current.startWidth = ratio;
         }
     }
 
@@ -569,11 +596,15 @@ public final class StyleAObjects<B> {
                 }
             }
             store.markSeen(obj.current.handle, view.gameTick());
-            draw(view, store, obj.current, t, ceiling, intro, false, planes, out, rimOut);
+            double start = obj.old != null && rimOut == null ? obj.current.startWidth : 1;
+            // Style A only. Interpolate the footprint width on the same clock as the
+            // pixel handover. Frozen swaps keep their exact width on retirement.
+            double width = start < 1 ? start + (1 - start) * t : 1;
+            draw(view, store, obj.current, t, ceiling, intro, false, planes, out, rimOut, width);
             obj.lastRangeFade = obj.current.lastRangeFade;
             if (obj.old != null) {
                 store.markSeen(obj.old.handle, view.gameTick());
-                draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut);
+                draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut, width / start);
             }
         }
         out.sort(Comparator.comparingDouble(Draw::distance));
@@ -631,7 +662,7 @@ public final class StyleAObjects<B> {
      * keeps it when the hash is at or above that same snapped level and below {@code F}, so a cell in both is drawn once.
      */
     private void draw(View view, TileStore<B> store, Slot slot, double t, double ceiling, double intro, boolean complement,
-                      double[] planes, List<Draw<B>> out, List<Draw<B>> rims) {
+                      double[] planes, List<Draw<B>> out, List<Draw<B>> rims, double width) {
         StyleAPart part = slot.drawn;
         PackedTile tile = slot.drawnTile;
         if (part == null || tile == null) {
@@ -658,7 +689,7 @@ public final class StyleAObjects<B> {
             }
             if (Double.isFinite(slot.heldTick)) tick = slot.heldTick;
         }
-        Placement p = place(view, part, tile, tick);
+        Placement p = place(view, part, tile, tick, width);
         slot.lastRangeFade = p.rangeFade;
         // The slider edge is no longer a per-tile dim: the per-pixel law at the draw's own end shapes it (edgeEnd, band). A
         // tile wholly at or past its range is still not drawn; storm objects keep their level fade.
@@ -786,10 +817,10 @@ public final class StyleAObjects<B> {
 
     /** The placement of one part (pure; used by the backend's draws and by the preview). */
     static Placement place(View view, StyleAPart part, PackedTile tile) {
-        return place(view, part, tile, view.tick());
+        return place(view, part, tile, view.tick(), 1);
     }
 
-    private static Placement place(View view, StyleAPart part, PackedTile tile, double tick) {
+    private static Placement place(View view, StyleAPart part, PackedTile tile, double tick, double width) {
         double cell = tile.cellX(), layer = tile.cellY();
         if (part.object()) {
             double dt = tick - part.builtTick();
@@ -805,6 +836,13 @@ public final class StyleAObjects<B> {
             Matrix4f model = TileTransform.model(tile.originX() + offX, tile.originY(), tile.originZ() + offZ, 0, 0,
                     view.camX(), view.camY(), view.camZ(), tile.cellX(), tile.cellY(), tile.cellZ(), vertical, horizontal,
                     (part.pivotX() - tile.originX()) / cell, (part.pivotZ() - tile.originZ()) / cell);
+            if (width != 1) {
+                // Scale around the advected pivot. Keep culling and the depth pass in agreement.
+                float px = (float) ((part.pivotX() - tile.originX()) / cell);
+                float pz = (float) ((part.pivotZ() - tile.originZ()) / cell);
+                model.translate(px, 0, pz).scale((float) width, 1, (float) width).translate(-px, 0, -pz);
+                horizontal *= width;
+            }
             double[] box = {
                     cx + (part.minX() - part.pivotX()) * horizontal,
                     tile.originY() + (part.minY() - tile.originY()) * vertical,

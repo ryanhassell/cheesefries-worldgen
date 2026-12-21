@@ -49,7 +49,7 @@ public final class PlanetMapScreen extends Screen {
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
     private AtlasPackets.View view;
     // The worker checks packet identity before painting a queued sheet. All other inputs are captured.
-    private final List<AtlasStore.Cell> incoming=new ArrayList<>();
+    private final MapAtlasPages incoming=new MapAtlasPages();
     private int expectedPage;
     private final Map<Integer,String> pendingKeys=new HashMap<>();
     private String shownKey,requestedKey,candidateKey;
@@ -127,11 +127,12 @@ public final class PlanetMapScreen extends Screen {
     public void receive(AtlasPackets.View packet) {
         if(closed||packet.token()!=token||minecraft.level==null||!minecraft.level.dimension().identifier().toString().equals(packet.dimension())) return;
         if(packet.page()==0) {
-            incoming.clear();expectedPage=0;
+            expectedPage=0;
             // Revoke an old scientific or shared view as soon as the server announces changed access.
             if(view!=null&&(view.debug()!=packet.debug()||view.shared()!=packet.shared())) {
                 VIEWS.clear();view=null;shownKey=null;invalidateAccess();
             }
+            incoming.begin(view);
         }
         if(packet.page()!=expectedPage||incoming.size()+packet.points().size()>AtlasStore.MAX_POINTS) return;
         expectedPage++;
@@ -139,11 +140,11 @@ public final class PlanetMapScreen extends Screen {
             var sample=cell.sample();
             var biome=minecraft.level.registryAccess().lookupOrThrow(Registries.BIOME).getValue(Identifier.parse(sample.biome()));
             if(biome!=null) sample=sample.withBiomeColor(0xff000000|((sample.flags()&AtlasSample.WATER)!=0?biome.getWaterColor():biome.getGrassColor(sample.chunkX()*16+8,sample.chunkZ()*16+8)));
-            incoming.add(new AtlasStore.Cell(sample,cell.explored()));
+            incoming.add(sample,cell.explored());
         }
         if(!packet.last()) return;
         // Only complete atlas pages replace the last complete map. Zooming must not briefly erase its terrain.
-        var complete=packet.withPage(packet.page(),true,incoming);
+        var complete=incoming.finish(view,packet);
         if(view!=null&&(view.debug()!=complete.debug()||view.shared()!=complete.shared())) {
             VIEWS.clear();view=null;shownKey=null;invalidateAccess();
         }
@@ -337,7 +338,8 @@ public final class PlanetMapScreen extends Screen {
         var wanted=new MapFramePolicy.Source(view,cam,revision);
         long interval=MapFramePolicy.interval(cam);
         boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
-        boolean rotating=rotationPace.active(wanted,uploaded,moving,now);
+        boolean inMotion=moving||instantMotion.active(cam,now);
+        boolean rotating=rotationPace.active(wanted,uploaded,inMotion,now);
         if(frame!=null) {
             try {
                 var finished=frame.join(); // isDone above, never wait for the worker
@@ -347,8 +349,7 @@ public final class PlanetMapScreen extends Screen {
                 boolean holdPair=rotating&&preferences.atmosphere&&now-lastUpload<2*interval
                         &&sky.superseded(finished.atmosphere(),shownCamera,now)&&!finished.source().matches(wanted);
                 if(holdPair&&now-lastFrame<rotationPace.period()) return;
-                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,
-                        moving||instantMotion.active(cam,now))) {
+                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,inMotion)) {
                     if(rendered&&now-lastUpload<(rotating?rotationPace.uploadGap():interval)) return;
                     long start=System.nanoTime();
                     uploadPixels(finished.pixels());
@@ -369,7 +370,7 @@ public final class PlanetMapScreen extends Screen {
         // The exact final pose matters even on the update that made moving() false.
         // Duplicate dirty events (including a drag that returns to its start) do no work.
         if(wanted.matches(uploaded)) {dirty=false;return;}
-        if(rotating) interval=rotationPace.period();
+        if(rotating) interval=rotationPace.delay();
         if(lastFrame!=0&&now-lastFrame<interval||retryAfter!=0&&now-retryAfter<0) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
@@ -387,6 +388,7 @@ public final class PlanetMapScreen extends Screen {
             }
             return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather);
         },worker);
+        rotationPace.submitted(rotating,now-lastFrame);
         lastFrame=now;
     }
 

@@ -283,6 +283,7 @@ final class SubBiomeDecoration {
      *  coordinates against these inclusive group bounds. Off-site chunks need no column probes
      *  or array, and overlapping groups still use the model's own distance and tie rules. */
     static HotSprings.Group[] springColumns(HotSprings springs,int minX,int minZ) {
+        if(!springs.mayClaimChunk(minX,minZ)) return null;
         int x0=minX+16,z0=minZ+16,x1=minX-1,z1=minZ-1;
         for(var g:springs.groups()) {
             if(g.maxX()<minX||g.minX()>minX+15||g.maxZ()<minZ||g.minZ()>minZ+15) continue;

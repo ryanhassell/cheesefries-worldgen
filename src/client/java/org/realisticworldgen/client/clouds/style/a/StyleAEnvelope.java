@@ -443,14 +443,22 @@ public abstract class StyleAEnvelope {
             double ux = Math.cos(axis), uz = Math.sin(axis);
             double skew = rnd.nextDouble(-.22, .22);
             double along = rnd.nextDouble(.35, .62);
-            for (int j = -1; j <= 1; j++) {
-                double d = j * along, cross = j == 0 ? 0 : skew + rnd.nextDouble(-.18, .18);
+            // A bent chain can develop a taller flank. Use the same skew throughout
+            // its life, and leave narrow, poorly resolved clouds on their central dome.
+            // Use the mature radius so the chosen flank stays put as the cloud spreads.
+            double bend = AtmosMath.smooth((Math.abs(skew) - .08) / .09)
+                    * AtmosMath.smooth((c.radius() / cell - 2) / 2);
+            list.add(Puff.of(cx, cz, radius * .60, depth * (1 - .44 * bend)));
+            for (int j = -1; j <= 1; j += 2) {
+                double d = j * along, cross = skew + rnd.nextDouble(-.18, .18);
                 double px = cx + radius * (ux * d - uz * cross);
                 double pz = cz + radius * (uz * d + ux * cross);
-                double r = j == 0 ? .60 : rnd.nextDouble(.38, .60);
-                double crown = j == 0 ? 1 : rnd.nextDouble(.32, .86);
+                double r = rnd.nextDouble(.38, .60);
+                double crown = rnd.nextDouble(.32, .86);
+                if (j * skew > 0) crown += (1 - crown) * bend;
+                else crown *= 1 - .36 * bend;
                 // A shallow shoulder joins each satellite to the rising core.
-                if (j != 0) list.add(Puff.of(.5 * (cx + px), .5 * (cz + pz), radius * .47, depth * .48));
+                list.add(Puff.of(.5 * (cx + px), .5 * (cz + pz), radius * .47, depth * .48));
                 list.add(Puff.of(px, pz, radius * r, depth * crown));
             }
             int turrets = 3 + rnd.nextInt(4);

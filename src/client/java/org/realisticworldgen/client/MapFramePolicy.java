@@ -13,14 +13,50 @@ final class MapFramePolicy {
         return physical >= 512 ? MapRaster.MAX_TEXTURE : physical >= 256 ? 512 : 256;
     }
 
+    private static final long GLOBE_NS = 50_000_000L;
+
     static long interval(MapRaster.Camera cam) {
-        return cam.regional() ? 66_666_667L : 50_000_000L;
+        return cam.regional() ? 66_666_667L : GLOBE_NS;
+    }
+
+    /** Pace submissions, without charging a completed rotation twice for the previous raster.
+     *  Target 30 updates/s with headroom. A costly raster or upload restores the normal
+     *  cadence immediately. Recover gradually so alternating heavy/light poses do not oscillate. */
+    static final class RotationPace {
+        private static final long FAST_NS=33_000_000L;
+        private long period=GLOBE_NS, uploadGap=GLOBE_NS, lastMotion;
+
+        boolean active(Source wanted,Source shown,boolean moving,long now) {
+            if(!wanted.rotatesFrom(shown)) {
+                lastMotion=0;
+                return false;
+            }
+            if(moving) lastMotion=now;
+            // Finish the drag at the same cadence for at most one normal interval.
+            // This never relaxes Source.usable's exact-pose check on release.
+            return moving || lastMotion!=0 && now-lastMotion<GLOBE_NS;
+        }
+
+        void record(long raster,long upload) {
+            // While accelerating, reserve a third of the worker and all but 5% of the
+            // upload thread. Keep the normal 50 ms limit on expensive machines.
+            uploadGap=Math.max(uploadGap-4_000_000L, Math.clamp(20*upload,FAST_NS,GLOBE_NS));
+            period=Math.max(period-4_000_000L, Math.max(uploadGap,Math.clamp(raster+raster/2,FAST_NS,GLOBE_NS)));
+        }
+
+        long period() {return period;}
+        long uploadGap() {return uploadGap;}
     }
 
     // Compare the immutable atlas by identity. Never walk thousands of samples on the GUI thread.
     record Source(Object atlas, MapRaster.Camera camera, int revision) {
         boolean matches(Source other) {
             return other != null && atlas == other.atlas && revision == other.revision && camera.equals(other.camera);
+        }
+
+        boolean rotatesFrom(Source other) {
+            return !camera.regional() && other!=null && atlas==other.atlas && revision==other.revision
+                    && compatible(camera,other.camera) && !camera.equals(other.camera);
         }
 
         boolean usable(Source wanted, Source uploaded, boolean moving) {

@@ -40,6 +40,7 @@ public final class PlanetMapScreen extends Screen {
     private MapRaster.Camera shownCamera;
     private MapFramePolicy.Source uploaded;
     private int revision;
+    private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
     private long lastUpload, retryAfter, lastStickMotion;
     private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
@@ -327,17 +328,20 @@ public final class PlanetMapScreen extends Screen {
                 &&uploaded.camera().equals(cam)) return;
         var wanted=new MapFramePolicy.Source(view,cam,revision);
         long interval=MapFramePolicy.interval(cam);
+        boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
+        boolean rotating=rotationPace.active(wanted,uploaded,moving,now);
         if(frame!=null) {
             try {
                 var finished=frame.join(); // isDone above, never wait for the worker
                 lastRaster=finished.elapsed();maxRaster=Math.max(maxRaster,lastRaster);
-                boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
                 if(finished.size()==textureSize&&finished.source().usable(wanted,uploaded,moving)) {
-                    if(rendered&&now-lastUpload<interval) return;
+                    if(rendered&&now-lastUpload<(rotating?rotationPace.uploadGap():interval)) return;
                     long start=System.nanoTime();
                     uploadPixels(finished.pixels());
                     uploadSky(finished.atmosphere(),finished.source().camera());
-                    maxUpload=Math.max(maxUpload,System.nanoTime()-start);
+                    long upload=System.nanoTime()-start;
+                    maxUpload=Math.max(maxUpload,upload);
+                    if(!cam.regional()) rotationPace.record(lastRaster,upload);
                     if(!rendered) firstFrame=System.nanoTime()-opened;
                     uploaded=finished.source();shownCamera=uploaded.camera();
                     lastUpload=now;rendered=true;frames++;
@@ -351,6 +355,7 @@ public final class PlanetMapScreen extends Screen {
         // The exact final pose matters even on the update that made moving() false.
         // Duplicate dirty events (including a drag that returns to its start) do no work.
         if(wanted.matches(uploaded)) {dirty=false;return;}
+        if(rotating) interval=rotationPace.period();
         if(lastFrame!=0&&now-lastFrame<interval||retryAfter!=0&&now-retryAfter<0) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;

@@ -23,6 +23,7 @@ public final class FunnelGeometryE {
     private static final int RINGS = 26, FACETS = 26;
     private static final double[] RX = new double[RINGS], RZ = new double[RINGS], RY = new double[RINGS], RS = new double[RINGS];
     private static final double[][] VX = new double[RINGS][FACETS + 1], VZ = new double[RINGS][FACETS + 1];
+    private static final double[] LIP_Y = new double[FACETS + 1];
     private static final double[] COS = new double[FACETS + 1], SIN = new double[FACETS + 1];
     // Shared by the render thread, like VX/VZ. A corner has the same
     // illumination on both adjacent facets and both adjacent height spans.
@@ -401,6 +402,12 @@ public final class FunnelGeometryE {
         double theta = sense * spinK * p.spin;
         long sd = seed + salt * 977L;
         boolean sheath = layer == SHEATH;
+        // Let dense strands of the outer band reach into the lowering. Bound the stretch
+        // by both the parent cloud and the visible column, including during formation.
+        // The radius cap keeps narrow, fast-spinning funnels from flicking up and down.
+        double lift = layer == FunnelGeometry.BAND && p.kind == FunnelGeometry.KIND_TORNADO
+                ? Math.min(p.baseY - yF, Math.min(.075 * hh * (1 - s0), .36 * Math.max(0, p.rc))) : 0;
+        int lipRing = lift > 0 ? seg : -1;
         for (int k = 0; k <= seg; k++) {
             double sv = s0 + (sMax - s0) * k / seg;
             centre(p, sv, k);
@@ -419,7 +426,13 @@ public final class FunnelGeometryE {
                 double turn = (a + theta * .58) / TAU - sense * sv * .84;
                 double height = sv * 3.2 - .065 * p.time;
                 double plume = vn(sd, turn * 4, height, 4);
-                double noise = .72 * plume + .28 * vn(sd + 1, turn * 7, height * 2.7, 7);
+                double strand = vn(sd + 1, turn * 7, height * 2.7, 7);
+                double noise = .72 * plume + .28 * strand;
+                if (k == lipRing) {
+                    // Reuse the same rotating eddies and the wraparound sample at j == n.
+                    double w = .5 + .20 * plume + .30 * strand;
+                    LIP_Y[j] = RY[k] + lift * w * w * (3 - 2 * w);
+                }
                 double edge = layer == WISP || layer == FunnelGeometry.ROPE ? .40 : .26;
                 double density = .5 + .5 * noise;
                 double brightness = albedo * (.74 + edge * noise - .28 * sv * sv);
@@ -474,8 +487,8 @@ public final class FunnelGeometryE {
                 double u2 = (double) (j + 1) * tiles / n + uOff + slant1, u3 = (double) j * tiles / n + uOff + slant1;
                 s.put(layer, VX[k][j], RY[k], VZ[k][j], u0, v0, VCOLOR[k][j]);
                 s.put(layer, VX[k][j + 1], RY[k], VZ[k][j + 1], u1, v0, VCOLOR[k][j + 1]);
-                s.put(layer, VX[k + 1][j + 1], RY[k + 1], VZ[k + 1][j + 1], u2, v1, VCOLOR[k + 1][j + 1]);
-                s.put(layer, VX[k + 1][j], RY[k + 1], VZ[k + 1][j], u3, v1, VCOLOR[k + 1][j]);
+                s.put(layer, VX[k + 1][j + 1], k + 1 == lipRing ? LIP_Y[j + 1] : RY[k + 1], VZ[k + 1][j + 1], u2, v1, VCOLOR[k + 1][j + 1]);
+                s.put(layer, VX[k + 1][j], k + 1 == lipRing ? LIP_Y[j] : RY[k + 1], VZ[k + 1][j], u3, v1, VCOLOR[k + 1][j]);
                 s.close(layer);
             }
         }

@@ -43,7 +43,7 @@ import java.util.WeakHashMap;
  * changed here: the push above 28 m/s and the hail damage from 10 mm live in the gameplay services.
  *
  * <p><b>Precipitation at a block</b> ({@link #column}, {@link #phase}): RAIN when the rain intensity exceeds 0.05 and is the
- * larger, SNOW when the snow intensity exceeds 0.05, cached per chunk column per 10 game ticks (least recently used, at
+ * larger, SNOW when the snow intensity exceeds 0.05, cached by chunk and local ground height for 10 game ticks (least recently used, at
  * most {@link #CACHE_MAX} entries per level). Vanilla snow placement is disabled on planet levels
  * ({@code PlanetPrecipitationMixin#realisticWorldgen$regionalSnowOwner}), so reporting SNOW here changes only the readers of
  * {@code precipitationAt} (R6 of the plan).
@@ -63,7 +63,7 @@ public final class AtmosphereWeatherAdapter {
     public static final double STALE_FADE_TICKS = 1200;
     /** Game ticks one cached column answer is kept. */
     public static final long CACHE_TICKS = 10;
-    /** Cached chunk columns per level. */
+    /** Cached chunk and ground-height pairs per level. */
     public static final int CACHE_MAX = 4096;
     /**
      * Wind cap in m/s: the bound that {@code WeatherEventState} validates for {@code windMetresPerSecond} (it throws above 100)
@@ -462,20 +462,26 @@ public final class AtmosphereWeatherAdapter {
         CACHES.remove(level);
     }
 
-    /** The cache key of a block's chunk column. */
-    static long columnKey(int blockX, int blockZ) {
-        return BlockPos.asLong(blockX >> 4, 0, blockZ >> 4);
+    /** The weather grid is shared horizontally, but the sampler lapses phase to the
+     *  receiving surface. A player flying over a valley still sees the valley's phase. */
+    public static long columnKey(BlockPos pos, int groundY) {
+        return BlockPos.asLong(pos.getX() >> 4, groundY, pos.getZ() >> 4);
     }
 
-    /** The column answer at a block, sampled at the chunk column's centre and cached for {@link #CACHE_TICKS} ticks. */
+    /** Sample the chunk centre at this site's ground height for {@link #CACHE_TICKS} ticks. */
     static Column column(ServerLevel level, PlanetModel model, BlockPos pos, WeatherClockService.Advance clock) {
-        long game = level.getGameTime(), bucket = Math.floorDiv(game, CACHE_TICKS), key = columnKey(pos.getX(), pos.getZ());
+        long game = level.getGameTime(), bucket = Math.floorDiv(game, CACHE_TICKS);
+        double ground = ground(level, pos.getX(), pos.getZ());
+        // Unloaded columns use the frame mean. Do not cache that fallback against a later load.
+        int x = (pos.getX() & ~15) + 8, z = (pos.getZ() & ~15) + 8;
+        if (!Double.isFinite(ground)) return sampleColumn(level, model, x, z, ground, clock, game);
+        long key = columnKey(pos, (int) ground);
         ColumnCache cache = CACHES.computeIfAbsent(level, l -> new ColumnCache());
         synchronized (cache) {
             Slot slot = cache.get(key);
             if (slot != null && slot.bucket() == bucket) return slot.column();
         }
-        Column c = sampleColumn(level, model, (pos.getX() >> 4) * 16 + 8, (pos.getZ() >> 4) * 16 + 8, clock, game);
+        Column c = sampleColumn(level, model, x, z, ground, clock, game);
         synchronized (cache) {
             cache.put(key, new Slot(bucket, c));
         }
@@ -483,10 +489,9 @@ public final class AtmosphereWeatherAdapter {
     }
 
     /** One uncached column sample (a cache miss). Dry before the first frame exists. */
-    static Column sampleColumn(ServerLevel level, PlanetModel model, double x, double z,
-                               WeatherClockService.Advance clock, long game) {
+    private static Column sampleColumn(ServerLevel level, PlanetModel model, double x, double z, double ground,
+                                       WeatherClockService.Advance clock, long game) {
         var snapshot = AtmosphereService.snapshot(level);
-        double ground = ground(level, x, z);
         double y = Double.isNaN(ground) ? model.config.seaLevel() + 1 : ground + 1;
         WeatherSample s = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model));
         if (s == null) return new Column(0, 0);

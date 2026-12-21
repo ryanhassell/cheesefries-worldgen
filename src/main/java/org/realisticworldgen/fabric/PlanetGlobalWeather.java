@@ -38,7 +38,7 @@ public final class PlanetGlobalWeather {
     /** Liquid or snow falling on a column of a planet level, for readers that ask every tick (vanilla's
      *  Level.isRainingAt and precipitationAt): none under a roof, otherwise the steady phase of the column: the coherent
      *  cell's in legacy mode, and in atmosphere mode (P2-8) the live atmosphere's rain or snow over the chunk column
-     *  (RAIN when its rain intensity exceeds 0.05 and is the larger, SNOW likewise), cached per chunk column per 10 ticks.
+     *  (RAIN when its rain intensity exceeds 0.05 and is the larger, SNOW likewise), cached by chunk and ground height for 10 ticks.
      *  Both switch at {@link PlanetBlockPrecipitation#steady}, the one choke point that {@link #precipitatingOver} and the
      *  fire and local-rain mixins read too. Vanilla snow placement is off on planet levels, so SNOW changes no blocks. */
     public static Biome.Precipitation precipitationAt(ServerLevel level,BlockPos pos) {

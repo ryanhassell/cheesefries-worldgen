@@ -9,7 +9,7 @@ import org.realisticworldgen.planet.PlanetModel;
 
 /** Local storm phase for vanilla blocks that react to precipitation, such as cauldrons. Snow blocks have a separate
  *  persisted SWE owner and are never placed by this adapter. The answer is the atmosphere's column at the block
- *  ({@link AtmosphereWeatherAdapter#column}, cached per chunk column per 10 ticks).
+ *  ({@link AtmosphereWeatherAdapter#column}, cached by chunk and ground height for 10 ticks).
  *
  *  Two answers come from the same column. {@link #at} is the stochastic one for random block ticks: a column
  *  rains with probability equal to its visibility. {@link #steady} is the one for readers that ask every tick (entity

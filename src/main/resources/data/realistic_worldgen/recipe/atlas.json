@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:map"
+  ],
+  "result": {
+    "id": "realistic_worldgen:atlas",
+    "count": 1
+  }
+}

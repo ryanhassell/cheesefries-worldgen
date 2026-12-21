@@ -1,0 +1,162 @@
+package org.realisticworldgen.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.fabric.Heights;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
+import org.realisticworldgen.atlas.*;
+import org.realisticworldgen.fabric.RealisticWorldgen;
+
+/** Printed on the map worker. The unprinted paper never uses the world seed. */
+final class AtlasInk {
+    static final Identifier SYMBOLS=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_symbols.png");
+    static final Identifier SPECIAL=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_biomes.png");
+    static final int PAPER=0xffebce91;
+    private static final int PEAK=1,HILL=2,FIR=3,GROVE=4,MARSH=5,SAND=6,WATER=7,FIELD=8,SNOW=9;
+    private final int[] sprites,special,fields,banks;
+    private final AtlasPress press=new AtlasPress();
+
+    AtlasInk(ResourceManager resources) {
+        sprites=read(resources,SYMBOLS,112);
+        special=read(resources,SPECIAL,112);
+        fields=read(resources,asset("atlas_fields"),64);
+        banks=read(resources,asset("atlas_banks"),64);
+    }
+    private static Identifier asset(String name) {
+        return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/"+name+".png");
+    }
+
+    private static int[] read(ResourceManager resources,Identifier asset,int width) {
+        int[] strip=null;
+        try(var stream=resources.open(asset);var img=NativeImage.read(stream)) {
+            if(img.getWidth()==width&&img.getHeight()==16) strip=img.getPixels();
+        } catch(IOException e) {
+            RealisticWorldgen.LOGGER.warn("Atlas symbols unavailable",e);
+        }
+        return strip;
+    }
+
+    static byte kind(AtlasSample s,int sea) {
+        String b=s.biome();
+        if(b.startsWith("realistic_worldgen:")) {
+            byte biome=switch(b.substring(b.indexOf(':')+1)) {
+                case "volcano","caldera","mud_volcanoes","malpais","obsidian_flow","volcanic_depths" -> 10;
+                case "geyser_basins","hot_springs","travertine_terraces","hydrothermal_vents" -> 11;
+                case "oasis","lomas" -> 12;
+                case "tower_karst","drowned_tower_karst","stone_forest","rainbow_mountains","slot_canyon",
+                        "tepui_wall","tepui_summit","tepui_talus","yardangs","tiankeng" -> 13;
+                case "ice_shelf","glacier","glacial_flour_lakes" -> 14;
+                case "heather_moor","fynbos","paramo","gale_steppe" -> 15;
+                case "hyperarid_desert","stony_desert","dry_valleys" -> 16;
+                case "inland_delta","peat_bog","prairie_potholes","thermokarst" -> MARSH;
+                case "salt_flats","salar","sabkha","sulfur_flats","gypsum_dunes" -> SAND;
+                default -> 0;
+            };
+            if(biome!=0&&(!s.has(AtlasSample.WATER)||biome==11||biome==12||biome==14)) return biome;
+        }
+        if(s.has(AtlasSample.WATER)||s.has(AtlasSample.RIVER)||s.has(AtlasSample.LAKE)) return WATER;
+        if(s.height()>sea+88||b.contains("peak")||b.contains("mountain")) return PEAK;
+        if(b.contains("swamp")||b.contains("bog")||b.contains("marsh")||b.contains("mangrove")) return MARSH;
+        if(b.contains("desert")||b.contains("badlands")||b.contains("dune")||b.contains("beach")) return SAND;
+        if(b.contains("taiga")||b.contains("spruce")||b.contains("pine_")||b.contains("boreal")) return FIR;
+        if(b.contains("forest")||b.contains("grove")||b.contains("jungle")||b.contains("woodland")) return GROVE;
+        if(s.has(AtlasSample.SNOW)||b.contains("snow")||b.contains("ice_")) return SNOW;
+        if(s.height()>sea+38||b.contains("hill")||b.contains("plateau")) return HILL;
+        return FIELD;
+    }
+
+    // More precise shorelines live only for this opening. Client chunks
+    // never leave the render thread. Never query an unsurveyed chunk, force
+    // a load, ask for a hidden layer, or treat a missing chunk as dry land.
+    private final Map<Long,Long> shoreCache=new HashMap<>();
+    private static long key(AtlasSample s) {
+        return ((long)s.chunkX()<<32)^(s.chunkZ()&0xffffffffL);
+    }
+    Map<Long,Long> shores(ClientLevel world,MapRaster.Camera c,MapRaster.Scene scene) {
+        if(c.level()!=0||c.span()>512||world==null) return Map.of();
+        if(shoreCache.size()>4096) shoreCache.clear();
+        var visible=new HashMap<Long,Long>();
+        var pos=new BlockPos.MutableBlockPos();
+        double limit=c.span()*.5+8;
+        for(var cell:scene.points()) {
+            var s=cell.sample();
+            int x=s.chunkX()*16,z=s.chunkZ()*16;
+            if(Math.abs(WrappedMap.offset(c,x+8-c.centerX()))>limit
+                    ||Math.abs(WrappedMap.offset(c,z+8-c.centerZ()))>limit) continue;
+            long id=key(s);
+            Long bits=shoreCache.get(id);
+            if(bits==null) {
+                var chunk=world.getChunkSource().getChunk(s.chunkX(),s.chunkZ(),ChunkStatus.FULL,false);
+                if(chunk==null) continue;
+                long water=0;
+                for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
+                    int u=i*2+1,v=j*2+1;
+                    int y=Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,u,v);
+                    var state=chunk.getBlockState(pos.set(x+u,y,z+v));
+                    if(state.getFluidState().is(FluidTags.WATER)) water|=1L<<(j*8+i);
+                }
+                bits=water;
+                shoreCache.put(id,bits);
+            }
+            visible.put(id,bits);
+        }
+        return visible;
+    }
+
+    // Paint precisely the sample footprint used by the cursor. An incomplete coarse cell
+    // only describes its one measured chunk, even where the page wraps at the date line.
+    static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene) {
+        return survey(n,c,scene,Map.of());
+    }
+    static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene,Map<Long,Long> shores) {
+        byte[] mask=new byte[n*n];
+        int step=1<<c.level(),half=(c.side()+31)/32;
+        double scale=n/c.span();
+        boolean wrap=c.surface().latitudeLongitude()&&c.surface().wrapsX()&&c.surface().wrapsZ();
+        for(var cell:scene.points()) {
+            var s=cell.sample();
+            int stride=cell.explored()==(long)step*step?step:1;
+            int x=(Math.floorDiv(s.chunkX()+half,stride)*stride-half)*16;
+            int z=(Math.floorDiv(s.chunkZ()+half,stride)*stride-half)*16;
+            double u=WrappedMap.offset(c,x-c.centerX()),v=WrappedMap.offset(c,z-c.centerZ());
+            int span=16*stride;
+            int nx=wrap&&u+span>c.side()*.5?2:1,nz=wrap&&v+span>c.side()*.5?2:1;
+            for(int j=0;j<nz;j++) for(int i=0;i<nx;i++) {
+                double left=n*.5+(u-i*c.side())*scale,top=n*.5+(v-j*c.side())*scale;
+                int l=Math.max(0,(int)Math.ceil(left-.5)),r=Math.min(n,(int)Math.ceil(left+span*scale-.5));
+                int t=Math.max(0,(int)Math.ceil(top-.5)),b=Math.min(n,(int)Math.ceil(top+span*scale-.5));
+                if(l>=r||t>=b) continue;
+                byte k=kind(s,c.sea());
+                Long bits=c.level()==0&&!shores.isEmpty()?shores.get(key(s)):null;
+                if(bits==null) {
+                    for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,k);
+                } else {
+                    byte dry=k==WATER?FIELD:k;
+                    for(int row=t;row<b;row++) {
+                        int sampleRow=Math.clamp((int)((row+.5-top)/(2*scale)),0,7);
+                        for(int col=l;col<r;col++) {
+                            int a=Math.clamp((int)((col+.5-left)/(2*scale)),0,7);
+                            mask[row*n+col]=(bits&(1L<<(sampleRow*8+a)))==0?dry:WATER;
+                        }
+                    }
+                }
+            }
+        }
+        return mask;
+    }
+
+    int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,Long> shores) {
+        int[] out=reuse!=null&&reuse.length==n*n?reuse:new int[n*n];
+        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty());
+        return out;
+    }
+}

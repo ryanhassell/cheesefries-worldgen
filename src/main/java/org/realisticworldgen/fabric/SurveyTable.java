@@ -1,11 +1,12 @@
 package org.realisticworldgen.fabric;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
@@ -52,11 +53,13 @@ final class SurveyTable {
         return found;
     }
 
-    static Component check(ServerLevel level,BlockPos table,ItemStack stack,Lead lead,boolean note) {
+    static Component check(ServerPlayer player,BlockPos table,ItemStack stack,Lead lead,boolean note) {
+        var level=player.level();
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return Component.translatable(KEY+"unsupported");
         return read(table,lead,MapItem.getSavedData(stack,level),MineralSurvey.loaded(level),
-                ()->Deposits.of(generator.model()).near(lead.x,lead.z,lead.x,lead.z),note?stack:ItemStack.EMPTY);
+                ()->Deposits.of(generator.model()).near(lead.x,lead.z,lead.x,lead.z),note?stack:ItemStack.EMPTY,
+                sample->MineralDiscoveries.surveyed(player,lead,sample));
     }
 
     static Component read(BlockPos table,Lead lead,MapItemSavedData map,MineralSurvey.Loaded chunks,Supplier<List<Deposit>> geology) {
@@ -75,6 +78,11 @@ final class SurveyTable {
 
     static Component read(BlockPos table,Lead lead,MapItemSavedData map,MineralSurvey.Loaded chunks,
                           Supplier<List<Deposit>> geology,ItemStack notebook) {
+        return read(table,lead,map,chunks,geology,notebook,sample->{});
+    }
+
+    static Component read(BlockPos table,Lead lead,MapItemSavedData map,MineralSurvey.Loaded chunks,
+                          Supplier<List<Deposit>> geology,ItemStack notebook,Consumer<Sample> confirmed) {
         if(!supported(lead,map)) return Component.translatable(KEY+"unsupported");
         if(!near(table,lead))
             return Component.translatable(KEY+"nearby",RANGE);
@@ -89,6 +97,7 @@ final class SurveyTable {
         }
         var key=OreTooltips.keyForBlock(match.rock);
         if(key==null) return Component.translatable(KEY+"unconfirmed");
+        confirmed.accept(match);
         var label=Component.translatable(key);
         if(writing) return SurveyNotes.save(notebook,lead,match,label);
         int first=match.first();

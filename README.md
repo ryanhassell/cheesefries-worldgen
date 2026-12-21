@@ -1,20 +1,32 @@
-# Cheesefries’ World Generator 0.15.67
+# Cheesefries’ World Generator 0.15.68
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 Create a planet with a coastline, river network and its own seasons. The terrain model links tectonic plates to mountains and basins, then follows water downhill through rivers, lakes and caves.
 
 - Choose Small, Medium, Large or Very Large. Each world is a bounded square with an ocean buffer.
-- Explore layered rock, mineral deposits, volcanoes and local weather. Press **M** to open the Planet Map.
+- Explore layered rock, mineral deposits, volcanoes and local weather.
 - Play with the vanilla biome palette or add Biomes. Add Mobs separately for wildlife.
+
+## Reading a planet
+
+Use a **Globe** to open the rotating planet, weather layers and survey tools. In a crafting table, place an empty map in the center, one copper ingot above and one on either side, and a plank below it.
+
+Craft a **pocket Atlas** from a book and an empty map. Use it to see your explored terrain and regional place names on parchment. Inked riverbanks and terrain symbols fade into the page. Zoom in for individual trees and grasses, or out for larger groves and mountain symbols. Drag to pan, scroll to zoom and click the compass or press R to recenter. Right-click to pin a spot. Shift-right-click or hover and press Delete to erase it. Both items use the same existing discoveries and pins. They replace the M shortcut and the pause menu button.
+
+Click a landmark scroll to give it a personal name. Press Enter to save, Escape to cancel, or clear the entry and press Enter to restore the original. Click **Labels** or press L to hide or restore labels without losing pins. The Atlas uses warm parchment for land, blue-green scrolls for waterways and red ribbons for waypoints.
+
+Inspect ore with a brass hand lens, mine it or confirm a site at a prospecting table. Your Atlas records the location. Click the ore control or press O to cycle between element symbols, item pictures and hidden finds. Hover over a mark for the mineral and coordinates. Same-mineral finds within 64 blocks share a mark. Each player can keep 256 sites across dimensions. Once full, the oldest site makes room for the next one. Ore placed by players before this update can still count. Unchecked leads do not count.
+
+With Mobs installed, paw prints show where you first observed each animal form. Select a paw for the name and coordinates, or locate the sighting through *Fauna Minecraftia*.
 
 World Generator also changes survival systems, including food saturation and blast furnace processing. These changes can affect vanilla world types in the same installation.
 
 ## Install
 
-Use Core 0.14.67. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.68. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.67.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.68.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -26,7 +38,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.67 · World Generator 0.15.67 · Biomes 0.6.67 · Mobs 0.62.67 · Weather & Effects 0.1.67
+Core 0.14.68 · World Generator 0.15.68 · Biomes 0.6.68 · Mobs 0.62.68 · Weather & Effects 0.1.68
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

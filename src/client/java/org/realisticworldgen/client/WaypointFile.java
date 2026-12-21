@@ -51,6 +51,17 @@ final class WaypointFile {
     Notice notice() {return notice;}
     boolean writable() {return target!=null&&notice!=Notice.CONFLICT;}
 
+    WaypointFile landmarkNames() {
+        if(target==null) return blocked(Notice.READ);
+        try {
+            return read(target.resolveSibling(target.getFileName()+".landmarks"),
+                    message->RealisticWorldgen.LOGGER.warn("Atlas names: {}",message));
+        } catch(IOException|SecurityException e) {
+            RealisticWorldgen.LOGGER.warn("Cannot read personal landmark names",e);
+            return blocked(Notice.READ);
+        }
+    }
+
     static WaypointFile open(Minecraft client) {
         Path dir=FabricLoader.getInstance().getConfigDir().resolve("realistic-worldgen").resolve("waypoints");
         Consumer<String> warn=message->RealisticWorldgen.LOGGER.warn("Waypoints: {}",message);

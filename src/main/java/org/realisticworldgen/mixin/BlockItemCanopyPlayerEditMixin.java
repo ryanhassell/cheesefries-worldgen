@@ -15,7 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class BlockItemCanopyPlayerEditMixin {
     @Inject(method="place",at=@At("RETURN"))
     private void rwg$canopyPlayerPlacement(BlockPlaceContext context,CallbackInfoReturnable<InteractionResult> result) {
-        if(result.getReturnValue().consumesAction()&&context.getLevel() instanceof ServerLevel level)
+        if(result.getReturnValue().consumesAction()&&context.getLevel() instanceof ServerLevel level) {
             SeasonalCanopyProvenanceService.stagePlayerEdit(level,context.getClickedPos());
+            org.realisticworldgen.fabric.MineralDiscoveries.placed(level,context.getClickedPos(),((BlockItem)(Object)this).getBlock());
+        }
     }
 }

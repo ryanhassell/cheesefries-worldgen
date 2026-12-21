@@ -51,7 +51,7 @@ final class ProspectorContent {
             if(player instanceof ServerPlayer server&&!server.getCooldowns().isOnCooldown(stack)) {
                 server.getCooldowns().addCooldown(stack,SurveyTable.COOLDOWN);
                 boolean note=SurveyNotes.writing(hand,server.getOffhandItem(),server.isSpectator());
-                server.sendOverlayMessage(SurveyTable.check(server.level(),pos,stack,lead,note));
+                server.sendOverlayMessage(SurveyTable.check(server,pos,stack,lead,note));
             }
             return InteractionResult.SUCCESS;
         }

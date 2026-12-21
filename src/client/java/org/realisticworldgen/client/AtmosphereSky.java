@@ -47,10 +47,10 @@ public final class AtmosphereSky {
             var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
             var type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
             double ground = chunk != null && chunk.hasPrimedHeightmap(type)
-                    ? Heights.free(chunk, type, x, z) : Double.NaN;
+                    ? Heights.free(chunk, type, pos.getX(), pos.getZ()) : Double.NaN;
             return backgroundPhase(now, x, z, pos.getY(), ground);
         }
-        return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, reader(level));
+        return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, ground(level, pos), READER);
     }
 
     // Workers use the published frames only. A query high above the site still sees the phase at the ground.
@@ -68,20 +68,21 @@ public final class AtmosphereSky {
 
     static boolean rainImpact(ClientLevel level, BlockPos pos, boolean pool) {
         return AtmosphereView.rainVisible(level) && exposed(level, pos)
-                && COLUMNS.impact(AtmosphereView.player(), level.getGameTime(), pos, pool, reader(level));
+                && COLUMNS.impact(AtmosphereView.player(), level.getGameTime(), pos, pool, ground(level, pos), READER);
     }
 
     private static boolean exposed(ClientLevel level, BlockPos pos) {
-        return level.canHaveWeather() && level.canSeeSky(pos)
+        return level.canHaveWeather() && PrecipitationPass.loadedColumn(level, pos.getX(), pos.getZ())
+                && level.canSeeSky(pos)
                 && Heights.free(level, Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) <= pos.getY();
     }
 
-    private static ClientRainColumns.Reader reader(ClientLevel level) {
-        return (x, z) -> {
-            int ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            return AtmosphereView.sampleAt(x, ground + 1, z, ground, 0, SCRATCH);
-        };
+    private static int ground(ClientLevel level, BlockPos pos) {
+        return Heights.free(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ());
     }
+
+    private static final ClientRainColumns.Reader READER = (x, z, ground) ->
+            AtmosphereView.sampleAt(x, ground + 1, z, ground, 0, SCRATCH);
 
     /** The displayed vanilla rain level for the sky (0 while no frame is held). */
     public static float rainLevel() {return (float) AtmosphereSkyMapping.dryLevel(SMOOTHER.rain(), AirSky.eventDust());}

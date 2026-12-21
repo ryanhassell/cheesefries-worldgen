@@ -3,7 +3,6 @@ package org.realisticworldgen.client;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.network.chat.Component;
 import org.realisticworldgen.atlas.MapStyle;
 import java.util.*;
@@ -45,15 +44,13 @@ public final class PlanetMapSettingsScreen extends Screen {
         toggle(right,y,"Legend",()->onOff(preferences.legend),()->preferences.legend=!preferences.legend,"legend");y+=22;
         // R476: the grid is off by default. Anyone who navigates by it puts it back here.
         toggle(left,y,"Grid",()->onOff(preferences.style.graticule()),()->{var s=preferences.style;preferences.style=s.withOverlays(s.hillshade(),s.coastlines(),!s.graticule());},"graticule");
-        addRenderableWidget(Button.builder(Component.literal("Map key: ").append(PlanetClient.mapKey.getTranslatedKeyMessage()),b->minecraft.gui.setScreen(new KeyBindsScreen(this,minecraft.options)))
-                .bounds(width/2-155,height-26,100,20).tooltip(Tooltip.create(Component.translatable("gui.realistic_worldgen.map_settings.tooltip.key"))).build());
         addRenderableWidget(Button.builder(Component.literal("Reset defaults"),b->{
             preferences.style=MapStyle.defaults();preferences.uiScale=1;preferences.sensitivity=1;preferences.zoomSensitivity=1;
             preferences.labels=preferences.legend=preferences.animations=preferences.followAccessibility=true;
             preferences.showPlayer=preferences.showSpawn=preferences.showWaypoints=preferences.showOthers=preferences.controller=true;
             changed.run();rebuildWidgets();
-        }).bounds(width/2-50,height-26,100,20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(width/2+55,height-26,100,20).build());
+        }).bounds(width/2-103,height-26,100,20).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(width/2+3,height-26,100,20).build());
     }
     private static String onOff(boolean value) {return value?"on":"off";}
     private String unexploredName() {

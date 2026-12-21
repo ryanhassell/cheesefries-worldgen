@@ -53,9 +53,11 @@ final class HandLensItem extends Item {
             if(!sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return InteractionResult.PASS;
             if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
+            var route=RiverBearings.route(context,server,state);
             var line=observe(state,map,page->note(server,page));
             var rock=line==null?outcrop(context,server,state):null;
-            if(rock!=null) line=FieldSurvey.compareRock(server,context.getItemInHand(),pos,rock);
+            if(route!=null) line=RiverBearings.inspect(server.level(),pos,route);
+            else if(rock!=null) line=FieldSurvey.compareRock(server,context.getItemInHand(),pos,rock);
             else if(!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state))
                 line=PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite"));
             else if(line==null) {
@@ -67,10 +69,12 @@ final class HandLensItem extends Item {
                     line=FossilStudy.inspect(server,pos,state,line);
                 else line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
             }
+            MineralDiscoveries.specimen(server,pos,state,false);
             server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
         } else {
             var state=context.getLevel().getBlockState(pos);
+            if(RiverBearings.route(context,player,state)!=null) return InteractionResult.SUCCESS;
             if(!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state)) return InteractionResult.SUCCESS;
             if(observe(state,map,page->{})==null&&outcrop(context,player,state)==null
                     &&!JadeTrail.eligible(context,player,state)) return InteractionResult.PASS;

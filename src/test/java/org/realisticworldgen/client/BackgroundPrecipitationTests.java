@@ -3,6 +3,7 @@ package org.realisticworldgen.client;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
+import org.realisticworldgen.fabric.RainPuddlePolicy;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.atmosphere.*;
 
@@ -47,10 +48,62 @@ class BackgroundPrecipitationTests {
         var server = AtmosphereWeatherAdapter.phase(AtmosphereWeatherAdapter.columnOf(full, 1));
         assertEquals(warm ? SNOW : RAIN, server);
         var pos = new BlockPos(x - 7, 350, z + 6);
-        assertEquals(server, new ClientRainColumns().phase(now.sourceId(), now.generation(), 250, pos,
-                (cx, cz) -> timeline.sampleAt(cx, ground + 1, cz, ground, 0, null)));
+        assertEquals(server, new ClientRainColumns().phase(now.sourceId(), now.generation(), 250, pos, ground,
+                (cx, cz, surface) -> timeline.sampleAt(cx, surface + 1, cz, surface, 0, null)));
         assertEquals(server, AtmosphereSky.backgroundPhase(now, x, z, ground + 1, ground));
         assertEquals(server, AtmosphereSky.backgroundPhase(now, x, z, pos.getY(), ground));
         assertEquals(warm ? RAIN : SNOW, AtmosphereSky.backgroundPhase(now, x, z, pos.getY(), Double.NaN));
+    }
+
+    @Test void oneChunkCanStraddleTheSnowlineInEitherHemisphere() {
+        var grid = new AtmosGrid(1, 32, 512, 4, 16384, PlanetConfig.Topology.WRAPPED);
+        var state = new AtmosState(100, 100, grid.count());
+        var d = new AtmosDiagnostics(grid.count());
+        for (int i = 0; i < grid.count(); i++) {
+            state.ts[i] = 3;
+            state.ta[i] = -20;
+            d.tDay[i] = -6;
+            d.hMeanY[i] = 96;
+            d.rainFrac[i] = 1;
+            d.precip[i] = .045f;
+        }
+        var full = FrameQuantizer.build(state, d, grid, 847, 0, .5f, 0);
+        for (int z : new int[]{-1024, 1024}) {
+            int cx = full.globalColumnOf(-8), cz = full.globalRowOf(z);
+            var bytes = WindowCodec.encode(WeatherFrame.packetWindow(full, cx, cz), FarWindow.of(full, cx, cz),
+                    new WindowCodec.Clock(0, 0, 1));
+            var frame = WindowCodec.decode(bytes).near();
+            var p = AtmosphereNow.EMPTY.camera();
+            var now = new AtmosphereNow(true, 847, 1, 0, 10000, 0, 1, 1, false, frame, frame, 0, 0,
+                    p, p, java.util.List.of(), java.util.List.of());
+            for (int direction : new int[]{-1, 1}) {
+                var columns = new ClientRainColumns();
+                int[] reads = {0};
+                ClientRainColumns.Reader reader = (x, row, ground) -> {
+                    reads[0]++;
+                    return WeatherSampler.sample(frame, frame, x, ground + 1, row, ground, 10000, null);
+                };
+                for (int i = 0; i < 16; i++) {
+                    int offset = direction < 0 ? 15 - i : i;
+                    int ground = 120 + offset;
+                    var pos = new BlockPos(-16 + offset, 300, z + 5);
+                    var local = WeatherSampler.sample(full, full, pos.getX() + .5, ground + 1, pos.getZ() + .5,
+                            ground, 10000, null);
+                    var expected = AtmosphereWeatherAdapter.phase(AtmosphereWeatherAdapter.columnOf(local, 1));
+                    if (offset == 0) assertEquals(RAIN, expected);
+                    if (offset == 15) assertEquals(SNOW, expected);
+                    assertEquals(expected, columns.phase(847, 1, 0, pos, ground, reader));
+                    assertEquals(expected, AtmosphereSky.backgroundPhase(now, -8, z + 8, 300, ground));
+                    assertEquals(expected == RAIN, columns.impact(now, 1, pos, false, ground, reader));
+                    boolean pool = RainPuddlePolicy.forms(local.rainIntensity, local.snowIntensity, true, true, true);
+                    assertEquals(pool, columns.impact(now, 1, pos, true, ground, reader));
+                }
+                // Replace the receiving surface during the same 10-tick cache bucket.
+                var site = new BlockPos(-16, 300, z + 5);
+                assertEquals(SNOW, columns.phase(847, 1, 2, site, 135, reader));
+                assertEquals(RAIN, columns.phase(847, 1, 3, site, 120, reader));
+                assertEquals(16, reads[0]);
+            }
+        }
     }
 }

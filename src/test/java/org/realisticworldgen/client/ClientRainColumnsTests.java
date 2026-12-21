@@ -16,7 +16,7 @@ class ClientRainColumnsTests {
     private int reads;
 
     private Biome.Precipitation phase(long source, long generation, long game, BlockPos pos) {
-        return columns.phase(source, generation, game, pos, (x, z) -> {
+        return columns.phase(source, generation, game, pos, 89, (x, z, ground) -> {
             reads++;
             assertEquals(Math.floorDiv(pos.getX(), 16) * 16 + 8, x);
             assertEquals(Math.floorDiv(pos.getZ(), 16) * 16 + 8, z);

@@ -59,7 +59,7 @@ class RainImpactTests {
                 point, point, List.of(), List.of());
     }
 
-    private WeatherSample sample(int x, int z) {
+    private WeatherSample sample(int x, int z, int ground) {
         reads++;
         scratch.rainIntensity = x < 0 ? .91f : 0;
         scratch.snowIntensity = 0;
@@ -68,16 +68,16 @@ class RainImpactTests {
 
     @Test void aRealMovingShaftStopsAtTheSameChunkAsTheBlockPhase() {
         var live = now(1, false, 0, 1);
-        ClientRainColumns.Reader reader = (x, z) -> {
+        ClientRainColumns.Reader reader = (x, z, ground) -> {
             reads++;
-            return WeatherSampler.sample(frame, frame, x, 97, z, 96, 10000, null);
+            return WeatherSampler.sample(frame, frame, x, ground + 1, z, ground, 10000, null);
         };
         boolean wet = true;
         int edges = 0;
         for (int x = 0; x < 1024; x++) {
             var pos = new BlockPos(x, 97, 0);
-            boolean impact = columns.impact(live, 1, pos, false, reader);
-            assertEquals(columns.phase(847, 1, 1, pos, reader) == RAIN, impact);
+            boolean impact = columns.impact(live, 1, pos, false, 96, reader);
+            assertEquals(columns.phase(847, 1, 1, pos, 96, reader) == RAIN, impact);
             if (x == 0) assertTrue(impact);
             if (wet && !impact) edges++;
             wet = impact;
@@ -90,14 +90,14 @@ class RainImpactTests {
     @Test void cachedRainDoesNotFollowTheCameraAcrossDryColumnsOrNewWeather() {
         var live = now(1, false, 0, 1);
         for (int i = 0; i < 99; i++) {
-            assertTrue(columns.impact(live, 0, west, false, this::sample));
-            assertFalse(columns.impact(live, 0, west.east(), false, this::sample));
+            assertTrue(columns.impact(live, 0, west, false, 96, this::sample));
+            assertFalse(columns.impact(live, 0, west.east(), false, 96, this::sample));
         }
         assertEquals(2, reads);
-        assertTrue(columns.impact(live, 0, west, true, this::sample));
+        assertTrue(columns.impact(live, 0, west, true, 96, this::sample));
         scratch.rainIntensity = 0;
-        assertFalse(columns.impact(live, AtmosphereWeatherAdapter.CACHE_TICKS, west, false, (x, z) -> scratch));
-        assertTrue(columns.impact(now(2, false, 0, 1), AtmosphereWeatherAdapter.CACHE_TICKS, west, false, this::sample));
+        assertFalse(columns.impact(live, AtmosphereWeatherAdapter.CACHE_TICKS, west, false, 96, (x, z, ground) -> scratch));
+        assertTrue(columns.impact(now(2, false, 0, 1), AtmosphereWeatherAdapter.CACHE_TICKS, west, false, 96, this::sample));
     }
 
     @Test void poolsNeedLocalDownpoursAndSnowCannotSplash() {
@@ -106,18 +106,18 @@ class RainImpactTests {
             scratch.rainIntensity = pair[0];
             scratch.snowIntensity = pair[1];
             var live = now(++generation, false, 0, 1);
-            assertEquals(pair[0] > .05 && pair[0] >= pair[1], columns.impact(live, 0, west, false, (x, z) -> scratch));
-            assertEquals(pair[0] >= .8 && pair[0] > pair[1], columns.impact(live, 0, west, true, (x, z) -> scratch));
+            assertEquals(pair[0] > .05 && pair[0] >= pair[1], columns.impact(live, 0, west, false, 96, (x, z, ground) -> scratch));
+            assertEquals(pair[0] >= .8 && pair[0] > pair[1], columns.impact(live, 0, west, true, 96, (x, z, ground) -> scratch));
         }
     }
 
     @Test void noClampedOrHeldImpactsEvenOnACacheHit() {
         var live = now(1, false, 0, 1);
-        assertTrue(columns.impact(live, 0, west, true, this::sample));
+        assertTrue(columns.impact(live, 0, west, true, 96, this::sample));
         for (var missing : List.of(AtmosphereNow.EMPTY, now(1, true, 0, 1), now(1, false, .1, 1), now(1, false, 0, 0))) {
-            assertFalse(columns.impact(missing, 0, west, false, this::sample));
+            assertFalse(columns.impact(missing, 0, west, false, 96, this::sample));
         }
-        assertFalse(columns.impact(live, 0, west.west(2048), false, this::sample));
+        assertFalse(columns.impact(live, 0, west.west(2048), false, 96, this::sample));
         assertEquals(1, reads);
     }
 }

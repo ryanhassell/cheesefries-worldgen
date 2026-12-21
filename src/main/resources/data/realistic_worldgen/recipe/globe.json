@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " C ",
+    "CMC",
+    " P "
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "M": "minecraft:map",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "realistic_worldgen:globe",
+    "count": 1
+  }
+}

@@ -2,18 +2,9 @@ package org.realisticworldgen.client;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
-import net.fabricmc.fabric.api.client.screen.v1.*;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.entity.EntityRenderers;
@@ -26,9 +17,6 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import org.realisticworldgen.fabric.WorldgenContent;
 
 public final class PlanetClient implements ClientModInitializer {
-    /** Rebindable under Controls, in the mod's own "Realistic Worldgen" category. */
-    public static final KeyMapping.Category CATEGORY=KeyMapping.Category.register(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"map"));
-    public static KeyMapping mapKey;
     @Override public void onInitializeClient() {
         RiverCurrentView.install();
         // ORE-NAMES 3 (ON-1): the small grey <Host> <Metal> Ore line under an ore's name, vanilla's ores too; NO-17: the gray "Salted" line under a salted food's.
@@ -135,7 +123,13 @@ public final class PlanetClient implements ClientModInitializer {
                 new RapidSpray(),
                 new RiverLeafDrift());
         ClientTickEvents.END_LEVEL_TICK.register(Air::tick);
-        mapKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.realistic_worldgen.map",InputConstants.KEY_M,CATEGORY));
+        AtlasWildlife.install();
+        ProspectingSites.install();
+        org.realisticworldgen.fabric.CartographyContent.open=atlas->{
+            var client=net.minecraft.client.Minecraft.getInstance();
+            if(client.player!=null&&client.gui.screen()==null)
+                client.gui.setScreen(new PlanetMapScreen(null,atlas));
+        };
         org.realisticworldgen.client.season.SeasonClient.register();
         ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.View.TYPE,(packet,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receive(packet);
@@ -270,26 +264,12 @@ public final class PlanetClient implements ClientModInitializer {
         org.realisticworldgen.client.clouds.CloudStyleRouter.init(CloudSources::activeSourceId);
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             LocalWeatherWind.tick(client);
-            while(mapKey.consumeClick()) if(client.player!=null&&client.gui.screen()==null)
-                client.gui.setScreen(new PlanetMapScreen(null));
             // R472. A newly created planet asks the player where they would rather start. It is asked HERE, on the first
             // tick the player is actually in the world, and not on the loading screen: see SpawnChoiceService for the
             // three ways that was tried and why none of them could take a click.
             if(client.player!=null&&client.gui.screen()==null&&PlanetSpawnScreen.offered()) {
                 var progress=org.realisticworldgen.planet.PlanetProgress.current();
                 if(progress!=null) client.gui.setScreen(new PlanetSpawnScreen(null,progress));
-            }
-        });
-        ScreenEvents.AFTER_INIT.register((client,screen,width,height)->{
-            if(!(screen instanceof PauseScreen)||client.player==null) return;
-            var widgets=Screens.getWidgets(screen);
-            // Use a vacant margin slot; never replace or reposition another mod's widgets.
-            int x=Math.max(4,width-124);
-            for(int y=6;y<=height-26;y+=24) {
-                final int top=y;
-                if(widgets.stream().anyMatch(w->x<w.getX()+w.getWidth()&&x+118>w.getX()&&top<w.getY()+w.getHeight()&&top+20>w.getY())) continue;
-                widgets.add(Button.builder(Component.translatable("gui.realistic_worldgen.map"),b->client.gui.setScreen(new PlanetMapScreen(screen)))
-                        .bounds(x,y,118,20).tooltip(Tooltip.create(Component.translatable("gui.realistic_worldgen.map.tooltip.open"))).build());break;
             }
         });
     }

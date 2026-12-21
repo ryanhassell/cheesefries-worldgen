@@ -80,22 +80,52 @@ public final class PlanetMapScreen extends Screen {
     private WaypointFile waypointFile;
     private List<Waypoints.Waypoint> waypoints;
     private final List<String> statusLines=new ArrayList<>();
-    public PlanetMapScreen(Screen parent) {super(Component.translatable("gui.realistic_worldgen.map"));this.parent=parent;}
+    private final boolean pocket;
+    private static final Identifier PAW=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_paw.png");
+    private WildlifeMap.Sighting highlight,hovered;
+    private List<AtlasPlaces.Place> places=List.of();
+    private List<AtlasStore.Cell> placeSource;
+    void highlight(WildlifeMap.Sighting location) {highlight=location;}
+    private final AtlasMinerals minerals=new AtlasMinerals();
+    private AtlasBook book;
+    private AtlasLettering lettering;
+    private AtlasInk ink;
+    public PlanetMapScreen(Screen parent) {this(parent,false);}
+    public PlanetMapScreen(Screen parent,boolean pocket) {
+        super(Component.translatable(pocket?"item.realistic_worldgen.atlas":"gui.realistic_worldgen.map"));
+        this.parent=parent;
+        this.pocket=pocket;
+    }
     @Override protected void init() {
         pickedCamera=null;
+        if(lettering!=null) {lettering.cancel();lettering.clear();}
         if(waypoints==null) {
             if(minecraft.level!=null)
                 camera=MapAtlasPages.openingCamera(camera,SeasonClientField.windowFor(minecraft.level.dimension().identifier()));
             waypointFile=WaypointFile.open(minecraft);
+            lettering=new AtlasLettering(waypointFile,dimension());
             waypoints=waypointFile.points();
+            if(pocket) {
+                ink=new AtlasInk(minecraft.getResourceManager());
+                camera.setMode(MapCamera.Mode.REGION,false);
+                openPage();
+            }
         }
-        mapY=40;int bottom=height-44;mapSize=Math.max(64,Math.min(bottom-mapY,width-162));mapX=Math.max(6,(width-152-mapSize)/2);
+        if(pocket) {
+            book=AtlasBook.fit(width,height);
+            mapX=book.x();mapY=book.y();mapSize=book.size();
+        } else {
+            mapY=40;int bottom=height-44;mapSize=Math.max(64,Math.min(bottom-mapY,width-162));mapX=Math.max(6,(width-152-mapSize)/2);
+        }
         // Allocate once per opening. Settings, GUI scale and widget rebuilds retain the last good image.
         if(texture==null) {
             textureSize=MapFramePolicy.resolution(minecraft.getWindow().getGuiScale()*mapSize);
+            // The book prints 16-pixel stamps. A larger globe buffer adds no detail here.
+            if(pocket) textureSize=Math.min(512,textureSize);
             texture=PlanetTexture.terrain(minecraft.getTextureManager(),TEXTURE,textureSize);
             invalidateAccess();
         }
+        if(pocket) {dirty=true;return;}
         int sx=width-146;
         layerButton=button(layerLabel(),sx,40,140,this::cycleLayer,"gui.realistic_worldgen.map.tooltip.layer");
         globeButton=button(Component.translatable("gui.realistic_worldgen.map.globe").getString(),sx,63,68,
@@ -182,7 +212,7 @@ public final class PlanetMapScreen extends Screen {
         if(topologyChanged) {adoptTopology(complete);sky.reset();stormReplies.retire();stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
-        if(first) recenterNow();
+        if(first&&!pocket) recenterNow();
     }
     public void receiveStorms(AtmosphereMapPackets.State packet) {
         if(minecraft.level==null||!stormReplies.take(closed,dimension(),sky.latest(),packet))return;
@@ -191,7 +221,13 @@ public final class PlanetMapScreen extends Screen {
     private void adoptTopology(AtlasPackets.View packet) {
         MapProjection.Surface surface=packet.topology()==1?MapProjection.wrapped(packet.side()):MapProjection.bounded(packet.side());
         if(packet.topology()==2) statusLines.add("Six-face display awaits the cube topology's face layout; shown with the bounded wrap.");
+        var prior=camera;
         camera=MapAtlasPages.adopt(camera,surface);
+        if(pocket&&camera!=prior) {
+            camera.setMode(MapCamera.Mode.REGION,false);
+            camera.lookAt(prior.centerX(),prior.centerZ(),false);
+            camera.zoomTo(prior.targetSpan(),false);
+        }
         if(minecraft!=null&&layerButton!=null) rebuildWidgets();
     }
     public AtlasPackets.View receivedView() {return view;}
@@ -208,11 +244,17 @@ public final class PlanetMapScreen extends Screen {
     public static int cachedViews() {return VIEWS.size();}
     public FrameStats frameStats() {return new FrameStats(frames,firstFrame,maxRaster,maxUpload,lastRaster);}
     private void recenter() {
+        highlight=null;
         if(minecraft.player!=null) camera.lookAt(minecraft.player.getX(),minecraft.player.getZ(),preferences.animate());
         dirty=true;
     }
     /** Recentres on the player and eases into a 256 m regional view. */
     private void nearYou() {camera.setMode(MapCamera.Mode.REGION,preferences.animate());recenter();camera.zoomTo(256,preferences.animate());}
+    private void openPage() {
+        if(highlight==null) recenterNow();
+        else camera.lookAt(highlight.x()+.5,highlight.z()+.5,false);
+        camera.zoomTo(384,false);
+    }
     private void recenterNow() {if(minecraft.player!=null) camera.lookAt(minecraft.player.getX(),minecraft.player.getZ(),false);dirty=true;}
     private void cycleLayer(int direction) {
         var values=MapRaster.Layer.values();
@@ -243,11 +285,11 @@ public final class PlanetMapScreen extends Screen {
     @Override public void tick() {
         long now=System.nanoTime();
         if(closed) return;
-        if(preferences.controller) pollGamepad(now);
+        if(preferences.controller&&!editingLabel()) pollGamepad(now);
         if(closed) return; // Controller actions can replace this screen inside pollGamepad.
         // A second level may have the same topology but a much earlier weather clock.
         if(stormReplies.enter(minecraft.level==null?null:dimension())) {sky.reset();stormRequestSpan=-1;}
-        if(preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
+        if(!pocket&&preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
             boolean whole=camera.mode()==MapCamera.Mode.GLOBE;
             var frame=PlanetMapCloudOverlayPolicy.frame(whole,view==null?0:view.topology(),camera.side(),
                     camera.centerX(),camera.centerZ(),camera.span());
@@ -336,15 +378,18 @@ public final class PlanetMapScreen extends Screen {
     /** Controller input as GLFW's standard gamepad layout reports it; public so a runtime test can drive the same path. */
     public void applyGamepad(float[] axes,byte[] buttons,double seconds) {
         var before=rasterCamera();
-        for(var action:MapInteraction.gamepad(camera,axes,buttons,previousButtons,seconds,preferences.sensitivity)) switch(action) {
-            case RECENTER -> recenter();
-            case CLOSE -> onClose();
-            case NEXT_LAYER -> cycleLayer(1);
-            case TOGGLE_VIEW -> camera.toggleView(preferences.animate());
-            case PREVIOUS_FACE -> camera.selectFace(Math.floorMod(camera.viewFace()-1,6),preferences.animate());
-            case NEXT_FACE -> camera.selectFace((camera.viewFace()+1)%6,preferences.animate());
-            case SETTINGS -> openSettings();
-            case ADD_WAYPOINT -> addCenterWaypoint();
+        for(var action:MapInteraction.gamepad(camera,axes,buttons,previousButtons,seconds,preferences.sensitivity)) {
+            if(pocket&&action!=MapCamera.Action.ADD_WAYPOINT&&action!=MapCamera.Action.RECENTER&&action!=MapCamera.Action.CLOSE) continue;
+            switch(action) {
+                case RECENTER -> recenter();
+                case CLOSE -> onClose();
+                case NEXT_LAYER -> cycleLayer(1);
+                case TOGGLE_VIEW -> camera.toggleView(preferences.animate());
+                case PREVIOUS_FACE -> camera.selectFace(Math.floorMod(camera.viewFace()-1,6),preferences.animate());
+                case NEXT_FACE -> camera.selectFace((camera.viewFace()+1)%6,preferences.animate());
+                case SETTINGS -> openSettings();
+                case ADD_WAYPOINT -> addCenterWaypoint();
+            }
         }
         previousButtons=buttons.clone();
         if(!before.equals(rasterCamera())) lastStickMotion=System.nanoTime();
@@ -381,7 +426,7 @@ public final class PlanetMapScreen extends Screen {
                 lastRaster=finished.elapsed();maxRaster=Math.max(maxRaster,lastRaster);
                 // A packet can arrive after painting. Never delay an exact pose.
                 // The upload rechecks alignment and expiry after the terrain transfer.
-                boolean holdPair=preferences.atmosphere&&((rotating&&now-lastUpload<2*interval)
+                boolean holdPair=!pocket&&preferences.atmosphere&&((rotating&&now-lastUpload<2*interval)
                         ||(snapped&&!cam.regional()&&now-lastUpload<interval+lastRaster))
                         &&!finished.source().matches(wanted)&&sky.holdForReplacement(finished.atmosphere(),shownCamera,cam,now);
                 if(holdPair&&now-lastFrame<rotationPace.period()) return;
@@ -418,18 +463,20 @@ public final class PlanetMapScreen extends Screen {
         if(!dragging&&zoomFinish.defer(camera,wanted,uploaded,lastRaster,now)) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
+        var shores=pocket?ink.shores(minecraft.level,cam,scene):Map.<Long,Long>of();
         // Capture GUI-owned state now. The packet may change during the terrain pass.
         // A first regional frame replaces a globe-specific sheet. Project
         // them together before committing either to avoid a bare terrain flash.
         var prior=shownCamera;
-        String skyDimension=preferences.atmosphere&&(!cam.regional()||now>=skyRetry)?dimension():null;
+        String skyDimension=!pocket&&preferences.atmosphere&&(!cam.regional()||now>=skyRetry)?dimension():null;
         var displayed=skyDimension==null?null:sky.displayedAt(cam);
         pendingPreview.begin(cam);
         int[] transfer=sparePixels;
         sparePixels=null;
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
-            var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene,transfer));
+            var pixels=MapFramePolicy.nativePixels(pocket?ink.render(size,cam,scene,transfer,shores)
+                    :WrappedMap.render(size,cam,scene,transfer));
             PlanetAtmosphereLayer.Frame weather=null;
             var sample=skyDimension==null?null:sky.terrainReading(cam,prior,skyDimension,displayed,System.nanoTime());
             if(sample!=null) {
@@ -492,13 +539,17 @@ public final class PlanetMapScreen extends Screen {
         }
         invalidateAccess();return result;
     }
-    @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,preferences.style.background());}
+    @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,pocket?0xaa170e0b:preferences.style.background());}
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         long now=System.nanoTime();camera.update((now-lastUpdate)/1e9,preferences.animate());lastUpdate=now;
         if(snappedMotion.settled(camera)) snappedMotion.note(rasterCamera(),now);
         int mouseX=g.mouseX(),mouseY=g.mouseY();
         cursorX=mouseX;cursorY=mouseY;
         scheduleFrame(now);
+        if(pocket) {
+            drawBook(g,mouseX,mouseY);
+            return;
+        }
         var style=preferences.style;
         g.fill(0,0,width,34,0xff102431);
         g.fill(0,33,width,34,0xff345464);
@@ -524,6 +575,152 @@ public final class PlanetMapScreen extends Screen {
             g.text(font,notice.detail,x,y+10,0xfff5f7fa,false);
         }
     }
+    private void drawBook(GuiGraphicsExtractor g,int mx,int my) {
+        hovered=null;
+        lettering.clear();
+        book.binding(g);
+        if(rendered) {
+            drawTerrain(g);drawnCamera=shownCamera;drawnRevision=uploaded.revision();
+            overlays(g,mx,my);
+        }
+        var cam=drawnCamera==null?rasterCamera():drawnCamera;
+        var target=inside(mx,my)?worldAt(mx,my):new double[]{cam.centerX(),cam.centerZ()};
+        var s=target==null?null:sampleAt(target[0],target[1]);
+        String name=s==null?Component.translatable("gui.realistic_worldgen.atlas."+
+                (view==null?"loading":target==null?"edge":"blank")).getString():biomeName(s.biome());
+        String coords=target==null?"":(int)Math.floor(target[0])+"  /  "+(int)Math.floor(target[1]);
+        if(inside(mx,my)&&preferences.showWaypoints) {
+            int hit=WrappedMap.nearestAt(waypoints,dimension(),cam,mapSize,mx-mapX,my-mapY);
+            if(hit>=0) name=waypoints.get(hit).name();
+        }
+        var selected=hovered!=null?hovered:highlight;
+        if(selected!=null) {
+            name=animalName(selected);
+            coords=selected.x()+"  /  "+selected.z();
+        }
+        if(minerals.hover!=null) {
+            name=AtlasMinerals.name(minerals.hover.ore());
+            coords=minerals.hover.x()+"  /  "+minerals.hover.z();
+        }
+        book.notes(g,font,title.getString(),name,coords,cam,selected!=null&&minerals.hover==null,minerals.mode,preferences.atlasLabels);
+        lettering.editor(g,font);
+        var notice=waypointFile.notice();
+        if(notice!=null) g.text(font,notice.title,mapX+4,mapY+4,0xff8b261b,false);
+    }
+
+    private static final Identifier WAYFINDERS=Identifier.fromNamespaceAndPath(
+            "realistic_worldgen","textures/gui/atlas_wayfinders.png");
+
+    private void atlasPins(GuiGraphicsExtractor g,MapRaster.Camera cam) {
+        for(var m:scene(view).markers()) {
+            double[] p=WrappedMap.screen(mapSize,cam,m.x(),m.z());
+            if(p[3]<=0) continue;
+            int x=mapX+(int)p[0],y=mapY+(int)p[1];
+            if(book.underCompass(x,y)) continue;
+            boolean flag=m.shape()==MapRaster.Marker.Shape.WAYPOINT;
+            int cell=flag?2:m.shape()==MapRaster.Marker.Shape.SPAWN?3:1;
+            int left=Math.clamp(x-(flag?3:8),mapX,mapX+mapSize-16);
+            int top=Math.clamp(y-(flag?14:8),mapY,mapY+mapSize-16);
+            g.blit(GuiPipeline.TEXTURED,WAYFINDERS,left,top,cell*16,0,16,16,64,16);
+        }
+    }
+
+    private String animalName(WildlifeMap.Sighting mark) {
+        String key="entity.realistic_worldgen."+mark.species();
+        String label=Component.translatable(key).getString();
+        if(label.equals(key)) label=PlaceDescription.pretty(mark.species());
+        return mark.form().equals("shiny")?Component.translatable("gui.realistic_worldgen.atlas.shiny",label).getString():label;
+    }
+
+    // Re-index only when a complete surveyed page replaces the visible one.
+    private void placeNames(List<MapLabels.Request> requests,MapRaster.Camera cam) {
+        if((pocket?!preferences.atlasLabels:!preferences.labels)||uploaded==null||!(uploaded.atlas() instanceof AtlasPackets.View ground)) return;
+        if(ground.points()!=placeSource) {
+            placeSource=ground.points();
+            places=AtlasPlaces.names(placeSource,ground.seaLevel());
+        }
+        int limit=Math.clamp(mapSize/58,2,9);
+        int first=requests.size();
+        var used=new HashSet<String>();
+        for(var place:places) {
+            var p=WrappedMap.screen(mapSize,cam,place.x(),place.z());
+            if(p[3]<=0) continue;
+            String name=lettering.label(place);
+            if(used.contains(name)) continue;
+            int u=mapX+(int)p[0],v=mapY+(int)p[1];
+            if(pocket&&book.underCompass(u,v)) continue;
+            boolean near=false;
+            for(int j=first;j<requests.size();j++) {
+                var prior=requests.get(j);
+                if(Math.abs(prior.x()-u)<88&&Math.abs(prior.y()-v)<43) {near=true;break;}
+            }
+            if(near) continue;
+            used.add(name);
+            if(pocket) lettering.register(name,place);
+            int tone=pocket?(place.water()?AtlasLettering.WATER:AtlasLettering.LAND):0xfff0d9a9;
+            requests.add(new MapLabels.Request(u,v,name,tone,place.rank(),3));
+            if(requests.size()-first>=limit) break;
+        }
+    }
+
+    private void paw(GuiGraphicsExtractor g,MapRaster.Camera cam,WildlifeMap.Sighting sight,
+                     List<MapLabels.Request> text,boolean selected) {
+        if(!sight.dimension().equals(dimension())) return;
+        var p=WrappedMap.screen(mapSize,cam,sight.x()+.5,sight.z()+.5);
+        if(p[3]<=0) return;
+        int x=mapX+(int)p[0],y=mapY+(int)p[1];
+        if(book.underCompass(x,y)) return;
+        if(preferences.showPlayer&&minecraft.player!=null) {
+            var own=WrappedMap.screen(mapSize,cam,minecraft.player.getX(),minecraft.player.getZ());
+            if(own[3]>0&&Math.abs(own[0]-p[0])<14&&Math.abs(own[1]-p[1])<16) {
+                int step=y-mapY>24?-1:1;
+                g.fill(x,Math.min(y+step*6,y+step*10),x+1,Math.max(y+step*6,y+step*10),0xff7a4424);
+                y+=step*19;
+            }
+        }
+        if(Math.abs(cursorX-x)<9&&Math.abs(cursorY-y)<9) hovered=sight;
+        if(selected) {
+            g.fill(x-10,y-10,x+10,y+10,0xffffdea2);
+            g.outline(x-11,y-11,22,22,0xff9f3320);
+        }
+        g.blit(GuiPipeline.TEXTURED,PAW,x-8,y-8,0,0,16,16,16,16);
+        boolean named=selected||hovered==sight;
+        text.add(new MapLabels.Request(x,y,named?animalName(sight):"",0xff8f2814,named?120:0,10));
+    }
+
+    private void atlasLettering(GuiGraphicsExtractor g,MapRaster.Camera cam,double[] player) {
+        var text=new ArrayList<MapLabels.Request>();
+        text.add(new MapLabels.Request(book.compassX(),book.compassY(),"",0,0,book.radius()));
+        if(player!=null&&player[3]>0) text.add(new MapLabels.Request(mapX+player[0]*mapSize/textureSize,
+                mapY+player[1]*mapSize/textureSize,"",0,0,10));
+        double scale=mapSize/(double)textureSize;
+        if(view!=null) {
+            if(preferences.showSpawn&&view.spawnKnown())
+                request(text,cam,scale,view.spawnX(),view.spawnZ(),"",0,0,9);
+            if(preferences.showOthers) for(var other:view.others())
+                request(text,cam,scale,other.x(),other.z(),preferences.atlasLabels?other.name():"",AtlasLettering.WATER,65,9);
+        }
+        if(preferences.showWaypoints) for(var w:waypoints) if(w.dimension().equals(dimension()))
+            request(text,cam,scale,w.x(),w.z(),preferences.atlasLabels?w.name():"",AtlasLettering.PIN,55,13);
+        minerals.draw(g,font,cam,book,dimension(),text,player,textureSize);
+        for(var sight:WildlifeMap.sightings()) if(!sight.equals(highlight)) paw(g,cam,sight,text,false);
+        if(highlight!=null) paw(g,cam,highlight,text,true);
+        placeNames(text,cam);
+        lettering.render(g,font,book,text);
+    }
+
+    private void toggleAtlasLabels() {
+        preferences.atlasLabels=!preferences.atlasLabels;
+        preferences.save();
+        lettering.clear();
+    }
+
+    private boolean editingLabel() {return pocket&&lettering!=null&&lettering.input!=null;}
+
+    @Override public boolean charTyped(CharacterEvent event) {
+        return editingLabel()?lettering.input.charTyped(event):super.charTyped(event);
+    }
+
     private int info(GuiGraphicsExtractor g,String text,int y,int color) {
         float s=(float)preferences.uiScale;
         int step=(int)Math.ceil(11*s);
@@ -652,12 +849,15 @@ public final class PlanetMapScreen extends Screen {
             }
         }
         int firstWeather=occupied;
-        drawStorms(g,cam,toGui,occupied!=0);
+        if(pocket) atlasPins(g,cam);
+        else drawStorms(g,cam,toGui,occupied!=0);
         if(player!=null&&player[3]>0) {
             double yaw=Math.toRadians(minecraft.player.getYRot());
             var pose=g.pose();
             pose.pushMatrix();pose.translate(playerX,playerY);
-            if(cam.regional()) pose.rotate((float)(yaw+Math.PI*.5));
+            // The embroidered arrow points north at zero rotation. Minecraft yaw zero is south.
+            if(pocket) pose.rotate((float)(yaw+Math.PI));
+            else if(cam.regional()) pose.rotate((float)(yaw+Math.PI*.5));
             else {
                 // Fold the origin first. The one-block heading tangent stays on this face.
                 double[] next=MapRaster.screen(textureSize,cam,WrappedMap.offset(cam,minecraft.player.getX())-Math.sin(yaw),
@@ -666,16 +866,24 @@ public final class PlanetMapScreen extends Screen {
             }
             float factor=(float)preferences.style.markerScale();
             pose.scale(factor,factor);
-            int accent=preferences.style.player();
-            for(int dx=-3;dx<=4;dx++) {
-                int r=(4-dx)/2+1;
-                g.fill(dx-1,-r-1,dx+2,r+1,0xff0c202a);
-            }
-            for(int dx=-3;dx<=4;dx++) {
-                int r=(4-dx)/2+1;
-                g.fill(dx,-r,dx+1,r,dx>1?0xffffffff:accent);
+            if(pocket) {
+                g.blit(GuiPipeline.TEXTURED,WAYFINDERS,-8,-8,0,0,16,16,64,16);
+            } else {
+                int accent=preferences.style.player();
+                for(int dx=-3;dx<=4;dx++) {
+                    int r=(4-dx)/2+1;
+                    g.fill(dx-1,-r-1,dx+2,r+1,0xff0c202a);
+                }
+                for(int dx=-3;dx<=4;dx++) {
+                    int r=(4-dx)/2+1;
+                    g.fill(dx,-r,dx+1,r,dx>1?0xffffffff:accent);
+                }
             }
             pose.popMatrix();
+        }
+        if(pocket) {
+            atlasLettering(g,cam,player);
+            g.disableScissor();return;
         }
         // Compass: north is wherever the ground a little north of the centre projects to.
         double[] c=MapRaster.screen(textureSize,cam,cam.centerX(),cam.centerZ(),cam.sea());
@@ -713,6 +921,7 @@ public final class PlanetMapScreen extends Screen {
                 if(!MapAtlasPages.stillTracked(pins,terrain,other)) continue;
                 request(requests,cam,toGui,other.x(),other.z(),other.name(),preferences.style.others(),10,radius);
             }
+            placeNames(requests,cam);
             PlanetWeatherGlyphs.reserveLabels(requests,occupiedX,occupiedY,firstWeather,occupied);
             MapLabels.draw(new Canvas(g,font),MapLabels.place(requests,new MapLabels.Bounds(mapX,mapY,mapSize,mapSize),font::width));
         }
@@ -937,7 +1146,7 @@ public final class PlanetMapScreen extends Screen {
     /** One name, if the point it names is on the visible side of the planet. */
     private void request(java.util.List<MapLabels.Request> out,MapRaster.Camera cam,double toGui,double x,double z,
                          String name,int color,int priority,int radius) {
-        if(name==null||name.isBlank()) return;
+        if(name==null||(!pocket&&name.isBlank())) return;
         double[] p=WrappedMap.screen(textureSize,cam,x,z);
         if(p[3]<=0) return;
         out.add(new MapLabels.Request(mapX+p[0]*toGui,mapY+p[1]*toGui,name,color,priority,radius));
@@ -952,6 +1161,30 @@ public final class PlanetMapScreen extends Screen {
         return MapInteraction.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture);
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        if(editingLabel()) {
+            if(lettering.input.isMouseOver(event.x(),event.y())) lettering.input.mouseClicked(event,doubleClick);
+            else lettering.cancel();
+            return true;
+        }
+        if(pocket&&event.button()==1) {
+            if(lettering.begin(event,font,book)) return true;
+            if(book.underCompass((int)event.x(),(int)event.y())) {recenter();return true;}
+            if(hovered!=null&&inside(event.x(),event.y())) {
+                highlight=hovered.equals(highlight)?null:hovered;
+                return true;
+            }
+            highlight=null;
+            int command=book.command(event.x(),event.y());
+            if(command>=0) {
+                if(command==5) toggleAtlasLabels();
+                else if(command==4) minerals.mode=minerals.mode.next();
+                else if(command==3) onClose();
+                else if(command==1) recenter();
+                else navigate(0,0,command==2?1:-1,.5,.5,preferences.animate());
+                dirty=true;
+                return true;
+            }
+        }
         // R476: the description card is above the map. Its close box shuts it; a press anywhere else on it is swallowed
         // rather than starting a drag of the planet underneath.
         if(overCard(event.x(),event.y())) {
@@ -962,6 +1195,7 @@ public final class PlanetMapScreen extends Screen {
             if(event.button()==1&&doubleClick) {var w=worldAt(event.x(),event.y());if(w!=null) {camera.lookAt(w[0],w[1],preferences.animate());dirty=true;}return true;}
             if(event.button()==1) {dragging=true;setDragging(true);pressX=event.x();pressY=event.y();pressDragged=false;return true;}
             if(event.button()==3) {
+                if(pocket&&book.underCompass((int)event.x(),(int)event.y())) return true;
                 if(event.hasShiftDown()) removeWaypointNear(event.x(),event.y());
                 else {
                     var w=worldAt(event.x(),event.y());
@@ -977,7 +1211,7 @@ public final class PlanetMapScreen extends Screen {
             if(pressDragged&&frame!=null&&region()) pendingPreview.release(rasterCamera(),camera.targetSpan());
             dragging=false;
             setDragging(false);
-            if(!pressDragged&&inside(event.x(),event.y())) describeAt(event.x(),event.y());
+            if(!pocket&&!pressDragged&&inside(event.x(),event.y())) describeAt(event.x(),event.y());
             return true;
         }
         return super.mouseReleased(event);
@@ -985,6 +1219,7 @@ public final class PlanetMapScreen extends Screen {
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
         if(event.button()==1&&dragging) {
             if(!pressDragged) {
+                highlight=null;
                 dx=event.x()-pressX;
                 dy=event.y()-pressY;
                 if(Math.hypot(dx,dy)<=3) return true;
@@ -1005,7 +1240,7 @@ public final class PlanetMapScreen extends Screen {
         if(!animate) instantMotion.note(rasterCamera(),System.nanoTime());
     }
     @Override public boolean mouseScrolled(double x,double y,double scrollX,double scrollY) {
-        if(overCard(x,y)) return true;
+        if(editingLabel()||overCard(x,y)) return true;
         if(inside(x,y)) {
             if(place!=null) {place=null;placeCard=null;}
             // Trackpads deliver two-finger scroll, and on macOS pinch, through this same event; there is no separate pinch input.
@@ -1015,11 +1250,20 @@ public final class PlanetMapScreen extends Screen {
         return super.mouseScrolled(x,y,scrollX,scrollY);
     }
     @Override public boolean keyPressed(KeyEvent event) {
+        if(editingLabel()) {
+            if(event.isEscape()) lettering.cancel();
+            else if(event.key()==InputConstants.KEY_RETURN||event.key()==InputConstants.KEY_NUMPADENTER) lettering.save();
+            else lettering.input.keyPressed(event);
+            return true;
+        }
+        if(pocket&&event.key()==InputConstants.KEY_L) {toggleAtlasLabels();return true;}
         if(event.isEscape()&&place!=null) {place=null;placeCard=null;return true;}
-        if(PlanetClient.mapKey.matches(event)) {onClose();return true;}
         boolean animate=preferences.animate();
         int key=event.key();
-        if(key>=InputConstants.KEY_1&&key<=InputConstants.KEY_6) {camera.selectFace(key-InputConstants.KEY_1,animate);dirty=true;return true;}
+        if(pocket&&key==InputConstants.KEY_O) {minerals.mode=minerals.mode.next();return true;}
+        if(pocket&&(key==InputConstants.KEY_V||key==InputConstants.KEY_G
+                ||key==InputConstants.KEY_T)) return super.keyPressed(event);
+        if(!pocket&&key>=InputConstants.KEY_1&&key<=InputConstants.KEY_6) {camera.selectFace(key-InputConstants.KEY_1,animate);dirty=true;return true;}
         switch(key) {
             case InputConstants.KEY_R,InputConstants.KEY_HOME -> recenter();
             case InputConstants.KEY_V -> camera.toggleView(animate);

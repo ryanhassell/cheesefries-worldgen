@@ -32,6 +32,7 @@ final class FieldSurvey {
     private FieldSurvey() {}
     static final String KEY="message."+RealisticWorldgen.ID+".field_survey.";
     static final String TAG=RealisticWorldgen.ID+":field_survey";
+    static final int PAN_SPACING=8,PAN_SPAN=192;
     // Two cave readings must come from different columns in the same vicinity.
     static final int DRIP_SPAN=24,DRIP_HEIGHT=16,DRIP_SPACING=4;
     enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS,BANK,COBBLE,DRIP}
@@ -212,11 +213,11 @@ final class FieldSurvey {
         }
         if(a.kind==b.kind&&!pans) return "repeat";
         int radius=first.drip()||next.drip()?DRIP_SPAN:
-                a.kind==Kind.PAN||b.kind==Kind.PAN?192:
+                a.kind==Kind.PAN||b.kind==Kind.PAN?PAN_SPAN:
                 a.kind==Kind.COBBLE||b.kind==Kind.COBBLE?JadeCobble.RANGE:80;
         if(!first.within(next.x,next.z,radius)) return "apart";
         int dx=first.x-next.x,dz=first.z-next.z;
-        if(dx*dx+dz*dz<(pans?64:1)) return "repeat";
+        if(dx*dx+dz*dz<(pans?PAN_SPACING*PAN_SPACING:1)) return "repeat";
         return null;
     }
 
@@ -281,6 +282,8 @@ final class FieldSurvey {
     static void tooltip(ItemStack lens,List<Component> lines) {
         var notes=read(lens);
         if(notes==null) return;
+        if(RiverBearings.active(notes))
+            lines.set(3,RiverBearings.text("tip").copy().withStyle(ChatFormatting.GRAY));
         var one=notes.first.label();
         var signs=notes.second==null?one:Component.translatable(KEY+"pair",one,notes.second.label());
         lines.add(4,Component.translatable(KEY+"notes",signs).withStyle(ChatFormatting.YELLOW));

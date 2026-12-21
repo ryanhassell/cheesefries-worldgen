@@ -1,0 +1,21 @@
+{
+  "parent": "realistic_worldgen:prospecting/pan",
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:garnet"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.pyrope.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.pyrope.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "panned_pyrope": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

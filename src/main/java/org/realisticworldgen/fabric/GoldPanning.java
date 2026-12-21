@@ -43,7 +43,7 @@ import java.util.List;
  *
  *  <p><b>A plain host</b> (sand, gravel, black sand) is never consumed: the yield is {@link PanYield} over the SAME
  *  {@link PlacerGold.Reading} the generator laid its gilded blocks by, scaled by the column's remaining stock ({@link PanStock}), and
- *  the pan draws that stock down once. A missed draw can retain cassiterite, including in a tin stream with no gold.
+ *  the pan draws that stock down once. A missed draw can retain cassiterite or pyrope, even without gold.
  *
  *  <p>The pure seams ({@link #gildedSource}, {@link #plain}, {@link #consumesBed}) hold the rules; {@link #complete} wires them to a
  *  level. Nothing here changes world generation. */
@@ -124,11 +124,14 @@ public final class GoldPanning {
         var model=generator.model();
         var inputs=model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
         var host=hostOf(state);
-        var sample=StreamTin.sample(inputs,pos.getX(),pos.getY(),pos.getZ(),host,
+        var bed=StreamGarnet.bed(inputs,pos.getX(),pos.getY(),pos.getZ(),host);
+        var reading=bed.gold();
+        double grade=DepositBlocks.gravel(state)
+                ?StreamGarnet.grade(bed,host,cell->Deposits.of(model).placer(Deposits.Ore.GARNET,cell)):0;
+        var tinSample=StreamTin.sample(inputs,pos.getX(),pos.getZ(),host,bed,
                 cell->Deposits.of(model).placer(Deposits.Ore.TIN,cell),
                 cell->Deposits.of(model).placerReach(Deposits.Ore.TIN,cell));
-        var reading=sample.gold();
-        if(reading==null&&sample.tin()==null) {
+        if(reading==null&&grade==0&&tinSample.tin()==null) {
             var empty=PanYield.pan(null,host,1,0,0);
             deliver(level,player,at,ItemStack.EMPTY);
             player.sendOverlayMessage(colourLine(empty));
@@ -138,9 +141,19 @@ public final class GoldPanning {
         var data=GoldPanStockService.data(level);
         data.touch(now);
         var random=level.getRandom();
-        var draw=StreamTin.draw(data.stock(),sample,host,pos.getX(),pos.getZ(),now,random.nextDouble(),random.nextDouble());
+        double u=random.nextDouble(),pocket=random.nextDouble();
+        var gravel=StreamGarnet.draw(data.stock(),reading,host,grade,tinSample.tin()!=null,
+                pos.getX(),pos.getZ(),now,u,pocket);
         data.setDirty();
-        var pan=draw.gold();
+        var pan=gravel.gold();
+        if(gravel.sign()!=StreamGarnet.Sign.NONE) {
+            var gem=gravel.sign().find();
+            deliver(level,player,at,gem);
+            if(!gem.isEmpty()) StreamGarnet.note(level,player);
+            player.sendOverlayMessage(Component.translatable(gravel.sign().key()));
+            return new Result(Kind.PLAIN,gem,pan);
+        }
+        var draw=StreamTin.resolve(pan,tinSample.tin(),gravel.seen(),pocket);
         if(draw.showsTin()) {
             var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
             deliver(level,player,at,tin);

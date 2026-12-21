@@ -11,7 +11,6 @@ import org.realisticworldgen.planet.PanStock;
 import org.realisticworldgen.planet.PanYield;
 import org.realisticworldgen.planet.PlacerGold;
 import org.realisticworldgen.planet.PlacerHost;
-import org.realisticworldgen.planet.PlacerTraps;
 
 /** Stream tin in ordinary river sediment. A Sample belongs to one completed pan,
  *  never to a player or to the block the player happens to carry. */
@@ -37,19 +36,14 @@ final class StreamTin {
      *  a tin search. Use the actual channel feeding this trap, even across a cell edge. */
     static Sample sample(PlacerGold.Inputs in,int x,int y,int z,PlacerHost host,
                          IntToDoubleFunction supply,IntUnaryOperator reach) {
-        var column=GoldPanning.bed(in,x,y,z);
-        if(column==null) return new Sample(null,null);
-        var gold=PlacerGold.evaluate(in,x,z,column);
-        if(host!=PlacerHost.COARSE&&host!=PlacerHost.SAND) return new Sample(gold,null);
-        // A margin flooded by hand can have a river grade but no natural water.
-        if(!Double.isFinite(column.water())||Math.floor(column.water())<=Math.floor(column.height()))
-            return new Sample(gold,null);
-        var site=gold!=null?gold.site():in.traps(x,z,column);
-        if(site==null||site.reach()<0) return new Sample(gold,null);
-        // A quiet, unsorted channel cannot retain a detectable concentrate.
-        if(Math.max(Math.max(site.bar(),site.lee()),Math.max(site.plunge(),site.runout()))<=PlacerGold.STRAIGHT_FLOOR
-                &&Math.max(site.braid(),Math.max(site.rapidGravel(),site.riffleTail()))<=PlacerGold.STRAIGHT_FLOOR)
-            return new Sample(gold,null);
+        return sample(in,x,z,host,StreamGarnet.bed(in,x,y,z,host),supply,reach);
+    }
+
+    static Sample sample(PlacerGold.Inputs in,int x,int z,PlacerHost host,StreamGarnet.Bed bed,
+                         IntToDoubleFunction supply,IntUnaryOperator reach) {
+        var gold=bed.gold();
+        var site=bed.site();
+        if(site==null) return new Sample(gold,null);
         double source=supply.applyAsDouble(site.reach());
         if(!(source>0&&source<=1)) return new Sample(gold,null);
         var trap=PlacerGold.read(in.seed(),x,z,source,reach.applyAsInt(site.reach()),site,0);
@@ -72,6 +66,10 @@ final class StreamTin {
         var tin=sample.tin();
         double seen=sample.gold()==null&&tin==null?1:stock.pan(x,z,now);
         var gold=PanYield.pan(sample.gold(),host,seen,u,pocket);
+        return resolve(gold,tin,seen,pocket);
+    }
+
+    static Draw resolve(PanYield.Pan gold,Grains tin,double seen,double pocket) {
         if(tin==null||gold.find()||gold.pannedOut()) return new Draw(gold,null,false,false);
         boolean spent=seen<PanYield.PANNED_OUT_STOCK;
         boolean recover=!spent&&pocket<.45*tin.richness()*seen;

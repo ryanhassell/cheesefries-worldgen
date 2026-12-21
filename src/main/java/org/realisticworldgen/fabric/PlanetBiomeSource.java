@@ -1303,7 +1303,8 @@ public final class PlanetBiomeSource extends BiomeSource {
         // against this quart's corner column, and in the claim against the centre column's own ground, both CLAIM_DEPTH down,
         // so the quart holding the ground over a tube, or the open shaft of a skylight, is never named a cave. Sited off every
         // cave river's course and every water the generator fills, so the river claim above never meets it.
-        if(lavaTubes.isPresent()&&y+2<=s.height()-LavaTubes.CLAIM_DEPTH&&LavaTubes.of(p).claims(x+2,y+2,z+2)) return lavaTubes.get();
+        if(lavaTubes.isPresent()&&y+2<=s.height()-LavaTubes.CLAIM_DEPTH
+                &&(y!=0||TubeSearch.possible(p,x+2,z+2))&&LavaTubes.of(p).claims(x+2,y+2,z+2)) return lavaTubes.get();
         // VU-B2 (VOLCANIC-UNDERWORLD D1.2). Inside a Volcanic Depths hall, fissure, chimney or gallery (and its 3-block shell), read at the quart's centre
         // block. Behind two cheap gates, in this order: the quart must lie VolcanicDepths.CLAIM_DEPTH under its corner column's own ground, and an edifice
         // that can hold a hall must lie within reach, so a surface query (the spawn search, /locate biome) never plans a body. Directly after the lava
@@ -1325,6 +1326,42 @@ public final class PlanetBiomeSource extends BiomeSource {
         if(mercuryCaves.isPresent()&&y+2<=s.height()-MercuryCaves.ROOF_MIN&&MercuryCaves.of(p).claims(x+2,y+2,z+2)) return mercuryCaves.get();
         return base;
     }
+    /** A stronghold ring can be thousands of blocks from the nearest possible vent.
+     *  Index the coarse boxes once per planet without tracing a flow or sampling terrain. */
+    static final class TubeSearch {
+        private static final int BIN=512;
+        private final long[] bins;
+
+        TubeSearch(List<Volcanoes.Edifice> edifices) {
+            var keys=java.util.stream.LongStream.builder();
+            for(var e:edifices) {
+                if(e.kind()==Volcanoes.Kind.SHIELD) {
+                    if(e.youth()<LavaTubes.SHIELD_YOUTH) continue;
+                } else if(e.kind()!=Volcanoes.Kind.FIELD||e.youth()<LavaTubes.FIELD_YOUTH) continue;
+                // LavaTubes picks within half the radius and probes +/-18 per axis.
+                // LavaTubes.near rejects outside 1800+8+7*4+SHELL+16 from the vent.
+                // Include rounding at both the vent and the network bounds, then pad.
+                double reach=e.radius()*.5+1900;
+                int x0=(int)Math.floor((e.x()-reach)/BIN),x1=(int)Math.floor((e.x()+reach)/BIN);
+                int z0=(int)Math.floor((e.z()-reach)/BIN),z1=(int)Math.floor((e.z()+reach)/BIN);
+                for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) keys.add(key(x,z));
+            }
+            bins=keys.build().toArray();
+            Arrays.sort(bins);
+        }
+
+        private static long key(int x,int z) {return (long)x<<32^(z&0xffffffffL);}
+        boolean contains(int x,int z) {
+            return Arrays.binarySearch(bins,key(Math.floorDiv(x,BIN),Math.floorDiv(z,BIN)))>=0;
+        }
+
+        static boolean possible(PlanetModel p,int x,int z) {
+            var search=p.derived(TubeSearch.class);
+            if(search==null) search=p.derive(TubeSearch.class,new TubeSearch(p.volcanoes.edifices()));
+            return search.contains(x,z);
+        }
+    }
+
     /** The Volcanic Depths claim of a quart (its corner column's ground {@code height}, its lowest block {@code y}): the depth gate first, then the
      *  cheap reach gate, then the model, each asked only when the one before holds. Pure, so the order is tested without a planet. */
     static boolean volcanicDepthsClaim(int y,double height,java.util.function.BooleanSupplier mayTouch,java.util.function.BooleanSupplier claims) {

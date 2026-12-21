@@ -147,10 +147,7 @@ public final class PlanetSites {
     static {
         register(new Kind("waterfall","waterfalls",null,Ground.SURFACE,sites(m->m.rivers.waterfalls(),PlanetSites::fall,PlanetSites::fallSite,0,
                 m->"no river crosses a resistant knickpoint")));
-        register(new Kind("salmon_rapid","salmon rapid habitat",null,Ground.SURFACE,
-                sites(PlanetSites::salmonRapids,PlanetSites::rapidPoint,PlanetSites::salmonRapidSite,1,
-                        m->m.config.topology()==PlanetConfig.Topology.CUBE?"river currents are unavailable on cube worlds"
-                                :"no mapped rapid lies on a salmon run")));
+        register(new Kind("salmon_rapid","salmon rapid habitat",null,Ground.SURFACE,PlanetSites::salmonRapids));
         // RIVER-TYPES-V2 RT-4: /planet locate river_type <type>, one kind per type (a modifier type is found by its modifier bit), found from the type store (17 stations per reach).
         for(var type:org.realisticworldgen.planet.riverform.RiverType.values())
             register(new Kind(PlanetSites.RIVER_TYPE+type.name().toLowerCase(Locale.ROOT),type.name().toLowerCase(Locale.ROOT).replace('_',' ')+" river",null,Ground.SURFACE,
@@ -752,29 +749,56 @@ public final class PlanetSites {
         return List.of(pool?new Site(on.x(),Math.max(on.y(),s.level()+1),on.z(),on.note()):on);
     }
 
-    // RL-40. Find habitat before any fish have spawned, including in unvisited terrain.
-    // The command worker ranks the model's rapid midpoints, then checks only the nearest
-    // candidates against the same authored water span as natural river spawning.
-    private static List<RiverNetwork.Rapid> salmonRapids(PlanetModel m) {
-        if(m.config.topology()==PlanetConfig.Topology.CUBE||m.rivers.rapids().isEmpty()) return List.of();
-        var runs=SalmonRuns.of(m);
-        return m.rivers.rapids().stream().filter(r->runs.reaches(r.from())).toList();
+    // RL-40. The exact landing block is known before the channel or flow tile is built.
+    // Use its nearest image for distance, but always validate the canonical block.
+    private record RapidTarget(RiverNetwork.Rapid rapid,int x,int z,double distance,double midpoint,int order) {}
+    private static Result salmonRapids(Query q) {
+        if(q.expired()) return timedOut();
+        var m=q.model();
+        if(m.config.topology()==PlanetConfig.Topology.CUBE)
+            return noCandidates(q,ignored->"river currents are unavailable on cube worlds");
+        var rapids=m.rivers.rapids();
+        // For equal landing distances retain the original stable midpoint order.
+        var nearest=new PriorityQueue<>(Comparator.comparingDouble(RapidTarget::distance)
+                .thenComparingDouble(RapidTarget::midpoint).thenComparingInt(RapidTarget::order));
+        int count=0,seen=0;
+        if(!rapids.isEmpty()) {
+            var runs=SalmonRuns.of(m);
+            for(var r:rapids) {
+                if((seen++&63)==0&&q.expired()) return timedOut();
+                if(!runs.reaches(r.from())) continue;
+                count++;
+                var p=m.rivers.point(r.from(),(r.startParameter()+r.endParameter())*.5);
+                var at=m.grid.block(m.grid.face(r.from()),p.x(),p.z());
+                int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);
+                double distance=q.distance(x+.5,z+.5);
+                if(distance<=q.radius()) nearest.add(new RapidTarget(r,x,z,distance,q.distance(at[0],at[1]),count));
+            }
+        }
+        if(count==0||(nearest.isEmpty()&&q.radius()>=wholePlanet(m)))
+            return noCandidates(q,ignored->"no mapped rapid lies on a salmon run");
+        int candidates=nearest.size();
+        var hits=new ArrayList<Hit>();
+        while(!nearest.isEmpty()&&hits.size()<q.limit()&&!q.expired()) {
+            var next=nearest.remove();
+            var site=salmonRapidSite(m,next.rapid(),next.x(),next.z());
+            if(site==null) continue;
+            var image=q.image(next.x()+.5,next.z()+.5);
+            var placed=new Site((int)Math.floor(image[0]),site.y(),(int)Math.floor(image[1]),site.note());
+            hits.add(new Hit(placed,next.distance()));
+        }
+        boolean complete=!q.expired();
+        String absence=complete&&hits.isEmpty()&&q.radius()>=wholePlanet(m)?emptyAfterProbing(m,count):null;
+        return new Result(List.copyOf(hits),absence,candidates,candidates-nearest.size(),complete);
     }
 
-    private static double[] rapidPoint(PlanetModel m,RiverNetwork.Rapid r) {
-        var p=m.rivers.point(r.from(),(r.startParameter()+r.endParameter())*.5);
-        return m.grid.block(m.grid.face(r.from()),p.x(),p.z());
-    }
-
-    private static List<Site> salmonRapidSite(PlanetModel m,RiverNetwork.Rapid r) {
-        var at=rapidPoint(m,r);
-        int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);
+    private static Site salmonRapidSite(PlanetModel m,RiverNetwork.Rapid r,int x,int z) {
         long owner=m.channelOwner(x,z);
-        if(owner==ChannelLayer.NO_OWNER||RiverFeatures.isRill(owner)||ChannelLayer.reachOf(owner)!=r.from()) return List.of();
+        if(owner==ChannelLayer.NO_OWNER||RiverFeatures.isRill(owner)||ChannelLayer.reachOf(owner)!=r.from()) return null;
         var flow=RiverCurrents.of(m).flow(x,z);
-        if(!flow.present()||flow.rapid()<=0||flow.maxY()<=flow.minY()||flow.maxY()<=m.config.seaLevel()) return List.of();
-        return List.of(new Site(x,flow.maxY()+1,z,r.kind().name().toLowerCase(Locale.ROOT)
-                +" on a salmon run. Watch from the bank and follow the river upstream to shallow gravel"));
+        if(!flow.present()||flow.rapid()<=0||flow.maxY()<=flow.minY()||flow.maxY()<=m.config.seaLevel()) return null;
+        return new Site(x,flow.maxY()+1,z,r.kind().name().toLowerCase(Locale.ROOT)
+                +" on a salmon run. Watch from the bank and follow the river upstream to shallow gravel");
     }
 
     // ---- River types (RT-4). ----

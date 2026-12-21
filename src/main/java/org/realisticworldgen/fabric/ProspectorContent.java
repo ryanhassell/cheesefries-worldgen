@@ -44,7 +44,10 @@ final class ProspectorContent {
         @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,
                                                          Player player,InteractionHand hand,BlockHitResult hit) {
             var lead=SurveyTable.lead(stack);
-            if(lead==null) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+            if(lead==null) {
+                if(ProspectorGuide.use(stack,player,hand)) return InteractionResult.SUCCESS;
+                return super.useItemOn(stack,state,level,pos,player,hand,hit);
+            }
             if(player instanceof ServerPlayer server&&!server.getCooldowns().isOnCooldown(stack)) {
                 server.getCooldowns().addCooldown(stack,SurveyTable.COOLDOWN);
                 server.sendOverlayMessage(SurveyTable.check(server.level(),pos,stack,lead));

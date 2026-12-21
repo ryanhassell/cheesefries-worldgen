@@ -51,8 +51,9 @@ public final class AtmosphereView {
     private static int dropped;
     private static final AtmosphereLagLog LAG_LOG = new AtmosphereLagLog();
     private static final AtmosphereHealthFade HEALTH = new AtmosphereHealthFade();
-    /** The factor every published output was multiplied by on the last tick (1 when healthy). */
+    /** Health of the last published view and the extra fade still needed after the timeline's stale fade. */
     private static volatile double fade = 1;
+    private static double precipitationFade = 1;
 
     // ---- receive ----
 
@@ -110,7 +111,7 @@ public final class AtmosphereView {
             TIMELINE.forget();
             CAMERA_RAIN.clear();
             HEALTH.reset();
-            fade = 1;
+            fade = precipitationFade = 1;
             now = AtmosphereNow.EMPTY;
             dimension = dim;
         }
@@ -121,7 +122,7 @@ public final class AtmosphereView {
         TIMELINE.forget();
         CAMERA_RAIN.clear();
         HEALTH.reset();
-        fade = 1;
+        fade = precipitationFade = 1;
         now = AtmosphereNow.EMPTY;
         dimension = "";
         lastLogTick = Long.MIN_VALUE;
@@ -157,7 +158,9 @@ public final class AtmosphereView {
         long game = level.getGameTime();
         double f = HEALTH.factor(game);
         fade = f;
-        var state = AtmosphereHealthFade.apply(TIMELINE.advance(game, camera, feet), f);
+        var raw = TIMELINE.advance(game, camera, feet);
+        precipitationFade = HEALTH.remainingPrecipitation(f, raw.staleFactor());
+        var state = AtmosphereHealthFade.apply(raw, f, precipitationFade);
         CAMERA_RAIN.update(state, level, player, cx, eye.y, cz, CameraRain.covered(state, cx, cz));
         now = state;
         if (game % 20 == 0) {
@@ -287,7 +290,7 @@ public final class AtmosphereView {
     }
 
     private static WeatherSample faded(WeatherSample s) {
-        if (s != null) AtmosphereHealthFade.scale(s, fade);
+        if (s != null) AtmosphereHealthFade.scale(s, fade, precipitationFade);
         return s;
     }
 

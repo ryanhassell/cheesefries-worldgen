@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.arguments.IntegerArgument;
@@ -47,7 +48,7 @@ public final class AtlasService implements AutoCloseable {
     private record StoreKey(String dimension,String owner,int side) {}
     private final LinkedHashMap<StoreKey,AtlasStore> stores=new LinkedHashMap<>(8,.75f,true);
     private final Map<StoreKey,Long> lastRebuild=new HashMap<>();
-    private final Map<UUID,String> lastVisit=new HashMap<>();
+    private final Map<UUID,Visit> lastVisit=new HashMap<>();
     private final Map<UUID,Long> lastRequest=new HashMap<>();
     static final class Delivery {
         final ServerPlayer player;final AtlasPackets.View view;int page;
@@ -61,6 +62,7 @@ public final class AtlasService implements AutoCloseable {
      *  as, once, so a later change of game mode or cheats never re-decides it. */
     private volatile boolean revealAll;
     private volatile String creation;
+    private final boolean settingsLocked;
     /** Per-atlas grants, read from {@code reveal.properties} on first use. Confined to the IO worker, like the stores. */
     private record GrantKey(String dimension,String owner) {}
     private final Map<GrantKey,AtlasReveal> grants=new HashMap<>();
@@ -126,15 +128,13 @@ public final class AtlasService implements AutoCloseable {
         // before any atlas task ran would wait out the whole shutdown timeout for a worker that never starts.
         io.prestartCoreThread();
         Path settings=root.resolve("settings.properties");
-        var props=new Properties();
-        if(Files.exists(settings)) try(var reader=Files.newBufferedReader(settings)) {
-            props.load(reader);shared=Boolean.parseBoolean(props.getProperty("shared","false"));
-            try {tracking=Tracking.valueOf(props.getProperty("player_tracking","self").trim().toUpperCase(Locale.ROOT));}
-            catch(IllegalArgumentException e) {RealisticWorldgen.LOGGER.warn("Unknown atlas player_tracking value; showing only each player's own position");}
-        } catch(IOException e) {RealisticWorldgen.LOGGER.error("Cannot read atlas settings; using private exploration",e);}
-        creation=props.getProperty("creation");
-        if(creation!=null) revealAll=Boolean.parseBoolean(props.getProperty("reveal_all","false"));
-        else {
+        var policy=readSettings(settings,message->RealisticWorldgen.LOGGER.warn("{}",message));
+        settingsLocked=policy.locked();
+        shared=policy.shared();
+        tracking=policy.tracking();
+        creation=policy.creation();
+        revealAll=policy.revealAll();
+        if(creation==null) {
             // SERVER_STARTING runs before the levels load, and the overworld's data is marked initialized only once its spawn
             // has been set on first load, so an uninitialized world is one being created now and its game mode and cheats are
             // the ones it was created with. A world already initialized with no record predates this setting: explored-only.
@@ -146,6 +146,44 @@ public final class AtlasService implements AutoCloseable {
             saveSettings();
         }
     }
+    record Settings(boolean locked,boolean shared,Tracking tracking,String creation,boolean revealAll) {}
+
+    // Never activate a partially parsed sharing policy or downgrade an unknown file on first load.
+    static Settings readSettings(Path file,java.util.function.Consumer<String> warn) {
+        try {
+            if(Files.notExists(file)) return new Settings(false,false,Tracking.SELF,null,false);
+            var props=new Properties();
+            try(var reader=Files.newBufferedReader(file)) {props.load(reader);}
+            int format=Integer.parseInt(props.getProperty("format","1").strip());
+            if(format<1||format>SETTINGS_FORMAT) throw new IOException("Unsupported atlas format "+format);
+            String creation=props.getProperty("creation");
+            if(format==2&&(creation==null||creation.isBlank()||!props.containsKey("reveal_all")))
+                throw new IOException("Incomplete atlas settings");
+            for(String field:List.of("shared","reveal_all")) {
+                String value=props.getProperty(field,"false");
+                if(!value.equalsIgnoreCase("true")&&!value.equalsIgnoreCase("false"))
+                    throw new IOException("Invalid atlas setting "+field);
+            }
+            Tracking tracking;
+            try {tracking=Tracking.valueOf(props.getProperty("player_tracking","self").trim().toUpperCase(Locale.ROOT));}
+            catch(IllegalArgumentException e) {
+                warn.accept("Unknown atlas player_tracking value; showing only each player's own position");
+                tracking=Tracking.SELF;
+            }
+            return new Settings(false,Boolean.parseBoolean(props.getProperty("shared")),tracking,creation,
+                    creation!=null&&Boolean.parseBoolean(props.getProperty("reveal_all")));
+        } catch(IOException|IllegalArgumentException|SecurityException e) {
+            warn.accept("Cannot read "+file+" ("+e+"). Keeping atlas settings read-only and private.");
+            return new Settings(true,false,Tracking.SELF,"unknown",false);
+        }
+    }
+
+    private boolean canChangeSettings(CommandSourceStack source) {
+        if(!settingsLocked) return true;
+        source.sendFailure(Component.literal("Atlas settings are read-only. Check settings.properties and the server log before restarting."));
+        return false;
+    }
+
     /** R248's rule, decided once: only a world being created now, in Creative, with commands allowed, starts revealed. */
     static boolean startsRevealed(boolean creating,GameType mode,boolean commands) {return creating&&mode==GameType.CREATIVE&&commands;}
     static String creationRecord(boolean creating,GameType mode,boolean commands) {
@@ -165,6 +203,15 @@ public final class AtlasService implements AutoCloseable {
         ServerTickEvents.END_SERVER_TICK.register(server->{var service=active;if(service!=null) service.tick();});
         ServerLifecycleEvents.BEFORE_SAVE.register((server,flush,force)->{var service=active;if(service!=null) service.submit(()->{for(var store:service.stores.values()) store.flush();});});
         ServerLifecycleEvents.SERVER_STOPPING.register(server->{var service=active;if(service!=null) {service.close();active=null;}});
+        // A round trip through a non-planet level can return to the same chunk.
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player,from,to)->{
+            var service=active;
+            if(service!=null) {
+                var id=player.getUUID();
+                service.lastVisit.remove(id);
+                service.cancelView(id);
+            }
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler,server)->{
             var service=active;
             if(service!=null) {var id=handler.player.getUUID();service.lastVisit.remove(id);service.lastRequest.remove(id);service.cancelView(id);}
@@ -270,7 +317,7 @@ public final class AtlasService implements AutoCloseable {
         return targets.size();
     }
     private static int setRevealAll(CommandSourceStack source,boolean value) {
-        var service=active;if(service==null) return 0;
+        var service=active;if(service==null||!service.canChangeSettings(source)) return 0;
         service.revealAll=value;service.invalidateViews();service.saveSettings();
         if(!value) service.submit(()->{
             // Every per-atlas grant goes with it: "everyone" back to explored-only means every atlas.
@@ -347,11 +394,13 @@ public final class AtlasService implements AutoCloseable {
         return 1;
     }
     private static int setShared(CommandSourceStack source,boolean value) {
-        var service=active;if(service==null) return 0;service.shared=value;service.lastVisit.clear();service.invalidateViews();service.saveSettings();
+        var service=active;if(service==null||!service.canChangeSettings(source)) return 0;
+        service.shared=value;service.lastVisit.clear();service.invalidateViews();service.saveSettings();
         source.sendSuccess(()->Component.literal("Atlas exploration is now "+(value?"shared. Only visits made while sharing is on enter the shared atlas.":"private.")),true);return 1;
     }
     private static int setTracking(CommandSourceStack source,Tracking value) {
-        var service=active;if(service==null) return 0;service.tracking=value;service.invalidateViews();service.saveSettings();
+        var service=active;if(service==null||!service.canChangeSettings(source)) return 0;
+        service.tracking=value;service.invalidateViews();service.saveSettings();
         source.sendSuccess(()->Component.literal("Map player tracking is now "+value.name().toLowerCase(Locale.ROOT)+"."),true);return 1;
     }
     private void saveSettings() {
@@ -431,25 +480,46 @@ public final class AtlasService implements AutoCloseable {
         return block.is(Blocks.SNOW)||block.is(Blocks.SNOW_BLOCK)||block.is(Blocks.POWDER_SNOW)||block.is(Blocks.ICE)||
                 block.is(Blocks.PACKED_ICE)||block.is(Blocks.BLUE_ICE)||block.is(Blocks.FROSTED_ICE);
     }
+    // Each bit names one of the nine raw chunk positions around this visitor.
+    // Retry only missing chunks, without keeping chunk references or requesting loads.
+    record Visit(String dimension,int x,int z,boolean submerged,int missing,int retryAt) {
+        static final int ALL=0x1ff, RETRY_TICKS=20;
+        static int bit(int dx,int dz) {return 1<<((dz+1)*3+dx+1);}
+
+        static int wanted(Visit last,String dimension,int x,int z,boolean submerged,int tick,boolean force) {
+            if(force||last==null||last.x!=x||last.z!=z||last.submerged!=submerged
+                    ||!last.dimension.equals(dimension)) return ALL;
+            return tick-last.retryAt>=0?last.missing:0;
+        }
+    }
+
     /** Records the loaded chunks around a player. Returns whether any sampling work was done. */
     private boolean observe(ServerPlayer player,boolean force) {
         var level=player.level();if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return false;
         int cx=player.getBlockX()>>4,cz=player.getBlockZ()>>4;
-        String dimension=level.dimension().identifier().toString(),visit=dimension+":"+cx+":"+cz+":"+player.isUnderWater();
-        if(!force&&visit.equals(lastVisit.get(player.getUUID()))) return false;
+        String dimension=level.dimension().identifier().toString();
+        var id=player.getUUID();boolean submerged=player.isUnderWater();int tick=server.getTickCount();
+        int wanted=Visit.wanted(lastVisit.get(id),dimension,cx,cz,submerged,tick,force);
+        if(wanted==0) return false;
+        int missing=0;
+        org.realisticworldgen.planet.PlanetModel model=null;
         long start=System.nanoTime();
-        var config=generator.config;var model=generator.model();int sea=config.seaLevel(),halfChunks=(config.side()+31)/32;
+        var config=generator.config;int sea=config.seaLevel(),halfChunks=(config.side()+31)/32;
         var samples=new ArrayList<AtlasSample>();
         for(int z=cz-1;z<=cz+1;z++) for(int x=cx-1;x<=cx+1;x++) {
+            int bit=Visit.bit(x-cx,z-cz);
+            if((wanted&bit)==0) continue;
             // R226: on a seamless cube the chunks past an edge are other faces' real chunks, turned; the atlas samples
             // blocks by raw position, so it records only the chunks that are where they stand.
             if(generator.cubeSeams!=null&&!generator.cubeSeams.onNetChunk(x,z)) continue;
-            var chunk=level.getChunkSource().getChunkNow(x,z);if(chunk==null) continue;
+            var chunk=level.getChunkSource().getChunkNow(x,z);
+            if(chunk==null) {missing|=bit;continue;}
             int bx=x*16+8,bz=z*16+8,y=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,8,8);
-            if(y>player.getY()+32&&!player.isUnderWater()) continue;
+            if(y>player.getY()+32&&!submerged) continue;
             var pos=new BlockPos(bx,y,bz);var block=chunk.getBlockState(pos);var biome=level.getBiome(pos);
+            if(model==null) model=generator.model();
             var column=model.column(bx,bz);
-            boolean water=!block.getFluidState().isEmpty(),depth=water&&player.isUnderWater();
+            boolean water=!block.getFluidState().isEmpty(),depth=water&&submerged;
             int floor=depth?Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR,8,8):y;
             // Surface water and snow are read from a 4x4 grid of this chunk's own columns: a creek narrower than a
             // chunk rarely crosses the one centre column. Water standing above sea level is inland water; the model
@@ -479,10 +549,10 @@ public final class AtlasService implements AutoCloseable {
         }
         long spent=System.nanoTime()-start;observations.incrementAndGet();observeNanos.addAndGet(spent);maxObserveNanos.accumulateAndGet(spent,Math::max);
         var personal=new StoreKey(dimension,player.getUUID().toString(),config.side());boolean publish=shared;
-        if(submit(()->{
+        if(samples.isEmpty()||submit(()->{
             var own=store(personal);for(var sample:samples) own.record(sample);
             if(publish) {var common=store(new StoreKey(dimension,"shared",config.side()));for(var sample:samples) common.record(sample);}
-        })) lastVisit.put(player.getUUID(),visit);
+        })) lastVisit.put(id,new Visit(dimension,cx,cz,submerged,missing,tick+Visit.RETRY_TICKS));
         return true;
     }
     private static boolean debugAllowed(ServerPlayer player) {return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());}

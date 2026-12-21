@@ -87,6 +87,7 @@ final class SurfaceWeatherThawService {
         // A load ahead of this sweep's cursor already had its generated-snow turn.
         private final Set<Long> loadedEarly=new HashSet<>();
         private int cursor;
+        private long lastServed;
 
         void request(long key,boolean firstLoad) {
             if(firstLoad)pending.put(key,true);
@@ -96,6 +97,13 @@ final class SurfaceWeatherThawService {
         void forget(long key) {pending.remove(key);loadedEarly.remove(key);}
 
         void tick(List<Long> active,Visit visit) {
+            // LoadedSnowChunks sorts by packed key. An insertion or removal before
+            // the cursor shifts every following index. Resume strictly after the
+            // last maintenance key, even if that chunk has itself left the view.
+            if(cursor>0&&(cursor>active.size()||active.get(cursor-1)!=lastServed)) {
+                int index=java.util.Collections.binarySearch(active,lastServed);
+                cursor=index<0?~index:index+1;
+            }
             if(cursor>=active.size()) {
                 cursor=0;
                 loadedEarly.clear();
@@ -103,6 +111,7 @@ final class SurfaceWeatherThawService {
             int end=Math.min(active.size(),cursor+maintenanceBudget(active.size()));
             var due=new LinkedHashSet<Long>();
             while(cursor<end)due.add(active.get(cursor++));
+            if(cursor>0)lastServed=active.get(cursor-1);
             // Take at most two keys already waiting. Retries go to the back for a
             // later tick. Merge a coincident maintenance turn into the same visit.
             int count=Math.min(2,pending.size());

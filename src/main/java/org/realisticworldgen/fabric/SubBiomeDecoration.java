@@ -23,6 +23,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pools.LegacySinglePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
@@ -105,6 +106,45 @@ final class SubBiomeDecoration {
             if(level.setBlock(base,top,2)&&!cover.isAir()) SurfacePlants.clear(level,above,cover);
         }
 
+        // The village halo stops a crack, but the two-deep cut just outside it can expose
+        // a straight stripe of raw shale under the one-layer village skin. Only inspect
+        // the outermost cells of the halo, well clear of real pieces (including roads).
+        static void collect(List<CrackWall> walls,BlockPos base,BoundingBox box,List<StructurePiece> pieces) {
+            int x=base.getX(),z=base.getZ();
+            if(!box.isInside(base)||x!=box.minX()&&x!=box.maxX()&&z!=box.minZ()&&z!=box.maxZ()) return;
+            for(var piece:pieces) if(piece.getBoundingBox().intersects(x-2,z-2,x+2,z+2)) return;
+            for(var d:Direction.Plane.HORIZONTAL) {
+                var out=base.relative(d);
+                if(!box.isInside(out)) walls.add(new CrackWall(base,out));
+            }
+        }
+
+        record CrackWall(BlockPos base,BlockPos outside) {
+            // Wait for the pass to finish so east and south cuts are visible too. Across a
+            // chunk border consult only the model, never a neighbour's decoration state.
+            void line(WorldGenLevel level,BlockState crust,Block shale,java.util.function.Predicate<BlockPos> cut) {
+                var wall=base.below();
+                if(level.getBlockState(base)!=crust) return;
+                var rock=level.getBlockState(wall);
+                if(!rock.is(shale)||rock.hasBlockEntity()||!rock.getFluidState().isEmpty()
+                        ||rock.is(EruptionWritesLevel.PLAYER_BUILT)) return;
+                if((base.getX()>>4)==(outside.getX()>>4)&&(base.getZ()>>4)==(outside.getZ()>>4)) {
+                    if(!level.getBlockState(outside.below()).isAir()
+                            ||!level.getBlockState(outside.below(2)).is(Blocks.MUD)) return;
+                } else if(!cut.test(outside)) return;
+                level.setBlock(wall,crust,2);
+            }
+
+            static boolean planned(PlanetModel model,BlockPos outside) {
+                int x=outside.getX(),z=outside.getZ();
+                var s=model.column(x,z);
+                if(s.top(model.config.seaLevel())!=outside.getY()||!GroundCover.sabkhaFringe(s)
+                        ||!SubBiomes.sabkha(model,s,x,z)) return false;
+                var g=Sabkhas.of(model).ground(s,x,z);
+                return g.feature()==Sabkhas.Feature.CRACK&&g.layers()==2;
+            }
+        }
+
         boolean open(BoundingBox column,BlockState surface) {
             if(!surface.is(Blocks.GRASS_BLOCK)) return false;
             int x=column.minX(),z=column.minZ();
@@ -148,6 +188,7 @@ final class SubBiomeDecoration {
                 .filter(start->!start.getPieces().isEmpty()).toList();
         var protectedBoxes=starts.stream().map(StructureStart::getBoundingBox).toList();
         var village=villageMargin(level,chunk,starts);
+        var walls=village==null?null:new java.util.ArrayList<VillageMargin.CrackWall>();
         int sea=model.config.seaLevel();
         var terraces=TravertineTerraces.of(model);
         var springs=HotSprings.of(model);
@@ -176,7 +217,11 @@ final class SubBiomeDecoration {
                         // Only the exposed skin. Never excavate a crack, raise a dune, or touch a foundation.
                         var ground=Sabkhas.of(model).ground(s,bx,bz);
                         var sand=WorldgenContent.sand(GroundCover.sand(Sands.of(model),sea,bx,bz,s)).defaultBlockState();
-                        VillageMargin.skin(level,base,sabkhaSkin(ground,sand));
+                        var skin=sabkhaSkin(ground,sand);
+                        VillageMargin.skin(level,base,skin);
+                        if(skin.is(WorldgenContent.DRIED_MUD)) {
+                            for(var start:starts) VillageMargin.collect(walls,base,start.getBoundingBox(),start.getPieces());
+                        }
                     }
                     continue;
                 }
@@ -283,6 +328,11 @@ final class SubBiomeDecoration {
                     case NONE -> {}
                 }
             }
+        }
+        if(walls!=null&&!walls.isEmpty()) {
+            var shale=RockContent.rock(RockFamily.SHALE);
+            var crust=WorldgenContent.DRIED_MUD.defaultBlockState();
+            for(var wall:walls) wall.line(level,crust,shale,outside->VillageMargin.CrackWall.planned(model,outside));
         }
         // R297. The white a seabird cliff is caked in. Its own pass rather than a branch of the chain above, because
         // it is the only thing here that paints a FACE rather than a ground: every other rule decides what the top

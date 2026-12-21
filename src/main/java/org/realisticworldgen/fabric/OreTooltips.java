@@ -4,6 +4,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.TooltipDisplay;
@@ -51,6 +52,11 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(item instanceof BlockItem block&&block.getBlock()==ProspectorContent.TABLE) {
+            lines.add(1,ProspectorGuide.text("table").copy().withStyle(ChatFormatting.GRAY));
+            lines.add(2,ProspectorGuide.text("book").copy().withStyle(ChatFormatting.GRAY));
+            return;
+        }
         if(item==GoldPanContent.HAND_LENS) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.hand_lens.use").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.hand_lens.pan").withStyle(ChatFormatting.GRAY));

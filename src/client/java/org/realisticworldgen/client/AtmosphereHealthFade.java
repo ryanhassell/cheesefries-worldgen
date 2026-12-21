@@ -131,38 +131,59 @@ final class AtmosphereHealthFade {
 
     // ---- application -------------------------------------------------------------------------------------------------------
 
+    /**
+     * A terminal health packet carries the same stale age used by the timeline for precipitation.
+     * Apply only the remaining attenuation, even if a time correction separated those clocks.
+     * Silence and recovery are independent fades. Never amplify a held or expired sample.
+     */
+    double remainingPrecipitation(double health, double stale) {
+        if (!unhealthy || stale >= 1) return health;
+        return stale > 0 ? Math.min(1, health / stale) : 0;
+    }
+
     /** The published state with every scalar scaled by {@code f}; the same object at 1. */
     static AtmosphereNow apply(AtmosphereNow n, double f) {
+        return apply(n, f, f);
+    }
+
+    static AtmosphereNow apply(AtmosphereNow n, double f, double precip) {
         if (f >= 1 || n == null) return n;
         double g = Math.max(0, f);
         List<CellView> cells = new ArrayList<>(g <= 0 ? 0 : n.cells().size());
         if (g > 0) for (CellView c : n.cells()) cells.add(scale(c, g));
         return new AtmosphereNow(n.ready(), n.sourceId(), n.generation(), n.gameTime(), n.weatherTick(), n.jumpBlend(),
-                n.introRamp() * g, n.staleFactor(), n.holding(), n.frameA(), n.frameB(), n.alpha(), n.extrapolateTicks(),
-                scale(n.camera(), g), scale(n.feet(), g), cells, g <= 0 ? List.of() : n.flashes());
+                n.introRamp() * precip, n.staleFactor(), n.holding(), n.frameA(), n.frameB(), n.alpha(), n.extrapolateTicks(),
+                scale(n.camera(), g, precip), scale(n.feet(), g, precip), cells, g <= 0 ? List.of() : n.flashes());
     }
 
-    static AtmosphereNow.Player scale(AtmosphereNow.Player p, double g) {
-        float[] v = p.toVector();
-        float k = (float) g;
-        for (int i = 0; i < v.length; i++) v[i] = v[i] * k + 0f; // + 0f turns -0 into +0
-        return AtmosphereNow.Player.of(v);
+    private static AtmosphereNow.Player scale(AtmosphereNow.Player v, double g, double precip) {
+        float k = (float) g, p = (float) precip;
+        return new AtmosphereNow.Player(v.rain() * p, v.snow() * p, v.hailMm() * p,
+                v.windX() * k + 0f, v.windZ() * k + 0f, v.skyDarkness() * k,
+                v.cloudLow() * k, v.cloudMid() * k, v.cloudHigh() * k, v.cloudConvective() * k,
+                v.lightningPotential() * k, v.freezingRain() * p, v.fogDensity() * k, v.sunOcclusion() * k,
+                v.rainMm() * p, v.snowMm() * p, v.virga() * p, v.sleet() * p);
     }
 
-    /** Scales a sample to a clear sky in place: precipitation, wind, cloud, darkness, fog and lightning all by {@code g}. */
     static void scale(WeatherSample s, double g) {
+        scale(s, g, g);
+    }
+
+    static void scale(WeatherSample s, double g, double precip) {
         if (g >= 1) return;
-        float k = (float) Math.max(0, g);
+        float k = (float) Math.max(0, g), p = (float) Math.max(0, precip);
+        double wet = s.rainIntensity / 220.0 + s.snowIntensity / 70.0;
         s.windX *= k;
         s.windZ *= k;
         s.gust *= k;
-        s.rainMmPerTick *= k;
-        s.snowMmPerTick *= k;
-        s.rainIntensity *= k;
-        s.snowIntensity *= k;
-        s.freezingRain *= k;
-        s.hailMm *= k;
-        s.virga *= k;
+        s.rainMmPerTick *= p;
+        s.snowMmPerTick *= p;
+        s.rainIntensity *= p;
+        s.snowIntensity *= p;
+        s.freezingRain *= p;
+        s.hailMm *= p;
+        s.virga *= p;
+        s.sleet *= p;
         s.drizzle *= k;
         s.cloudLow *= k;
         s.cloudMid *= k;
@@ -176,7 +197,9 @@ final class AtmosphereHealthFade {
         // weather extinction (inverse visibility) towards the clear horizon.
         double clear = 1 / WeatherSampler.CLEAR_VISIBILITY;
         double extinction = s.visibilityBlocks > 0 ? 1.0 / s.visibilityBlocks : clear;
-        s.visibilityBlocks = (float) (1 / (clear + k * Math.max(0, extinction - clear)));
+        double weather = Math.max(0, extinction - clear);
+        // Timeline.scale already reduced the rain and snow part of extinction.
+        s.visibilityBlocks = (float) (1 / (clear + k * weather + (p - k) * Math.min(wet, weather)));
         s.lightningPotential *= k;
         s.cape *= k;
     }

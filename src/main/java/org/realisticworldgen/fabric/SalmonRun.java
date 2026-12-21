@@ -14,7 +14,9 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.fish.Salmon;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverFlowSample;
@@ -96,15 +98,24 @@ public final class SalmonRun {
         return runs==null?-1:runs.progressAt(pos.getX(),pos.getZ());
     }
 
+    /** Use the same open swimming space for natural placement and the search for a redd.
+     *  Fluid alone would also admit waterlogged fences, slabs and other obstructions. */
+    public static boolean swimWater(BlockState state) {
+        return state.is(Blocks.WATER)||state.is(Blocks.SEAGRASS)||state.is(Blocks.TALL_SEAGRASS);
+    }
+
+    static boolean spawnColumn(LevelReader level,BlockPos pos) {
+        if(!level.hasChunkAt(pos)||!swimWater(level.getBlockState(pos))
+                ||!swimWater(level.getBlockState(pos.below()))) return false;
+        var above=level.getBlockState(pos.above());
+        return above.isAir()||swimWater(above);
+    }
+
     /** The vanilla surface-water predicate stops at sea level. Allow its natural salmon
      *  attempts in the actual water span of higher run reaches, including two-deep riffles.
-     *  A missing flow field, pond, tank above the river or waterlogged block never qualifies. */
+     *  A missing flow field, pond, tank above the river or waterlogged structure never qualifies. */
     public static boolean highRiver(LevelAccessor level,BlockPos pos) {
-        if(!(level instanceof ServerLevel)||pos.getY()<=level.getSeaLevel()
-                ||!level.hasChunkAt(pos)||!level.getBlockState(pos).is(Blocks.WATER)
-                ||!level.getBlockState(pos.below()).is(Blocks.WATER)) return false;
-        var above=level.getBlockState(pos.above());
-        if(!above.isAir()&&!above.is(Blocks.WATER)) return false;
+        if(!(level instanceof ServerLevel)||pos.getY()<=level.getSeaLevel()||!spawnColumn(level,pos)) return false;
         var flow=RiverFlow.sample(level,pos.getX(),pos.getY(),pos.getZ());
         return flow!=null&&pos.getY()<=flow.maxY()&&pos.getY()>flow.minY()
                 &&salmonRoute(level,pos,flow);

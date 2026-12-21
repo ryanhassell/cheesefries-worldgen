@@ -346,10 +346,6 @@ public final class FunnelGeometryE {
         // bend on short columns and let it vanish as the heading becomes uncertain.
         lowBend = p.kind == FunnelGeometry.KIND_TORNADO && p.stage != FunnelGeometry.ROPE_STAGE
                 ? Math.min(.26 * rcv(p), .04 * hh) * sp / Math.hypot(sp, 2) : 0;
-        for (int j = 0; j <= FACETS; j++) {
-            COS[j] = Math.cos(TAU * j / 24.0);
-            SIN[j] = Math.sin(TAU * j / 24.0);
-        }
         sLo = Math.max(0, 1 - reach);
         double wallAlpha = growth < 1 ? .6 + .4 * growth : Math.min(1, reach * 8);
         if (reach >= 0.02 && growth > 0) mound(p, s, drop, fade * wallAlpha, tier, growth, join);
@@ -769,7 +765,31 @@ public final class FunnelGeometryE {
         return out;
     }
 
-    /** Two bulging dust rings (1.3 and 1.8 rc) from the ground to the foot height, widest and darkest at the ground. */
+    // Approximate the shorter path through airborne dust at grazing angles.
+    // Shade each corner once so neighbouring faces share colour and coverage.
+    private static void dustCorners(FunnelGeometry.Params p, int n, int seg, int ring, double r,
+                                    double alpha, double theta, double travel) {
+        double dx = p.camX - p.cx, dz = p.camZ - p.cz;
+        double pad = 2 * r * r + 1;
+        double inv = 1 / (dx * dx + dz * dz + pad);
+        for (int j = 0; j < n; j++) {
+            double a = TAU * j / n;
+            double dot = dx * COS[j] + dz * SIN[j];
+            double path = (dot * dot + pad) * inv;
+            double density = alpha * path * (1.6 - .6 * path);
+            for (int k = 0; k < seg; k++) {
+                double h = (double) k / seg;
+                // Only texture coordinates wrap. The eddy rises continuously.
+                double swirl = vn(seed + ring, (a + theta * .45) * 4 / TAU, h - travel, 4);
+                double cover = density * (.68 + .32 * swirl) * (1 - h);
+                VCOLOR[k][j] = argb(cover, soil(p, 1 + .3 * swirl, 0));
+            }
+            VCOLOR[seg][j] = VCOLOR[seg - 1][j] & 0xffffff;
+        }
+        for (int k = 0; k <= seg; k++) VCOLOR[k][n] = VCOLOR[k][0];
+    }
+
+    /** Two bulging dust rings from the ground to the foot height. */
     private static void foot(FunnelGeometry.Params p, FunnelGeometry.Scene s, double h, double fade, int tier) {
         if (p.kind == FunnelGeometry.KIND_WATERSPOUT || p.reach < 0.3) return;
         double wf = p.windFactor;
@@ -777,14 +797,20 @@ public final class FunnelGeometryE {
         double hd = footHeight(p, h);
         int n = tier == 0 ? 20 : tier == 1 ? 12 : tier == 2 ? 8 : 6;
         int seg = tier == 0 ? 3 : 2;
-        int bucket = (int) Math.floor(p.time / 2);
+        for (int j = 0; j <= n; j++) {
+            double a = TAU * (j % n) / n;
+            COS[j] = Math.cos(a);
+            SIN[j] = Math.sin(a);
+        }
         for (int ring = 0; ring < 2; ring++) {
             int layer = ring == 0 ? FunnelGeometry.DEBRIS : FunnelGeometry.SKIRT;
             double r0 = (ring == 0 ? .60 : 1.14) * Math.min(p.rc, 1.2 * rcv(p)) * wf;
             double alpha = (ring == 0 ? .57 : .32) * fade;
             double theta = sense * (ring == 0 ? 0.5 : 0.35) * p.spin;
             int tiles = Math.max(2, (int) Math.round(TAU * r0 / 48.0));
-            double rise = frac((ring == 0 ? 0.35 : 0.25) * p.time);
+            double travel = (ring == 0 ? .35 : .25) * p.time;
+            double rise = frac(travel);
+            dustCorners(p, n, seg, ring, r0, alpha, theta, travel);
             centre(p, 0.0, 0);
             double gx = RX[0], gz = RZ[0];
             for (int k = 0; k < seg; k++) {
@@ -797,18 +823,13 @@ public final class FunnelGeometryE {
                     double qx = gx + r0 * Math.cos(am) - p.camX, qz = gz + r0 * Math.sin(am) - p.camZ;
                     if (qx * qx + qz * qz < 144) continue;
                     if (!s.open(layer)) return;
-                    double swirl = vn(seed + ring, (am + theta * .45) * 4 / TAU, h0 - rise, 4);
-                    int dust = soil(p, 1 + .3 * swirl, 0);
-                    double cover = alpha * (.68 + .32 * swirl);
-                    int c = argb(cover * (1 - h0), dust);
-                    int upper = argb(cover * (1 - h1), dust);
                     double g0 = FunnelGeometry.groundAt(p, j * 24 / n, 24), g1 = FunnelGeometry.groundAt(p, (j + 1) * 24 / n, 24);
                     double u0 = (double) j * tiles / n + frac(theta / TAU * tiles), u1 = (double) (j + 1) * tiles / n + frac(theta / TAU * tiles);
                     double v0 = -h0 * hd / 48.0 + rise, v1 = -h1 * hd / 48.0 + rise;
-                    s.put(layer, gx + ra * Math.cos(a0), g0 + h0 * hd, gz + ra * Math.sin(a0), u0, v0, c);
-                    s.put(layer, gx + ra * Math.cos(a1), g1 + h0 * hd, gz + ra * Math.sin(a1), u1, v0, c);
-                    s.put(layer, gx + rb * Math.cos(a1), g1 + h1 * hd, gz + rb * Math.sin(a1), u1, v1, upper);
-                    s.put(layer, gx + rb * Math.cos(a0), g0 + h1 * hd, gz + rb * Math.sin(a0), u0, v1, upper);
+                    s.put(layer, gx + ra * COS[j], g0 + h0 * hd, gz + ra * SIN[j], u0, v0, VCOLOR[k][j]);
+                    s.put(layer, gx + ra * COS[j + 1], g1 + h0 * hd, gz + ra * SIN[j + 1], u1, v0, VCOLOR[k][j + 1]);
+                    s.put(layer, gx + rb * COS[j + 1], g1 + h1 * hd, gz + rb * SIN[j + 1], u1, v1, VCOLOR[k + 1][j + 1]);
+                    s.put(layer, gx + rb * COS[j], g0 + h1 * hd, gz + rb * SIN[j], u0, v1, VCOLOR[k + 1][j]);
                     s.close(layer);
                 }
             }
@@ -839,7 +860,9 @@ public final class FunnelGeometryE {
             if (dl < 14) continue;
             double rx = -dz / dl * size / 2, rz = dx / dl * size / 2;
             if (!s.open(PUFF)) return;
-            int c = argb(.55 * fade * (1 - life * life), soil(p, 0.8 + 0.3 * hash(seed, i, 8, 0), 0));
+            // Let the puffs enter at the ground and lose definition as they rise.
+            double loft = Math.min(1, life * 12) * (1 - life);
+            int c = argb(.43 * fade * loft * (1 - life), soil(p, 0.8 + 0.3 * hash(seed, i, 8, 0), 0));
             double yy = gy + y;
             s.put(PUFF, px - rx, yy, pz - rz, 0, 1, c);
             s.put(PUFF, px + rx, yy, pz + rz, 1, 1, c);

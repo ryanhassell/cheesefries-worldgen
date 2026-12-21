@@ -5,6 +5,7 @@ import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.fabric.AtmosphereMapPackets.Storm;
 import org.realisticworldgen.planet.atmosphere.AtmosphereReadout;
 import org.realisticworldgen.planet.atmosphere.VortexRec;
+import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 
 import static org.realisticworldgen.fabric.AtmosphereMapPackets.*;
 
@@ -14,9 +15,39 @@ final class PlanetWeatherGlyphs {
 
     private PlanetWeatherGlyphs() {}
 
-    static String label(Storm s) {
-        if (!s.vortex()) return name(s.kind()) + "  " + Math.round(Math.hypot(s.vx(), s.vz())) + " m/s";
-        String type = switch (s.kind()) {
+    record Readout(String title, String intensity, String motion) {}
+
+    // Vortex strength is peak wind. For a cell the same byte is logarithmic
+    // core precipitation, in ledger mm per tick, including snow equivalent.
+    static Readout readout(Storm s, double seconds) {
+        String intensity;
+        if (s.vortex()) {
+            intensity = "Peak wind  " + s.strength() + " m/s";
+        } else {
+            double rate = FrameQuantizer.logValue(s.strength(), FrameQuantizer.RATE_X0)
+                    * AtmosphereReadout.TICKS_PER_HOUR;
+            intensity = "Core  " + (rate > 0 && rate < 1 ? "<1" : Long.toString(Math.round(rate))) + " mm/h";
+        }
+        return new Readout(title(s), intensity, motionLabel(s, seconds));
+    }
+
+    private static final String[] BEARINGS = {"E", "SE", "S", "SW", "W", "NW", "N", "NE"};
+
+    private static String motionLabel(Storm s, double seconds) {
+        // Compass bearings use world axes even when the map is upside down.
+        // A held answer can zero velocity. Do not claim it is stationary.
+        if (!(seconds < PlanetMapCloudOverlayPolicy.MAX_EXTRAPOLATION_SECONDS)) return "Track held";
+        double speed = Math.hypot(s.vx(), s.vz());
+        if (!(speed >= .5) || !Double.isFinite(speed)) return "No track shown";
+        int octant = (int) Math.round(Math.atan2(s.vz(), s.vx()) * (4 / Math.PI)) & 7;
+        long tenths = Math.round(speed * 10);
+        String value = tenths % 10 == 0 ? Long.toString(tenths / 10) : Double.toString(tenths / 10.);
+        return "Moves " + BEARINGS[octant] + "  " + value + " m/s";
+    }
+
+    private static String title(Storm s) {
+        if (!s.vortex()) return name(s.kind());
+        return switch (s.kind()) {
             case CYCLONE -> {
                 int category = AtmosphereReadout.category(s.strength());
                 yield category > 0 ? "Hurricane " + category : AtmosphereReadout.cycloneClass(s.strength());
@@ -28,7 +59,6 @@ final class PlanetWeatherGlyphs {
                 default -> "Tornado";
             };
         };
-        return type + "  " + s.strength() + " m/s";
     }
 
     static String name(int kind) {

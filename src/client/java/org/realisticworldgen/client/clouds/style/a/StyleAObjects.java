@@ -597,14 +597,21 @@ public final class StyleAObjects<B> {
             }
             store.markSeen(obj.current.handle, view.gameTick());
             double start = obj.old != null && rimOut == null ? obj.current.startWidth : 1;
-            // Style A only. Interpolate the footprint width on the same clock as the
-            // pixel handover. Frozen swaps keep their exact width on retirement.
+            // Style A only. Frozen swaps keep their exact width on retirement.
             double width = start < 1 ? start + (1 - start) * t : 1;
-            draw(view, store, obj.current, t, ceiling, intro, false, planes, out, rimOut, width);
+            // For matched growth, transfer coverage while the two silhouettes
+            // are still small. Keep both on the full 60-tick width path. Once
+            // coverage reaches one the complementary draw has no pixels left.
+            double mix = t;
+            if (start < 1) {
+                double u = Math.min(1, t * CloudSmoothing.FADE_IN_TICKS / 24);
+                mix = u * u * (3 - 2 * u);
+            }
+            draw(view, store, obj.current, mix, ceiling, intro, false, planes, out, rimOut, width);
             obj.lastRangeFade = obj.current.lastRangeFade;
             if (obj.old != null) {
                 store.markSeen(obj.old.handle, view.gameTick());
-                draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut, width / start);
+                if (mix < 1) draw(view, store, obj.old, mix, ceiling, intro, true, planes, out, rimOut, width / start);
             }
         }
         out.sort(Comparator.comparingDouble(Draw::distance));

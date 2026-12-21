@@ -315,7 +315,7 @@ public final class SalmonRunGoal extends Goal {
         for(int depth=1;depth<=Redds.DEEPEST;depth++) {
             var state=level.getBlockState(cursor);
             // Seagrass is swimmable water over the bed. A waterlogged building block is not.
-            if(!state.is(Blocks.WATER)&&!state.is(Blocks.SEAGRASS)&&!state.is(Blocks.TALL_SEAGRASS)) return null;
+            if(!SalmonRun.swimWater(state)) return null;
             cursor.move(net.minecraft.core.Direction.DOWN);
             if(Redds.spawningGravel(level.getBlockState(cursor))) return cursor.immutable();
         }

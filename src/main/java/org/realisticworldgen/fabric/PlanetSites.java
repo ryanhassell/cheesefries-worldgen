@@ -4,6 +4,7 @@ import org.realisticworldgen.planet.*;
 import java.util.*;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import org.realisticworldgen.planet.riverform.ChannelLayer;
 import org.realisticworldgen.planet.riverform.RiverFeatures;
 
 /** R247. Where the planet holds each biome and landform this mod adds, answered from the model's own site lists and rules:
@@ -146,6 +147,10 @@ public final class PlanetSites {
     static {
         register(new Kind("waterfall","waterfalls",null,Ground.SURFACE,sites(m->m.rivers.waterfalls(),PlanetSites::fall,PlanetSites::fallSite,0,
                 m->"no river crosses a resistant knickpoint")));
+        register(new Kind("salmon_rapid","salmon rapid habitat",null,Ground.SURFACE,
+                sites(PlanetSites::salmonRapids,PlanetSites::rapidPoint,PlanetSites::salmonRapidSite,1,
+                        m->m.config.topology()==PlanetConfig.Topology.CUBE?"river currents are unavailable on cube worlds"
+                                :"no mapped rapid lies on a salmon run")));
         // RIVER-TYPES-V2 RT-4: /planet locate river_type <type>, one kind per type (a modifier type is found by its modifier bit), found from the type store (17 stations per reach).
         for(var type:org.realisticworldgen.planet.riverform.RiverType.values())
             register(new Kind(PlanetSites.RIVER_TYPE+type.name().toLowerCase(Locale.ROOT),type.name().toLowerCase(Locale.ROOT).replace('_',' ')+" river",null,Ground.SURFACE,
@@ -745,6 +750,31 @@ public final class PlanetSites {
         var on=surface(m,new double[]{s.cx(),s.cz()},springNote(s));
         boolean pool=(s.look()==RiverFeatures.Kind.POOL||s.look()==RiverFeatures.Kind.KARST_POOL)&&!s.fallback();
         return List.of(pool?new Site(on.x(),Math.max(on.y(),s.level()+1),on.z(),on.note()):on);
+    }
+
+    // RL-40. Find habitat before any fish have spawned, including in unvisited terrain.
+    // The command worker ranks the model's rapid midpoints, then checks only the nearest
+    // candidates against the same authored water span as natural river spawning.
+    private static List<RiverNetwork.Rapid> salmonRapids(PlanetModel m) {
+        if(m.config.topology()==PlanetConfig.Topology.CUBE||m.rivers.rapids().isEmpty()) return List.of();
+        var runs=SalmonRuns.of(m);
+        return m.rivers.rapids().stream().filter(r->runs.reaches(r.from())).toList();
+    }
+
+    private static double[] rapidPoint(PlanetModel m,RiverNetwork.Rapid r) {
+        var p=m.rivers.point(r.from(),(r.startParameter()+r.endParameter())*.5);
+        return m.grid.block(m.grid.face(r.from()),p.x(),p.z());
+    }
+
+    private static List<Site> salmonRapidSite(PlanetModel m,RiverNetwork.Rapid r) {
+        var at=rapidPoint(m,r);
+        int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);
+        long owner=m.channelOwner(x,z);
+        if(owner==ChannelLayer.NO_OWNER||RiverFeatures.isRill(owner)||ChannelLayer.reachOf(owner)!=r.from()) return List.of();
+        var flow=RiverCurrents.of(m).flow(x,z);
+        if(!flow.present()||flow.rapid()<=0||flow.maxY()<=flow.minY()||flow.maxY()<=m.config.seaLevel()) return List.of();
+        return List.of(new Site(x,flow.maxY()+1,z,r.kind().name().toLowerCase(Locale.ROOT)
+                +" on a salmon run. Watch from the bank and follow the river upstream to shallow gravel"));
     }
 
     // ---- River types (RT-4). ----

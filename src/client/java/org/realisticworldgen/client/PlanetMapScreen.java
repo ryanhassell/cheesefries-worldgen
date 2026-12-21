@@ -306,7 +306,7 @@ public final class PlanetMapScreen extends Screen {
     /** Controller input as GLFW's standard gamepad layout reports it; public so a runtime test can drive the same path. */
     public void applyGamepad(float[] axes,byte[] buttons,double seconds) {
         var before=rasterCamera();
-        for(var action:camera.gamepad(axes,buttons,previousButtons,seconds,preferences.sensitivity)) switch(action) {
+        for(var action:MapInteraction.gamepad(camera,axes,buttons,previousButtons,seconds,preferences.sensitivity)) switch(action) {
             case RECENTER -> recenter();
             case CLOSE -> onClose();
             case NEXT_LAYER -> cycleLayer(1);
@@ -482,9 +482,14 @@ public final class PlanetMapScreen extends Screen {
         int sx=width-146,y=155;
         int white=0xffe4f0f5,mint=0xff97e2d7,muted=0xff9eb9c6;
         if(preferences.atmosphere) {
-            String status=system!=null?system:conditions!=null?conditions:visibleSky!=null?"Hover to inspect sky":
-                    ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)?"Sampling atmosphere...":"Weather unavailable";
-            y=legendText(g,status,sx+2,y,136,mint,true);
+            if(stormHover!=null) {
+                y=stormRows(g,stormHover,sx+2,y,mint);
+                if(system!=null) y=legendText(g,system,sx+2,y,136,white,true);
+            } else {
+                String status=system!=null?system:conditions!=null?conditions:visibleSky!=null?"Hover to inspect sky":
+                        ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)?"Sampling atmosphere...":"Weather unavailable";
+                y=legendText(g,status,sx+2,y,136,mint,true);
+            }
             if(!localWind.isEmpty()) y=info(g,localWind,y,white);
             if(preferences.legend&&y+23<height-29) {
                 y=Math.max(swatch(g,sx+2,y,58,0xffecf6ff,"Cloud"),swatch(g,sx+72,y,58,0xff0d98f0,"Rain"));
@@ -516,6 +521,21 @@ public final class PlanetMapScreen extends Screen {
             }
         }
     }
+    // Keep units with their values, even at a large UI scale on a short screen.
+    private int stormRows(GuiGraphicsExtractor g,PlanetWeatherGlyphs.Readout hover,int x,int y,int mint) {
+        int room=(height-30-y)/3;
+        if(room<6) return height;
+        int width=Math.max(font.width(hover.title()),Math.max(font.width(hover.intensity()),font.width(hover.motion())));
+        float scale=Math.min((float)preferences.uiScale,Math.min(136f/width,room/11f));
+        var pose=g.pose();
+        pose.pushMatrix();pose.translate(x,y);pose.scale(scale,scale);
+        g.text(font,hover.title(),0,0,mint,true);
+        g.text(font,hover.intensity(),0,11,0xffffd580,true);
+        g.text(font,hover.motion(),0,22,0xffbce7ff,true);
+        pose.popMatrix();
+        return y+(int)Math.ceil(33*scale);
+    }
+
     private int swatch(GuiGraphicsExtractor g,int x,int y,int room,int color,String name) {
         if(y+11<=height-30) g.fill(x,y+2,x+7,y+7,color);
         return legendText(g,name,x+10,y,room,0xffc9dce5,false);
@@ -639,7 +659,7 @@ public final class PlanetMapScreen extends Screen {
         if(place!=null) {
             drawPlaceCard(g);
             // The description covers the map, including any weather symbol under the pointer.
-            if(overCard(mouseX,mouseY)) {system=null;return;}
+            if(overCard(mouseX,mouseY)) {system=null;stormHover=null;return;}
         }
         if(inside(mouseX,mouseY)) {
             var world=pick(mouseX,mouseY,cam,toGui);
@@ -656,7 +676,8 @@ public final class PlanetMapScreen extends Screen {
                     if(!local.isEmpty()&&font.width(hover+"   "+local)<=mapSize-6) hover+="   "+local;
                 }
                 conditions=skyAt(world,localPhase);
-                if(system!=null&&!localPhase.isEmpty()) system+="   "+localPhase;
+                if(stormHover!=null&&!localPhase.isEmpty()) system="Here  "+localPhase;
+                else if(system!=null&&!localPhase.isEmpty()) system+="   "+localPhase;
                 if(sample!=null) hover+="  "+sample.biome().replace("minecraft:","")+"  Y "+sample.height()+
                         (sample.has(AtlasSample.DEPTH_KNOWN)?"  depth "+(sample.height()-sample.floor())+" m":"");
                 else hover+="  unexplored";
@@ -716,6 +737,7 @@ public final class PlanetMapScreen extends Screen {
 
     private String conditions;
     private String system;
+    private PlanetWeatherGlyphs.Readout stormHover;
     private final int[] occupiedX=new int[24],occupiedY=new int[24];
     private int occupied;
     private boolean reserve(int x,int y) {
@@ -728,7 +750,7 @@ public final class PlanetMapScreen extends Screen {
     }
 
     private void drawStorms(GuiGraphicsExtractor g,MapRaster.Camera cam,double toGui,boolean playerVisible) {
-        conditions=null;system=null;visibleSky=null;
+        conditions=null;system=null;stormHover=null;visibleSky=null;
         var storms=sky.latest();
         if(!rendered||!preferences.atmosphere||storms==null||!dimension().equals(storms.dimension())) return;
         long now=System.nanoTime();
@@ -736,6 +758,7 @@ public final class PlanetMapScreen extends Screen {
         if(visibleSky==null) return;
         var data=visibleSky.data();
         double since=(now-visibleSky.received())/1e9;
+        double seconds=data.ageTicks()/20.0+since;
         for(int i=0;i<data.stormCount()+data.pressureCount()&&occupied<occupiedX.length;i++) {
             var storm=i<data.stormCount()?data.storm(i):null;
             var pressure=storm==null?data.pressure(i-data.stormCount()):null;
@@ -746,9 +769,9 @@ public final class PlanetMapScreen extends Screen {
             var pos=PlanetWeatherGlyphs.project(cam,textureSize,wx,wz,cam.sea());
             if(pos==null||pos[3]<=0) continue;
             int x=mapX+(int)Math.round(pos[0]*toGui),y=mapY+(int)Math.round(pos[1]*toGui);
-            boolean selected=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
+            boolean selected=stormHover==null&&system==null&&Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
             // Even under the player's own marker, a direct hover can identify the hazard.
-            if(selected&&system==null&&storm!=null&&storm.vortex()) system=PlanetWeatherGlyphs.label(storm);
+            if(selected&&storm!=null&&storm.vortex()) stormHover=PlanetWeatherGlyphs.readout(storm,seconds);
             if(!reserve(x,y)) {
                 // The nearest vortex comes first. Keep its centre and footprint in world space,
                 // moving only the glyph when the player would otherwise hide it.
@@ -762,12 +785,12 @@ public final class PlanetMapScreen extends Screen {
                 y=target;
                 selected|=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
             }
-            double heading=PlanetWeatherGlyphs.heading(cam,textureSize,wx,wz,pos,vx,vz,data.ageTicks()/20.0+since);
+            double heading=PlanetWeatherGlyphs.heading(cam,textureSize,wx,wz,pos,vx,vz,seconds);
             if(Double.isFinite(heading))
                 PlanetWeatherGlyphs.motion(g,x,y,heading,PlanetWeatherGlyphs.severe(storm));
             if(storm!=null) {
                 PlanetWeatherGlyphs.draw(g,x,y,storm.kind(),storm.flash()>0);
-                if(selected&&system==null) system=PlanetWeatherGlyphs.label(storm);
+                if(selected&&stormHover==null&&system==null) stormHover=PlanetWeatherGlyphs.readout(storm,seconds);
             } else {
                 g.text(font,pressure.high()?"H":"L",x-3,y-4,pressure.high()?0xffffd27a:0xff93dcff,true);
                 if(selected&&system==null) system=String.format(Locale.ROOT,"%s  %+.1f hPa",pressure.high()?"High":"Low",pressure.hpa());
@@ -908,7 +931,7 @@ public final class PlanetMapScreen extends Screen {
     }
     private void navigate(double dx,double dz,double zoom,double fx,double fy,boolean animate) {
         if(zoom!=0) camera.zoomAt(zoom,preferences.zoomSensitivity,fx,fy,animate);
-        if(dx!=0||dz!=0) camera.nudge(dx,dz,preferences.sensitivity,animate);
+        if(dx!=0||dz!=0) camera.nudge(MapInteraction.horizontal(camera,dx),dz,preferences.sensitivity,animate);
         if(!animate) instantMotion.note(rasterCamera(),System.nanoTime());
     }
     @Override public boolean mouseScrolled(double x,double y,double scrollX,double scrollY) {

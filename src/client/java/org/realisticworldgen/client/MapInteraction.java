@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import java.util.EnumSet;
 import java.util.List;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
@@ -19,6 +20,36 @@ final class MapInteraction {
         return new Center((int)Math.floor(x), (int)Math.floor(z));
     }
 
+    // Yaw is about the planet's north axis. Beyond either pole positive
+    // yaw moves the visible centre left. Reverse only the horizontal input,
+    // without amplifying it near a pole or changing the pose or zoom.
+    private static boolean inverted(MapCamera camera) {
+        return camera.mode() == MapCamera.Mode.GLOBE && Math.cos(camera.pitch()) < 0;
+    }
+
+    static double horizontal(MapCamera camera, double dx) {
+        return inverted(camera) ? -dx : dx;
+    }
+
+    static EnumSet<MapCamera.Action> gamepad(MapCamera camera, float[] axes, byte[] buttons,
+                                             byte[] previous, double seconds, double sensitivity) {
+        if (inverted(camera) && axes != null && buttons != null && axes.length >= 6 && buttons.length >= 15) {
+            // Match MapCamera's GLFW layout. Keep the caller's input and
+            // the button history used for discrete actions unchanged.
+            if (axes[0] != 0) {
+                axes = axes.clone();
+                axes[0] = -axes[0];
+            }
+            if (buttons[12] != buttons[14]) {
+                buttons = buttons.clone();
+                byte right = buttons[12];
+                buttons[12] = buttons[14];
+                buttons[14] = right;
+            }
+        }
+        return camera.gamepad(axes, buttons, previous, seconds, sensitivity);
+    }
+
     // MapCamera.drag takes angular steps on the globe, but a fraction of the viewport on a flat map.
     // Match pointer motion at the centre of a front-facing globe, independent of texture resolution.
     static void drag(MapCamera camera, double dx, double dy, int guiSize, double sensitivity) {
@@ -26,7 +57,7 @@ final class MapInteraction {
             double pixelsPerRadian = guiSize * MapCamera.GLOBE_SCALE * camera.globeZoom();
             sensitivity /= .012 * pixelsPerRadian;
         }
-        camera.drag(dx, dy, guiSize, sensitivity);
+        camera.drag(horizontal(camera, dx), dy, guiSize, sensitivity);
     }
 
     // AtlasStore.view and AtlasReveal.window emit one representative per LOD cell in row-major

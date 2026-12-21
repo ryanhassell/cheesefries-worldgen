@@ -525,7 +525,7 @@ public abstract class StyleAEnvelope {
 
         /** The storm at true scale; {@code shaft} is {@link RainShaft#of} for the same storm and ground. */
         private final SupercellProfile profile;
-        private final double young;
+        private final double young, thermalDepth;
 
         private static double origin(StormVolume s, RainShaft shaft, int lod, SupercellProfile profile) {
             double dry = s.baseY() - 15; // 14 blocks for the shelf plus one below it
@@ -603,13 +603,17 @@ public abstract class StyleAEnvelope {
             this.young = commanded && rb > 0 ? 1 - AtmosMath.smooth(reach / s.radius()) : 0;
             this.growing = young > 0 ? young : s.stage() == CloudGeometry.STAGE_TOWERING && reach == 0 && rb > 0
                     ? AtmosMath.smooth(gap / .24) : 0;
+            // Some of the head doubles as the top of the rising thermals when
+            // there is little free column below it. Never raise the sampled top.
+            this.thermalDepth = profile != null && reach > 0 && s.towerTopY() >= anvilBase
+                    ? Math.max(s.towerHeight(), Math.min(20, .75 * (s.topY() - baseY))) : s.towerHeight();
             this.risingLobes = growing > 0 || profile != null ? buildRisingLobes(young) : null;
         }
 
         private Lobe[] buildRisingLobes(double young) {
             // Fixed in cell space, including the short, trailing bank over the shaft.
             // The real updraft determines height. No turret rises past the sampled top.
-            double depth = s.towerHeight() + young * (s.topY() - s.towerTopY());
+            double depth = thermalDepth + young * (s.topY() - s.towerTopY());
             // Keep the incipient cloud compact when the lid leaves only a few drawable layers.
             double width = young == 0 ? 1 : 1 - young * (1 - Math.min(1, 2.5 * depth / rb));
             double scale = rb * width;
@@ -617,7 +621,10 @@ public abstract class StyleAEnvelope {
             var lobes = new Lobe[10];
             lobes[0] = new Lobe(width == 1 ? tierX[3] : cx + (tierX[3] - cx) * width, width == 1 ? tierZ[3] : cz + (tierZ[3] - cz) * width, .65 * scale, depth, .57);
             lobes[1] = new Lobe(cx, cz, 1.08 * scale, depth * .44, .6);
-            lobes[2] = new Lobe(width == 1 ? shaftX : cx + (shaftX - cx) * width, width == 1 ? shaftZ : cz + (shaftZ - cz) * width, .81 * coreR * width, depth * .32, .57);
+            // Spread the feeder across more of the shaft while the lid is
+            // low. Keep the trailing flank over the developing wall.
+            double flank = .81 + .005 * (thermalDepth - s.towerHeight());
+            lobes[2] = new Lobe(width == 1 ? shaftX : cx + (shaftX - cx) * width, width == 1 ? shaftZ : cz + (shaftZ - cz) * width, flank * coreR * width, depth * .32, .57);
             for (int i = 3; i < lobes.length; i++) {
                 double angle = phase + (i + rnd.nextDouble(-.23, .23)) * Math.PI * 2 / (lobes.length - 3);
                 double offset = scale * rnd.nextDouble(.53, .95);
@@ -706,7 +713,9 @@ public abstract class StyleAEnvelope {
             if (inCore) {
                 floor = baseY - (baseY - coreBase) * clamp01((coreR * coreLobe - coreRho) / (coreR * 0.45));
             }
-            double h = growing < 1 ? tierHeight(x, z, rho, inCore) : 0;
+            // The inner supercell uses its thermal crown instead of the generic tiers.
+            boolean feeder = profile != null && rho < .6 * s.radius();
+            double h = growing < 1 && !feeder ? tierHeight(x, z, rho, inCore) : 0;
             if (growing > 0) {
                 // No solid disk just because the nominal shaft has a radius. Ease in
                 // the foot as rain develops, retaining the physical core lowering.
@@ -729,7 +738,7 @@ public abstract class StyleAEnvelope {
                 h += growing * (crown - h);
             }
             if (profile != null) {
-                if (rho < .6 * s.radius()) {
+                if (feeder) {
                     double crown = 0;
                     for (Lobe lobe : risingLobes) crown = Math.max(crown, lobe.height(x, z));
                     // Keep an uninterrupted feeder underneath the downshear cap, including the overshoot.
@@ -755,7 +764,7 @@ public abstract class StyleAEnvelope {
                 // storm frame, leaving the central feeder and all lowered voxels intact.
                 if (profile != null && layer <= 16 && hi > lo && floor >= drawnBaseY() && rho > .55 * rb) {
                     double exposure = clamp01((rho / rb - .55) / .65);
-                    double depth = s.towerHeight();
+                    double depth = thermalDepth;
                     double edge = 1 - clamp01(h / depth);
                     double lift = Math.min(14, .36 * depth) * exposure * edge - 2 * (baseY - floor);
                     // Fold the thin ends up with the base, thickening the join first.
@@ -772,7 +781,9 @@ public abstract class StyleAEnvelope {
             if (profile != null) {
                 double depth = profile.canopy(dx, dz);
                 if (depth > 0) {
-                    double roll = profile.roll(depth);
+                    // A shallow anvil cannot roll below its own feeder into
+                    // the rain-foot pass before there is any lowering.
+                    double roll = Math.min(profile.roll(depth), Math.max(0, flatTop - baseY - depth));
                     int lo = (int) Math.floor((flatTop - depth - roll - y0) / layer);
                     double cap = flatTop - roll;
                     // Only lift existing columns. Keep the thin rim and the underside intact.

@@ -69,7 +69,7 @@ public final class PlanetBiomeSource extends BiomeSource {
             return prefix;
         }
     };
-    public static final MapCodec<PlanetBiomeSource> CODEC=RecordCodecBuilder.mapCodec(i->i.group(
+    private static final MapCodec<PlanetBiomeSource> FIELDS=RecordCodecBuilder.mapCodec(i->i.group(
             MultiNoiseBiomeSource.CODEC.forGetter((PlanetBiomeSource s)->s.delegate),
             BiomeRule.CODEC.listOf(0,128).optionalFieldOf("overrides",List.of()).forGetter(s->s.rules),
             NAMED_CODEC.forGetter(s->s.named),
@@ -80,6 +80,7 @@ public final class PlanetBiomeSource extends BiomeSource {
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("bubble_lake_claims",false)
                     .forGetter(s->s.bubbleLakeClaims)
     ).apply(i,PlanetBiomeSource::new));
+    public static final MapCodec<PlanetBiomeSource> CODEC=LegacyBiomeReferences.reading(FIELDS);
     final MultiNoiseBiomeSource delegate;
     private final List<BiomeRule> rules;
     /** The named biomes, as read. The fields below are the views of it the claims read. */

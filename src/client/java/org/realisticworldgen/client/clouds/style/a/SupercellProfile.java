@@ -15,6 +15,17 @@ public final class SupercellProfile {
         return new SupercellProfile(s, ground);
     }
 
+    // A shallow supercell can have its entire vertical span inside the
+    // anvil. Do not switch the packed footprint to a generic disk and shelf
+    // just because the lid touches the base on one side of a sample.
+    static SupercellProfile forPackedStorm(CloudCell cell, StormVolume s, double ground) {
+        if (cell.kind() == CloudCell.KIND_SUPERCELL && s.radius() >= 1 && s.towerHeight() == 0
+                && s.topY() > s.baseY() && s.anvilReach() > 0) {
+            return new SupercellProfile(s, ground);
+        }
+        return of(cell, s, ground);
+    }
+
     private SupercellProfile(StormVolume s, double ground) {
         radius = s.radius();
         reach = s.anvilReach();

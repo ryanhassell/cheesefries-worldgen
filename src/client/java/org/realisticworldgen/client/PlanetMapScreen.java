@@ -46,6 +46,7 @@ public final class PlanetMapScreen extends Screen {
     private final MapFramePolicy.StepMotion instantMotion=new MapFramePolicy.StepMotion();
     private final MapFramePolicy.StepMotion snappedMotion=new MapFramePolicy.StepMotion();
     private final MapFramePolicy.PendingPreview pendingPreview=new MapFramePolicy.PendingPreview();
+    private final MapFramePolicy.ZoomFinish zoomFinish=new MapFramePolicy.ZoomFinish();
     private long lastUpload, retryAfter, lastStickMotion;
     private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
@@ -384,6 +385,7 @@ public final class PlanetMapScreen extends Screen {
         if(wanted.matches(uploaded)) {dirty=false;return;}
         if(rotating) interval=rotationPace.delay();
         if(lastFrame!=0&&now-lastFrame<interval||retryAfter!=0&&now-retryAfter<0) return;
+        if(!dragging&&zoomFinish.defer(camera,wanted,uploaded,lastRaster,now)) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
         // Capture GUI-owned state now. The packet may change during the terrain pass.
@@ -399,7 +401,7 @@ public final class PlanetMapScreen extends Screen {
             PlanetAtmosphereLayer.Frame weather=null;
             var sample=skyDimension==null?null:sky.terrainReading(cam,prior,skyDimension,displayed,System.nanoTime());
             if(sample!=null) {
-                try {weather=PlanetAtmosphereLayer.paint(cam,sample.data(),sample.received());}
+                try {weather=sky.prepare(cam,sample.data(),sample.received());}
                 catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
             }
             return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather);
@@ -734,7 +736,7 @@ public final class PlanetMapScreen extends Screen {
         var sample=sky.request(target,now);
         if(sample==null||sky.current(target,sample.data())) return;
         forecast=CompletableFuture.supplyAsync(()->sky.select(target,System.nanoTime())==sample
-                ?PlanetAtmosphereLayer.paint(target,sample.data(),sample.received()):null,worker);
+                ?sky.prepare(target,sample.data(),sample.received()):null,worker);
     }
 
     private int lastMouseX,lastMouseY;
@@ -946,6 +948,7 @@ public final class PlanetMapScreen extends Screen {
     private void navigate(double dx,double dz,double zoom,double fx,double fy,boolean animate) {
         if(zoom!=0) camera.zoomAt(zoom,preferences.zoomSensitivity,fx,fy,animate);
         if(dx!=0||dz!=0) camera.nudge(MapInteraction.horizontal(camera,dx),dz,preferences.sensitivity,animate);
+        zoomFinish.input(camera,animate&&zoom!=0&&dx==0&&dz==0,System.nanoTime());
         snappedMotion.pending(animate);
         if(!animate) instantMotion.note(rasterCamera(),System.nanoTime());
     }

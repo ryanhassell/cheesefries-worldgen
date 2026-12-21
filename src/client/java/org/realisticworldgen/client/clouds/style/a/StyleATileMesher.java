@@ -629,7 +629,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
             cumulusLod -= 1;
         }
         // A storm wider than the packed grid holds is meshed one level coarser until it fits (counted if it never does).
-        SupercellProfile profile = SupercellProfile.of(cell, volume, ground);
+        SupercellProfile profile = SupercellProfile.forPackedStorm(cell, volume, ground);
         StyleAEnvelope.Storm env = null;
         for (int lod = cumulusLod; ; lod++) {
             env = (StyleAEnvelope.Storm) StyleAEnvelope.storm(volume, ground, lod, profile, cell.kind() == CloudCell.KIND_COMMANDED);

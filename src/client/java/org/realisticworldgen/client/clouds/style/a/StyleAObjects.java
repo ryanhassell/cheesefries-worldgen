@@ -357,7 +357,7 @@ public final class StyleAObjects<B> {
                 obj.fadeTicks = level ? CloudSmoothing.LOD_FADE_TICKS : CloudSmoothing.FADE_IN_TICKS;
                 obj.lastSwap = clock;
                 if (handOver == null) {
-                    if (live && !level) {
+                    if (live) {
                         if (part.kind() == StyleAPart.STORM) tower = obj;
                         if (part.kind() == StyleAPart.STORM_FOOT) foot = obj;
                     }
@@ -405,6 +405,12 @@ public final class StyleAObjects<B> {
         double newSpan = Math.max(b.maxX() - b.minX(), b.maxZ() - b.minZ());
         // Skip minor changes in the silhouette. Never stretch a tiny seed beyond 2.5x.
         if (!(oldSpan > 0 && newSpan > oldSpan * 1.1)) return;
+        if (a.lod() != b.lod()) {
+            // Only match growth clearly larger than edge rounding across
+            // the two packed grids. A detail change alone keeps native size.
+            double oldCell = a.mesh().cellX(), newCell = b.mesh().cellX();
+            if (oldCell == newCell || newSpan - oldSpan <= 2 * Math.max(oldCell, newCell)) return;
+        }
         double ratio = Math.max(.4, oldSpan / newSpan);
         tower.current.startWidth = ratio;
         if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
@@ -600,7 +606,7 @@ public final class StyleAObjects<B> {
             // Style A only. Frozen swaps keep their exact width on retirement.
             double width = start < 1 ? start + (1 - start) * t : 1;
             // For matched growth, transfer coverage while the two silhouettes
-            // are still small. Keep both on the full 60-tick width path. Once
+            // are still small. Finish the transfer in the first 40% of growth. Once
             // coverage reaches one the complementary draw has no pixels left.
             double mix = t;
             if (start < 1) {

@@ -72,6 +72,37 @@ final class MapFramePolicy {
         long uploadGap() {return uploadGap;}
     }
 
+    /** Avoid filling the one worker with the penultimate pose of a slow zoom.
+     *  The camera still advances on every draw. Never postpone first paint,
+     *  a new atlas or a continuing stream of input. */
+    static final class ZoomFinish {
+        private static final long LOOKAHEAD_NS = 33_000_000L;
+        private static final double SNAP = 1e-3;
+        private static final double NEAR = SNAP * Math.exp(MapCamera.EASE_RATE * LOOKAHEAD_NS / 1e9);
+        private long step, waitingSince;
+        private double target;
+
+        void input(MapCamera camera, boolean zoomOnly, long now) {
+            step = zoomOnly ? now : 0;
+            waitingSince = 0;
+            target = camera.targetSpan();
+        }
+
+        boolean defer(MapCamera camera, Source wanted, Source uploaded, long lastRaster, long now) {
+            if (step == 0 || now - step < 100_000_000L || now - step > 1_000_000_000L
+                    || lastRaster < 50_000_000L || camera.targetSpan() != target || !camera.moving()
+                    || uploaded == null || uploaded.atlas != wanted.atlas || uploaded.revision != wanted.revision
+                    || !compatible(uploaded.camera, wanted.camera)) return false;
+            // MapCamera.update eases log span at EASE_RATE, snapping at 1e-3.
+            double residual = Math.abs(Math.log(camera.span() / target));
+            if (residual <= SNAP || residual >= NEAR) return false;
+            // A tick just before a draw still sees the previous span. Allow one
+            // tick of slack, but do not wait indefinitely for a camera update.
+            if (waitingSince == 0) waitingSince = now;
+            return now - waitingSince < LOOKAHEAD_NS + 50_000_000L;
+        }
+    }
+
     /** Repeated wheel, pinch or keyboard inputs can snap to successive targets,
      *  even when easing is enabled. Only distinct poses on the same view count. */
     static final class StepMotion {

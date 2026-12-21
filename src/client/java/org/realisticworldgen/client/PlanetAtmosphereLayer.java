@@ -9,6 +9,9 @@ import org.realisticworldgen.atlas.MapProjection;
 import org.realisticworldgen.fabric.AtmosphereMapPackets;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * A single 576 KiB satellite sheet. In the flat view we paint the entire packet once
  * in its own world coordinates. Panning and zooming then just change the blit rectangle.
@@ -22,6 +25,9 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     private static final long STALE_NS=STALE_TICKS*50_000_000L;
     private PlanetTexture sheet;
     private Frame shown;
+    // The terrain and forecast futures can both hold completed frames. Hand
+    // back at most one buffer, only after its native texture copy has finished.
+    private final AtomicReference<int[]> spare=new AtomicReference<>();
     record Reading(AtmosphereMapPackets.State data,long received) {}
     // One extra packet, never a second texture. A regional response must not erase the last globe.
     private volatile Reading latest,overview;
@@ -128,10 +134,21 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     }
 
     static Frame paint(MapRaster.Camera view, AtmosphereMapPackets.State data, long received) {
+        return paint(view,data,received,new int[SIZE*SIZE]);
+    }
+
+    Frame prepare(MapRaster.Camera view, AtmosphereMapPackets.State data, long received) {
+        int[] pixels=spare.getAndSet(null);
+        if(pixels==null) return paint(view,data,received);
+        // Source-over leaves clear cells and the space outside the cube untouched.
+        Arrays.fill(pixels,0);
+        return paint(view,data,received,pixels);
+    }
+
+    private static Frame paint(MapRaster.Camera view, AtmosphereMapPackets.State data, long received, int[] pixels) {
         var area=view.regional()?new MapRaster.Camera(true,view.yaw(),view.pitch(),view.zoom(),
                 data.centerX(),data.centerZ(),data.span(),view.side(),view.sea(),view.layer(),
                 view.style(),view.level(),view.surface()):view;
-        int[] pixels=new int[SIZE*SIZE];
         var field=PlanetWeatherRaster.paintSheet(pixels,SIZE,area,data);
         return new Frame(data,area,received,MapFramePolicy.nativePixels(pixels),field);
     }
@@ -167,7 +184,13 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
         if(sheet==null) sheet=new PlanetTexture(manager,ID,"Planet atmosphere",SIZE,SIZE);
         sheet.getPixels().getPixelBytes().order(java.nio.ByteOrder.nativeOrder()).asIntBuffer().put(frame.pixels);
         sheet.upload();
-        shown=frame;
+        uploaded(frame);
+    }
+
+    // Consume the upload. Drawing and hovering use the sampler, never its transfer pixels.
+    void uploaded(Frame frame) {
+        shown=new Frame(frame.data,frame.camera,frame.received,null,frame.field);
+        spare.set(frame.pixels);
     }
 
     Frame draw(GuiGraphicsExtractor g,MapRaster.Camera view,int x,int y,int size,long now) {
@@ -217,6 +240,7 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     @Override public void close() {
         if(sheet!=null) sheet.close();
         sheet=null;
+        spare.set(null);
         reset();
     }
 }

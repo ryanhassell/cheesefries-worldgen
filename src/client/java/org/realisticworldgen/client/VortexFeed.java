@@ -56,6 +56,8 @@ public final class VortexFeed {
         public int groundRgb = 0x976D4D;
         public final double[] ground8 = new double[8];
         public boolean seen;
+        /** The authoritative contact flag. A nearly complete reach can round to 1 on the wire. */
+        public boolean touchdown;
         /** Tallest canopy above the ground round the axis, blocks (filled by the renderer). */
         public double canopy;
         /** Sky darkness (0 to 1) sampled at the axis: how thick the storm deck over the funnel is. */
@@ -132,6 +134,7 @@ public final class VortexFeed {
             it.vmax = v.vmax;
             it.rc = v.radius;
             it.reach = v.funnelReach;
+            it.touchdown = v.touchdown;
             it.baseY = v.baseY;
             it.alpha = Math.max(0, Math.min(1, v.presence * v.funnelAlpha));
             it.prevSpin = fresh ? 0 : it.spin;

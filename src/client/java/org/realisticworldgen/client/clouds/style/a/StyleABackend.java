@@ -15,12 +15,14 @@ import org.realisticworldgen.client.clouds.CloudFadeStats;
 import org.realisticworldgen.client.clouds.CloudOptionValues.CloudDetail;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
+import org.realisticworldgen.client.clouds.HazeModel;
 import org.realisticworldgen.client.clouds.LowDeck;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.PackedFace;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
 import org.realisticworldgen.client.clouds.SkyTileGrid;
 import org.realisticworldgen.client.clouds.gpu.CloudFrameUniform;
+import org.realisticworldgen.client.clouds.gpu.CloudFrameValues;
 import org.realisticworldgen.client.clouds.gpu.CloudPipelines;
 import org.realisticworldgen.client.clouds.gpu.CloudWorker;
 import org.realisticworldgen.client.clouds.gpu.GpuTileBuffers;
@@ -39,7 +41,8 @@ import java.util.List;
  * and frees what ended), and computes this frame's draws: tiles with their drift, storms with their motion and the far
  * exaggeration E(d) in the model matrix, all with their dissolve level.
  *
- * <p><b>Render</b> (inside the cloud pass) draws the bodies, those wholly inside 0.75 of their edge end with {@code MESH_OPAQUE} and those reaching the far-edge band with the blended {@code MESH_EDGE} (CLOUD-EDGE-FADE.md): one
+ * <p><b>Render</b> (inside the cloud pass) draws opaque bodies first and uses the blended {@code MESH_EDGE} for
+ * the far band and for storm layers with an extended opacity ramp. Both paths issue one
  * {@code DynamicTransforms} write per part ({@code TextureMat} the model matrix, {@code ColorModulator.a} the fade
  * level), then one instanced draw per run of direction ranges, addressed by vertex-buffer slice (never
  * {@code firstInstance}). Vanilla composites the resulting cloud layer in improved transparency mode.
@@ -244,6 +247,21 @@ public final class StyleABackend implements CloudBackend {
         drawBodies(pass, frame);
     }
 
+    // Use the same optical rain signal as the active frame, including flight smoothing.
+    // Heavy weather eases in a longer opacity ramp without moving the cut-off or the worker range.
+    static float stormEdge(CloudFrameValues frame) {
+        if (frame == null || !Float.isFinite(frame.hazeScaleHeight)) return 0;
+        double rain = (frame.hazeScaleHeight - HazeModel.CLEAR_HEIGHT_BLOCKS)
+                / (HazeModel.RAIN_HEIGHT_BLOCKS - HazeModel.CLEAR_HEIGHT_BLOCKS);
+        double t = Math.clamp((rain - .55) / .45, 0, 1);
+        return (float) (.5 * t * t * (3 - 2 * t));
+    }
+
+    static float edgeMix(int kind, float end, float storm) {
+        return end > 1 && (kind == StyleAPart.DECK || kind == StyleAPart.STORM || kind == StyleAPart.STORM_FOOT)
+                ? storm : 0;
+    }
+
     private void drawBodies(RenderPass pass, CloudStyleRouter.Frame frame) {
         List<StyleAObjects.Draw<GpuBuffer>> list = draws;
         if (list.isEmpty() || frame == null) {
@@ -264,15 +282,17 @@ public final class StyleABackend implements CloudBackend {
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
         pass.setIndexBuffer(indexBuffer, indices.type());
-        // CLOUD-EDGE-FADE.md: the opaque group first (draws wholly inside 0.75 of their edge end), then the blended edge
-        // group (draws reaching the band), each nearest first (the list is sorted by distance).
+        float storm = stormEdge(CloudStyleRouter.frameValues());
+        // Bodies with an extended shoulder need true alpha even inside the normal 0.75 boundary.
+        // Keep the opaque group first, then the blended group, each nearest first.
         long sent = 0;
         for (int group = 0; group < 2; group++) {
             boolean band = group == 1;
             pass.setPipeline(band ? edgePipeline : pipeline);
             CloudPipelines.bindNoise(pass);
             for (StyleAObjects.Draw<GpuBuffer> draw : list) {
-                if (draw.band() != band) {
+                float mix = edgeMix(draw.kind(), draw.edgeEnd(), storm);
+                if ((draw.band() || mix > 0) != band) {
                     continue;
                 }
                 GpuBuffer buffer = draw.buffer();
@@ -280,7 +300,7 @@ public final class StyleABackend implements CloudBackend {
                     continue;
                 }
                 GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(view,
-                        new Vector4f(draw.upper(), draw.complement() ? 0f : 1f, draw.edgeEnd(), draw.alpha()),
+                        new Vector4f(draw.upper(), draw.complement() ? -mix : 1f + mix, draw.edgeEnd(), draw.alpha()),
                         new Vector3f(draw.cellX(), draw.cellY(), draw.cellZ()), draw.model());
                 pass.setUniform("DynamicTransforms", transform);
                 int[] runs = draw.runs();

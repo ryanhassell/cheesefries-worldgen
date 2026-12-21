@@ -1,6 +1,14 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.client.TornadoSkirt.Surface;
+import org.realisticworldgen.fabric.Heights;
 import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.client.clouds.FunnelGeometry;
@@ -14,7 +22,8 @@ import java.util.Map;
 /**
  * The debris of a look E tornado (TL-e): up to 700 live pieces for an EF3 at the ALL setting (EF0 200, EF1 350, EF2 500, EF3 700, EF4 900,
  * EF5 1,000), taken from what is at the axis (soil clods and dust in the soil's map colour, leaf bits tinted with foliage, grass
- * blades, splinters) plus condensation puffs and inflow dust. Client-only, in its own pool outside {@link Air}'s budget, spawned
+ * blades, splinters) plus condensation puffs and inflow dust. Two regular slots at most sample the actual outer skirt
+ * after touchdown. Client-only, in its own pool outside {@link Air}'s budget, spawned
  * through the level's {@code overrideLimiter} route beyond the game's own distance (as {@link Air#draw} does), only within 200
  * blocks of the camera and only when the axis is in front of it. DECREASED keeps 40 percent, MINIMAL none. The pieces are
  * analytic ({@link TornadoDebrisParticle}); the choices here are hashes of (vortex id, tick, index), so a given tick always
@@ -25,12 +34,13 @@ final class TornadoParticles {
     static final class Ctx {
         VortexFeed.Item item;
         int kind, life, rgb;
-        double th0, r0, r1, vy, ymax, size;
+        double th0, r0, r1, vy, ymax, size, y0;
         boolean fling;
         int[] counter;
     }
 
     static final Ctx CTX = new Ctx();
+    private static final BlockPos.MutableBlockPos POS = new BlockPos.MutableBlockPos();
     private static final int[] BASE = {200, 350, 500, 700, 900, 1000};
     private static final double[] SHARE = {0.42, 0.15, 0.15, 0.12, 0.06, 0.04, 0.06};
     private static final Map<Long, int[]> COUNTERS = new HashMap<>();
@@ -62,21 +72,28 @@ final class TornadoParticles {
         long tick = level.getGameTime();
         boolean changed = counterLevel != null && counterLevel.get() != level;
         if (counterLevel == null || changed) counterLevel = new WeakReference<>(level);
+        if (!changed && tick == lastTick) return;
         boolean rewound = tick < lastTick;
         lastTick = tick;
         if (changed || rewound) {
             clearCounters();
             return; // The renderer may still be publishing the previous tick's feed.
         }
-        boolean enabled = ParticleSettings.tornadoLook() == 4 && ParticleSettings.tornadoDebrisEnabled();
+        boolean enabled = ParticleSettings.tornadoLook() == 4 && ParticleSettings.tornadoFunnelEnabled()
+                && ParticleSettings.tornadoDebrisEnabled();
         if (!enabled && COUNTERS.isEmpty()) return;
         var items = StormFunnelRenderer.feedItems();
-        if (items.isEmpty()) {
-            clearCounters();
+        // Count still airborne pieces after a vortex leaves the feed until their provider releases them.
+        COUNTERS.entrySet().removeIf(e -> {
+            if (e.getValue()[0] > 0) return false;
+            for (var item : items) if (e.getKey() == item.id) return false;
+            return true;
+        });
+        if (!enabled || items.isEmpty()) {
+            CTX.item = null;
+            CTX.counter = null;
             return;
         }
-        COUNTERS.keySet().removeIf(id -> { for (var it : items) if (it.id == id) return false; return true; });
-        if (!enabled) return;
         var mc = Minecraft.getInstance();
         var status = mc.options.particles().get();
         if (status == ParticleStatus.MINIMAL || mc.player == null) return;
@@ -87,24 +104,100 @@ final class TornadoParticles {
         int handled = 0;
         for (var it : items) {
             if (handled++ >= 2) break;
-            if (it.distance > 200 + 2 * it.rc || Double.isNaN(it.groundY) || it.reach < 0.3 || it.alpha < 0.3) continue;
+            if (it.distance > 200 + 2 * it.rc || !TornadoSkirt.contact(it)) continue;
             if (camera.isInitialized()) {
                 var fw = camera.forwardVector();
                 double dx = it.ax - cx, dz = it.az - cz, dl = Math.max(1, Math.hypot(dx, dz));
                 if (it.distance > 3 * it.rc + 40 && (dx * fw.x() + dz * fw.z()) / dl < -0.35) continue;
             }
-            int[] counter = COUNTERS.computeIfAbsent(it.id, k -> new int[1]);
             int ef = FunnelGeometryE.ef(it.vmax);
             double target = BASE[ef] * factor * Math.min(1, it.windFactor()) * Math.min(1, it.alpha);
-            int room = (int) target - counter[0];
+            int[] counter = COUNTERS.get(it.id);
+            int room = Math.min((int) target - (counter == null ? 0 : counter[0]), (int) (2 * BASE[5] * factor) - live());
             if (room <= 0) continue;
-            // Reserve near-eye leaf bits and dust within the same live target, even for the last free slot.
-            int near = it.distance < 4 * it.rc + 30 ? Math.min(room, (int) Math.round(3 * factor)) : 0;
+            Surface axis = sample(level, it.ax, it.az);
+            if (axis == null) continue;
+            boolean bulk = axis.bulk() && it.kind != FunnelGeometry.KIND_WATERSPOUT;
+            if (counter == null) {
+                counter = new int[1];
+                COUNTERS.put(it.id, counter);
+            }
+            // Replace regular slots, never add to the old 40 + near-eye budget.
+            int near = bulk && it.distance < 4 * it.rc + 30 ? Math.min(room, (int) Math.round(3 * factor)) : 0;
             int deficit = Math.min(40, room - near);
+            int pickups = TornadoSkirt.slots(deficit, status == ParticleStatus.DECREASED);
             double hgt = FunnelGeometryE.visualHeight(it.baseY, it.groundY);
-            for (int i = 0; i < deficit; i++) spawn(level, it, counter, tick, i, hgt, false, cx, cy, cz);
-            for (int i = 0; i < near; i++) spawn(level, it, counter, tick, 1000 + i, hgt, true, cx, cy, cz);
+            double rc = FunnelGeometryE.visibleRc(it.rc, it.groundY + hgt, it.groundY, it.vmax, it.kind, it.stage);
+            for (int i = 0; i < pickups; i++) skirt(level, it, counter, tick, i, rc);
+            if (!bulk) continue;
+            rc = Math.max(4, rc);
+            for (int i = pickups; i < deficit; i++) spawn(level, it, counter, tick, i, hgt, rc, false, cx, cy, cz, axis);
+            for (int i = 0; i < near; i++) spawn(level, it, counter, tick, 1000 + i, hgt, rc, true, cx, cy, cz, axis);
         }
+    }
+
+    // The axis and at most two pickup columns per funnel per tick. A missing chunk is never requested.
+    private static Surface sample(ClientLevel level, double x, double z) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        var chunk = level.getChunkSource().getChunkNow(bx >> 4, bz >> 4);
+        if (chunk == null) return null;
+        int top = Heights.top(chunk, Heightmap.Types.MOTION_BLOCKING, bx, bz);
+        if (top < level.getMinY()) return null;
+        // Thin snow need not count in the motion-blocking heightmap.
+        BlockState state = chunk.getBlockState(POS.set(bx, top + 1, bz));
+        if (state.is(Blocks.SNOW) || state.is(Blocks.POWDER_SNOW)) top++;
+        else state = chunk.getBlockState(POS.set(bx, top, bz));
+        if (state.isAir()) return null;
+        Surface material;
+        if (state.is(Blocks.WATER)) material = Surface.WATER;
+        else if (!state.getFluidState().isEmpty()) return Surface.HARD;
+        else if (state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.POWDER_SNOW)) material = Surface.SNOW;
+        else if (state.is(BlockTags.LEAVES) || state.is(BlockTags.LOGS)) material = Surface.TREE;
+        else if (state.is(Blocks.GRASS_BLOCK)) material = Surface.GRASS;
+        else material = switch (WindGroundDebris.material(state)) {
+            case SAND -> Surface.SAND;
+            case DIRT -> Surface.SOIL;
+            case GRAVEL -> Surface.GRAVEL;
+            case MUD -> Surface.MUD;
+            case STONE -> Surface.HARD;
+            case null -> Surface.HARD;
+        };
+        if (material == Surface.HARD) return material;
+        CTX.rgb = state.getMapColor(level, POS).col;
+        CTX.y0 = top + (state.is(Blocks.SNOW) ? state.getValue(SnowLayerBlock.LAYERS) / 8.0 : 1);
+        return material;
+    }
+
+    private static void skirt(ClientLevel level, VortexFeed.Item it, int[] counter, long tick, int i, double rc) {
+        double u = h(it, tick, i, 1), v = h(it, tick, i, 2), w = h(it, tick, i, 3);
+        double angle = 2 * Math.PI * h(it, tick, i, 4);
+        double radius = TornadoSkirt.radius(it.rc, rc, it.windFactor(), u);
+        double x = it.ax + radius * Math.cos(angle), z = it.az + radius * Math.sin(angle);
+        Surface material = sample(level, x, z);
+        if (material == null || !TornadoSkirt.lifts(material, it.kind)) return;
+        var c = CTX;
+        c.item = it;
+        c.counter = counter;
+        c.fling = false;
+        c.kind = material.sprite;
+        c.th0 = angle;
+        c.r0 = radius;
+        c.r1 = Math.max(1, radius * (.60 + .18 * w));
+        c.vy = material.speed * (.85 + .30 * v);
+        c.ymax = material.lift;
+        c.size = material.size * (.8 + .4 * w);
+        c.life = 24 + (int) (20 * v);
+        c.rgb = switch (material) {
+            case WATER -> tint(0xb0c8d5, .85 + .15 * w);
+            case SNOW -> tint(0xd6e3ed, .85 + .15 * w);
+            default -> tint(c.rgb, .75 + .25 * w);
+        };
+        level.addParticle(AtmosphereContent.TORNADO_DEBRIS, true, false, x, c.y0 + .12, z, 0, 0, 0);
+    }
+
+    private static int tint(int rgb, double scale) {
+        double k = scale * (.45 + .55 * daylight);
+        return (int) ((rgb >> 16 & 255) * k) << 16 | (int) ((rgb >> 8 & 255) * k) << 8 | (int) ((rgb & 255) * k);
     }
 
     private static int soilRgb(VortexFeed.Item it, double k) {
@@ -122,10 +215,9 @@ final class TornadoParticles {
         return r << 16 | g << 8 | b;
     }
 
-    private static void spawn(ClientLevel level, VortexFeed.Item it, int[] counter, long tick, int i, double hgt, boolean nearEye,
-                              double cx, double cy, double cz) {
+    private static void spawn(ClientLevel level, VortexFeed.Item it, int[] counter, long tick, int i, double hgt, double rc, boolean nearEye,
+                              double cx, double cy, double cz, Surface axis) {
         double u = h(it, tick, i, 1), v = h(it, tick, i, 2), w = h(it, tick, i, 3), q = h(it, tick, i, 4);
-        double rc = Math.max(4, FunnelGeometryE.visibleRc(it.rc, it.groundY + FunnelGeometryE.visualHeight(it.baseY, it.groundY), it.groundY, it.vmax, it.kind, it.stage)); // the radius the funnel is drawn with
         double ground = it.groundY;
         var c = CTX;
         c.item = it;
@@ -135,7 +227,7 @@ final class TornadoParticles {
         int kind;
         double x, y, z;
         if (nearEye) {
-            kind = u < 0.55 ? 3 : u < 0.8 ? 0 : u < 0.9 ? 2 : 4;
+            kind = axis.piece(u < 0.55 ? 3 : u < 0.8 ? 0 : u < 0.9 ? 2 : 4);
             x = cx + (v - 0.5) * 24;
             z = cz + (w - 0.5) * 24;
             y = cy + (q - 0.6) * 9;
@@ -149,6 +241,7 @@ final class TornadoParticles {
         } else {
             double s = u;
             kind = s < SHARE[0] ? 0 : s < SHARE[0] + SHARE[1] ? 1 : s < 0.72 ? 2 : s < 0.84 ? 3 : s < 0.90 ? 4 : s < 0.94 ? 5 : 6;
+            kind = axis.piece(kind);
             if (kind == 6) {
                 c.r0 = 3 * rc;
                 c.r1 = 1.2 * rc;

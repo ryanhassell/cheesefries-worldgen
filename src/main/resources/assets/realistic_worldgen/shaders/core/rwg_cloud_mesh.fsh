@@ -14,7 +14,7 @@ layout(location = 0) flat in vec4 faceColor;
 layout(location = 1) flat in float faceHaze;
 layout(location = 2) flat in vec2 faceBand;
 layout(location = 3) in vec2 horizontalOffset;
-layout(location = 4) flat in float edgeEnd;
+layout(location = 4) flat in vec2 edgeBand;
 uniform sampler2D Sampler0;
 #ifdef RWG_MOTTLE
 layout(location = 5) in vec4 noiseUv;
@@ -33,9 +33,16 @@ float pixelNoise(vec2 fragCoord) {
 }
 
 void main() {
-    // The far edge (CloudDistanceFade.java): the same law at the draw's own end, as a real opacity below, never a dither.
+    // Use real opacity for the distance fade. Clear skies use CloudDistanceFade unchanged.
     // Past the end nothing is left to show: a clip (no colour, no depth).
-    float edge = cloud_edge_fade(length(horizontalOffset), edgeEnd);
+    float distanceXZ = length(horizontalOffset);
+    float edge = cloud_edge_fade(distanceXZ, edgeBand.x);
+    // Cross-fading faces still partition the pixels. Fade the contrast on those pixels
+    // against the actual background as the storm recedes, including during a hand-over.
+    if (edgeBand.y > 0.0 && edgeBand.x > 0.0) {
+        float shoulder = 1.0 - smoothstep(0.20 * edgeBand.x, edgeBand.x, distanceXZ);
+        edge = mix(edge, shoulder, edgeBand.y);
+    }
     if (edge < 1.0 / 255.0) {
         discard;
     }

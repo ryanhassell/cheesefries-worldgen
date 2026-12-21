@@ -23,6 +23,7 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     record Reading(AtmosphereMapPackets.State data,long received) {}
     // One extra packet, never a second texture. A regional response must not erase the last globe.
     private volatile Reading latest,overview;
+    private volatile boolean returningToDetail;
 
     AtmosphereMapPackets.State latest() {
         var last=latest;
@@ -32,23 +33,39 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     void receive(AtmosphereMapPackets.State data,MapProjection.Surface surface,long now) {
         var next=new Reading(data,now);
         if(whole(data,surface)) overview=next;
+        returningToDetail=false;
         latest=next;
     }
 
     void reset() {
-        latest=null;overview=null;shown=null;
+        latest=null;overview=null;shown=null;returningToDetail=false;
+    }
+
+    // Only the render thread makes a request. Keep the choice stable while a raster is in flight,
+    // including when the pointer crosses the coverage edge again before the upload completes.
+    Reading request(MapRaster.Camera view,long now) {
+        var selected=select(view,now);
+        if(view.regional()) returningToDetail=selected!=null&&selected==overview&&selected!=latest;
+        return selected;
     }
 
     Reading select(MapRaster.Camera view,long now) {
         var last=latest;
         if(last==null||view==null) return null;
         var full=overview;
-        // Prefer the current request, except when zooming far beyond its sampled area.
         boolean local=visible(last.data,view,last.received,now);
-        if(local&&(full==last||last.data.span()*3.0>=view.span())) return last;
-        if(full!=null&&full!=last&&full.data.dimension().equals(last.data.dimension())
-                &&visible(full.data,view,full.received,now)) return full;
-        return local?last:null;
+        if(full==null||full==last||!full.data.dimension().equals(last.data.dimension())
+                ||!visible(full.data,view,full.received,now)) return local?last:null;
+        if(!local) return full;
+        // A sliver of a local sheet must not replace a fresh full view. After a hand-off,
+        // wait for a small inset before switching back to avoid repainting at every edge crossing.
+        return covers(view,last.data,returningToDetail)?last:full;
+    }
+
+    private static boolean covers(MapRaster.Camera view,AtmosphereMapPackets.State data,boolean returning) {
+        double margin=(data.span()-view.span())*.5-(returning?view.span()/64:0);
+        return margin>=0&&Math.abs(offset(view,view.centerX()-data.centerX()))<=margin
+                &&Math.abs(offset(view,view.centerZ()-data.centerZ()))<=margin;
     }
 
     private static boolean whole(AtmosphereMapPackets.State data,MapProjection.Surface surface) {

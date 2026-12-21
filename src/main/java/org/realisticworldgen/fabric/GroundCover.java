@@ -5,7 +5,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import org.realisticworldgen.planet.Fumaroles;
+import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.Sands;
+import org.realisticworldgen.planet.Wetlands;
 import org.realisticworldgen.planet.Shores;
 import org.realisticworldgen.planet.Soil;
 import org.realisticworldgen.planet.MountainCover;
@@ -46,6 +48,11 @@ public final class GroundCover {
      *  model ({@link Shores}), so this follows a cause rather than a name. */
     public static boolean sedimented(int sea,double height,double water,Holder<Biome> biome) {
         return Double.isFinite(water)||margin(sea,height,water)&&shore(biome);
+    }
+    /** A zoomed sabkha can cover the grass seam on dry land. Only a real sabkha claim
+     *  can replace a submerged bed. Keep the channel and wetland exclusions of Sabkhas.holds. */
+    static boolean sabkhaFringe(PlanetModel.Sample s) {
+        return !Double.isFinite(s.water())&&s.channelDistance()>1.3&&s.wetland()<Wetlands.BIOME_BAR;
     }
     /** Blocks of soil the surface pass keeps on a column: none where sediment is laid, and {@link Soil#blocks}
      *  everywhere else (R187's depth, present up to R239's holding slope) — the same rule the rocky shore claim reads. */

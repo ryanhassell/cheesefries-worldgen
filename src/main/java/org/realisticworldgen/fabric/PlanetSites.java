@@ -51,7 +51,28 @@ public final class PlanetSites {
             }
             if(kind.biome()==null||!(source instanceof PlanetBiomeSource planet)) return this;
             var biome=net.minecraft.resources.Identifier.parse(kind.biome());
-            return new Query(model,x,z,radius,limit,deadline,(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome));
+            Claim check=kind.id().equals("sabkha")?sabkhaClaim(planet.createResolver(null),biome)
+                    :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
+            return new Query(model,x,z,radius,limit,deadline,check);
+        }
+        /** A tidal-flat sample can pass its own quart but land in a neighbouring biome.
+         *  Confirm the actual waypoint before sabkhaProbe stops looking in this cell. */
+        Claim sabkhaClaim(net.minecraft.world.level.biome.NoiseBiomeResolver source,net.minecraft.resources.Identifier id) {
+            var zoom=new net.minecraft.world.level.biome.BiomeManager(source,
+                    net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(model.seed));
+            return new Claim() {
+                public boolean at(int x,int y,int z) {return source.getNoiseBiome(x,y,z).is(id);}
+                @Override public boolean atBlock(int x,int y,int z) {
+                    if(expired()||!Claim.super.atBlock(x,y,z)||expired()) return false;
+                    if(model.config.topology()==PlanetConfig.Topology.WRAPPED) {
+                        // rank reports the nearest repeat, whose biome zoom uses its own block coordinates.
+                        double[] here=image(x+.5,z+.5);
+                        x=(int)Math.floor(here[0]);
+                        z=(int)Math.floor(here[1]);
+                    }
+                    return zoom.getBiome(x,y,z).is(id);
+                }
+            };
         }
         boolean expired() {return System.nanoTime()>deadline;}
         boolean matches(int bx,int by,int bz) {

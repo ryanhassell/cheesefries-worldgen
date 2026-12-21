@@ -356,8 +356,8 @@ public final class StormFunnelRenderer {
             var p = P;
             p.cx = lerp(it.prevAx, it.ax, partial);
             p.cz = lerp(it.prevAz, it.az, partial);
-            // the foot projected onto the drawn edge, the un-projected estimate and the visual base (look E: up to the deck)
-            FunnelGeometryE.fillShape(p, it.footY, it.groundY, it.baseY, it.deckBaseY, lookE);
+            // Only the loaded axis tells us the funnel is crossing a ridge inside its parent cloud.
+            FunnelGeometryE.fillShape(p, it.footY, it.groundY, it.baseY, it.deckBaseY, it.groundSrc);
             p.rc = it.rc;
             p.windFactor = it.windFactor();
             p.reach = it.reach;

@@ -73,7 +73,7 @@ public final class PlanetMapScreen extends Screen {
         // Allocate once per opening. Settings, GUI scale and widget rebuilds retain the last good image.
         if(texture==null) {
             textureSize=MapFramePolicy.resolution(minecraft.getWindow().getGuiScale()*mapSize);
-            texture=new PlanetTexture(minecraft.getTextureManager(),TEXTURE,"Realistic Worldgen explored atlas",textureSize,textureSize);
+            texture=PlanetTexture.terrain(minecraft.getTextureManager(),TEXTURE,textureSize);
             invalidateAccess();
         }
         int sx=width-146;
@@ -648,7 +648,7 @@ public final class PlanetMapScreen extends Screen {
         if(!rendered||!preferences.atmosphere||forecast!=null||now<skyRetry||
                 shownCamera==null||(!shownCamera.regional()&&frame!=null)) return;
         var target=shownCamera;
-        var sample=sky.select(target,now);
+        var sample=sky.request(target,now);
         if(sample==null||sky.current(target,sample.data())) return;
         forecast=CompletableFuture.supplyAsync(()->sky.select(target,System.nanoTime())==sample
                 ?PlanetAtmosphereLayer.paint(target,sample.data(),sample.received()):null,worker);

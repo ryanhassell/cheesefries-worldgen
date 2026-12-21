@@ -115,21 +115,28 @@ public final class FunnelGeometryE {
         return Double.isNaN(p.shapeGroundY) ? p.groundY : Math.max(p.groundY, p.shapeGroundY);
     }
 
+    /** Legacy callers do not specify whether the ground is measured or projected. */
+    public static void fillShape(FunnelGeometry.Params p, double footY, double groundY, double simBaseY, double deckBaseY, boolean lookE) {
+        fillShape(p, footY, groundY, simBaseY, deckBaseY, 3);
+    }
+
     /**
      * Fills the shape inputs of {@code p} the way the renderer does for one tornado record: the foot (projected onto the drawn edge), the
      * un-projected ground estimate and the visual cloud base. Pure, so the renderer and the tests build the same Params.
      *
      * @param footY     the foot, the {@code FunnelFoot} result (at or under the estimate)
      * @param groundY   the un-projected ground estimate
-     * @param simBaseY  the simulation's cell base, NaN or low: a typical supercell base over the ground
+     * @param simBaseY  the simulation's absolute cell base
      * @param deckBaseY the drawn deck's base, NaN for none
+     * @param groundSrc source of the height, zero for a loaded axis (see {@link FunnelFoot.Result})
      */
-    public static void fillShape(FunnelGeometry.Params p, double footY, double groundY, double simBaseY, double deckBaseY, boolean lookE) {
+    public static void fillShape(FunnelGeometry.Params p, double footY, double groundY, double simBaseY, double deckBaseY, int groundSrc) {
         p.groundY = footY;
         p.shapeGroundY = groundY;
-        p.baseY = Double.isFinite(simBaseY) && simBaseY > groundY ? simBaseY : groundY + 120;
-        // The textured looks have the same parent cloud and intervening rain deck as the voxel look.
-        p.baseY = FunnelDeck.top(p.baseY, shapeGround(p), deckBaseY);
+        // A local peak can rise through a valid regional base. Let the normal deck clearance
+        // follow that peak instead of switching to the 120-block missing-height fallback.
+        boolean known = Double.isFinite(simBaseY) && (simBaseY > groundY || (groundSrc == 0 && simBaseY > 0));
+        p.baseY = FunnelDeck.top(known ? simBaseY : groundY + 120, shapeGround(p), deckBaseY);
     }
 
     /**

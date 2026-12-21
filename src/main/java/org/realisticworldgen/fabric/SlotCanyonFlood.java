@@ -169,8 +169,12 @@ public final class SlotCanyonFlood {
         public RouterRingSource(PrecipitationRouter router) {this.router=router;}
         @Override public List<FlashFloodTrigger.Step> steps(int[] cells,long now) {
             if(router==null||cells.length==0||now<0) return null;
+            // A GAP is credited dry. Rain before it cannot start a surge in the resumed segment.
+            // Router boundaries are slice edges, so the first eligible step is always aligned.
+            var segment=router.segmentAt(now);
+            if(segment.mode()!=PrecipitationRouter.Mode.LEDGER) return null;
             long bucket=Math.floorDiv(now,STEP)*STEP;
-            long from=Math.max(0,bucket-FlashFloodTrigger.RING_TICKS);
+            long from=Math.max(segment.fromTick(),bucket-FlashFloodTrigger.RING_TICKS);
             var key=new Key(cells.clone());
             List<FlashFloodTrigger.Step> closed;
             synchronized(MEMOS) {
@@ -181,7 +185,6 @@ public final class SlotCanyonFlood {
                 var list=new ArrayList<FlashFloodTrigger.Step>();
                 boolean stable=true;
                 for(long t=from;t+STEP<=bucket;t+=STEP) {
-                    if(!ledgerWhole(t,t+STEP)) continue;
                     var step=step(cells,t,t+STEP,now);
                     if(step==null) stable=false;else list.add(step);
                 }
@@ -225,16 +228,20 @@ public final class SlotCanyonFlood {
         }
     }
 
-    /** The ledger binding of {@link #bindLedgerRain} (P3-11): on a LEDGER level the canyon's storm is derived from the
-     *  router's ring. The register loop passes server ticks, so the ring reads the processed weather tick (the ledger's
-     *  clock) instead. Null on every other level, which keeps the legacy seam. */
+    /** Use one processed weather tick for all catchments in this player's pass. */
     static CatchmentRain ledgerCatchment(ServerLevel level) {
         if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return null;
-        var clock=WeatherClockService.observe(level);
-        if(!RegionalWeatherService.ledgerLevel(level,clock)) return null;
         var model=generator.model();
-        var ring=new RingCatchmentRain(model.grid,model.config,new RouterRingSource(PrecipitationRouterService.router(level)));
-        return (canyon,serverTick)->ring.storm(canyon,WeatherClockService.observe(level).processedWeatherTick());
+        return ledgerCatchment(model.grid,model.config,PrecipitationRouterService.router(level),
+                WeatherClockService.observe(level).processedWeatherTick());
+    }
+
+    static CatchmentRain ledgerCatchment(PlanetGrid grid,PlanetConfig config,PrecipitationRouter router,long now) {
+        if(router==null) return null;
+        // Returning null during a GAP would let the legacy intensity sampler invent a flood.
+        if(router.modeAt(now)==PrecipitationRouter.Mode.GAP) return (canyon,serverTick)->FlashFloodTrigger.Storm.none(now,false);
+        var ring=new RingCatchmentRain(grid,config,new RouterRingSource(router));
+        return (canyon,serverTick)->ring.storm(canyon,now);
     }
 
     /** The catalog's rain rate at a canyon head above which a canyon floods (the figure the per-player version used). */
@@ -242,8 +249,7 @@ public final class SlotCanyonFlood {
 
     private static final Map<ServerLevel,CatchmentRain> LEGACY=new WeakHashMap<>();
     private static volatile Function<ServerLevel,CatchmentRain> ledgerRain=level->null;
-    /** Installs the ledger-backed catchment rain (P3-11 binds the router here). The function returns null for a level
-     *  that is not in LEDGER mode; every such level, and every level while nothing is bound, uses the legacy seam. */
+    /** Only a missing binding or a level without a router falls back to instantaneous local rain. */
     public static void bindLedgerRain(Function<ServerLevel,CatchmentRain> binding) {
         ledgerRain=binding==null?level->null:binding;
     }

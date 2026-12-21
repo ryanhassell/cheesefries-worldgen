@@ -17,7 +17,10 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Blocks;
 import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.RiverFlowSample;
 import org.realisticworldgen.planet.SalmonRuns;
+import org.realisticworldgen.planet.riverform.ChannelLayer;
+import org.realisticworldgen.planet.riverform.RiverFeatures;
 
 import java.util.function.Predicate;
 
@@ -39,8 +42,8 @@ import java.util.function.Predicate;
  *
  *  <h2>What it costs</h2>
  *  Everything expensive is behind the cheapest possible gate, in this order: whether this level is a planet at all
- *  (one instanceof), and only then the coarse cell the player stands on. The per-fish question -- am I in a river that
- *  runs -- is one array read once the cell is known, and the goal caches it for
+ *  (one instanceof), then the coarse cell. A miss in flowing water can also check the channel owner.
+ *  The goal caches the result for
  *  {@link org.realisticworldgen.fabric.mob.SalmonRunGoal#RECHECK} ticks.
  *
  *  <h2>What is NOT touched</h2>
@@ -104,7 +107,30 @@ public final class SalmonRun {
         if(!above.isAir()&&!above.is(Blocks.WATER)) return false;
         var flow=RiverFlow.sample(level,pos.getX(),pos.getY(),pos.getZ());
         return flow!=null&&pos.getY()<=flow.maxY()&&pos.getY()>flow.minY()
-                &&onRunReach(level,pos);
+                &&salmonRoute(level,pos,flow);
+    }
+
+    public static boolean inRunChannel(LevelAccessor level,BlockPos pos) {
+        return salmonRoute(level,pos,null)&&inChannel(level,pos);
+    }
+
+    // A bend can leave its drainage cell. Natural placement and the adult's periodic recheck
+    // must agree there. Keep the coarse test for banks, other species and reaches without flow.
+    private static boolean salmonRoute(LevelAccessor level,BlockPos pos,RiverFlowSample known) {
+        var planet=MobSpawns.planet(level);
+        if(planet==null) return false;
+        int x=pos.getX(),z=pos.getZ();
+        if(SalmonRuns.of(planet).reachesBlock(x,z)) return true;
+        if(!(level instanceof ServerLevel)||!level.hasChunkAt(pos)) return false;
+        return runBend(planet,pos,known!=null?known:RiverFlow.sample(level,x,pos.getY(),z));
+    }
+
+    static boolean runBend(PlanetModel planet,BlockPos pos,RiverFlowSample flow) {
+        if(flow==null||pos.getY()<flow.minY()||pos.getY()>flow.maxY()) return false;
+        // Same carved reach as RiverWaterClasses. A discharge scale key need not identify geometry.
+        long owner=planet.channelOwner(pos.getX(),pos.getZ());
+        return owner!=ChannelLayer.NO_OWNER&&!RiverFeatures.isRill(owner)
+                &&SalmonRuns.of(planet).reaches(ChannelLayer.reachOf(owner));
     }
 
     /** Whether this block is river water a running fish belongs in: water, in the channel the model drew, above the

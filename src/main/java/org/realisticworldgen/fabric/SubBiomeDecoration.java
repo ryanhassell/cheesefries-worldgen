@@ -96,7 +96,7 @@ final class SubBiomeDecoration {
                 if(protectedBoxes.stream().anyMatch(box->box.intersects(column))) {
                     if(village!=null&&village.open(column)&&chunk.getBlockState(base).is(Blocks.GRASS_BLOCK)
                             &&chunk.getBlockState(base.above()).isAir()
-                            &&(SubBiomes.sabkha(model,s,bx,bz)||chunk.getBiome(bx,y,bz).is(SABKHA))) {
+                            &&(SubBiomes.sabkha(model,s,bx,bz)||GroundCover.sabkhaFringe(s)&&chunk.getBiome(bx,y,bz).is(SABKHA))) {
                         // Only the exposed skin. Never excavate a crack, raise a dune, or touch a foundation.
                         var ground=Sabkhas.of(model).ground(s,bx,bz);
                         var sand=WorldgenContent.sand(GroundCover.sand(Sands.of(model),sea,bx,bz,s)).defaultBlockState();
@@ -151,9 +151,9 @@ final class SubBiomeDecoration {
                     var salt=WorldgenContent.SALT_PILE.defaultBlockState().setValue(SnowLayerBlock.LAYERS,layers);
                     if(salt.canSurvive(level,base.above())) set(level,base.above(),salt);
                 }
-            } else if(SubBiomes.sabkha(model,s,bx,bz)||biome!=null&&biome.is(SABKHA)) {
-                // R204. Either, for the reason the salt flat gives: the zoomed biome and the rule never share an edge. Ahead
-                // of the volcanic shore, as the biome source puts the sabkha ahead of the shore it takes.
+            } else if(SubBiomes.sabkha(model,s,bx,bz)||biome!=null&&biome.is(SABKHA)&&GroundCover.sabkhaFringe(s)) {
+                // R204. Keep the dry zoom fringe ahead of the volcanic shore. A label alone
+                // cannot establish that a flooded bed is connected to the open sea.
                 sabkha(level,base,Sabkhas.of(model).ground(s,bx,bz),WorldgenContent.sand(GroundCover.sand(Sands.of(model),sea,bx,bz,s)).defaultBlockState(),model.seed,bx,bz);
             } else if(biome!=null&&!Double.isFinite(s.water())&&biome.is(WorldgenContent.HOT_SPRINGS_BIOME)) {
                 // R231. Where only the zoomed biome holds, the rule's own columns being built by the pass below: the zoom's

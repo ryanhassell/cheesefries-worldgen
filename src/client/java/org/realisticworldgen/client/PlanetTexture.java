@@ -2,6 +2,9 @@ package org.realisticworldgen.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.SamplerCache;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureResources;
@@ -15,11 +18,26 @@ final class PlanetTexture implements AutoCloseable {
     private final TextureResources resources;
 
     PlanetTexture(TextureManager manager, Identifier id, String label, int width, int height) {
+        this(manager, id, label, width, height, null);
+    }
+
+    static PlanetTexture terrain(TextureManager manager, Identifier id, int size) {
+        return new PlanetTexture(manager, id, "Realistic Worldgen explored atlas", size, size,
+                terrainSampler(RenderSystem.getSamplerCache()));
+    }
+
+    // Fractional previews and the final map share one sampler. Never blend the far edge of a cropped survey.
+    static GpuSampler terrainSampler(SamplerCache cache) {
+        return cache.getClampToEdge(FilterMode.LINEAR);
+    }
+
+    private PlanetTexture(TextureManager manager, Identifier id, String label, int width, int height, GpuSampler sampler) {
         this.manager = manager;
         this.id = id;
         pixels = new NativeImage(width, height, true);
         try {
-            resources = TextureResources.from2dImage(() -> label, pixels);
+            resources = sampler == null ? TextureResources.from2dImage(() -> label, pixels)
+                    : TextureResources.from2dImage(() -> label, pixels, sampler);
             try {
                 manager.registerProvider(id, new ExternalTextureProvider(resources));
             } catch (RuntimeException | Error failure) {

@@ -29,8 +29,8 @@ layout(location = 2) flat out vec2 faceBand;
 // The camera-relative horizontal position of the vertex, for the per-pixel distance fade (CloudDistanceFade.java).
 layout(location = 3) out vec2 horizontalOffset;
 // The end of this draw's far edge in blocks (CLOUD-EDGE-FADE.md section 4), from ColorModulator.b; 1 or less (the probe's
-// (1, 1, 1, 1), a draw with no end of its own) means the frame's fade end.
-layout(location = 4) flat out float edgeEnd;
+// (1, 1, 1, 1), a draw with no end of its own) means the frame's fade end. Y is the added storm taper weight.
+layout(location = 4) flat out vec2 edgeBand;
 #ifdef RWG_MOTTLE
 layout(location = 5) out vec4 noiseUv;
 layout(location = 6) flat out int underside;
@@ -67,7 +67,9 @@ void main() {
     vec4 world = TextureMat * vec4(local, 1.0);
     vec4 worldCentre = TextureMat * vec4(cellCentre, 1.0);
     horizontalOffset = world.xz;
-    edgeEnd = ColorModulator.b > 1.0 ? ColorModulator.b : TimeStyle.w;
+    edgeBand.x = ColorModulator.b > 1.0 ? ColorModulator.b : TimeStyle.w;
+    // G carries -mix for outgoing and 1+mix for incoming. The 0.5 ownership split is unchanged.
+    edgeBand.y = max(-ColorModulator.g, ColorModulator.g - 1.0);
     vec4 viewPos = ModelViewMat * world;
     gl_Position = ProjMat * vec4(cloud_far_compress(viewPos.xyz), 1.0);
 
@@ -99,7 +101,7 @@ void main() {
     // rule shows as large squares appearing and disappearing). The vertex stage only passes the keep band; the fragment
     // stage keeps a pixel when its screen-space noise n (a fixed pattern, stable over time) satisfies lo <= n < hi.
     //   plain draw (ColorModulator.g >= 0.5): the band is [0, a), the whole range at a == 1 (a noise of exactly 1.0 cannot occur);
-    //   the outgoing version of a cross-fade (ColorModulator.g == 0): [a, r), so a face in both versions is drawn once per pixel.
+    //   the outgoing version of a cross-fade (ColorModulator.g <= 0): [a, r), so a face in both versions is drawn once per pixel.
     // Which faces fade at all is decided on the CPU in world cells (CL-8, CL-16: the kept faces of a hand-over are not in the
     // fading group), so only a face one version has ever dithers.
     faceBand = ColorModulator.g < 0.5

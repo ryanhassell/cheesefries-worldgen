@@ -97,4 +97,51 @@ class PlanetMapZoomTests {
             }
         }
     }
+
+    @Test void onlyAFullyCoveringLocalPacketCanDisplaceAFreshOverview() {
+        var c=new MapCamera(MapProjection.bounded(16384));
+        c.setMode(MapCamera.Mode.REGION,false);
+        var sky=new PlanetAtmosphereLayer();
+        var full=packet(16384,0,0);
+        var local=packet(384,0,0);
+        sky.receive(full,c.surface(),0);
+        sky.receive(local,c.surface(),10);
+        for(int i=0;i<12;i++) {
+            double delta=(i%2==0?-.25:.25);
+            c.lookAt(320+delta,0,false);
+            c.zoomTo(256+delta*.5,false);
+            assertSame(full,sky.select(pose(c),i+10).data());
+            c.lookAt(0,0,false);
+            c.zoomTo(1152+delta,false);
+            assertSame(full,sky.select(pose(c),i+10).data());
+        }
+        c.zoomTo(256,false);
+        assertSame(local,sky.select(pose(c),50).data());
+        c.lookAt(160,0,false);
+        assertSame(local,sky.select(pose(c),15_000_000_000L).data());
+        assertNull(sky.select(pose(c),15_000_000_010L));
+    }
+
+    @Test void returnToDetailHasASmallStableInsetAcrossWrappedSeams() {
+        var c=new MapCamera(MapProjection.wrapped(16384));
+        c.setMode(MapCamera.Mode.REGION,false);
+        c.zoomTo(256,false);
+        var local=packet(384,8190,0);
+        var full=packet(16384,0,0);
+        var sky=new PlanetAtmosphereLayer();
+        sky.receive(full,c.surface(),0);
+        sky.receive(local,c.surface(),1);
+        c.lookAt(-8131,0,false); // 63 blocks from the packet centre, 1 block inside
+        assertSame(local,sky.request(pose(c),2).data());
+        c.lookAt(-8129,0,false);
+        var pending=sky.request(pose(c),3);
+        assertSame(full,pending.data());
+        c.lookAt(-8131,0,false);
+        assertSame(pending,sky.select(pose(c),4)); // worker result remains usable
+        assertSame(full,sky.request(pose(c),5).data());
+        c.lookAt(-8140,0,false);
+        assertSame(local,sky.request(pose(c),6).data());
+        c.lookAt(-8140,65,false);
+        assertSame(full,sky.request(pose(c),7).data());
+    }
 }

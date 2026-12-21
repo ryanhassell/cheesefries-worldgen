@@ -12,6 +12,7 @@ import org.realisticworldgen.planet.FlashFloodTrigger;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetGrid;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.PrecipitationRouter;
 import org.realisticworldgen.planet.StonyDesert;
 
 import java.util.HashMap;
@@ -136,8 +137,7 @@ public final class DryWashFlood {
 
     private static final Map<ServerLevel,WashRain> LEGACY=new WeakHashMap<>();
     private static volatile Function<ServerLevel,WashRain> ledgerRain=level->null;
-    /** Installs the ledger-backed rain (P3-11 binds the router here). The function returns null for a level that is not in
-     *  LEDGER mode; every such level, and every level while nothing is bound, uses the legacy seam. */
+    /** Only a missing binding or a level without a router falls back to instantaneous local rain. */
     public static void bindLedgerRain(Function<ServerLevel,WashRain> binding) {
         ledgerRain=binding==null?level->null:binding;
     }
@@ -146,17 +146,20 @@ public final class DryWashFlood {
         return choose(ledgerRain,level,()->LEGACY.computeIfAbsent(level,l->
                 new LegacyWashRain(grid,SlotCanyonFlood.weakRain(l,RegionalWeatherService::rainAt))));
     }
-    /** The ledger binding of {@link #bindLedgerRain} (P3-11): the 3 x 3 cells' ring over the router's closed slices. The
-     *  register loop passes server ticks, so the ring reads the processed weather tick instead. Null on every level that
-     *  is not in LEDGER mode, which keeps the legacy seam. */
+    /** Use one processed weather tick for all catchments in this player's pass. */
     static WashRain ledgerWash(ServerLevel level) {
         if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return null;
-        var clock=WeatherClockService.observe(level);
-        if(!RegionalWeatherService.ledgerLevel(level,clock)) return null;
         var model=generator.model();
-        var ring=new RingWashRain(model.grid,model.config,
-                new SlotCanyonFlood.RouterRingSource(PrecipitationRouterService.router(level)));
-        return (bx,bz,serverTick)->ring.storm(bx,bz,WeatherClockService.observe(level).processedWeatherTick());
+        return ledgerWash(model.grid,model.config,PrecipitationRouterService.router(level),
+                WeatherClockService.observe(level).processedWeatherTick());
+    }
+
+    static WashRain ledgerWash(PlanetGrid grid,PlanetConfig config,PrecipitationRouter router,long now) {
+        if(router==null) return null;
+        // Returning null during a GAP would let the legacy intensity sampler invent a flood.
+        if(router.modeAt(now)==PrecipitationRouter.Mode.GAP) return (bx,bz,serverTick)->WashStorm.none(now,false);
+        var ring=new RingWashRain(grid,config,new SlotCanyonFlood.RouterRingSource(router));
+        return (bx,bz,serverTick)->ring.storm(bx,bz,now);
     }
 
     /** Pure choice, for the tests: the ledger answer when there is one, otherwise the legacy supplier's. */

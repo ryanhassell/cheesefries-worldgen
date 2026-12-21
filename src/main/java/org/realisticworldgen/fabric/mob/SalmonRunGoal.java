@@ -169,7 +169,7 @@ public final class SalmonRunGoal extends Goal {
         if(fish.tickCount>=recheck) {
             recheck=(long)fish.tickCount+RECHECK;
             var at=fish.blockPosition();
-            onRun=SalmonRun.onRunReach(level,at)&&SalmonRun.inChannel(level,at);
+            onRun=SalmonRun.inRunChannel(level,at);
         }
         return onRun;
     }

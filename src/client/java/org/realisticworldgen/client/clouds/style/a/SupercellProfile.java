@@ -6,7 +6,7 @@ import org.realisticworldgen.client.clouds.StormVolume;
 
 /** Shared by both meshers. Positions are offsets from the moving storm, heights in blocks. */
 public final class SupercellProfile {
-    private final double ux, uz, fx, fz, side, radius, reach, lift, depth, head, lean;
+    private final double ux, uz, fx, fz, side, radius, reach, lift, depth, head, lean, shelf;
     private final long id;
 
     public static SupercellProfile of(CloudCell cell, StormVolume s, double ground) {
@@ -32,6 +32,9 @@ public final class SupercellProfile {
         lift = smooth((s.updraft() - 10) / 18) * smooth(s.towerHeight() / 100);
         double clear = Double.isFinite(ground) ? Math.max(0, s.baseY() - ground - 48) : 0;
         depth = lift * Math.min(.125 * radius, .63 * clear);
+        // A rainy leading edge can lower into a shelf. Keep the wall dominant,
+        // including over high terrain where there is little room below the base.
+        shelf = Math.min(.48, 2.2 * Math.sqrt(rain.intensity));
         head = Math.max(0, s.anvilFlatTopY() - s.anvilBaseY());
     }
 
@@ -53,9 +56,22 @@ public final class SupercellProfile {
         double wall = smooth(1.65 * (1 - w * w - cross * cross));
         double band = d / (.072 - .039 * t);
         double tail = .64 * smooth(1 - band * band) * smooth((.09 - u) / .07) * smooth((1 - t) / .60);
-        double weight = Math.max(wall, tail);
+        double weight = Math.max(Math.max(wall, tail), shelfWeight(u, v));
         if (weight <= 0) return 0;
         return depth * weight * (.78 + .22 * StyleAEnvelope.valueNoise(u * 21, v * 21, id));
+    }
+
+    /** A single tapered lip in the moving shaft frame. Its inside shoulder meets the inflow wall. */
+    private double shelfWeight(double u, double v) {
+        if (shelf == 0 || u <= 0 || u >= .235 || Math.abs(v) >= .21) return 0;
+        double t = v / .21;
+        // Curl back towards the wall flank. Coherent scallops move with the storm.
+        double nose = .152 - t * (.031 + .088 * t)
+                + .024 * (StyleAEnvelope.valueNoise(0, v * 18, id ^ 0xA71L) - .5);
+        double offset = (u - nose) / (u < nose ? .116 : .074);
+        // Remain under the central thermal (radius 1.08 times the tower half-width).
+        double rim = smooth((.235 * .235 - u * u - v * v) / .016);
+        return shelf * rim * smooth(u / .064) * smooth(1 - t * t * t * t) * Math.max(0, 1 - offset * offset);
     }
 
     /** Roll the thin outer edge below the equilibrium surface while keeping the centre buoyant. */

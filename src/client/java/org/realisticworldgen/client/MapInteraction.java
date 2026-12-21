@@ -17,6 +17,12 @@ final class MapInteraction {
     static Center center(MapRaster.Camera drawn, MapCamera input) {
         double x = drawn == null ? input.centerX() : drawn.centerX();
         double z = drawn == null ? input.centerZ() : drawn.centerZ();
+        // The flat camera folds +half to -half. The globe has distinct poles.
+        var surface = drawn == null ? input.surface() : drawn.surface();
+        if (surface.latitudeLongitude() && surface.wrapsZ() && z == -surface.side() * .5
+                && (drawn == null ? input.mode() == MapCamera.Mode.GLOBE : !drawn.regional())
+                && (drawn == null ? input.pitch() : drawn.pitch()) < 0)
+            z = Math.nextDown(surface.side() * .5);
         return new Center((int)Math.floor(x), (int)Math.floor(z));
     }
 

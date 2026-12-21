@@ -83,6 +83,7 @@ final class ProspectorGuide {
     static Entry sample(ItemStack stack) {
         if(stack.isEmpty()) return null;
         var item=stack.getItem();
+        if(item==Items.BRICK) return StreakTesting.sample(stack);
         if(item==Items.REDSTONE) return Entry.REDSTONE; // Dust is also a placeable wire BlockItem.
         if(item instanceof BlockItem block) {
             var ore=HostOreContent.oreOf(block.getBlock());

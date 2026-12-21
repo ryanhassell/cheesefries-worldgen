@@ -53,8 +53,10 @@ final class HandLensItem extends Item {
             var state=server.level().getBlockState(pos);
             var line=observe(state,map,page->note(server,page));
             if(line==null) return InteractionResult.PASS;
-            if(context.getHand()==InteractionHand.MAIN_HAND)
-                line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
+            if(context.getHand()==InteractionHand.MAIN_HAND) {
+                if(!server.isShiftKeyDown()&&PipeStudy.reference(map)) line=PipeStudy.inspect(server,pos,state,line);
+                else line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
+            }
             server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
         } else if(observe(context.getLevel().getBlockState(pos),map,page->{})==null) return InteractionResult.PASS;
@@ -123,6 +125,7 @@ final class HandLensItem extends Item {
         if(state.is(GreisenContent.GREISEN)) return Component.translatable(KEY+"greisen");
         if(state.is(Blocks.CALCITE)) return Component.translatable(KEY+"calcite");
         if(state.is(TepuiContent.QUARTZITE)) return Component.translatable(KEY+"quartzite");
+        if(PipeStudy.reference(map)&&PipeStudy.candidate(state)) return PipeStudy.line("reference");
         return null;
     }
 

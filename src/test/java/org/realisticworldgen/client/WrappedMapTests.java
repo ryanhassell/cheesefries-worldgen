@@ -53,8 +53,9 @@ class WrappedMapTests {
         assertEquals(-8192,WrappedMap.offset(c,-24576));
         var pins=List.of(new Waypoints.Waypoint("a","test:map",-8191,0,-1),
                 new Waypoints.Waypoint("b","else:map",8191,0,-1));
-        assertEquals(0,WrappedMap.nearest(pins,"test:map",c,8191,0));
-        assertEquals(-1,WrappedMap.nearest(pins,"test:map",at(true,false,8180,0,256,0),8191,0));
+        // The same pointer (8191,0) can reach the opposite edge only when the map draws it there.
+        assertEquals(0,WrappedMap.nearestAt(pins,"test:map",at(true,true,8180,0,256,0),256,139,128));
+        assertEquals(-1,WrappedMap.nearestAt(pins,"test:map",at(true,false,8180,0,256,0),256,139,128));
     }
 
     @Test void partialSurveyNeverPaintsUnexploredNeighbors() {
@@ -102,6 +103,53 @@ class WrappedMapTests {
             assertArrayEquals(MapRaster.render(256,c,scene),WrappedMap.render(256,c,scene));
             assertArrayEquals(MapRaster.unproject(256,c,152,128),WrappedMap.pick(256,c,152,128));
             assertArrayEquals(MapRaster.screen(256,c,-8180,0,71),WrappedMap.screen(256,c,-8180,0));
+        }
+    }
+
+    @Test void flatDeleteCannotReachAcrossTheTextureOrBeyondTheViewport() {
+        var flat=at(true,true,0,0,16384,0);
+        for(int sign:new int[]{-1,1}) for(int axes=1;axes<=3;axes++) {
+            int x=(axes&1)!=0?sign*8128:0,z=(axes&2)!=0?sign*8128:0;
+            var pins=List.of(new Waypoints.Waypoint("camp","test:map",x,z,-1));
+            var shown=WrappedMap.screen(512,flat,x,z);
+            assertEquals(0,WrappedMap.nearestAt(pins,"test:map",flat,512,shown[0],shown[1]));
+            assertEquals(-1,WrappedMap.nearestAt(pins,"test:map",flat,512,512-shown[0],512-shown[1]));
+        }
+        var outside=List.of(new Waypoints.Waypoint("camp","test:map",540,0,-1));
+        assertEquals(-1,WrappedMap.nearestAt(outside,"test:map",at(true,true,0,0,1024,0),512,511,256));
+    }
+
+    @Test void oldFlatPinAndItsCanonicalCopyDrawOnTheSameGlobeFace() {
+        for(int sign:new int[]{-1,1}) {
+            int raw=sign*8256,folded=-sign*8128;
+            var camera=new MapCamera(MapProjection.wrapped(16384));
+            camera.lookAt(folded,folded,false);
+            var globe=MapRaster.Camera.of(camera,63,MapRaster.Layer.RELIEF,MapStyle.defaults(),0);
+            var anchor=WrappedMap.screen(256,globe,folded,folded);
+            assertEquals(1,anchor[3]);
+            assertArrayEquals(anchor,WrappedMap.screen(256,globe,raw,raw),1e-8);
+            var legacy=List.of(new Waypoints.Waypoint("camp","test:map",raw,raw,-1));
+            assertEquals(0,WrappedMap.nearestAt(legacy,"test:map",globe,256,anchor[0],anchor[1]));
+            for(var shape:List.of(MapRaster.Marker.Shape.WAYPOINT,MapRaster.Marker.Shape.SPAWN,MapRaster.Marker.Shape.OTHER)) {
+                var old=new MapRaster.Marker(raw,raw,0xffee9988,shape,0);
+                var local=new MapRaster.Marker(folded,folded,0xffee9988,shape,0);
+                assertArrayEquals(WrappedMap.render(256,globe,new MapRaster.Scene(List.of(),List.of(local))),
+                        WrappedMap.render(256,globe,new MapRaster.Scene(List.of(),List.of(old))));
+            }
+        }
+    }
+
+    @Test void centreAndCursorAtTheSouthPoleStayOnTheVisibleFace() {
+        var camera=new MapCamera(MapProjection.wrapped(16384));
+        for(int face:new int[]{2,3}) {
+            camera.selectFace(face,false);
+            var globe=MapRaster.Camera.of(camera,63,MapRaster.Layer.RELIEF,MapStyle.defaults(),0);
+            var point=WrappedMap.pick(256,globe,128,128);
+            var center=MapInteraction.center(globe,camera);
+            assertEquals(face==2?-8192:8191,center.z());
+            assertEquals(center.z(),Math.floor(point[1]));
+            assertEquals(center,MapInteraction.center(null,camera));
+            assertEquals(1,WrappedMap.screen(256,globe,center.x(),center.z())[3]);
         }
     }
 }

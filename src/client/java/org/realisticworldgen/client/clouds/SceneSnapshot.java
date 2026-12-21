@@ -454,7 +454,7 @@ public final class SceneSnapshot {
                     double wz = oz + j * spacing + d.z();
                     double gy = ground.groundY(wx, wz);
                     stack.clear(gy);
-                    source.layers(wx, wz, gy, stack);
+                    float rain = source.layersAndRain(wx, wz, gy, stack);
                     int n = j * nodes + i;
                     int b = n * STRIDE;
                     float floor = (float) (Double.isFinite(gy) ? gy : SEA_Y);
@@ -468,7 +468,7 @@ public final class SceneSnapshot {
                     data[b + HIGH_TOP] = height(stack.highTopY, floor);
                     data[b + HIGH_COVER] = clamp01(stack.highCover);
                     data[b + FOG_TOP] = height(stack.fogTopY, floor);
-                    data[b + RAIN] = clamp01(source.rainIntensity(wx, wz));
+                    data[b + RAIN] = clamp01(rain);
                     data[b + GROUND] = (float) gy;
                     types[n] = stack.lowType;
                     nimbo[n] = stack.nimbostratus;

@@ -29,17 +29,22 @@ final class WrappedMap {
 
     static double[] pick(int size, MapRaster.Camera c, double px, double py) {
         var world=MapRaster.unproject(size,c,px,py);
-        if (world!=null && c.regional() && wraps(c)) {
+        if (world!=null && wraps(c)) {
             world[0]=offset(c,world[0]);
-            world[1]=offset(c,world[1]);
+            // A hit exactly on the globe's south pole belongs to the final
+            // southern block. Wrapping +half would put it on the north face.
+            world[1]=c.regional()?offset(c,world[1]):Math.min(world[1],Math.nextDown(c.side()*.5));
         }
         return world;
     }
 
     static double[] screen(int size, MapRaster.Camera c, double x, double z) {
-        if (c.regional() && wraps(c)) {
-            x=c.centerX()+offset(c,x-c.centerX());
-            z=c.centerZ()+offset(c,z-c.centerZ());
+        if (wraps(c)) {
+            // Older flat maps could save an adjacent copy. A period in Z
+            // inverts a globe direction, so fold before projecting it.
+            double cx=c.regional()?c.centerX():0, cz=c.regional()?c.centerZ():0;
+            x=cx+offset(c,x-cx);
+            z=cz+offset(c,z-cz);
         }
         return project(size,c,x,z,c.sea()+8);
     }
@@ -65,33 +70,19 @@ final class WrappedMap {
     // Two nearby banners may straddle the closing meridian or a polar fold.
     static int nearestAt(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c,
                          int size, double px, double py) {
-        var world=pick(size,c,px,py);
-        if (world==null) return -1;
-        if (c.regional()) return nearest(points,dimension,c,world[0],world[1]);
+        // At full flat span, two nearby world positions can be at opposite
+        // screen edges. Only the displayed copy is a possible delete target.
+        if (px<0 || py<0 || px>=size || py>=size) return -1;
+        if (!c.regional() && pick(size,c,px,py)==null) return -1;
         int best=-1;
         double radius=size*.04, limit=radius*radius;
         for (int i=0;i<points.size();i++) {
             var point=points.get(i);
             if (!point.dimension().equals(dimension)) continue;
             var anchor=screen(size,c,point.x(),point.z());
-            if (!onMap(anchor,size)) continue;
+            if (c.regional()?anchor[3]<=0:!onMap(anchor,size)) continue;
             double dx=anchor[0]-px, dy=anchor[1]-py;
             double distance=dx*dx+dy*dy;
-            if (distance<=limit) {best=i;limit=distance;}
-        }
-        return best;
-    }
-
-    static int nearest(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c, double x, double z) {
-        double radius=c.span()*.04;
-        if (!c.regional() || !wraps(c)) return Waypoints.nearest(points,dimension,x,z,radius);
-        int best=-1;
-        double limit=radius*radius;
-        for (int i=0;i<points.size();i++) {
-            var point=points.get(i);
-            if (!point.dimension().equals(dimension)) continue;
-            double dx=offset(c,point.x()-x), dz=offset(c,point.z()-z);
-            double distance=dx*dx+dz*dz;
             if (distance<=limit) {best=i;limit=distance;}
         }
         return best;
@@ -119,7 +110,16 @@ final class WrappedMap {
             var m=markers.get(i);
             if (m.shape()==MapRaster.Marker.Shape.WAYPOINT) {
                 if (other==null) other=new ArrayList<>(markers.subList(0,i));
-            } else if (other!=null) other.add(m);
+                continue;
+            }
+            // Spawn and other players are rasterized by MapRaster. Keep their
+            // sprites on the same globe image as the overlay labels.
+            double x=offset(c,m.x()), z=offset(c,m.z());
+            if (x!=m.x() || z!=m.z()) {
+                if (other==null) other=new ArrayList<>(markers.subList(0,i));
+                m=new MapRaster.Marker(x,z,m.color(),m.shape(),m.heading());
+            }
+            if (other!=null) other.add(m);
         }
         if (other==null) return MapRaster.render(size,c,scene);
         int[] pixels=MapRaster.render(size,c,new MapRaster.Scene(scene.points(),other));

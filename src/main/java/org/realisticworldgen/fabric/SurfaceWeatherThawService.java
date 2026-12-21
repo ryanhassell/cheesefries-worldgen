@@ -217,6 +217,18 @@ final class SurfaceWeatherThawService {
                 continue;
             }
             var generated=level.getBlockState(cover.pos());
+            // The plant and its snow depth are stored in the chunk. If the separate marker
+            // is missing, a dry target of zero can neither adopt nor clear its last layer.
+            if(SnowloggedVegetationBlock.isSnowlogged(generated)) {
+                int target=unmarkedPlantTarget(SnowloggedVegetationBlock.kind(generated),SnowloggedVegetationBlock.layers(generated),
+                        cover.pos().asLong(),markers,storm,clock.source().modelFingerprint(),cover.cell(),clock.pendingTicks());
+                if(target>=0&&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
+                    int flags=net.minecraft.world.level.block.Block.UPDATE_ALL;
+                    if(target==0)SnowloggedVegetationBlock.restore(level,cover.pos(),flags);
+                    else SnowloggedVegetationBlock.placeOrSet(level,cover.pos(),target,flags);
+                }
+                continue;
+            }
             if(generated.is(WorldgenContent.SURFACE_SNOW)
                     &&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
                 // Melt one layer per pass, never a whole drift in one step; the last layer is removed (no drops, no effect).
@@ -368,8 +380,21 @@ final class SurfaceWeatherThawService {
 
     static boolean unmarkedSnowCover(WeatherLoggedCoverData.Entry entry,SurfaceSnowMarkerSavedData markers,
                                       SurfaceStormSnowSavedData storm,long fingerprint,int cell,long pendingTicks) {
-        return pendingTicks==0&&entry.natural()&&entry.kind()==WeatherLoggedCoverData.Kind.SNOW
-                &&markers.ownerCell(entry.position()).isEmpty()&&storm.floor(fingerprint,cell,entry.position())==0;
+        return entry.natural()&&entry.kind()==WeatherLoggedCoverData.Kind.SNOW
+                &&unclaimed(entry.position(),markers,storm,fingerprint,cell,pendingTicks);
+    }
+
+    /** Negative leaves the plant alone. Zero restores the recorded vanilla plant. */
+    static int unmarkedPlantTarget(SnowloggedVegetationBlock.Kind kind,int layers,long position,
+                                   SurfaceSnowMarkerSavedData markers,SurfaceStormSnowSavedData storm,
+                                   long fingerprint,int cell,long pendingTicks) {
+        return kind==SnowloggedVegetationBlock.Kind.SNOW&&layers>=1&&layers<=8
+                &&unclaimed(position,markers,storm,fingerprint,cell,pendingTicks)?layers-1:-1;
+    }
+
+    private static boolean unclaimed(long position,SurfaceSnowMarkerSavedData markers,SurfaceStormSnowSavedData storm,
+                                     long fingerprint,int cell,long pendingTicks) {
+        return pendingTicks==0&&markers.ownerCell(position).isEmpty()&&storm.floor(fingerprint,cell,position)==0;
     }
 
     // A chunk attachment can survive a lost powder ledger write just like a palette layer.

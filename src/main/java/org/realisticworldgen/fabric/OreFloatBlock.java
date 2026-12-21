@@ -1,5 +1,10 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.core.Registry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -65,5 +70,11 @@ final class OreFloatBlock extends CountedLitterBlock {
         var entry=level.getServer().getAdvancements().get(id);
         if(entry!=null&&entry.value().criteria().containsKey("collected_float"))
             player.getAdvancements().award(entry,"collected_float");
+    }
+
+    @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,
+                                                     Player player,InteractionHand hand,BlockHitResult hit) {
+        if(StreakTesting.use(stack,state,pos,player,hand)) return InteractionResult.SUCCESS;
+        return super.useItemOn(stack,state,level,pos,player,hand,hit);
     }
 }

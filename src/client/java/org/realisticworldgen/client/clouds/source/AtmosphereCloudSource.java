@@ -266,14 +266,23 @@ public final class AtmosphereCloudSource implements CloudSource {
 
     @Override
     public void layers(double x, double z, double groundY, LayerStack out) {
+        readColumn(x, z, groundY, out, false);
+    }
+
+    @Override
+    public float layersAndRain(double x, double z, double groundY, LayerStack out) {
+        // Rain always uses y=63 with unknown ground. Even a known height of 63 changes the surface input.
+        if (!Double.isNaN(groundY)) return CloudSource.super.layersAndRain(x, z, groundY, out);
+        return readColumn(x, z, groundY, out, true);
+    }
+
+    private float readColumn(double x, double z, double groundY, LayerStack out, boolean includeRain) {
         out.clear(groundY);
         if (!feed.ready() || !Double.isFinite(x) || !Double.isFinite(z)) {
-            return;
+            return 0;
         }
         double t = sampleWindow(x, z);
-        if (t > 0) {
-            fillNear(x, z, groundY, nearStack);
-        }
+        boolean sampled = t > 0 && fillNear(x, z, groundY, nearStack);
         if (t < 1) {
             fillFar(groundY, farStack);
         }
@@ -284,6 +293,10 @@ public final class AtmosphereCloudSource implements CloudSource {
         } else {
             blend(nearStack, farStack, t, out);
         }
+        if (!includeRain) return 0;
+        // Slew nodes use nodeSample, leaving the original column intact. Never reuse a failed read.
+        if (t > 0 && !sampled) return rainIntensity(x, z);
+        return rain(t, sampled ? t * unit(sample.rainIntensity) : 0);
     }
 
     /** Fetches the far column only in the overlap or beyond it. Without it, both clouds and rain use the near sample. */
@@ -308,12 +321,12 @@ public final class AtmosphereCloudSource implements CloudSource {
         return u * u * (3 - 2 * u);
     }
 
-    private void fillNear(double x, double z, double groundY, LayerStack out) {
+    private boolean fillNear(double x, double z, double groundY, LayerStack out) {
         out.clear(groundY);
         samples++;
         WeatherSample s = sample;
         if (!feed.sample(x, finiteOr(groundY, 63), z, groundY, s)) {
-            return;
+            return false;
         }
         double low = textured(unit(s.cloudLow), x, z);
         double mid = textured(unit(s.cloudMid), x, z);
@@ -345,6 +358,7 @@ public final class AtmosphereCloudSource implements CloudSource {
             out.fogTopY = Math.max(out.fogTopY, s.fogTopY);
         }
         out.nimbostratus = out.midCover > 0 && Math.abs(out.midBaseY - out.lowBaseY) < 1;
+        return true;
     }
 
     /** The far slabs of design 6 from {@link #far}: low from {@code hMeanY + CloudGeometry.baseDepth(lcl)} (at least CLEARANCE over the ground), mid 120 to 160 above it, cirrus at 400 to 430. */
@@ -585,6 +599,10 @@ public final class AtmosphereCloudSource implements CloudSource {
                 rain += t * unit(nodeSample.rainIntensity);
             }
         }
+        return rain(t, rain);
+    }
+
+    private float rain(double t, double rain) {
         if (t < 1) {
             // Scale intensity after the nonlinear conversion, just as for a near WeatherSample.
             rain += (1 - t) * unit(feed.farHealth()) * (1 - Math.exp(-Math.max(0, finiteOr(far[3], 0)) / CloudGeometry.P0));

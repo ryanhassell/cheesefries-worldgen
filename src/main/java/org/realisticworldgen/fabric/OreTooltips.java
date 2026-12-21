@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -52,6 +53,10 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(item==Items.BRICK) {
+            StreakTesting.tooltip(stack,lines);
+            return;
+        }
         if(item instanceof BlockItem block&&block.getBlock()==ProspectorContent.TABLE) {
             lines.add(1,ProspectorGuide.text("table").copy().withStyle(ChatFormatting.GRAY));
             lines.add(2,ProspectorGuide.text("book").copy().withStyle(ChatFormatting.GRAY));
@@ -73,6 +78,7 @@ public final class OreTooltips {
         if(item==NewOreItems.RAW_URANIUM) key="tooltip.realistic_worldgen.prospect.raw_uranium";
         if(item==GoldPanContent.GOLD_FLAKE) key="tooltip.realistic_worldgen.gold_flake";
         if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";
+        if(item==NewOreItems.GARNET) key="tooltip.realistic_worldgen.garnet.pipe";
         if(Block.byItem(item) instanceof GildedBlock) key="tooltip.realistic_worldgen.gilded";
         if(key==null) key=IndicatorFlowers.hint(Block.byItem(item));
         if(key==null) key=keyOf(item);

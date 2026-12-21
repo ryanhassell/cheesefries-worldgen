@@ -2,8 +2,6 @@ package org.realisticworldgen.client.clouds;
 
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * The heightmap snapshot behind the cloud scene's {@code groundY} (CLOUD-RENDERER.md 1.1 and 1.6, task CR10): the highest
@@ -95,8 +93,8 @@ public final class GroundSnapshot {
         public static final int CHUNKS_PER_CAPTURE = 256;
 
         private final int budget;
-        /** Chunk key to height (NaN for a chunk read as missing). Pruned to the window at each capture. */
-        private final Map<Long, Float> heights = new HashMap<>();
+        /** Carry only the last published window. A worker can still be reading any earlier snapshot. */
+        private GroundSnapshot previous = EMPTY;
         private int[] order = new int[0];
         private final BitSet sampled = new BitSet();
         private int orderRadius = -1;
@@ -143,23 +141,30 @@ public final class GroundSnapshot {
             int minZ = centreZ - radius;
             prepareOrder(radius);
 
-            // Forget chunks that left the window.
-            heights.keySet().removeIf(key -> {
-                int kx = (int) (key >> 32);
-                int kz = (int) (long) key;
-                return kx < minX || kz < minZ || kx >= minX + side || kz >= minZ + side;
-            });
+            // Copy just the overlap in world chunk coordinates. Missing or newly exposed positions
+            // start unknown, including after a teleport, a shrink followed by expansion, or a reset.
+            float[] grid = new float[side * side];
+            Arrays.fill(grid, Float.NaN);
+            int x0 = Math.max(minX, previous.minChunkX);
+            int width = Math.min(minX + side, previous.minChunkX + previous.side) - x0;
+            int z0 = Math.max(minZ, previous.minChunkZ);
+            int z1 = Math.min(minZ + side, previous.minChunkZ + previous.side);
+            if (width > 0) {
+                for (int cz = z0; cz < z1; cz++) {
+                    int from = (cz - previous.minChunkZ) * previous.side + (x0 - previous.minChunkX);
+                    int to = (cz - minZ) * side + (x0 - minX);
+                    System.arraycopy(previous.heights, from, grid, to, width);
+                }
+            }
 
             // Nearby misses can consume the priority pass every frame. Reserve at least one rotating read.
             sampled.clear();
             int unknownBudget = budget - Math.max(1, budget / 4);
             int left = budget;
             for (int i = 0; i < order.length && unknownBudget > 0; i++) {
-                int cx = minX + order[i] % side;
-                int cz = minZ + order[i] / side;
-                Float h = heights.get(key(cx, cz));
-                if (h == null || h.isNaN()) {
-                    heights.put(key(cx, cz), read(lookup, cx, cz));
+                int cell = order[i];
+                if (Float.isNaN(grid[cell])) {
+                    grid[cell] = read(lookup, minX + cell % side, minZ + cell / side);
                     sampled.set(i);
                     unknownBudget--;
                     left--;
@@ -171,25 +176,15 @@ public final class GroundSnapshot {
                 int i = refreshCursor;
                 refreshCursor = (refreshCursor + 1) % order.length;
                 if (sampled.get(i)) continue;
-                int cx = minX + order[i] % side;
-                int cz = minZ + order[i] / side;
-                heights.put(key(cx, cz), read(lookup, cx, cz));
+                int cell = order[i];
+                grid[cell] = read(lookup, minX + cell % side, minZ + cell / side);
                 left--;
             }
 
-            float[] grid = new float[side * side];
-            Arrays.fill(grid, Float.NaN);
             int known = 0;
-            for (int cz = 0; cz < side; cz++) {
-                for (int cx = 0; cx < side; cx++) {
-                    Float h = heights.get(key(minX + cx, minZ + cz));
-                    if (h != null && !h.isNaN()) {
-                        grid[cz * side + cx] = h;
-                        known++;
-                    }
-                }
-            }
-            return new GroundSnapshot(minX, minZ, side, grid, known);
+            for (float h : grid) if (!Float.isNaN(h)) known++;
+            previous = new GroundSnapshot(minX, minZ, side, grid, known);
+            return previous;
         }
 
         /** Chunk reads since construction. */
@@ -204,7 +199,7 @@ public final class GroundSnapshot {
 
         /** Forgets every height (level change). */
         public void clear() {
-            heights.clear();
+            previous = EMPTY;
             refreshCursor = 0;
         }
 
@@ -242,10 +237,6 @@ public final class GroundSnapshot {
             }
             orderRadius = radius;
             refreshCursor = 0;
-        }
-
-        private static long key(int cx, int cz) {
-            return ((long) cx << 32) | (cz & 0xFFFF_FFFFL);
         }
     }
 }

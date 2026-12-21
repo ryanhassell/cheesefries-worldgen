@@ -18,6 +18,9 @@ final class CliffLodes {
     }
 
     static Part continuation(Deposit body,int x,int y,int z,Part lower) {
+        // A pipe exposes only its barren cap. Never extend its ore, halo or interior.
+        if(body.type==Type.KIMBERLITE_PIPE)
+            return lower==Part.CAP&&body.part(x,y+1,z)==Part.CAP?Part.CAP:Part.NONE;
         if(!lode(body.type)||(lower!=Part.ORE&&lower!=Part.SECOND&&lower!=Part.GANGUE)) return Part.NONE;
         Part cap=body.part(x,y+1,z);
         if(cap==Part.ORE||cap==Part.SECOND) return cap;
@@ -29,7 +32,7 @@ final class CliffLodes {
     void remember(int i,Deposit body,int x,int y,int z,Part lower,BlockState laid) {
         var cap=continuation(body,x,y,z,lower);
         if(cap==Part.NONE) return;
-        if(lower!=Part.GANGUE) {
+        if(lower!=Part.GANGUE&&lower!=Part.CAP) {
             var metal=lower==Part.SECOND?body.type.second:body.type.ore;
             if(metal==null||HostOreContent.oreOf(laid.getBlock())!=metal) return;
         }
@@ -64,7 +67,7 @@ final class CliffLodes {
                     ||!ledge(i,x,y,z,top,store)) continue;
             var block=DepositBlocks.block(tip.body(),tip.cap(),rock,x,y,z);
             if(block==rock) continue;
-            if(tip.cap()!=Part.GANGUE) {
+            if(tip.cap()!=Part.GANGUE&&tip.cap()!=Part.CAP) {
                 var ore=tip.cap()==Part.SECOND?tip.body().type.second:tip.body().type.ore;
                 if(ore==null||HostOreContent.oreOf(block.getBlock())!=ore) continue;
             }

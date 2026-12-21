@@ -1,0 +1,41 @@
+{
+  "parent": "realistic_worldgen:prospecting/lens",
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:breccia"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.pipe_study.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.pipe_study.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "cap": {
+      "trigger": "minecraft:impossible"
+    },
+    "interior": {
+      "trigger": "minecraft:impossible"
+    },
+    "diamond": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "cap"
+    ],
+    [
+      "interior"
+    ],
+    [
+      "diamond"
+    ]
+  ],
+  "rewards": {
+    "experience": 30
+  }
+}

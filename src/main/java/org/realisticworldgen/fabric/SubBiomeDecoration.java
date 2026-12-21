@@ -66,6 +66,69 @@ final class SubBiomeDecoration {
             };
         }
 
+        // Legacy pieces ignore template air. A full rectangular guard left turf inside
+        // the cactus court and at two sandy entrances. Dots are empty for the full
+        // height of the template. Check the loaded template before opening any column.
+        enum Yard {
+            COURT(5,274,"########","########","########","#...####","#.#.####","#...####","########"),
+            DOOR(6,180,".#####",".#####","######",".#####",".#####"),
+            SMITH(7,342,"..#####","#######","#######","#######","#######","#######","..#####");
+
+            private final int height,count;
+            private final String[] rows;
+            Yard(int height,int count,String... rows) {this.height=height;this.count=count;this.rows=rows;}
+
+            static Yard of(StructurePoolElement element) {
+                if(!(element instanceof LegacySinglePoolElement single)
+                        ||single.getProjection()!=StructureTemplatePool.Projection.RIGID) return null;
+                var id=single.getTemplateLocation();
+                if(id==null||!id.getNamespace().equals("minecraft")) return null;
+                return switch(id.getPath()) {
+                    case "village/desert/houses/desert_small_house_7" -> COURT;
+                    case "village/desert/houses/desert_small_house_1" -> DOOR;
+                    case "village/desert/houses/desert_armorer_1" -> SMITH;
+                    default -> null;
+                };
+            }
+
+            boolean protect(List<BoundingBox> pieces,StructureTemplate template,BlockPos origin,Rotation rotation,BoundingBox box) {
+                var size=template.getSize();
+                int width=rows[0].length();
+                if(size.getX()!=width||size.getY()!=height||size.getZ()!=rows.length
+                        ||!box.equals(template.getBoundingBox(origin,rotation,BlockPos.ZERO,Mirror.NONE))) return false;
+                var data=template.save(new CompoundTag());
+                var blocks=data.getListOrEmpty("blocks");
+                if(blocks.size()!=count||!data.getListOrEmpty("entities").isEmpty()||data.contains("palettes")) return false;
+                var palette=data.getListOrEmpty("palette");
+                int air=-1;
+                for(int i=0;i<palette.size();i++)
+                    if(palette.getCompoundOrEmpty(i).getStringOr("id","").equals("minecraft:air")) air=i;
+                if(air<0) return false;
+                for(int i=0;i<count;i++) {
+                    var entry=blocks.getCompoundOrEmpty(i);
+                    var pos=entry.getListOrEmpty("pos");
+                    int x=pos.getIntOr(0,-1),z=pos.getIntOr(2,-1);
+                    if(x<0||x>=width||z<0||z>=rows.length) return false;
+                    if(rows[z].charAt(x)=='.'&&(entry.getIntOr("state",-1)!=air||entry.contains("nbt"))) return false;
+                }
+                // Merge identical rows, keeping all solid columns and their foundations protected.
+                for(int z=0;z<rows.length;) {
+                    String row=rows[z];
+                    int end=z+1;
+                    while(end<rows.length&&rows[end].equals(row)) end++;
+                    for(int x=row.indexOf('#');x>=0;) {
+                        int stop=row.indexOf('.',x);
+                        if(stop<0) stop=width;
+                        pieces.add(BoundingBox.fromCorners(origin.offset(new BlockPos(x,0,z).rotate(rotation)),
+                                origin.offset(new BlockPos(stop-1,height-1,end-1).rotate(rotation))));
+                        x=row.indexOf('#',stop);
+                    }
+                    z=end;
+                }
+                return true;
+            }
+        }
+
         // desert_farm_2 is T-shaped. Its empty back corners trapped two 2x3 turf rectangles
         // on the salt pan. Check the actual template once per intersecting chunk, never per column.
         static boolean farm(StructurePoolElement element) {
@@ -166,13 +229,19 @@ final class SubBiomeDecoration {
                 for(var piece:start.getPieces()) {
                     if(piece instanceof PoolElementStructurePiece pool) {
                         if(VillageMargin.street(pool.getElement())) continue;
-                        if(VillageMargin.farm(pool.getElement())&&piece.getBoundingBox().intersects(
+                        var yard=VillageMargin.Yard.of(pool.getElement());
+                        if((yard!=null||VillageMargin.farm(pool.getElement()))&&piece.getBoundingBox().intersects(
                                 chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ(),
                                 chunk.getPos().getMaxBlockX(),chunk.getPos().getMaxBlockZ())) {
                             var id=((LegacySinglePoolElement)pool.getElement()).getTemplateLocation();
                             var template=level.getLevel().getStructureTemplateManager().get(id);
-                            if(template.isPresent()&&VillageMargin.protectFarm(pieces,template.get(),
-                                    pool.getPosition(),pool.getRotation(),piece.getBoundingBox())) continue;
+                            if(template.isPresent()) {
+                                var origin=pool.getPosition();
+                                var rotation=pool.getRotation();
+                                var box=piece.getBoundingBox();
+                                if(yard!=null?yard.protect(pieces,template.get(),origin,rotation,box)
+                                        :VillageMargin.protectFarm(pieces,template.get(),origin,rotation,box)) continue;
+                            }
                         }
                     }
                     pieces.add(piece.getBoundingBox());

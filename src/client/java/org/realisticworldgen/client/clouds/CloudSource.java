@@ -40,6 +40,12 @@ public interface CloudSource {
      */
     void layers(double x, double z, double groundY, LayerStack out);
 
+    /** Capture a tile node. Live sources can share the weather read when the two sampling heights agree. */
+    default float layersAndRain(double x, double z, double groundY, LayerStack out) {
+        layers(x, z, groundY, out);
+        return rainIntensity(x, z);
+    }
+
     /** Adds to {@code out} every convective cell whose centre lies within {@code radius} blocks of (x, z). */
     void cells(double x, double z, double radius, List<CloudCell> out);
 

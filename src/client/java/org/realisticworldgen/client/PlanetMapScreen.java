@@ -642,8 +642,9 @@ public final class PlanetMapScreen extends Screen {
             pose.pushMatrix();pose.translate(playerX,playerY);
             if(cam.regional()) pose.rotate((float)(yaw+Math.PI*.5));
             else {
-                double[] next=MapRaster.screen(textureSize,cam,minecraft.player.getX()-Math.sin(yaw),
-                        minecraft.player.getZ()+Math.cos(yaw),cam.sea()+8);
+                // Fold the origin first. The one-block heading tangent stays on this face.
+                double[] next=MapRaster.screen(textureSize,cam,WrappedMap.offset(cam,minecraft.player.getX())-Math.sin(yaw),
+                        WrappedMap.offset(cam,minecraft.player.getZ())+Math.cos(yaw),cam.sea()+8);
                 pose.rotate((float)Math.atan2(next[1]-player[1],next[0]-player[0]));
             }
             float factor=(float)preferences.style.markerScale();

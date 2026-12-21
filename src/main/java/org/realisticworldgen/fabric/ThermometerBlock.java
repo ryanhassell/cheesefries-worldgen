@@ -24,9 +24,10 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.realisticworldgen.planet.SurfaceMicroclimate;
+import org.realisticworldgen.fabric.season.SurfaceAir;
 
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /** Thin wall thermometer: scheduled, loaded-only analog updates and an exact localized action-bar reading. */
 public final class ThermometerBlock extends Block {
@@ -35,6 +36,8 @@ public final class ThermometerBlock extends Block {
     public static final IntegerProperty LEVEL=IntegerProperty.create("level",ThermometerReading.MIN_LEVEL,
             ThermometerReading.MAX_LEVEL);
     public static final int UPDATE_TICKS=100;
+    private static final Map<ServerLevel,ThermometerSpells> SPELLS=new WeakHashMap<>();
+    private record Observation(ThermometerReading.Reading reading,ThermometerSpells.Notice notice) {}
     public static final String READING_KEY="block.realistic_worldgen.thermometer.reading";
     public static final String ESTIMATE_KEY="block.realistic_worldgen.thermometer.estimate";
     public static final String UNAVAILABLE_KEY="block.realistic_worldgen.thermometer.unavailable";
@@ -84,9 +87,12 @@ public final class ThermometerBlock extends Block {
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,
                                                          BlockHitResult hit) {
         if(!(level instanceof ServerLevel server))return InteractionResult.SUCCESS;
-        var reading=reading(server,pos);
+        var observation=observe(server,pos);
+        var reading=observation.reading();
+        var notice=observation.notice();
         String key=reading.source()==ThermometerReading.Source.VANILLA?ESTIMATE_KEY:READING_KEY;
-        player.sendOverlayMessage(reading.available()?Component.translatable(key,reading.formattedCelsius())
+        player.sendOverlayMessage(notice!=null?notice.message(reading)
+                :reading.available()?Component.translatable(key,reading.formattedCelsius())
                 :Component.translatable(UNAVAILABLE_KEY));
         return InteractionResult.SUCCESS_SERVER;
     }
@@ -109,13 +115,25 @@ public final class ThermometerBlock extends Block {
     }
 
     static ThermometerReading.Reading reading(ServerLevel level,BlockPos pos) {
+        return observe(level,pos).reading();
+    }
+
+    private static Observation observe(ServerLevel level,BlockPos pos) {
         if(level==null||pos==null)throw new IllegalArgumentException("thermometer world position required");
         if(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {
             var model=generator.model();var clock=WeatherClockService.observe(level);
-            double celsius=org.realisticworldgen.fabric.season.SurfaceAir.celsius(level,pos,model,clock);
-            return ThermometerReading.of(ThermometerReading.Source.PLANET,celsius);
+            double celsius=SurfaceAir.celsius(level,pos,model,clock);
+            int cell=model.grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
+            var snapshot=AtmosphereService.snapshot(level);
+            long tick=clock.targetWeatherTick();
+            boolean live=clock.pendingTicks()==0 && ThermometerSpells.live(snapshot,tick);
+            // Same cached anomaly as the dial, already relative to local climatology.
+            double anomaly=live?SurfaceAir.frame(level,model,cell,clock).anomalyC():0;
+            var spells=SPELLS.computeIfAbsent(level,ignored->new ThermometerSpells());
+            var notice=spells.observe(cell,live?snapshot.frameB().sourceId():0,tick,level.getGameTime(),anomaly,celsius);
+            return new Observation(ThermometerReading.of(ThermometerReading.Source.PLANET,celsius),notice);
         }
         double celsius=ThermometerReading.vanillaAirCelsius(level.getBiome(pos).value().getBaseTemperature(),pos.getY());
-        return ThermometerReading.of(ThermometerReading.Source.VANILLA,celsius);
+        return new Observation(ThermometerReading.of(ThermometerReading.Source.VANILLA,celsius),null);
     }
 }

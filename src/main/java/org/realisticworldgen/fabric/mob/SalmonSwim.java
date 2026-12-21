@@ -94,7 +94,7 @@ public final class SalmonSwim {
      * The fish's decision each tick, pure. The free stream {@code c} picks the mode: at or under {@link #HARD} the fish cruises;
      * over it, it goes lee to lee: a burst until it is in a lee (the share {@code lee} at least .9), a hold of 20 to 80 ticks
      * that gains {@code 2 REST_GAIN} a tick, and the next burst. A burst that stops making ground (three ticks with no upstream
-     * displacement) or runs the vigour under {@link #FLOOR} turns into a SEEK: no thrust until a lee is found, then a hold.
+     * displacement) or runs the vigour under {@link #FLOOR} turns into a SEEK: match the current up to cruise speed until a lee or a pool rest.
      */
     public static final class Brain {
         public static final double FLOOR=.12;
@@ -109,6 +109,12 @@ public final class SalmonSwim {
         public Gait gait() {return gait;}
         public double vigour() {return vigour;}
         public void vigour(double v) {vigour=clamp01(v);}
+        /** A full pool rest can finish without the fish ever finding a lee. Let the next
+         *  push choose its gait again if the recovered fish can outswim this current. */
+        void resumeAfterRest(double cEff) {
+            if(gait==Gait.SEEK&&vigour>FLOOR&&cEff<BURST) gait=Gait.CRUISE;
+        }
+
         /** Takes {@code cost} vigour (a leap), never under 0. */
         public void spend(double cost) {vigour=clamp01(vigour-cost);}
 

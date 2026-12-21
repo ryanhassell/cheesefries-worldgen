@@ -227,14 +227,19 @@ public final class SalmonRunGoal extends Goal {
             fish.setDeltaMovement(fish.getDeltaMovement().add(0,.34,0));
             level.playSound(null,fish.blockPosition(),SoundEvents.PLAYER_SPLASH,SoundSource.NEUTRAL,.2F,1.6F);
         }
-        // Probe once on the first staggered check of a rest, before drift can carry
-        // the fish off a short gravel bar. The ordinary check on departure still runs.
-        if((timer==1 || (timer<=HOLD_MIN && timer>HOLD_MIN-LEAP_CHECK)) && spawningHere(level)) {
+        if(restProbeWindow(timer)&&spawningHere(level)) {
             stage=Stage.GRAVEL;onGravel=0;return;
         }
         if(--timer>0) return;
+        brain.resumeAfterRest(cEff);
         stage=Stage.PUSH;
         heading=null;
+    }
+
+    /** The initial hold starts at HOLD_MIN. Allow one staggered probe before drift
+     *  carries the fish off a short gravel bar, and retain the departure check. */
+    static boolean restProbeWindow(int remaining) {
+        return remaining==1||(remaining<=HOLD_MIN&&remaining>HOLD_MIN-LEAP_CHECK);
     }
 
     /** RL-20. Reads the river at the fish every 4 ticks: the free stream (the physical speed times the strength rule), the

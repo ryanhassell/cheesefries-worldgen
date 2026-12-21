@@ -20,6 +20,7 @@ public final class FunnelGeometryE {
     private static final int[] BODY_N = {16, 12, 8, 6}, BODY_S = {18, 10, 6, 6};
     private static final double TAU = Math.PI * 2;
 
+    private static final double NECK_DROP = .48;
     private static final int RINGS = 26, FACETS = 26;
     private static final double[] RX = new double[RINGS], RZ = new double[RINGS], RY = new double[RINGS], RS = new double[RINGS];
     private static final double[][] VX = new double[RINGS][FACETS + 1], VZ = new double[RINGS][FACETS + 1];
@@ -336,7 +337,7 @@ public final class FunnelGeometryE {
         double join = FunnelDeck.joinY(p);
         if (growth < 1) join = p.baseY + growth * (join - p.baseY);
         // Exaggeration above the storm base must never stretch the neck up through it.
-        yF = Math.min(p.baseY, join - 0.48 * drop * growth);
+        yF = Math.min(p.baseY, join - NECK_DROP * drop * growth);
         hh = Math.max(10, yF - p.groundY);
         double sp = Math.hypot(p.vx, p.vz);
         ux = sp > 1e-6 ? p.vx / sp : 1;
@@ -436,11 +437,19 @@ public final class FunnelGeometryE {
         double lift = layer == FunnelGeometry.BAND && p.kind == FunnelGeometry.KIND_TORNADO
                 ? Math.min(p.baseY - yF, Math.min(.075 * hh * (1 - s0), .36 * Math.max(0, p.rc))) : 0;
         int lipRing = lift > 0 ? seg : -1;
+        // The upper band meets the hanging folds at 48% of the wall drop. Sample
+        // their light once, including the same flash and haze as the mound.
+        boolean neck = layer == FunnelGeometry.BAND && p.kind == FunnelGeometry.KIND_TORNADO;
+        int wall = neck ? baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_DOWN),
+                FunnelDeck.ambientFill(NECK_DROP, 1)) : 0;
         for (int k = 0; k <= seg; k++) {
             double sv = s0 + (sMax - s0) * k / seg;
             centre(p, sv, k);
             RS[k] = sv;
             double r = rvis(p, sv) * radMul;
+            // Follow the visible length, leaving the tip distinct even at first condensation.
+            double contact = neck ? Math.max(0, 4.0 * k / seg - 3) : 0;
+            double fill = .72 * contact * contact * (3 - 2 * contact);
             if (sheath) {
                 double b = 1 - Math.min(1, sv / sMax);
                 r *= 1 + 0.6 * b * b;
@@ -477,7 +486,16 @@ public final class FunnelGeometryE {
                 double light = .94 + .19 * noise + .12 * Math.cos(a - seedPhase) - .27 * top;
                 if (layer == WISP) light += .37 * density;
                 int rgb = shade(p, brightness, Math.cos(a) * .94, .35, Math.sin(a) * .94, 0);
-                VCOLOR[k][j] = argb(alpha * opacity, modulate(rgb, light));
+                rgb = modulate(rgb, light);
+                if (fill > 0) {
+                    int mixed = 0;
+                    for (int shift = 0; shift <= 16; shift += 8) {
+                        int channel = rgb >> shift & 255;
+                        mixed |= (int) Math.round(channel + fill * ((wall >> shift & 255) - channel)) << shift;
+                    }
+                    rgb = mixed;
+                }
+                VCOLOR[k][j] = argb(alpha * opacity, rgb);
                 double rr = r * (1 + 1.42 * amp * noise);
                 if (!sheath && layer != CORE) {
                     double skirt = Math.max(0, 1 - sv * 5);

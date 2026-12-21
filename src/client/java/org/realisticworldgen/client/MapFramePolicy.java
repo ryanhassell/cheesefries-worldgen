@@ -48,6 +48,27 @@ final class MapFramePolicy {
         long uploadGap() {return uploadGap;}
     }
 
+    /** With easing disabled, wheel, pinch and keyboard instantMotion snap to their targets.
+     *  moving() is then false even during a continuous gesture. Only successive
+     *  distinct instantMotion on the same view may keep a completed intermediate pose. */
+    static final class StepMotion {
+        private static final long GAP_NS = 75_000_000L;
+        private MapRaster.Camera last;
+        private long time;
+        private boolean repeated;
+
+        void note(MapRaster.Camera pose, long now) {
+            if (pose.equals(last)) return;
+            repeated = last != null && compatible(last, pose) && now - time < GAP_NS;
+            last = pose;
+            time = now;
+        }
+
+        boolean active(MapRaster.Camera pose, long now) {
+            return repeated && now - time < GAP_NS && pose.equals(last);
+        }
+    }
+
     // Compare the immutable atlas by identity. Never walk thousands of samples on the GUI thread.
     record Source(Object atlas, MapRaster.Camera camera, int revision) {
         boolean matches(Source other) {

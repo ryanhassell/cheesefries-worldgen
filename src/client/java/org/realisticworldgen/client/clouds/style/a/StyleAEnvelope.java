@@ -759,10 +759,14 @@ public abstract class StyleAEnvelope {
             if (profile != null) {
                 double depth = profile.canopy(dx, dz);
                 if (depth > 0) {
-                    int lo = (int) Math.floor((flatTop - depth - profile.roll(depth) - y0) / layer);
                     double roll = profile.roll(depth);
-                    int hi = (int) Math.round((flatTop - roll - y0) / layer);
-                    if (hi > lo) n = union(out, n, lo, hi);
+                    int lo = (int) Math.floor((flatTop - depth - roll - y0) / layer);
+                    double cap = flatTop - roll;
+                    // Only lift existing columns. Keep the thin rim and the underside intact.
+                    if (Math.round((cap - y0) / layer) > lo) {
+                        int hi = (int) Math.round((cap + profile.plume(dx, dz, depth) - y0) / layer);
+                        n = union(out, n, lo, hi);
+                    }
                 }
                 return n == 0 ? EMPTY : Arrays.copyOf(out, n);
             }

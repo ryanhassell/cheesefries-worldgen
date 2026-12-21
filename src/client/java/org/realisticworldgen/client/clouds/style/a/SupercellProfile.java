@@ -7,6 +7,7 @@ import org.realisticworldgen.client.clouds.StormVolume;
 /** Shared by both meshers. Positions are offsets from the moving storm, heights in blocks. */
 public final class SupercellProfile {
     private final double ux, uz, fx, fz, side, radius, reach, lift, depth, head, lean, shelf;
+    private final double plumeHeight, plumeLength;
     private final long id;
 
     public static SupercellProfile of(CloudCell cell, StormVolume s, double ground) {
@@ -36,6 +37,10 @@ public final class SupercellProfile {
         // including over high terrain where there is little room below the base.
         shelf = Math.min(.48, 2.2 * Math.sqrt(rain.intensity));
         head = Math.max(0, s.anvilFlatTopY() - s.anvilBaseY());
+        // Only the part of a strong updraft that still breaks through the anvil feeds the plume.
+        double rise = Math.max(0, s.topY() - s.anvilFlatTopY());
+        plumeHeight = .80 * lift * Math.min(s.overshoot(), rise) * smooth((s.updraft() - 18) / 14);
+        plumeLength = Math.min(.94 * radius, reach - lean);
     }
 
     private static double smooth(double t) {
@@ -77,6 +82,20 @@ public final class SupercellProfile {
     /** Roll the thin outer edge below the equilibrium surface while keeping the centre buoyant. */
     public double roll(double thickness) {
         return Math.max(0, 12 - thickness * .32);
+    }
+
+    /** A crest swept off the overshooting dome, tapering into the existing anvil. */
+    double plume(double dx, double dz, double thickness) {
+        if (plumeHeight <= 0 || plumeLength <= 0) return 0;
+        double t = (dx * ux + dz * uz - lean) / plumeLength;
+        if (t <= -.32 || t >= 1) return 0;
+        double v = side * (dz * ux - dx * uz) / plumeLength;
+        double across = (v - .11 * (1 - t * t)) / (.39 - .23 * smooth(t));
+        if (Math.abs(across) >= 1) return 0;
+        double root = smooth((t + .32) / .34);
+        // Reuse the canopy's existing lobes so thicker folds carry the raised edge.
+        double folds = .66 + .34 * smooth((thickness - head) / 26);
+        return plumeHeight * root * smooth(1 - t) * (1 - across * across) * folds * smooth(thickness / 18);
     }
 
     /** Fan downshear from the leaning head. Feather the rim and billow the underside towards the updraft. */

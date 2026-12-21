@@ -43,6 +43,7 @@ public final class PlanetMapScreen extends Screen {
     private MapFramePolicy.Source uploaded;
     private int revision;
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
+    private final MapFramePolicy.StepMotion instantMotion=new MapFramePolicy.StepMotion();
     private long lastUpload, retryAfter, lastStickMotion;
     private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
@@ -346,7 +347,8 @@ public final class PlanetMapScreen extends Screen {
                 boolean holdPair=rotating&&preferences.atmosphere&&now-lastUpload<2*interval
                         &&sky.superseded(finished.atmosphere(),shownCamera,now)&&!finished.source().matches(wanted);
                 if(holdPair&&now-lastFrame<rotationPace.period()) return;
-                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,moving)) {
+                if(!holdPair&&finished.size()==textureSize&&finished.source().usable(wanted,uploaded,
+                        moving||instantMotion.active(cam,now))) {
                     if(rendered&&now-lastUpload<(rotating?rotationPace.uploadGap():interval)) return;
                     long start=System.nanoTime();
                     uploadPixels(finished.pixels());
@@ -512,6 +514,24 @@ public final class PlanetMapScreen extends Screen {
         return legendText(g,name,x+10,y,room,0xffc9dce5,false);
     }
 
+    private void drawScale(GuiGraphicsExtractor g,MapRaster.Camera cam) {
+        var bar=PlanetMapScale.at(cam,mapSize);
+        if(bar==null) return;
+        int m=bar.metres(),bx=mapX+6,by=mapY+mapSize-8;
+        String text=(m>=1000?m/1000+" km":m+" m")+(cam.regional()?"":" at centre");
+        int width=font.width(text);
+        float scale=Math.min((float)preferences.uiScale,(mapSize-12f)/Math.max(1,width));
+        int top=by-4-(int)Math.ceil(font.lineHeight*scale);
+        // Keep both the lettering and the ticks legible over snow, ice and clouds.
+        g.fill(bx-2,top-2,bx+Math.max(bar.width(),(int)Math.ceil(width*scale))+2,by+4,0xc0101c24);
+        g.fill(bx,by,bx+bar.width(),by+2,0xffe8f0f2);
+        g.fill(bx,by-3,bx+1,by+2,0xffe8f0f2);
+        g.fill(bx+bar.width()-1,by-3,bx+bar.width(),by+2,0xffe8f0f2);
+        g.pose().pushMatrix();g.pose().translate(bx,top);g.pose().scale(scale,scale);
+        g.text(font,text,0,0,0xffe8f0f2,false);
+        g.pose().popMatrix();
+    }
+
     // Measure in GUI pixels after reserving the swatch, column gutter and right margin.
     // Continuations align with the label. A long word can still break at a glyph.
     private int legendText(GuiGraphicsExtractor g,String text,int x,int y,int room,int color,boolean scaled) {
@@ -588,12 +608,7 @@ public final class PlanetMapScreen extends Screen {
             g.text(font,letters[i],ox+(int)Math.round(Math.cos(a)*10)-2,oy+(int)Math.round(Math.sin(a)*10)-3,i==0?0xffff6a5c:0xffd8e6ea,false);
         }
         if(preferences.labels) {
-            // Scale bar: a round length no longer than a quarter of the view, measured at the view centre.
-            double metresPerGui=cam.span()/mapSize,target=cam.span()/4,unit=Math.pow(10,Math.floor(Math.log10(target)));
-            double length=unit;for(double m:new double[]{2,5}) if(unit*m<=target) length=unit*m;
-            int bar=(int)Math.round(length/metresPerGui),bx=mapX+6,by=mapY+mapSize-8;
-            g.fill(bx,by,bx+bar,by+2,0xffe8f0f2);g.fill(bx,by-3,bx+1,by+2,0xffe8f0f2);g.fill(bx+bar-1,by-3,bx+bar,by+2,0xffe8f0f2);
-            label(g,(length>=1000?String.format(Locale.ROOT,"%.0f km",length/1000):String.format(Locale.ROOT,"%.0f m",length))+(cam.regional()?"":" at centre"),bx,by-12,0xffe8f0f2);
+            drawScale(g,cam);
             var center=MapInteraction.center(cam,camera);
             label(g,String.format(Locale.ROOT,"Centre X %d Z %d",center.x(),center.z()),mapX+4,mapY+3,0xffafc5d1);
             // R476. Every name on the map is asked for, not drawn: MapLabels keeps them off each other and off the markers,
@@ -904,13 +919,17 @@ public final class PlanetMapScreen extends Screen {
         }
         return super.mouseDragged(event,dx,dy);
     }
+    private void navigate(double dx,double dz,double zoom,double fx,double fy,boolean animate) {
+        if(zoom!=0) camera.zoomAt(zoom,preferences.zoomSensitivity,fx,fy,animate);
+        if(dx!=0||dz!=0) camera.nudge(dx,dz,preferences.sensitivity,animate);
+        if(!animate) instantMotion.note(rasterCamera(),System.nanoTime());
+    }
     @Override public boolean mouseScrolled(double x,double y,double scrollX,double scrollY) {
         if(overCard(x,y)) return true;
         if(inside(x,y)) {
             if(place!=null) {place=null;placeCard=null;}
             // Trackpads deliver two-finger scroll, and on macOS pinch, through this same event; there is no separate pinch input.
-            if(scrollY!=0) camera.zoomAt(scrollY,preferences.zoomSensitivity,(x-mapX)/mapSize,(y-mapY)/mapSize,preferences.animate());
-            if(scrollX!=0) camera.nudge(-scrollX*.5,0,preferences.sensitivity,preferences.animate());
+            navigate(-scrollX*.5,0,scrollY,(x-mapX)/mapSize,(y-mapY)/mapSize,preferences.animate());
             dirty=true;return true;
         }
         return super.mouseScrolled(x,y,scrollX,scrollY);
@@ -918,7 +937,7 @@ public final class PlanetMapScreen extends Screen {
     @Override public boolean keyPressed(KeyEvent event) {
         if(event.isEscape()&&place!=null) {place=null;placeCard=null;return true;}
         if(PlanetClient.mapKey.matches(event)) {onClose();return true;}
-        boolean animate=preferences.animate();double s=preferences.sensitivity;
+        boolean animate=preferences.animate();
         int key=event.key();
         if(key>=InputConstants.KEY_1&&key<=InputConstants.KEY_6) {camera.selectFace(key-InputConstants.KEY_1,animate);dirty=true;return true;}
         switch(key) {
@@ -938,12 +957,12 @@ public final class PlanetMapScreen extends Screen {
                 var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;
                 if(w!=null) removeWaypointNear(w[0],w[1]);
             }
-            case InputConstants.KEY_EQUALS,InputConstants.KEY_ADD,InputConstants.KEY_PAGEUP -> camera.zoom(1,preferences.zoomSensitivity,animate);
-            case InputConstants.KEY_MINUS,org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_KP_MINUS,InputConstants.KEY_PAGEDOWN -> camera.zoom(-1,preferences.zoomSensitivity,animate);
-            case InputConstants.KEY_LEFT,InputConstants.KEY_A -> camera.nudge(-1,0,s,animate);
-            case InputConstants.KEY_RIGHT,InputConstants.KEY_D -> camera.nudge(1,0,s,animate);
-            case InputConstants.KEY_UP,InputConstants.KEY_W -> camera.nudge(0,-1,s,animate);
-            case InputConstants.KEY_DOWN,InputConstants.KEY_S -> camera.nudge(0,1,s,animate);
+            case InputConstants.KEY_EQUALS,InputConstants.KEY_ADD,InputConstants.KEY_PAGEUP -> navigate(0,0,1,.5,.5,animate);
+            case InputConstants.KEY_MINUS,org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_KP_MINUS,InputConstants.KEY_PAGEDOWN -> navigate(0,0,-1,.5,.5,animate);
+            case InputConstants.KEY_LEFT,InputConstants.KEY_A -> navigate(-1,0,0,.5,.5,animate);
+            case InputConstants.KEY_RIGHT,InputConstants.KEY_D -> navigate(1,0,0,.5,.5,animate);
+            case InputConstants.KEY_UP,InputConstants.KEY_W -> navigate(0,-1,0,.5,.5,animate);
+            case InputConstants.KEY_DOWN,InputConstants.KEY_S -> navigate(0,1,0,.5,.5,animate);
             default -> {return super.keyPressed(event);}
         }
         dirty=true;return true;

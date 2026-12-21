@@ -7,9 +7,11 @@ import org.realisticworldgen.client.season.SeasonClientClock;
 import org.realisticworldgen.client.season.SeasonClientField;
 import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.fabric.season.SeasonClockPackets;
+import org.realisticworldgen.planet.PlanetConfig.Topology;
 import org.realisticworldgen.planet.WeatherEventState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
+import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
@@ -109,9 +111,46 @@ final class PlanetMapClimate {
         lastX = x;
         lastY = ground;
         lastZ = z;
-        lastReading = now.introRamp() >= 1 ? new Reading(air, phase(point), wind(point))
+        lastReading = now.introRamp() >= 1 ? new Reading(air, phase(point),
+                windCovered(now, x + .5, z + .5) ? wind(point) : Wind.NONE)
                 : new Reading(air, "", Wind.NONE);
         return lastReading;
+    }
+
+    // Being inside the packet is insufficient. WeatherSampler repeats the last
+    // available cell for missing spline taps, which can even reverse the bearing.
+    private static boolean windCovered(AtmosphereNow now, double x, double z) {
+        WeatherFrame a = now.frameA(), b = now.frameB();
+        if (a == b) return supports(a, x, z, 0);
+        double alpha = now.alpha(), extra = now.extrapolateTicks();
+
+        // Departure points use the pair's mean grid wind, prior to terrain and
+        // storm effects. Bound each axis by the signed wire byte rather than
+        // resampling. Reserve a full step so a fixed cursor does not blink as
+        // the interpolation fraction cycles. Extrapolation uses both winds.
+        double perTick = 128 * FrameQuantizer.WIND_STEP * b.motionScale() / WeatherSampler.TICKS_PER_SECOND;
+        double span = b.tick() > a.tick() ? b.tick() - a.tick() : AtmosState.STEP_TICKS;
+        double travel = Math.max(span, extra) * perTick;
+        return (alpha >= 1 && extra == 0 || a.sourceId() == now.sourceId() && supports(a, x, z, travel))
+                && (alpha <= 0 || b.sourceId() == now.sourceId() && supports(b, x, z, travel));
+    }
+
+    private static boolean supports(WeatherFrame f, double x, double z, double travel) {
+        // Four cubic taps span two cell centres to either side. Leave 1.5
+        // cells from the outer edge, except at a true clamped world border.
+        double w = f.cellWidth(), margin = 1.5 + travel / w;
+        boolean wrap = f.topology() == Topology.WRAPPED;
+        return axis((x - f.blockX(f.originX())) / w + .5, f.originX(), f.cellsX(), f.globalCellsX(), wrap, margin)
+                && axis((z - f.blockZ(f.originZ())) / w + .5, f.originZ(), f.cellsZ(), f.globalCellsZ(), wrap, margin);
+    }
+
+    private static boolean axis(double local, int start, int size, int total, boolean wrap, double margin) {
+        if (wrap) {
+            if (size >= total) return true;
+            local -= total * Math.floor(local / total);
+            return local >= margin && local <= size - margin;
+        }
+        return (start <= 0 || local >= margin) && (start + size >= total || local <= size - margin);
     }
 
     // Match /planet atmosphere: +X east, +Z south, direction of travel. The

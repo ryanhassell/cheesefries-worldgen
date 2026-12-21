@@ -2,6 +2,7 @@ package org.realisticworldgen.client;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.util.RandomSource;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +12,24 @@ import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RiverLeafTests {
+    @Test void minimalWindEffectsNeverSurveyOrBidAcrossChunkBoundaries() {
+        var state=new Air.State();
+        state.particles=ParticleStatus.MINIMAL;
+        state.localWeather=state.skyOpen=true;
+        state.wind=state.windX=1.2;
+        state.random=RandomSource.create(243);
+        var leaves=new AutumnLeaves();
+        var river=new RiverLeafDrift();
+        // No player or level. Neither effect may inspect terrain at a zero visual cap.
+        assertEquals(0,RiverLeafParticle.softCap(state.particles));
+        for(int x=-17;x<=17;x++) {
+            state.x=x+.5;
+            assertEquals(0,leaves.want(state));
+            assertEquals(0,river.want(state));
+        }
+        assertEquals(RandomSource.create(243).nextLong(),state.random.nextLong());
+    }
+
     @Test void trappedCrownsNeverDropOntoTheirOwnTopOrBackIntoTheSource() {
         var random=RandomSource.create(243);
         assertNull(AutumnLeaves.releaseFace(EnumSet.noneOf(Direction.class),0,0,random));

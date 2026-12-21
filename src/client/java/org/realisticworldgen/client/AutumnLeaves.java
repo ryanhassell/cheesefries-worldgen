@@ -7,6 +7,7 @@ import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
@@ -49,7 +50,16 @@ final class AutumnLeaves implements AirEffect {
     @Override public double cap(){return 32;}
 
     @Override public double want(Air.State s) {
-        if(s.level!=lastLevel){lastLevel=s.level;crowns.clear();gate=0;canopyShare=0;canopyFall=0;canopyRiver=List.of();}
+        // Both emitters reject MINIMAL, and the river seeder has a zero cap.
+        // Never reserve part of the shared budget for a draw that cannot run.
+        boolean minimal=s.particles==ParticleStatus.MINIMAL;
+        if(s.level!=lastLevel||minimal) {
+            lastLevel=s.level;crowns.clear();gate=0;
+            canopyLevel=null;canopyShare=0;canopyFall=0;canopyRiver=List.of();
+            autumnWant=galeWant=groundWant=0;
+            ground.reset(s.level);
+        }
+        if(minimal)return 0;
         // SN-26: the fall is the season field's, per crown (a green, flushing or tropical crown sheds nothing); off by default
         boolean leafColors=SeasonalLeafColors.enabled();
         boolean fallHere=leafColors&&SeasonClient.leafFallPossible(s.level,s.player.blockPosition());

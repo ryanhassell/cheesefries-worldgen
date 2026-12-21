@@ -32,7 +32,7 @@ final class WindAir implements AirEffect {
     static final int HABOOB_GRACE=1200;
 
     /** A crest with the ground falling away downwind of it. */
-    private record Crest(double x,double y,double z,double drop,double windX,double windZ,boolean snow) {}
+    private record Crest(double x,double y,double z,double drop,double windX,double windZ,boolean snow,int leeX,int leeZ) {}
     /** Crests and devils were tuned to AirWind's particle scale (.075 at 24 m/s). Live
      *  atmosphere wind is physical blocks per tick, while fallback wind is already on that scale. */
     record ParticleWind(double x, double z, double stream) {
@@ -101,6 +101,12 @@ final class WindAir implements AirEffect {
         boolean snowLift=canLiftSnow(s);
         if(!snowLift) devils.clear();
         if(--gate<=0) {gate=GATE;survey(s);}
+        else if(!crests.isEmpty()) {
+            // Both columns proved the drop. Retire stale faces before bidding and
+            // let the ordinary survey rediscover them after the chunks return.
+            WindVisualColumns.Chunks chunks=(cx,cz)->s.level.getChunkSource().hasChunk(cx,cz);
+            crests.removeIf(c->!WindVisualColumns.crestLoaded(chunks,c.x,c.z,c.leeX,c.leeZ));
+        }
         var event=LocalWeatherView.events(s.level);
         if(DustTransition.blocked(s,event)) {
             // The survey and the wandering columns can outlive their source. Keep only real spindrift.
@@ -154,7 +160,8 @@ final class WindAir implements AirEffect {
     private double range(Air.State s,double x,double y,double z) {return s.distance(x,y,z);}
     /** Query fence for visual-only terrain reads. This asks the chunk source for presence and never requests a chunk. */
     private static boolean loaded(Air.State s,double x,double z) {
-        return s.level.hasChunkAt(s.scratch.set(WindVisualColumns.block(x),s.player.getBlockY(),WindVisualColumns.block(z)));
+        // ClientLevel.hasChunkAt also accepts an empty placeholder on 26.4.1.
+        return s.level.getChunkSource().hasChunk(WindVisualColumns.block(x)>>4,WindVisualColumns.block(z)>>4);
     }
 
     /** How hard one crest streams: the wind it stands in, how far the ground falls away behind it, and how near it is.
@@ -186,7 +193,7 @@ final class WindAir implements AirEffect {
         }
         for(int i=0;i<PROBES;i++) {
             int x=px+random.nextInt(2*RADIUS+1)-RADIUS,z=pz+random.nextInt(2*RADIUS+1)-RADIUS;
-            if(!s.level.hasChunkAt(pos.set(x,s.player.getBlockY(),z))) continue;
+            if(!loaded(s,x,z)) continue;
             int canopy=org.realisticworldgen.fabric.Heights.top(s.level,Heightmap.Types.MOTION_BLOCKING,x,z);
             var canopyState=s.level.getBlockState(pos.set(x,canopy,z));
             if(rawCue>0&&canopyState.is(BlockTags.LEAVES))
@@ -202,7 +209,7 @@ final class WindAir implements AirEffect {
             if(!loaded(s,leeX,leeZ))continue;
             int lee=s.top(leeX,leeZ);
             if(top-lee<3) continue;
-            crests.add(new Crest(x+.5,top+1.0,z+.5,top-lee,s.windX/windLength,s.windZ/windLength,snow));
+            crests.add(new Crest(x+.5,top+1.0,z+.5,top-lee,s.windX/windLength,s.windZ/windLength,snow,leeX,leeZ));
         }
     }
 

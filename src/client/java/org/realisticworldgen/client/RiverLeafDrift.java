@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -38,7 +39,11 @@ final class RiverLeafDrift implements AirEffect {
     @Override public double cap(){return 8;}
 
     @Override public double want(Air.State s) {
-        if(s.level!=lastLevel){lastLevel=s.level;columns.clear();gate=0;}
+        // The zero river-leaf cap also excludes surveying. Forget the old
+        // columns so re-enabling particles samples the current bank immediately.
+        boolean minimal=s.particles==ParticleStatus.MINIMAL;
+        if(s.level!=lastLevel||minimal){lastLevel=s.level;columns.clear();gate=0;}
+        if(minimal)return 0;
         if(s.underwater||s.underground)return 0;
         autumn=autumnSeed(SeasonalLeafColors.enabled(),AutumnLeaves.canopyFall(s.level),s.wind,s.rain);
         gale=galeSeed(s.localWeather,s.wind,s.rain);

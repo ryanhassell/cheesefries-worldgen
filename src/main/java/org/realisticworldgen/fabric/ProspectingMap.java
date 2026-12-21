@@ -27,6 +27,7 @@ record ProspectingMap(int level) implements LootItemFunction {
     static final MapCodec<ProspectingMap> CODEC=Codec.intRange(2,5).fieldOf("level")
             .xmap(ProspectingMap::new,ProspectingMap::level);
     private static final String KEY="map."+RealisticWorldgen.ID+".prospector.";
+    static Component mineral(Deposits.Ore ore) {return Component.translatable(KEY+ore.id());}
     @Override public MapCodec<ProspectingMap> codec() {return CODEC;}
     @Override public void validate(ValidationContext context) {}
 
@@ -60,7 +61,7 @@ record ProspectingMap(int level) implements LootItemFunction {
     static void chart(ItemStack stack,MapItemSavedData data,MineralSurvey.Find find,MineralSurvey.Loaded chunks) {
         var pos=find.surface();
         MapItemSavedData.addTargetDecoration(stack,pos,ProspectorRestock.MARKER+find.ore().id(),MapDecorationTypes.RED_X);
-        stack.set(DataComponents.CUSTOM_NAME,Component.translatable(KEY+"title",Component.translatable(KEY+find.ore().id())));
+        stack.set(DataComponents.CUSTOM_NAME,Component.translatable(KEY+"title",mineral(find.ore())));
         stack.set(DataComponents.LORE,new ItemLore(List.of(
                 Component.translatable(KEY+(find.depth()<=12?"shallow":"deep")),
                 Component.translatable(KEY+"survey"))));

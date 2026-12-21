@@ -2,7 +2,10 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.StructureManager;
@@ -14,6 +17,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.PotentSulfurState;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
@@ -434,21 +438,24 @@ final class SubBiomeDecoration {
     static boolean springHeld(WorldGenLevel level,HotSprings springs,HotSprings.Group g,List<BoundingBox> boxes,int x,int z,int top,int bed) {
         for(var side:Direction.Plane.HORIZONTAL) {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
-            if(!sideAvailable(level,x,z,nx,nz)) return false;
+            if(!SpringWall.available(level,x,z,nx,nz,bed,top)) return false;
             var kind=springs.kind(g,nx,nz);
             int ground=springs.ground(g,nx,nz),raised=springs.top(g,nx,nz);
             // The same pool's water: water holds water, and the rule keeps two pools two blocks apart, so it can be no other --
             // provided that column will really be built. One a structure's piece stops is not water, and the world's own
             // blocks there must hold this column's water as any other neighbour's do.
-            if((kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT)
-                    &&springBuildable(level,boxes,nx,Math.min(ground,springs.bed(g,nx,nz)),Math.max(ground,raised),nz)) continue;
             if(kind==HotSprings.Kind.WATER||kind==HotSprings.Kind.VENT) {
+                int low=Math.min(ground,springs.bed(g,nx,nz));
+                if(springBuildable(level,boxes,nx,low,Math.max(ground,raised),nz)) {
+                    if(!SpringWall.holdsBelow(level,nx,nz,bed,low)) return false;
+                    continue;
+                }
                 for(int y=bed+1;y<=top;y++) if(!WorldgenContent.blocksMotion(level.getBlockState(new BlockPos(nx,y,nz)))) return false;
                 continue;
             }
             if(raised<top) return false;
             if(raised>ground) {
-                if(!springBuildable(level,boxes,nx,ground,raised,nz)) return false;
+                if(!springBuildable(level,boxes,nx,ground,raised,nz)||!SpringWall.holdsBelow(level,nx,nz,bed,ground)) return false;
                 continue;
             }
             for(int y=bed+1;y<=top;y++) {
@@ -459,6 +466,37 @@ final class SubBiomeDecoration {
         }
         return true;
     }
+    /** A shallow pool or raised lip only fills from its own base upwards. A deeper
+     *  vent can expose water below that base, even under a solid supporting block.
+     *  Check the untouched side before either chunk relies on it. */
+    static final class SpringWall {
+        // A neighbouring column may still build its bank, but an existing chunk will
+        // not run decoration again. In that case the entire wet face must hold as-is.
+        static boolean available(WorldGenLevel level,int x,int z,int nx,int nz,int bed,int top) {
+            if((x>>4)==(nx>>4)&&(z>>4)==(nz>>4)) return true;
+            if(!level.hasChunk(nx>>4,nz>>4)) return false;
+            // Only query the generation region's dependency cache. Other level types
+            // may load a chunk even for a status query.
+            return !(level instanceof WorldGenRegion)||bank(level,nx,nz,bed,top);
+        }
+
+        static boolean bank(LevelReader region,int x,int z,int bed,int top) {
+            var chunk=region.getChunk(x>>4,z>>4,ChunkStatus.EMPTY,false);
+            return chunk!=null&&(chunk.getPersistedStatus().isBefore(ChunkStatus.FEATURES)
+                    ||holdsBelow(region,x,z,bed,top+1));
+        }
+
+        static boolean holdsBelow(BlockGetter level,int x,int z,int bed,int fillFrom) {
+            for(int y=bed+1;y<fillFrom;y++) {
+                var pos=new BlockPos(x,y,z);
+                var state=level.getBlockState(pos);
+                if(state.is(Blocks.WATER)&&state.getFluidState().isSource()) continue;
+                if(!state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,pos)) return false;
+            }
+            return true;
+        }
+    }
+
     /** The block a {@link HotSprings.Floor} is, or null where the ground keeps its own cover. */
     static BlockState block(HotSprings.Floor floor) {
         return switch(floor) {
@@ -562,7 +600,7 @@ final class SubBiomeDecoration {
     static boolean held(WorldGenLevel level,TravertineTerraces terraces,TravertineTerraces.Field f,List<BoundingBox> boxes,int x,int top,int z,int depth) {
         for(var side:Direction.Plane.HORIZONTAL) {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
-            if(!sideAvailable(level,x,z,nx,nz)) return false;
+            if(!SpringWall.available(level,x,z,nx,nz,top-depth,top)) return false;
             int ground=terraces.ground(nx,nz),raised=terraces.top(f,nx,nz);
             if(raised<top) return false;
             if(raised>ground) {

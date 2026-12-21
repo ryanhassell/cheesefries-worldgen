@@ -50,10 +50,12 @@ final class WindGroundDebris {
     private Object lastLevel;
     private int gate;
 
+    void reset(Object level) {lastLevel=level;patches.clear();gate=0;}
+
     double want(Air.State s) {
-        if(s.level!=lastLevel){lastLevel=s.level;patches.clear();gate=0;}
+        if(s.level!=lastLevel)reset(s.level);
         if(DustTransition.blocked(s,LocalWeatherView.events(s.level))) {
-            patches.clear();gate=0;
+            reset(s.level);
             return 0;
         }
         double wind=DebrisWind.of(s.localWeather,s.windX,s.windZ).strength();

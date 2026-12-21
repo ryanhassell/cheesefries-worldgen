@@ -158,7 +158,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private record Runtime(PlanetModel model,NoiseBasedChunkGenerator delegate,NoiseGeneratorSettings settings,RandomState random,
-                           WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids,SurfaceDetails surface,HypogenePreparation hypogene) {}
+                           WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids,SurfaceDetails surface,HypogenePreparation hypogene,
+                           java.util.function.Supplier<FlankMarginCaves> flankMargin,
+                           java.util.function.Supplier<RockArches> rockArches) {}
     public PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                 HolderGetter<NormalNoise> noises,HolderGetter<DensityFunction> functions) {
         this(config,biomes,settings,false,noises,functions);
@@ -256,7 +258,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         BlueGrottos.of(model);
         runtime=new Runtime(model,delegate,settings,state,materials,new NoiseExtent(model,config.seaLevel()),
                 createFluidPicker(settings),new SurfaceDetails(model),new HypogenePreparation(landforms,
-                        ()->HypogeneCaves.of(model),java.util.concurrent.ForkJoinPool.commonPool()));
+                        ()->HypogeneCaves.of(model),java.util.concurrent.ForkJoinPool.commonPool()),
+                // Core canonicalizes each layout after scanning the planet. Share each first scan
+                // across chunk workers in this runtime. A failed supplier remains retryable.
+                com.google.common.base.Suppliers.memoize(()->FlankMarginCaves.of(model)),
+                com.google.common.base.Suppliers.memoize(()->RockArches.of(model)));
         var structureState=super.createState(structures,state,seed);
         LoadingProgress.strongholds(progress,structureState);
         return structureState;
@@ -674,7 +680,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private void carveRockArches(ChunkAccess chunk) {
-        var r=ready();var caves=RockArches.of(r.model);
+        var r=ready();var caves=r.rockArches.get();
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         if(!caves.touches(minX,minZ)) return;
         var earlier=new java.util.ArrayList<CaveRegistry.System>();var registry=CaveRegistry.of(r.model);
@@ -714,7 +720,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private void carveFlankMarginCaves(ChunkAccess chunk) {
-        var r=ready();var caves=FlankMarginCaves.of(r.model);
+        var r=ready();var caves=r.flankMargin.get();
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         if(!caves.touches(minX,minZ)) return;
         var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
@@ -2579,7 +2585,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 TravertineCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
-                RockArches.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
+                r.rockArches.get().forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
                 SeaCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
@@ -2588,7 +2594,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 SeaCaveExtensions.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
-                FlankMarginCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
+                r.flankMargin.get().forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
                 RiverCaveFeatures.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
@@ -3069,7 +3075,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private void settleRockArches(WorldGenLevel level,ChunkAccess chunk) {
-        var r=ready();var caves=RockArches.of(r.model);var registry=CaveRegistry.of(r.model);
+        var r=ready();var caves=r.rockArches.get();var registry=CaveRegistry.of(r.model);
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new RockArchBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
@@ -3129,7 +3135,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private void settleFlankMarginCaves(WorldGenLevel level,ChunkAccess chunk) {
-        var r=ready();var caves=FlankMarginCaves.of(r.model);var registry=CaveRegistry.of(r.model);
+        var r=ready();var caves=r.flankMargin.get();var registry=CaveRegistry.of(r.model);
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new FlankMarginCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}

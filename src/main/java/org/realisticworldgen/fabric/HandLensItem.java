@@ -6,9 +6,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -25,14 +28,15 @@ final class HandLensItem extends Item {
         var player=context.getPlayer();
         if(player==null||player.isUsingItem()) return InteractionResult.PASS;
         var pos=context.getClickedPos();
+        var map=context.getHand()==InteractionHand.MAIN_HAND?player.getOffhandItem():ItemStack.EMPTY;
         if(player instanceof ServerPlayer server) {
             // Confirm the first visible hit before reading a block or recording any observation.
             if(!sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return InteractionResult.PASS;
-            var line=observe(server.level().getBlockState(pos),page->note(server,page));
+            var line=observe(server.level().getBlockState(pos),map,page->note(server,page));
             if(line==null) return InteractionResult.PASS;
             server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
-        } else if(observe(context.getLevel().getBlockState(pos))==null) return InteractionResult.PASS;
+        } else if(observe(context.getLevel().getBlockState(pos),map,page->{})==null) return InteractionResult.PASS;
         return InteractionResult.SUCCESS;
     }
 
@@ -56,6 +60,10 @@ final class HandLensItem extends Item {
 
     /** Observation can teach a page without awarding any harvest or pan criterion. A garden plant is the same species. */
     static Component observe(BlockState state,Consumer<String> learn) {
+        return observe(state,ItemStack.EMPTY,learn);
+    }
+
+    static Component observe(BlockState state,ItemStack map,Consumer<String> learn) {
         var block=state.getBlock();
         var flower=IndicatorFlowers.species(block);
         if(flower!=null) {
@@ -78,8 +86,24 @@ final class HandLensItem extends Item {
             learn.accept("copper");
             return Component.translatable(KEY+(state.is(GossanContent.GREEN)?"green":"blue"));
         }
-        if(state.is(TepuiContent.QUARTZITE)) return Component.translatable(KEY+"quartzite");
+        // A chart is a mineral key here. Only the table checks the marked column.
+        var lead=SurveyTable.lead(map);
         var detail=OreTooltips.keyForBlock(block);
-        return detail==null?null:Component.translatable(KEY+"ore",block.getName(),Component.translatable(detail));
+        if(detail!=null) return oreLine(block.getName(),Component.translatable(detail),HostOreContent.oreOf(block),lead);
+        if(lead!=null) {
+            var example=HostOreContent.of(lead.ore(),block);
+            if(example!=null) return Component.translatable(KEY+"host",block.getName(),
+                    ProspectingMap.mineral(lead.ore()),example.getName());
+        }
+        if(state.is(GreisenContent.GREISEN)) return Component.translatable(KEY+"greisen");
+        if(state.is(Blocks.CALCITE)) return Component.translatable(KEY+"calcite");
+        if(state.is(TepuiContent.QUARTZITE)) return Component.translatable(KEY+"quartzite");
+        return null;
+    }
+
+    static Component oreLine(Component name,Component detail,Ore actual,SurveyTable.Lead lead) {
+        if(lead==null||MineralSurvey.District.forOre(actual)==null) return Component.translatable(KEY+"ore",name,detail);
+        if(actual==lead.ore()) return Component.translatable(KEY+"same",name,detail);
+        return Component.translatable(KEY+"other",name,ProspectingMap.mineral(actual),ProspectingMap.mineral(lead.ore()));
     }
 }

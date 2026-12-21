@@ -145,7 +145,7 @@ final class GeyserBasinDecoration {
         boolean pool=water!=Integer.MIN_VALUE&&cover==GeyserBasins.Cover.POOL;
         int lip=cover==GeyserBasins.Cover.POOL?craterLip(ground,actual,pool?water:top):top;
         if(lip>level.getMaxY()-2||!canShape(level,bx,bz,ground,top,actual,lip,cover)) return Built.NONE;
-        boolean held=pool&&held(level,basins,boxes,bx,water,bz);
+        boolean held=pool&&held(level,basins,boxes,bx,top,water,bz);
         var face=switch(cover) {
             case VENT->GeyserContent.GEYSER_VENT.defaultBlockState();
             case SULFUR->Blocks.SULFUR.defaultBlockState();
@@ -289,10 +289,10 @@ final class GeyserBasinDecoration {
 
     /** A modelled pool next door only holds water if that column can actually be built.
      *  Check its own build range and foundation, whether or not it has decorated yet. */
-    private static boolean held(WorldGenLevel level,GeyserBasins basins,List<BoundingBox> boxes,int x,int water,int z) {
+    private static boolean held(WorldGenLevel level,GeyserBasins basins,List<BoundingBox> boxes,int x,int poolBed,int water,int z) {
         for(var side:Direction.Plane.HORIZONTAL) {
             int nx=x+side.getStepX(),nz=z+side.getStepZ();
-            if(!SubBiomeDecoration.sideAvailable(level,x,z,nx,nz)) return false;
+            if(!SubBiomeDecoration.SpringWall.available(level,x,z,nx,nz,poolBed,water)) return false;
             var nf=basins.nearest(nx,nz);
             int surface=nf!=null&&basins.pool(nf,nx,nz)?basins.water(nf,nx,nz):Integer.MIN_VALUE;
             if(surface>=water) {

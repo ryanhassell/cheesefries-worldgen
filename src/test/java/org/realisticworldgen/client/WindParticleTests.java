@@ -9,6 +9,39 @@ import org.realisticworldgen.client.WindGroundDebris.Material;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WindParticleTests {
+    @Test void cachedCrestsNeedBothChunksAcrossSignedEdges() {
+        for (int edge : new int[]{-16, 0, 16}) for (boolean alongX : new boolean[]{true, false}) {
+            for (int direction : new int[]{-1, 1}) {
+                int source = direction > 0 ? edge - 1 : edge;
+                int lee = source + 4 * direction;
+                for (int mask = 0; mask < 4; mask++) {
+                    boolean sourcePresent = (mask & 1) != 0, leePresent = (mask & 2) != 0;
+                    WindVisualColumns.Chunks chunks = (cx, cz) -> {
+                        assertEquals(-1, alongX ? cz : cx);
+                        int c = alongX ? cx : cz;
+                        if (c == Math.floorDiv(source, 16)) return sourcePresent;
+                        assertEquals(Math.floorDiv(lee, 16), c);
+                        return leePresent;
+                    };
+                    assertEquals(sourcePresent && leePresent, WindVisualColumns.crestLoaded(chunks,
+                            alongX ? source + .5 : -.5, alongX ? -.5 : source + .5,
+                            alongX ? lee : -1, alongX ? -1 : lee));
+                }
+            }
+        }
+    }
+
+    @Test void aCrestWithinOneChunkChecksTheCacheOnce() {
+        int[] calls = {0};
+        assertTrue(WindVisualColumns.crestLoaded((x, z) -> {
+            assertEquals(-1, x);
+            assertEquals(1, z);
+            calls[0]++;
+            return true;
+        }, -5.5, 17.5, -2, 17));
+        assertEquals(1, calls[0]);
+    }
+
     @Test void looseGroundUsesTheSamePhysicalWindScaleAsCrestsButKeepsItsOwnThreshold() {
         for(double speed:new double[]{0,1.5,4,5.76,12,20,24,45}) {
             var wind=DebrisWind.of(true,speed/20,0);

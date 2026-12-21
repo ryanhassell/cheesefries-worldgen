@@ -54,6 +54,11 @@ public final class GroundCover {
     static boolean sabkhaFringe(PlanetModel.Sample s) {
         return !Double.isFinite(s.water())&&s.channelDistance()>1.3&&s.wetland()<Wetlands.BIOME_BAR;
     }
+    /** Keep a real pan. A neighbouring salt-flat quart can close a dry grass seam,
+     *  but must respect the same wetland and channel margins as a zoomed sabkha. */
+    static boolean saltFlatCrust(PlanetModel.Sample s,boolean flat,boolean zoomed) {
+        return flat||zoomed&&sabkhaFringe(s);
+    }
     /** Blocks of soil the surface pass keeps on a column: none where sediment is laid, and {@link Soil#blocks}
      *  everywhere else (R187's depth, present up to R239's holding slope) — the same rule the rocky shore claim reads. */
     public static int soilBlocks(boolean sedimented,double slope,double temperature,double moisture,double uplift,long seed,int blockX,int blockZ) {

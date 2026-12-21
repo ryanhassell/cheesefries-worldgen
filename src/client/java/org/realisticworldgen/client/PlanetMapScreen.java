@@ -172,6 +172,10 @@ public final class PlanetMapScreen extends Screen {
         String key=pendingKeys.remove(packet.token());
         // A late reply may populate the cache, but must not undo a newer cached selection.
         if(!topologyChanged&&key!=null&&!key.equals(candidateKey)&&!key.equals(shownKey)) {
+            // The ground is no longer requested, but this is the latest accepted
+            // server decision on which players and spawn may be shown.
+            var refreshed=MapAtlasPages.withHeader(view,complete);
+            if(refreshed!=null) showView(refreshed,shownKey);
             VIEWS.put(key,complete);return;
         }
         showView(complete,key);
@@ -270,7 +274,8 @@ public final class PlanetMapScreen extends Screen {
             if(!key.equals(shownKey)&&(settled||window.expanding(camera,view))) {
                 var cached=VIEWS.get(key);
                 if(window.matches(cached,view)) {
-                    showView(cached,key);
+                    var preview=MapAtlasPages.withHeader(cached,view);
+                    if(preview!=null) showView(preview,key);
                 }
             }
             boolean changed=!key.equals(requestedKey)||requestMode!=AtlasPackets.VIEW;

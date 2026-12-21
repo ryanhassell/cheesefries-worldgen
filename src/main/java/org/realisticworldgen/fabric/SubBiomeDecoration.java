@@ -331,7 +331,7 @@ final class SubBiomeDecoration {
                 // column is the zoom's edge and takes the field's margin floor, with no pool, terrace or chimney.
                 if(!sulfur) {field=sulfurFlats.nearest(bx,bz);fieldT=field==null?1:Math.max(1,SulfurFlats.t(field,bx,bz));}
                 sulfur(level,base,model,field,fieldT,sulfur,bx,bz);
-            } else if(flat||biome!=null&&biome.is(SALT_FLATS)) {
+            } else if(GroundCover.saltFlatCrust(s,flat,biome!=null&&biome.is(SALT_FLATS))) {
                 // Either test alone left grass: the biome is zoomed between quarts, so its edge and the rule's edge
                 // never coincide, and every column where one held and the other did not kept a grassland's soil.
                 crust(level,base,model.seed,bx,bz);

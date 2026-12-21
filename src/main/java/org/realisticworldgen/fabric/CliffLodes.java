@@ -18,6 +18,10 @@ final class CliffLodes {
     }
 
     static Part continuation(Deposit body,int x,int y,int z,Part lower) {
+        // Show only the granite sheet on bare ledges. Both cells must be gangue.
+        // The existing wall ore and its chances stay entirely in the normal deposit pass.
+        if(body.type==Type.PEGMATITE_EMERALD)
+            return lower==Part.GANGUE&&body.part(x,y+1,z)==Part.GANGUE?Part.GANGUE:Part.NONE;
         // A pipe exposes only its barren cap. Never extend its ore, halo or interior.
         if(body.type==Type.KIMBERLITE_PIPE)
             return lower==Part.CAP&&body.part(x,y+1,z)==Part.CAP?Part.CAP:Part.NONE;
@@ -32,6 +36,7 @@ final class CliffLodes {
     void remember(int i,Deposit body,int x,int y,int z,Part lower,BlockState laid) {
         var cap=continuation(body,x,y,z,lower);
         if(cap==Part.NONE) return;
+        if(body.type==Type.PEGMATITE_EMERALD&&!laid.is(Blocks.GRANITE)) return;
         if(lower!=Part.GANGUE&&lower!=Part.CAP) {
             var metal=lower==Part.SECOND?body.type.second:body.type.ore;
             if(metal==null||HostOreContent.oreOf(laid.getBlock())!=metal) return;

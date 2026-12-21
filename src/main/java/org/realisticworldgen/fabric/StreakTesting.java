@@ -50,7 +50,9 @@ final class StreakTesting {
             return;
         }
         lines.add(1,reading(mark).copy().withStyle(ChatFormatting.YELLOW));
-        lines.add(2,text("study").copy().withStyle(ChatFormatting.GRAY));
+        var study=mark!=Entry.EMERALD?text("study"):PegmatiteStudy.line(
+                PegmatiteStudy.mark(stack)==null?"use":"next");
+        lines.add(2,study.copy().withStyle(ChatFormatting.GRAY));
         lines.add(3,text("clean").copy().withStyle(ChatFormatting.GRAY));
     }
 
@@ -78,7 +80,10 @@ final class StreakTesting {
         if(old==null) return keep(text("plain"));
         if(brick.getCount()!=1) return keep(text("split"));
         var copy=brick.copy();
-        CustomData.update(DataComponents.CUSTOM_DATA,copy,t->t.remove(TAG));
+        CustomData.update(DataComponents.CUSTOM_DATA,copy,t->{
+            t.remove(TAG);
+            if(old==Entry.EMERALD) t.remove(PegmatiteStudy.TAG);
+        });
         if(title(old).equals(copy.get(DataComponents.ITEM_NAME)))
             copy.set(DataComponents.ITEM_NAME,Items.BRICK.getDefaultInstance().get(DataComponents.ITEM_NAME));
         return new Result(text("cleared"),copy);

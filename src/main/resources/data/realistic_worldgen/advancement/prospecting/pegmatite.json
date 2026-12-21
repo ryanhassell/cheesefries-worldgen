@@ -1,0 +1,21 @@
+{
+  "parent": "realistic_worldgen:prospecting/float",
+  "display": {
+    "icon": {
+      "id": "minecraft:emerald"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.pegmatite.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.pegmatite.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "observed_with_lens": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

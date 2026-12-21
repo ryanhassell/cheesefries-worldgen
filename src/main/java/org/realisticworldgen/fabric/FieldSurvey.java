@@ -38,6 +38,7 @@ final class FieldSurvey {
         BANDED(Kind.RUST,Ore.IRON),CUBIC(Kind.RUST,Ore.LEAD),SPONGY(Kind.RUST,Ore.ZINC),
         VIOLET(Kind.FLOWER,Ore.LEAD,Ore.ZINC),FLOWER(Kind.FLOWER,Ore.COPPER),STAIN(Kind.STAIN,Ore.COPPER),
         CALCITE(Kind.VEIN,Ore.GOLD,Ore.SILVER),GREISEN(Kind.VEIN,Ore.TIN),FLECKS(Kind.FLECKS,Ore.GOLD),
+        MILKVETCH(Kind.FLOWER,Ore.URANIUM),URANIUM(Kind.FLOAT,Ore.URANIUM),
         PAN_RUBY(Kind.PAN,Ore.RUBY),PAN_SAPPHIRE(Kind.PAN,Ore.SAPPHIRE),PAN_PLATINUM(Kind.PAN,Ore.PLATINUM),
         RUBY(Kind.FLOAT,Ore.RUBY),SAPPHIRE(Kind.FLOAT,Ore.SAPPHIRE),PLATINUM(Kind.FLOAT,Ore.PLATINUM),
         MARBLE(Kind.BANK,Ore.RUBY),BASALT(Kind.BANK,Ore.SAPPHIRE),ULTRAMAFIC(Kind.BANK,Ore.PLATINUM),
@@ -74,6 +75,7 @@ final class FieldSurvey {
                 if(species==SurfaceProspecting.Flower.COPPER) return FLOWER;
                 if(species==SurfaceProspecting.Flower.VIOLET) return VIOLET;
                 if(species==SurfaceProspecting.Flower.ALYSSUM) return ALYSSUM;
+                if(species==SurfaceProspecting.Flower.MILKVETCH) return MILKVETCH;
             }
             return null;
         }
@@ -146,6 +148,7 @@ final class FieldSurvey {
             if(first.clue==Clue.VIOLET) return text("start.violet");
             if(first.clue==Clue.ALYSSUM) return text("start.alyssum");
             if(first.clue.kind==Kind.COBBLE) return text("start."+first.clue.id());
+            if(first.clue==Clue.URANIUM) return text("float.uranium");
             if(first.clue==Clue.RUBY||first.clue==Clue.SAPPHIRE||first.clue==Clue.PLATINUM)
                 return text("float."+first.clue.ore.id());
             return text("start."+first.clue.ore.id());
@@ -268,25 +271,36 @@ final class FieldSurvey {
         var level=player.level();
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return text("unsupported");
-        return inspect(lens,pos,state,ordinary,ore->verify(generator,pos,state,ore),ore->grant(player,ore));
+        return inspect(lens,pos,state,ordinary,player.getOffhandItem(),ore->verify(generator,pos,state,ore),ore->grant(player,ore));
     }
 
     static Component inspect(ItemStack lens,BlockPos pos,BlockState state,Component ordinary,
+                             Function<Ore,Boolean> verify,Function<Ore,Boolean> grant) {
+        return inspect(lens,pos,state,ordinary,ItemStack.EMPTY,verify,grant);
+    }
+
+    static Component inspect(ItemStack lens,BlockPos pos,BlockState state,Component ordinary,ItemStack off,
                              Function<Ore,Boolean> verify,Function<Ore,Boolean> grant) {
         var clue=Clue.of(state);
         if(clue!=null) return record(lens,new Sample(clue,pos));
         var ore=HostOreContent.oreOf(state.getBlock());
         if(ore==null||read(lens)==null) return ordinary;
-        return finish(lens,pos,ore,()->verify.apply(ore),()->grant.apply(ore));
+        return finish(lens,pos,ore,off,()->verify.apply(ore),()->grant.apply(ore));
     }
 
     // Do no geology work on an incomplete, contradictory or distant survey.
     static Component finish(ItemStack lens,BlockPos pos,Ore ore,Supplier<Boolean> verify,Supplier<Boolean> grant) {
+        return finish(lens,pos,ore,ItemStack.EMPTY,verify,grant);
+    }
+
+    static Component finish(ItemStack lens,BlockPos pos,Ore ore,ItemStack off,Supplier<Boolean> verify,Supplier<Boolean> grant) {
         var notes=read(lens);
         if(notes==null) return text("host");
         if(notes.second==null) return notes.status();
         if(ore!=notes.target()) return text("different");
         if(!notes.local(pos)) return text("apart");
+        // The player can listen while inspecting the exposed mineral. Clicks alone never verify a lode.
+        if(ore==Ore.URANIUM&&(off.isEmpty()||!off.is(RadiationContent.GEIGER))) return text("counter");
         Boolean witness=verify.get();
         if(witness==null) return text("unready");
         if(!witness) return text("unconfirmed");

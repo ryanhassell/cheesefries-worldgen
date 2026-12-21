@@ -106,7 +106,10 @@ final class MapFramePolicy {
     /** Repeated wheel, pinch or keyboard inputs can snap to successive targets,
      *  even when easing is enabled. Only distinct poses on the same view count. */
     static final class StepMotion {
-        private static final long GAP_NS = 75_000_000L;
+        // A 10 Hz wheel can advance again before the previous raster is ready.
+        // Recognize spaced steps without extending preview time after the last input.
+        private static final long REPEAT_NS = 150_000_000L;
+        private static final long ACTIVE_NS = 75_000_000L;
         private MapRaster.Camera last;
         private long time;
         private boolean repeated, pending;
@@ -123,13 +126,13 @@ final class MapFramePolicy {
 
         void note(MapRaster.Camera pose, long now) {
             if (pose.equals(last)) return;
-            repeated = last != null && compatible(last, pose) && now - time < GAP_NS;
+            repeated = last != null && compatible(last, pose) && now - time < REPEAT_NS;
             last = pose;
             time = now;
         }
 
         boolean active(MapRaster.Camera pose, long now) {
-            return repeated && now - time < GAP_NS && pose.equals(last);
+            return repeated && now - time < ACTIVE_NS && pose.equals(last);
         }
     }
 

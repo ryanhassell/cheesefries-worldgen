@@ -102,16 +102,18 @@ final class ShoreDeco {
         var fluid=state.getFluidState();
         return water(fluid)||(fluid.isEmpty()&&DecoGround.frozenWater(state));
     }
-    /** Whether the cell holds water of the SEA: water at or below sea level, in a column the model gives no river. */
+    /** A raised lake also has water at sea level. Check the block above that line
+     *  even for submerged faces, counting ice the same before and after a neighbour freezes. */
     static boolean seaWaterCell(DecoGround g,DecoSite site,int x,int y,int z) {
-        return y<=site.sea()&&seaSurface(g,x,y,z)&&Double.isNaN(site.riverWater(x,z));
+        int sea=site.sea();
+        return y<=sea&&seaSurface(g,x,y,z)&&!g.wetOrFrozen(x,sea+1,z)&&Double.isNaN(site.riverWater(x,z));
     }
     /** Whether a column within {@link #SEA_NEAR} blocks has the sea at its surface: water at {@code sea} with nothing wet over it. */
     static boolean seaNear(DecoGround g,DecoSite site,int x,int z) {
         int sea=site.sea();
         for(int dz=-SEA_NEAR;dz<=SEA_NEAR;dz++) for(int dx=-SEA_NEAR;dx<=SEA_NEAR;dx++) {
             int ax=x+dx,az=z+dz;
-            if(seaSurface(g,ax,sea,az)&&g.fluid(ax,sea+1,az).isEmpty()&&Double.isNaN(site.riverWater(ax,az))) return true;
+            if(seaWaterCell(g,site,ax,sea,az)) return true;
         }
         return false;
     }

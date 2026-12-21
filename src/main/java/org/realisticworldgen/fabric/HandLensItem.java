@@ -22,6 +22,7 @@ import org.realisticworldgen.planet.Deposits.Ore;
 /** A reading belongs to the clicked specimen, even if the vein has since been mined away. */
 final class HandLensItem extends Item {
     private static final String KEY="message."+RealisticWorldgen.ID+".hand_lens.";
+    static final String COUNTER_RECIPE="recipes/tools/geiger_counter";
     static final String OBSERVED="observed_with_lens";
 
     HandLensItem(Properties properties) {super(properties);}
@@ -53,7 +54,9 @@ final class HandLensItem extends Item {
             if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
             var line=observe(state,map,page->note(server,page));
-            if(line==null) {
+            if(!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state))
+                line=PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite"));
+            else if(line==null) {
                 if(!JadeTrail.eligible(context,server,state)) return InteractionResult.PASS;
                 line=JadeTrail.bank(server,context.getItemInHand(),pos);
             } else if(context.getHand()==InteractionHand.MAIN_HAND) {
@@ -64,13 +67,14 @@ final class HandLensItem extends Item {
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
         } else {
             var state=context.getLevel().getBlockState(pos);
+            if(!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state)) return InteractionResult.SUCCESS;
             if(observe(state,map,page->{})==null&&!JadeTrail.eligible(context,player,state)) return InteractionResult.PASS;
         }
         return InteractionResult.SUCCESS;
     }
 
     private static void note(ServerPlayer player,String page) {
-        var id=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"prospecting/"+page);
+        var id=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,page.equals(COUNTER_RECIPE)?page:"prospecting/"+page);
         var entry=player.level().getServer().getAdvancements().get(id);
         if(entry==null) return;
         var criterion=entry.value().criteria().get(OBSERVED);
@@ -97,10 +101,16 @@ final class HandLensItem extends Item {
         var flower=IndicatorFlowers.species(block);
         if(flower!=null) {
             learn.accept(flower.path);
+            if(flower==SurfaceProspecting.Flower.MILKVETCH) learn.accept(COUNTER_RECIPE);
             return Component.translatable(KEY+flower.path,block.getName());
         }
         if(block instanceof OreFloatBlock) {
             learn.accept("float");
+            // This pile can drop raw uranium. Leave it in place and take a visual observation.
+            if(block==OreFloatBlock.of(Ore.URANIUM)) {
+                learn.accept(COUNTER_RECIPE);
+                return Component.translatable(KEY+"uranium_float");
+            }
             if(block==OreFloatBlock.of(Ore.JADE)&&state.getValue(OreFloatBlock.WATERLOGGED)) {
                 learn.accept("jade_float");
                 return Component.translatable(KEY+"jade_float");

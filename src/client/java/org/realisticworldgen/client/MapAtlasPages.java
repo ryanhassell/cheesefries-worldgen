@@ -75,6 +75,20 @@ final class MapAtlasPages {
                 &&cached.shared()==packet.shared()?cached:null;
     }
 
+    // Player visibility, spawn and exploration count are global to this atlas.
+    // Only the terrain footprint comes from the chosen window. In particular a
+    // zoom back to cached ground must not restore a revoked player marker.
+    static AtlasPackets.View withHeader(AtlasPackets.View ground,AtlasPackets.View live) {
+        if(ground==null||live==null||!ground.last()||!live.last()
+                ||!ground.dimension().equals(live.dimension())||ground.side()!=live.side()
+                ||ground.topology()!=live.topology()||ground.debug()!=live.debug()||ground.shared()!=live.shared())
+            return null;
+        return new AtlasPackets.View(live.token(),live.dimension(),live.side(),live.topology(),
+                live.seaLevel(),ground.level(),live.debug(),live.shared(),live.explored(),
+                live.playerX(),live.playerZ(),live.spawnX(),live.spawnZ(),live.spawnKnown(),live.others(),
+                ground.page(),true,ground.points());
+    }
+
     // The worker only paints terrain and fixed markers. Token, player position
     // and global survey count are live UI data. Keep an in-flight source valid
     // when only those fields change. Never compare the cell list on a frame.

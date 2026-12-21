@@ -57,7 +57,7 @@ final class DustWallGeometry {
     static final class Params {
         double frontX,frontZ,dx=0,dz=1;
         final double[][] ground=new double[SHEETS][COLUMNS+1];
-        double camX,camY,camZ,depthFar=2048,time,rain;
+        double camX,camY,camZ,depthFar=2048,time,rain,opacity=1;
         float r=.84F,g=.68F,b=.46F,haze[]={.8F,.8F,.85F};
         /** Sun and storm dimming, 0 to 1. */
         float brightness=1;
@@ -98,13 +98,26 @@ final class DustWallGeometry {
     /** A vertex's alpha before the sheet's own strength: the wall's density at its height and its place along the front, roughened by a
      *  slow noise. 0 at the top (up = 1) and at both ends (across = +-1). */
     static double density(double up,double across,double noise) {
-        if(up>=1) return 0;
-        return (.25+.75*DustWallLook.heightDensity(up))*DustWallLook.edgeDensity(across)*(.55+.45*noise);
+        return DustWallLook.heightDensity(up)*DustWallLook.edgeDensity(across)*(.56+.44*noise);
+    }
+
+    /** Windward bulges travel along the front. The crest trails the foot and both ends curl back. */
+    static double bend(double t,double time,double across) {
+        return 15*(noise(t/66+time*.08,17)-.5)+6*(noise(t/28-time*.12,19)-.5)-16*across*across;
+    }
+
+    static double offset(double bend,double up) {
+        return bend-12*up*up+8*up*(1-up);
+    }
+
+    static double groundOffset(int c,double time) {
+        double t=along(c);
+        return bend(t,time,t/(DustWallLook.WIDTH*.5));
     }
 
     /** How much of a vertex the camera is allowed to see, by its distance: clear on the lens, whole beyond {@link #NEAR_FULL}. */
     static double nearFade(double distance) {
-        return Math.clamp((distance-NEAR_CLEAR)/(NEAR_FULL-NEAR_CLEAR),0,1);
+        return 1-AirBudget.fade(distance,NEAR_CLEAR,NEAR_FULL);
     }
 
     /** The colour weight a vertex gets from height: the foot is darker, in the wall's own shadow, the crest is lit. */
@@ -134,13 +147,14 @@ final class DustWallGeometry {
         double r=p.r*s*(1-w)+p.haze[0]*w,g=p.g*s*(1-w)+p.haze[1]*w,b=p.b*s*(1-w)+p.haze[2]*w;
         FarPlane.compressView(dx,dy,dz,p.depthFar,tmp);
         gx[slot]=(float)tmp[0];gy[slot]=(float)tmp[1];gz[slot]=(float)tmp[2];gu[slot]=(float)u;gv[slot]=(float)v;
-        gc[slot]=pack(alpha*nearFade(dist),r,g,b);
+        gc[slot]=pack(p.opacity*alpha*nearFade(dist),r,g,b);
         return slot;
     }
 
     /** Builds the frame's wall into {@code out}. */
     static void build(Params p,Scene out) {
         out.clear();
+        if(!(p.opacity>0)) return;
         Mesh sheet=out.layers[SHEET];
         double px=-p.dz,pz=p.dx;
         int[] order=sheetOrder(p);
@@ -150,14 +164,15 @@ final class DustWallGeometry {
                 double t=along(c),across=t/(DustWallLook.WIDTH*.5);
                 double x=p.frontX-p.dx*BACK[s]+px*t,z=p.frontZ-p.dz*BACK[s]+pz*t;
                 double ground=p.ground[s][c];
-                double h=top(t,BACK[s],p.time);
+                double h=top(t,BACK[s],p.time),bend=bend(t,p.time,across);
                 double n=noise(t/35+p.time*.08+s*3.1,5+s);
                 for(int r=0;r<=ROWS;r++) {
                     double up=ROW_UP[r];
                     double y=r==0?ground-SINK:ground+up*h;
                     double alpha=SHEET_ALPHA[s]*density(up,across,n)*(r==0?.5:1);
                     double u=t/TILE+U_SPEED[s]*p.time+s*.37,v=(y-ground)/TILE-V_SPEED[s]*p.time+s*.21;
-                    vertex(p,c*(ROWS+1)+r,x,y,z,u,v,alpha,up,ground,1F);
+                    double shift=offset(bend,up);
+                    vertex(p,c*(ROWS+1)+r,x+p.dx*shift,y,z+p.dz*shift,u,v,alpha,up,ground,1F);
                 }
             }
             for(int c=0;c<COLUMNS;c++) {
@@ -205,13 +220,15 @@ final class DustWallGeometry {
             double ground=p.ground[0][c]*(1-fc)+p.ground[0][c+1]*fc;
             double h=top(t,back,p.time);
             double up=.55+.4*r3;
+            double shift=offset(bend(t,p.time,across),up);
+            x+=p.dx*shift;z+=p.dz*shift;
             double bob=3*Math.sin(p.time*.6+r5*6.28);
             double cy=ground+up*h+bob;
             double w=32+26*r4,hgt=w*.7;
             // face the camera about the vertical
             double tx=p.camX-x,tz=p.camZ-z,tl=Math.hypot(tx,tz);
             double rx=tl>1e-6?-tz/tl:1,rz=tl>1e-6?tx/tl:0;
-            double alpha=.62*DustWallLook.edgeDensity(across)*(.6+.4*r3)*(1-.5*Math.max(0,up-.8)/.2);
+            double alpha=.43*DustWallLook.edgeDensity(across)*(.6+.4*r3)*AirBudget.fade(up,.63,1);
             float mul=(float)(.92+.08*r5);
             double[] ox={-.5,.5,.5,-.5},oy={-.5,-.5,.5,.5};
             double[] uu={0,1,1,0},vv={1,1,0,0};

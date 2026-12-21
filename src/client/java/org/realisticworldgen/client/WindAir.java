@@ -53,7 +53,7 @@ final class WindAir implements AirEffect {
     static final int HABOOB_GRACE=1200;
 
     /** A crest with the ground falling away downwind of it. */
-    private record Crest(double x,double y,double z,double drop,double windX,double windZ) {}
+    private record Crest(double x,double y,double z,double drop,double windX,double windZ,boolean snow) {}
     /** Crests and devils were tuned to AirWind's particle scale (.075 at 24 m/s). Live
      *  atmosphere wind is physical blocks per tick, while fallback wind is already on that scale. */
     record ParticleWind(double x, double z, double stream) {
@@ -77,7 +77,7 @@ final class WindAir implements AirEffect {
     /** A real loaded leaf canopy which locates a restrained rustle. */
     private record Canopy(double x,double y,double z,net.minecraft.sounds.SoundEvent sound) {}
     /** A dust devil: where it stands, how big it is and when it dies. */
-    private static final class Devil {double x,z,ground,radius,height,spin;long out;}
+    private static final class Devil {double x,z,ground,radius,height,spin;long out;boolean snow;}
 
     /** The wall of a haboob: where its front is, which way it is going, and how long it has left. */
     private static final class Haboob {double x,z,px,pz,dx,dz,ground,strength;long out,seen;boolean commanded;}
@@ -126,10 +126,17 @@ final class WindAir implements AirEffect {
         particles=lifting?ParticleWind.of(s.localWeather,s.windX,s.windZ):ParticleWind.CALM;
         if(!lifting) {crests.clear();devils.clear();}
         if(--gate<=0) {gate=GATE;survey(s);}
+        var event=LocalWeatherView.events(s.level);
+        if(DustTransition.blocked(s,event)) {
+            // The survey and the wandering columns can outlive their source. Keep only real spindrift.
+            dry=0;
+            crests.removeIf(c->!c.snow());
+            devils.removeIf(d->!d.snow);
+        }
         shelter=leafShelter&&!s.skyOpen&&!s.underground;
         devils.removeIf(d->s.time>d.out);
         if(dry+cold>.15&&devils.size()<DEVILS&&s.random.nextFloat()<.008F) raise(s);
-        var event=LocalWeatherView.events(s.level);boolean commanded=haboobWall(s.skyOpen,event);
+        boolean commanded=haboobWall(s.skyOpen,event);
         commandedSand=commandedSand(commandedSand,commanded,commanded?event.intensity():0);
         if(haboob!=null&&s.time>haboob.out) haboob=null;
         // A commanded event takes over from a wall the natural dust rolled earlier, so its wall starts upwind where it can be watched coming.
@@ -214,15 +221,15 @@ final class WindAir implements AirEffect {
             if(particles.stream<=0) continue;
             int top=s.top(x,z);                                  // R399: past the canopy
             var state=s.level.getBlockState(pos.set(x,top,z));
-            boolean loose=state.is(Blocks.SNOW)||state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.POWDER_SNOW)
-                    ||state.is(BlockTags.SAND)||state.is(Footfalls.SANDS)||state.is(RockContent.GRAVELS_TAG);
+            boolean snow=state.is(Blocks.SNOW)||state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.POWDER_SNOW);
+            boolean loose=snow||state.is(BlockTags.SAND)||state.is(Footfalls.SANDS)||state.is(RockContent.GRAVELS_TAG);
             if(!loose) continue;
             // Downwind of it the ground must fall away: that is what makes it a crest rather than a flat.
             int leeX=x+lx,leeZ=z+lz;
             if(!loaded(s,leeX,leeZ))continue;
             int lee=s.top(leeX,leeZ);
             if(top-lee<3) continue;
-            crests.add(new Crest(x+.5,top+1.0,z+.5,top-lee,s.windX/windLength,s.windZ/windLength));
+            crests.add(new Crest(x+.5,top+1.0,z+.5,top-lee,s.windX/windLength,s.windZ/windLength,snow));
         }
     }
 
@@ -343,7 +350,7 @@ final class WindAir implements AirEffect {
                     ||state.is(org.realisticworldgen.fabric.WorldgenContent.DRIED_MUD);
             if(!loose) return;
         }
-        var devil=new Devil();
+        var devil=new Devil();devil.snow=snow;
         devil.x=x+.5;devil.z=z+.5;devil.ground=top+1;
         devil.radius=.9+random.nextDouble()*2.0;
         devil.height=9+random.nextDouble()*20;

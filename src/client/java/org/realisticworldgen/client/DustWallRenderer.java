@@ -73,7 +73,9 @@ public final class DustWallRenderer {
     private static final RenderType[] TYPES=new RenderType[2];
     private static ClientLevel level;
     private static long grounded=Long.MIN_VALUE;
-    private static boolean seeded;
+    private static boolean seeded,tracking;
+    private static final org.realisticworldgen.planet.atmosphere.WeatherSample WEATHER=new org.realisticworldgen.planet.atmosphere.WeatherSample();
+    private static double exposure,previousOpacity,opacity,transport,lastX,lastZ;
     private static String debug="no wall";
 
     private DustWallRenderer() {}
@@ -107,10 +109,12 @@ public final class DustWallRenderer {
         // floor) takes the ground under the camera, as the funnel does.
         double fallback=wall.ground()>world.getMinY()+2?wall.ground():groundAt(world,camX,camZ,camY-2);
         double px=-wall.dz(),pz=wall.dx();
+        double time=world.getGameTime()/20.0;
         for(int s=0;s<DustWallGeometry.SHEETS;s++) {
             for(int c=0;c<=DustWallGeometry.COLUMNS;c++) {
                 double t=DustWallGeometry.along(c);
-                double x=wall.x()-wall.dx()*DustWallGeometry.BACK[s]+px*t,z=wall.z()-wall.dz()*DustWallGeometry.BACK[s]+pz*t;
+                double back=DustWallGeometry.BACK[s]-DustWallGeometry.groundOffset(c,time);
+                double x=wall.x()-wall.dx()*back+px*t,z=wall.z()-wall.dz()*back+pz*t;
                 double g=groundAt(world,x,z,fallback);
                 P.ground[s][c]=seeded?P.ground[s][c]+(g-P.ground[s][c])*.35:g;
             }
@@ -128,14 +132,48 @@ public final class DustWallRenderer {
         var wall=SandLook.wall();
         var minecraft=Minecraft.getInstance();
         var world=minecraft.level;
-        if(wall==null||world==null) {debug="no wall";return;}
-        if(level!=world) {level=world;seeded=false;grounded=Long.MIN_VALUE;}
+        if(world==null) {level=null;tracking=false;SandLook.exposure(1);return;}
         long now=world.getGameTime();
         var camera=render.cameraRenderState.pos;
-        if(now!=grounded) {grounded=now;refreshGround(world,wall,camera.x(),camera.y(),camera.z());}
-        long t0=System.nanoTime();
+        if(level!=world||now<grounded) {level=world;tracking=false;grounded=Long.MIN_VALUE;}
+        if(wall==null) {
+            tracking=false;debug="no wall";
+            // An event can still drive fog and sound when rain stalls the wall.
+            if(grounded!=now) {
+                grounded=now;
+                var event=LocalWeatherView.events(world);
+                exposure=SandstormFogPolicy.strength(event)>0
+                        ?DustWallClimate.at(world,camera.x(),camera.y(),camera.z(),event,WEATHER):1;
+            }
+            SandLook.exposure(exposure);
+            return;
+        }
+        if(now!=grounded||!tracking) {
+            var event=LocalWeatherView.events(world);
+            boolean fresh=!tracking||now-grounded>80||Math.hypot(wall.prevX()-lastX,wall.prevZ()-lastZ)>2*(now-grounded)+2;
+            tracking=true;
+            if(fresh) {
+                seeded=false;
+                previousOpacity=opacity=0;
+                // Only raw transport lacks a latched event strength. Keep its mass through packet expiry.
+                transport=wall.strength()>0||SandstormFogPolicy.strength(event)>0?0:AeolianDustView.strength(world,now);
+            }
+            lastX=wall.x();lastZ=wall.z();
+            grounded=now;
+            exposure=DustWallClimate.at(world,camera.x(),camera.y(),camera.z(),event,WEATHER);
+            SandLook.exposure(exposure);
+            previousOpacity=opacity;
+            double amount=DustWallClimate.target(wall.strength(),transport,SandLook.wallDistance,exposure);
+            opacity=DustWallClimate.approach(opacity,amount);
+            if(!(exposure>0)) previousOpacity=opacity=0;
+            if(opacity>0||previousOpacity>0) refreshGround(world,wall,camera.x(),camera.y(),camera.z());
+            else seeded=false;
+        }
         float partial=render.worldPartialTicks;
         var p=P;
+        p.opacity=previousOpacity+(opacity-previousOpacity)*Math.clamp(partial,0,1);
+        if(!(p.opacity>0)) {debug="dust hidden";return;}
+        long t0=System.nanoTime();
         p.frontX=wall.prevX()+(wall.x()-wall.prevX())*partial;
         p.frontZ=wall.prevZ()+(wall.z()-wall.prevZ())*partial;
         p.dx=wall.dx();p.dz=wall.dz();

@@ -1,6 +1,5 @@
 package org.realisticworldgen.fabric;
 
-import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.WeatherEventState;
 
 import java.util.ArrayList;
@@ -20,13 +19,16 @@ final class PowderSnowStormPolicy {
         return event.kind()==WeatherEventState.Kind.BLIZZARD||event.kind()==WeatherEventState.Kind.THUNDERSNOW;
     }
 
-    /** Uniform blanket with only the fractional layer distributed deterministically between columns. */
+    /** The fractional layer follows the same horizontal drifts as ordinary cover.
+     *  A separate roll per block left isolated holes as powder melted on a slope. */
     static int naturalLayers(double intradaySnowSweMm,long position,long salt) {
         if(!Double.isFinite(intradaySnowSweMm)||intradaySnowSweMm<0)throw new IllegalArgumentException("invalid powder snowfall");
         double exact=Math.min(MAX_TOTAL_LAYERS,intradaySnowSweMm/SurfaceStormSnowVisualPolicy.FRESH_SNOW_DENSITY_KG_M3
                 /SurfaceStormSnowVisualPolicy.METRES_PER_LAYER);
         int complete=(int)Math.floor(exact);
-        return Math.min(MAX_TOTAL_LAYERS,complete+(unit(position,salt^0x504f57444552L)<exact-complete?1:0));
+        double fraction=exact-complete;
+        if(fraction==0)return complete;
+        return complete+(SurfaceStormSnowVisualPolicy.threshold(position,salt)<fraction?1:0);
     }
 
     static int commandedLayers(double intensity,long elapsedTicks) {
@@ -85,5 +87,4 @@ final class PowderSnowStormPolicy {
         while(remaining>0){result.add(Math.min(8,remaining));remaining-=result.getLast();}
         return List.copyOf(result);
     }
-    private static double unit(long position,long salt){return (Noise.mix(position^salt)>>>11)*0x1.0p-53;}
 }

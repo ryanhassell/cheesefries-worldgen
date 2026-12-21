@@ -52,6 +52,10 @@ final class WindGroundDebris {
 
     double want(Air.State s) {
         if(s.level!=lastLevel){lastLevel=s.level;patches.clear();gate=0;}
+        if(DustTransition.blocked(s,LocalWeatherView.events(s.level))) {
+            patches.clear();gate=0;
+            return 0;
+        }
         double wind=DebrisWind.of(s.localWeather,s.windX,s.windZ).strength();
         // The server sample is the authority for ordinary weather wind. A roof, dense canopy or cave is shelter.
         if(wind<=0||s.underwater||s.underground||!s.skyOpen)return 0;
@@ -63,7 +67,7 @@ final class WindGroundDebris {
     }
 
     void emit(Air.State s,double share) {
-        if(share<=0||patches.isEmpty()||!allowsParticles(s))return;
+        if(share<=0||patches.isEmpty()||DustTransition.blocked(s,LocalWeatherView.events(s.level))||!allowsParticles(s))return;
         var drift=DebrisWind.of(s.localWeather,s.windX,s.windZ);
         double wind=drift.strength();
         if(wind<=0)return;

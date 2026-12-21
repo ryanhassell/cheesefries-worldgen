@@ -72,6 +72,8 @@ final class AirLoopVoice extends AbstractTickableSoundInstance {
         if(this.volume<=0)this.pitch=pitch;
     }
     void fade(){wantVolume=0;}
+    /** A displaced weather source must not follow the player through a snow line. */
+    void stopNow(){volume=wantVolume=0;stop();}
 
     /** Whether the voice has ended, or the engine has dropped it. A voice that is only waiting for the engine is not gone. */
     boolean gone(long now) {

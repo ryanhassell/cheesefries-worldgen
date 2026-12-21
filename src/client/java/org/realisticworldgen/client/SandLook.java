@@ -10,13 +10,15 @@ public final class SandLook {
      *  has passed, NaN with no wall. */
     public static volatile double wallDistance=Double.NaN;
     private static volatile Wall wall;
+    private static volatile double exposure=1;
+    static void exposure(double value) {exposure=value;}
 
     /** The tracked wall, or null. */
     static Wall wall() {return wall;}
     static void set(Wall w,double distance) {wall=w;wallDistance=distance;}
-    static void clear() {wall=null;wallDistance=Double.NaN;}
+    static void clear() {wall=null;wallDistance=Double.NaN;exposure=1;}
     /** The share of a sandstorm's fog the camera has right now, tied to the wall (the whole fog while no wall is tracked). */
-    static double fogShare() {return DustWallLook.fogShare(wallDistance);}
+    static double fogShare() {return exposure*DustWallLook.fogShare(wallDistance);}
     /** The tracked wall's own sandstorm strength, 0 to 1, latched while the commanded event was over the player (0 with no wall). */
     static double wallStrength() {var w=wall;return w==null?0:Math.clamp(w.strength(),0,1);}
     /** One line of what the last frame drew (for the fixture's notes). */

@@ -34,9 +34,17 @@ final class StormRoar implements AirEffect {
         return StormRoarAudio.target(strength,skyOpen,underground);
     }
 
+    static double localDust(Air.State s,org.realisticworldgen.planet.WeatherEventState event) {
+        return DustTransition.blocked(s,event)?0:dustStrength(event,s.underwater);
+    }
+
     @Override public void voice(Air.State s) {
         var event=LocalWeatherView.events(s.level);
-        double snow=snowStrength(event,s.underwater),dust=dustStrength(event,s.underwater);
+        double snow=snowStrength(event,s.underwater),dust=localDust(s,event);
+        if(sandstorm!=null&&DustTransition.blocked(s,event)) {
+            sandstorm.stopNow();
+            sandstorm=null;
+        }
         blizzard=drive(blizzard,s,"weather.blizzard.roar",(float)roarTarget(snow,s.skyOpen,s.underground),SNOW_PITCH);
         sandstorm=drive(sandstorm,s,"weather.sandstorm.roar",(float)roarTarget(dust,s.skyOpen,s.underground),SAND_PITCH);
         if(s.underwater||s.underground)return;

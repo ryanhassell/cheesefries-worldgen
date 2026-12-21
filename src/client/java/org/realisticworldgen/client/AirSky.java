@@ -66,7 +66,7 @@ public final class AirSky {
             cast=ease(cast,WaterLight.tintShare());
         } else {murk=0;cast=0;}
         double wantGloom=0,wantDistant=0,wantBank=0,wantMist=LocalGroundMist.tick(state);java.util.List<DistantStormLayout.Cue> shadowCues=java.util.List.of();
-        tickEventFog(LocalWeatherView.events(state.level),state.underwater,state.underground,state.skyOpen);
+        tickLocalEventFog(state,LocalWeatherView.events(state.level));
         // Neither of these is a thing that happens to a player under a roof, under the ground or under the water: the
         // sky is what is being described, and down there the game is already describing something else.
         if(!state.underwater&&!state.underground) {
@@ -174,6 +174,20 @@ public final class AirSky {
         // The sand haze goes last: the storm gloom and rain tints above are blue-grey, and the far wall is fogged to this colour.
         if(eventDust>1e-3) SandstormFogPolicy.tint(fog,eventDust);
     }
+    /** A climb out of the dust must release the dry-sky override even when the tile packet lags.
+     *  Ordinary front departures still use the normal fade. Keep incoming blizzard obscurity. */
+    static void tickLocalEventFog(Air.State state,WeatherEventState event) {
+        boolean blocked=DustTransition.blocked(state,event);
+        double previous=eventDust;
+        tickEventFog(event,state.underwater,state.underground,state.skyOpen);
+        if(blocked&&(previous>0||eventDust>0||eventSand>0)) {
+            if(state.skyOpen&&!state.underwater&&!state.underground)
+                eventBlizzard=Math.max(eventBlizzard,Math.min(previous,BlizzardFogPolicy.strength(event)));
+            eventDust=eventSand=0;
+            eventObscurity=eventBlizzard;
+        }
+    }
+
     static void tickEventFog(WeatherEventState event,boolean underwater,boolean underground,boolean skyOpen) {
         var fog=eventFog(event,underwater,underground,skyOpen);
         eventObscurity=ease(eventObscurity,fog.obscurity());

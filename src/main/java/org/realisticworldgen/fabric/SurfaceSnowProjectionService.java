@@ -411,7 +411,8 @@ public final class SurfaceSnowProjectionService {
             return retryOrFailOpen(level,chunk,"represented snow cells have not reached the current day");
         }
         var live=new LiveSnow(level,model,fingerprint,physical,true);
-        if(!chunkNeedsProjection(physical,live,markers,storm,powder,chunk,representedCells)) {
+        if(!chunkNeedsProjection(physical,live,markers,storm,powder,chunk,representedCells,
+                budget.chunkCells.get(chunk).neighbours())) {
             markPrepared(level,chunk);return true;
         }
         if(!admission.claimProjection(sender,level.getGameTime(),
@@ -435,7 +436,7 @@ public final class SurfaceSnowProjectionService {
 
     private static boolean chunkNeedsProjection(PhysicalSnow physical,LiveSnow live,SurfaceSnowMarkerSavedData markers,
                                                 SurfaceStormSnowSavedData storm,PowderSnowLayerSavedData powder,
-                                                LevelChunk chunk,int[] representedCells) {
+                                                LevelChunk chunk,int[] representedCells,int[] neighbours) {
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();
         if(storm.hasMarkers()
                 ||!markers.inChunk(cx,cz).isEmpty()||!powder.inChunk(cx,cz).isEmpty())return true;
@@ -443,6 +444,25 @@ public final class SurfaceSnowProjectionService {
         for(var cover:WeatherLoggedCoverAccess.entries(chunk))if(cover.natural()
                 &&(cover.kind()==WeatherLoggedCoverData.Kind.SNOW||cover.kind()==WeatherLoggedCoverData.Kind.POWDER))return true;
         if(hasEarnedSnow(physical,representedCells,cell->live.cell(cell,physical.state(cell)).intradaySweMm()))return true;
+        // A thin fall can already have melted in this cell while the blend still draws
+        // snow from next door. The first packet must see the same footprint as live work.
+        return needsNeighbourSnow(representedCells,neighbours,cell->{
+            var local=live.cell(cell,physical.state(cell));
+            return local.snowing()||PowderSnowStormPolicy.suitable(local.event(),PowderSnowStormPolicy.MAX_TEMPERATURE_C);
+        },cell->{
+            var state=physical.state(cell);
+            return state==null?SnowDepthField.UNAVAILABLE:live.pack(cell,state).metres();
+        });
+    }
+
+    /** No markers or local pack remain. Only falling snow or forming powder can add cover. */
+    static boolean needsNeighbourSnow(int[] cells,int[] neighbours,java.util.function.IntPredicate canGrow,
+                                      java.util.function.IntToDoubleFunction depth) {
+        if(neighbours.length==0)return false;
+        for(int cell:cells)if(canGrow.test(cell)) {
+            for(int neighbour:neighbours)if(depth.applyAsDouble(neighbour)>0)return true;
+            return false;
+        }
         return false;
     }
 
@@ -619,12 +639,8 @@ public final class SurfaceSnowProjectionService {
             var chunk=level.getChunkSource().getChunkNow(ChunkPos.getX(key),ChunkPos.getZ(key));
             if(chunk==null)return false;
             int[] cells=chunkCells(level,model,chunk);
-            if(chunkNeedsProjection(snow,live,markers,storm,powder,chunk,cells))return true;
-            for(int neighbour:pass.chunkCells.get(chunk).neighbours()) {
-                var state=snow.state(neighbour);
-                if(state!=null&&live.pack(neighbour,state).metres()>0)return true;
-            }
-            return false;
+            return chunkNeedsProjection(snow,live,markers,storm,powder,chunk,cells,
+                    pass.chunkCells.get(chunk).neighbours());
         });
         long start=System.nanoTime();
         scheduler.visit(budget,candidate->candidate.catchup()||!sweep.needs(candidate.chunkKey())?0:

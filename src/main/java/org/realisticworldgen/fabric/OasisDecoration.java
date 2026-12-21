@@ -25,7 +25,7 @@ import org.realisticworldgen.planet.PlanetModel;
  *
  *  Only blocks inside the chunk are written, a palm's base is read off the MODEL (the column's own top, which is what the
  *  density lays) and never off a neighbouring chunk, and nothing is written over anything but air and loose plants, so
- *  any chunk order lays the same palm and no part of one stands on air (R168). */
+ *  each chunk can lay its own slice in either order. Check the whole trunk where the entire tree is local (R168). */
 final class OasisDecoration {
     private OasisDecoration() {}
     /** Counts of what was laid, for the census and a test. */
@@ -64,23 +64,37 @@ final class OasisDecoration {
         // 2. The palms, every one whose trunk or crown reaches this chunk, each standing on its own base's ground.
         var fronds=new java.util.ArrayList<BlockPos>();
         var dates=new java.util.ArrayList<int[]>();
-        for(var palm:stand.palms(minX,minZ,minX+15,minZ+15)) {
+        var log=OasisContent.DATE_PALM_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS,Direction.Axis.Y);
+        palms:for(var palm:stand.palms(minX,minZ,minX+15,minZ+15)) {
             int base=model.column(palm.x(),palm.z()).top(sea);
-            for(var b:OasisStand.blocks(palm)) {
+            var blocks=OasisStand.blocks(palm);
+            // A partial veto leaves an isolated crown in the other slice. Only decide for a whole local tree.
+            boolean local=true;
+            for(var b:blocks) {
+                int x=palm.x()+b.dx(),z=palm.z()+b.dz();
+                if(x<minX||z<minZ||x>=minX+16||z>=minZ+16) {local=false;break;}
+            }
+            if(local) {
+                if(base<=level.getMinY()||base+palm.height()>=level.getMaxY()-1) continue;
+                var ground=level.getBlockState(pos.set(palm.x(),base,palm.z()));
+                if(!ground.getFluidState().isEmpty()||SolverBlocks.protectedCell(ground)||!ground.isFaceSturdy(level,pos,Direction.UP))
+                    continue;
+                for(var b:blocks) if(b.part()==Part.TRUNK) {
+                    pos.set(palm.x()+b.dx(),base+1+b.dy(),palm.z()+b.dz());
+                    var here=level.getBlockState(pos);
+                    if(here!=log&&(!trunkSpace(here)||!level.ensureCanWrite(pos))) continue palms;
+                }
+            }
+            for(var b:blocks) {
                 int x=palm.x()+b.dx(),y=base+1+b.dy(),z=palm.z()+b.dz();
                 if(x<minX||z<minZ||x>=minX+16||z>=minZ+16) continue;
                 if(y<=level.getMinY()+1||y>=level.getMaxY()-1) continue;
                 switch(b.part()) {
                     case TRUNK->{
                         var here=level.getBlockState(pos.set(x,y,z));
-                        if(!here.isAir()) {
-                            if(!here.getFluidState().isEmpty()||SolverBlocks.protectedCell(here)) continue;
-                            if(here.is(Blocks.JUNGLE_LEAVES)) {
-                                if(here.getValue(BlockStateProperties.PERSISTENT)) continue;
-                            } else if(!here.canBeReplaced()) continue;
-                        }
-                        if(level.setBlock(pos,OasisContent.DATE_PALM_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS,Direction.Axis.Y),2))
-                            count[0]++;
+                        if(here==log) continue;
+                        if(trunkSpace(here)&&level.setBlock(pos,log,2)) count[0]++;
+                        else if(local) continue palms; // Core emits all logs before the first frond or date.
                     }
                     case FRONDS->fronds.add(new BlockPos(x,y,z));
                     case DATES->dates.add(new int[]{x,y,z});
@@ -97,6 +111,12 @@ final class OasisDecoration {
             if(write(level,pos,state)) count[2]++;
         }
         return new Laid(count[0],count[1],count[2],count[3],count[4]);
+    }
+
+    private static boolean trunkSpace(BlockState here) {
+        if(here.isAir()) return true;
+        if(!here.getFluidState().isEmpty()||SolverBlocks.protectedCell(here)) return false;
+        return here.is(Blocks.JUNGLE_LEAVES)?!here.getValue(BlockStateProperties.PERSISTENT):here.canBeReplaced();
     }
 
     static BlockState crown() {

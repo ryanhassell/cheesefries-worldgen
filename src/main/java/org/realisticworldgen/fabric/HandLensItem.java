@@ -53,6 +53,11 @@ final class HandLensItem extends Item {
             if(!sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return InteractionResult.PASS;
             if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
+            if(SpringStrike.eligible(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),state.getBlock(),map)) {
+                server.sendOverlayMessage(SpringStrike.inspect(server.level(),pos,context.getItemInHand(),map));
+                server.getCooldowns().addCooldown(context.getItemInHand(),12);
+                return InteractionResult.SUCCESS;
+            }
             var route=RiverBearings.route(context,server,state);
             var line=observe(state,map,page->note(server,page));
             var rock=line==null?outcrop(context,server,state):null;
@@ -74,6 +79,8 @@ final class HandLensItem extends Item {
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
         } else {
             var state=context.getLevel().getBlockState(pos);
+            if(SpringStrike.eligible(context.getHand(),player.isShiftKeyDown(),player.isSpectator(),state.getBlock(),map))
+                return InteractionResult.SUCCESS;
             if(RiverBearings.route(context,player,state)!=null) return InteractionResult.SUCCESS;
             if(!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state)) return InteractionResult.SUCCESS;
             if(observe(state,map,page->{})==null&&outcrop(context,player,state)==null

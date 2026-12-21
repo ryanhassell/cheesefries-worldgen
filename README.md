@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.69
+# Cheesefries’ World Generator 0.15.70
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -28,13 +28,15 @@ With Mobs installed, paw prints show where you first observed each animal form. 
 
 On a Planet world, wait for a prospector to stand near their own prospecting table. Hold a compass in your main hand and a sample such as coal or raw iron in your offhand. Right-click the table to request a map for that mineral. You keep the sample. If the prospector confirms a deposit, buy the map from them with emeralds and a compass. Coal, iron and copper unlock at Apprentice. Gem maps require a Master.
 
+**Reading hot springs.** Stand upright and use a Brass Hand Lens on exposed siliceous sinter or a vent in a geyser basin. The two bearings trace the same fault or rock bed in opposite directions. Hold a gold or silver nugget in your offhand for clues about that metal. Leave your offhand empty to compare the reading with nearby gold or silver clues in your lens notes. Follow the indicated direction and look for calcite. A spring reading alone cannot confirm a deposit.
+
 Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting table to record it in the Atlas. Unchecked leads stay off the map. Press **O** in the Atlas to cycle between element symbols, item pictures and hidden finds. Hover for the mineral and coordinates. Finds of the same mineral within 64 blocks share a mark. The Atlas keeps the latest 256 sites across dimensions.
 
 ## Install
 
-Use Core 0.14.69. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.70. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.69.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.70.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -48,7 +50,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.69 · World Generator 0.15.69 · Biomes 0.6.69 · Mobs 0.62.69 · Weather & Effects 0.1.69
+Core 0.14.70 · World Generator 0.15.70 · Biomes 0.6.70 · Mobs 0.62.70 · Weather & Effects 0.1.70
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

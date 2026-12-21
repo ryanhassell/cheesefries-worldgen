@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.List;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
+import org.realisticworldgen.atlas.GlobeChart;
 import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.atlas.MapRaster;
 
@@ -19,7 +20,11 @@ final class MapInteraction {
     // Keep the raw inverse projection available for transforms. Only a
     // playable block may be hovered, described, pinned or double-clicked.
     static double[] pick(int size, MapRaster.Camera view, double x, double y) {
-        var world = WrappedMap.pick(size, view, x, y);
+        return pick(size, view, x, y, null);
+    }
+
+    static double[] pick(int size, MapRaster.Camera view, double x, double y, GlobeChart chart) {
+        var world = WrappedMap.pick(size, view, x, y, chart);
         if (world == null || !view.surface().bordered()) return world;
         double half = view.side() * .5;
         if (view.regional() && (outside(world[0], half) || outside(world[1], half))) return null;

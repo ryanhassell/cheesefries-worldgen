@@ -32,20 +32,44 @@ public final class PlanetMapScreen extends Screen {
     static final BoundedCache<String,AtlasPackets.View> VIEWS=new BoundedCache<>(12,16384,v->Math.max(1,v.points().size()));
     // A public chart can arrive while the map is closed. Keep its request tied to
     // the originating dimension, and never recycle its token on reconnect.
-    private record ChartSlot(int token,GlobeChart chart) {}
-    private static final LinkedHashMap<String,ChartSlot> charts=new LinkedHashMap<>(4,.75f,true);
-    private static int chartToken;
+    private static final ChartRequests charts=new ChartRequests();
     static void clearCharts() {charts.clear();}
-    // The server drops unfinished requests when the player changes levels.
-    static void cancelChartRequests() {charts.values().removeIf(slot->slot.chart()==null);}
-    static void receiveChart(GlobeChartPackets.Reply reply) {
-        for(var entry:charts.entrySet()) {
-            var slot=entry.getValue();
-            if(slot.token()==reply.token()&&slot.chart()==null) {
-                entry.setValue(new ChartSlot(reply.token(),reply.chart()));
-                return;
+    static void cancelChartRequests() {charts.cancelPending();}
+    static void receiveChart(GlobeChartPackets.Reply reply) {charts.receive(reply);}
+
+    static final class ChartRequests {
+        private record Slot(int token,GlobeChart chart,long sentAt) {}
+        private final LinkedHashMap<String,Slot> slots=new LinkedHashMap<>(4,.75f,true);
+        private int token;
+
+        // A rejected worker submission or failed build has no reply. Retry only a known
+        // planet, keeping the original token so a slow first answer still completes it.
+        GlobeChartPackets.Request request(String dimension,long now,boolean planet,java.util.function.BooleanSupplier available) {
+            var old=slots.get(dimension);
+            if(old!=null&&(old.chart()!=null||!planet||now-old.sentAt()<15_000_000_000L)) return null;
+            if(!available.getAsBoolean()) return null;
+            if(old==null&&slots.size()>=4) slots.pollFirstEntry();
+            int next=old==null?++token:old.token();
+            slots.put(dimension,new Slot(next,null,now));
+            return new GlobeChartPackets.Request(next);
+        }
+
+        void receive(GlobeChartPackets.Reply reply) {
+            for(var entry:slots.entrySet()) {
+                var slot=entry.getValue();
+                if(slot.token()==reply.token()&&slot.chart()==null) {
+                    entry.setValue(new Slot(reply.token(),reply.chart(),slot.sentAt()));
+                    return;
+                }
             }
         }
+
+        GlobeChart get(String dimension) {
+            var slot=slots.get(dimension);
+            return slot==null?null:slot.chart();
+        }
+        void cancelPending() {slots.values().removeIf(slot->slot.chart()==null);}
+        void clear() {slots.clear();}
     }
 
     public record FrameStats(int frames,long openToFirstFrameNanos,long maxRasterNanos,long maxUploadNanos,long lastRasterNanos) {}
@@ -61,8 +85,9 @@ public final class PlanetMapScreen extends Screen {
     // An upload can advance shownCamera between draws. Pick and pin against the last visible view.
     private MapRaster.Camera drawnCamera;
     private int drawnRevision;
-    private GlobeChart chart;
-    private boolean uploadedChart,drawnChart;
+    // Keep the geometry paired with each camera. The next relief may be queued
+    // or uploaded while clicks still belong to the previous visible texture.
+    private GlobeChart chart,uploadedChart,drawnChart;
     private MapFramePolicy.Source uploaded;
     private int revision;
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
@@ -72,7 +97,7 @@ public final class PlanetMapScreen extends Screen {
     private final MapFramePolicy.PendingPreview pendingPreview=new MapFramePolicy.PendingPreview();
     private final MapFramePolicy.ZoomFinish zoomFinish=new MapFramePolicy.ZoomFinish();
     private long lastUpload, retryAfter, lastStickMotion;
-    private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere,boolean chart) {}
+    private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere,GlobeChart chart) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
     private AtlasPackets.View view,terrain;
     // The worker checks packet identity before painting a queued sheet. All other inputs are captured.
@@ -203,7 +228,8 @@ public final class PlanetMapScreen extends Screen {
     private void invalidateAccess() {
         cancelGlobeGesture();
         revision++;
-        drawnChart=uploadedChart=false;
+        drawnChart=uploadedChart=null;
+        pickedCamera=null;
         rendered=false;shownCamera=null;drawnCamera=null;uploaded=null;dirty=true;
         place=null;placeCard=null;
     }
@@ -271,7 +297,7 @@ public final class PlanetMapScreen extends Screen {
     public AtlasPackets.View receivedView() {return view;}
     public boolean hasRendered() {return rendered;}
     /** True only after the chart texture has actually been drawn, even when a tick uploads first. */
-    public boolean chartRendered() {return !closed&&drawnChart;}
+    public boolean chartRendered() {return !closed&&drawnChart!=null;}
     public boolean isRegional() {return camera.mode()==MapCamera.Mode.REGION;}
     public MapCamera camera() {return camera;}
     public MapRaster.Layer layer() {return layer;}
@@ -319,7 +345,7 @@ public final class PlanetMapScreen extends Screen {
         if(!waypointFile.writable()||!preferences.showWaypoints||drawnCamera==null||drawnRevision!=revision) return;
         double scale=textureSize/(double)mapSize;
         int index=WrappedMap.nearestAt(waypoints,dimension(),drawnCamera,textureSize,
-                (screenX-mapX)*scale,(screenY-mapY)*scale);
+                (screenX-mapX)*scale,(screenY-mapY)*scale,drawnChart);
         if(index>=0) {waypoints.remove(index);if(waypointFile.save()) invalidateRaster();}
     }
     @Override public void tick() {
@@ -376,11 +402,11 @@ public final class PlanetMapScreen extends Screen {
                 requestMode=AtlasPackets.VIEW;requestedKey=key;requestedWindow=window;lastRequest=now;
             }
         }
-        if(!pocket&&minecraft.level!=null&&camera.mode()==MapCamera.Mode.GLOBE&&layer==MapRaster.Layer.RELIEF
-                &&!charts.containsKey(dimension())&&ClientPlayNetworking.canSend(GlobeChartPackets.Request.TYPE)) {
-            if(charts.size()>=4) charts.pollFirstEntry();
-            charts.put(dimension(),new ChartSlot(++chartToken,null));
-            ClientPlayNetworking.send(new GlobeChartPackets.Request(chartToken));
+        if(!pocket&&minecraft.level!=null&&camera.mode()==MapCamera.Mode.GLOBE&&layer==MapRaster.Layer.RELIEF) {
+            String dimension=dimension();
+            boolean planet=view!=null&&view.topology()!=2&&dimension.equals(view.dimension());
+            var request=charts.request(dimension,now,planet,()->ClientPlayNetworking.canSend(GlobeChartPackets.Request.TYPE));
+            if(request!=null) ClientPlayNetworking.send(request);
         }
         if(globeButton!=null) globeButton.active=camera.targetMode()!=MapCamera.Mode.GLOBE;
         if(mapButton!=null) mapButton.active=camera.targetMode()!=MapCamera.Mode.REGION;
@@ -462,11 +488,9 @@ public final class PlanetMapScreen extends Screen {
         return new MapRaster.Scene(snapshot==null?List.of():snapshot.points(),markers);
     }
     private GlobeChart chartFor(MapRaster.Camera cam) {
-        if(pocket||cam.regional()||cam.layer()!=MapRaster.Layer.RELIEF||minecraft.level==null
-                ||!cam.surface().latitudeLongitude()) return null;
-        var slot=charts.get(dimension());
-        var data=slot==null?null:slot.chart();
-        return data!=null&&data.side()==cam.side()&&data.sea()==cam.sea()&&data.wrapped()==cam.surface().wrapsX()
+        if(pocket||minecraft.level==null) return null;
+        var data=charts.get(dimension());
+        return MapRaster.chartCompatible(cam,data)
                 &&(view==null||view.dimension().equals(dimension())&&view.topology()!=2)?data:null;
     }
     private void scheduleFrame(long now) {
@@ -556,7 +580,7 @@ public final class PlanetMapScreen extends Screen {
                 try {weather=sky.prepare(cam,sample.data(),sample.received());}
                 catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
             }
-            return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather,reliefChart!=null);
+            return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather,reliefChart);
         },worker);
         rotationPace.submitted(rotating,now-lastFrame);
         lastFrame=now;
@@ -574,6 +598,8 @@ public final class PlanetMapScreen extends Screen {
     }
 
     private void drawTerrain(GuiGraphicsExtractor g) {
+        // A late chart can change the hit beneath a stationary pointer.
+        if(drawnChart!=uploadedChart) pickedCamera=null;
         drawnChart=uploadedChart;
         var bitmap=uploaded.camera();
         var goal=rasterCamera();
@@ -711,12 +737,12 @@ public final class PlanetMapScreen extends Screen {
             placeSource=ground.points();
             places=AtlasPlaces.names(placeSource,ground.seaLevel());
         }
-        int limit=drawnChart?Math.clamp(mapSize/155,1,3):Math.clamp(mapSize/58,2,9);
+        int limit=drawnChart!=null?Math.clamp(mapSize/155,1,3):Math.clamp(mapSize/58,2,9);
         int first=requests.size();
         var used=new HashSet<String>();
         for(var place:places) {
             if (!pocket && !cam.regional() && place.type().equals("falls")) continue;
-            var p=WrappedMap.screen(mapSize,cam,place.x(),place.z());
+            var p=WrappedMap.screen(mapSize,cam,place.x(),place.z(),drawnChart);
             if(p[3]<=0) continue;
             String name=lettering.label(place);
             if(used.contains(name)) continue;
@@ -914,7 +940,7 @@ public final class PlanetMapScreen extends Screen {
         double[] player=null;
         occupied=0;
         if(preferences.showPlayer&&minecraft.player!=null) {
-            player=WrappedMap.screen(textureSize,cam,minecraft.player.getX(),minecraft.player.getZ());
+            player=WrappedMap.screen(textureSize,cam,minecraft.player.getX(),minecraft.player.getZ(),drawnChart);
             if(player[3]>0) {
                 playerX=mapX+(int)Math.round(player[0]*toGui);
                 playerY=mapY+(int)Math.round(player[1]*toGui);
@@ -937,7 +963,7 @@ public final class PlanetMapScreen extends Screen {
             else {
                 // Fold the origin first. The one-block heading tangent stays on this face.
                 double[] next=MapRaster.screen(textureSize,cam,WrappedMap.offset(cam,minecraft.player.getX())-Math.sin(yaw),
-                        WrappedMap.offset(cam,minecraft.player.getZ())+Math.cos(yaw),cam.sea()+8);
+                        WrappedMap.offset(cam,minecraft.player.getZ())+Math.cos(yaw),cam.sea()+8,drawnChart);
                 pose.rotate((float)Math.atan2(next[1]-player[1],next[0]-player[0]));
             }
             float factor=(float)preferences.style.markerScale();
@@ -1068,7 +1094,7 @@ public final class PlanetMapScreen extends Screen {
     private double[] pick(int x,int y,MapRaster.Camera cam,double scale) {
         if(x!=lastMouseX||y!=lastMouseY||!cam.equals(pickedCamera)) {
             pickedCamera=cam;lastMouseX=x;lastMouseY=y;
-            picked=MapInteraction.pick(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale);
+            picked=MapInteraction.pick(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale,drawnChart);
         }
         return picked;
     }
@@ -1215,7 +1241,7 @@ public final class PlanetMapScreen extends Screen {
     private void request(java.util.List<MapLabels.Request> out,MapRaster.Camera cam,double toGui,double x,double z,
                          String name,int color,int priority,int radius) {
         if(name==null||(!pocket&&name.isBlank())) return;
-        double[] p=WrappedMap.screen(textureSize,cam,x,z);
+        double[] p=WrappedMap.screen(textureSize,cam,x,z,drawnChart);
         if(p[3]<=0) return;
         out.add(new MapLabels.Request(mapX+p[0]*toGui,mapY+p[1]*toGui,name,color,priority,radius));
     }
@@ -1226,7 +1252,7 @@ public final class PlanetMapScreen extends Screen {
     private double[] worldAt(double x,double y) {
         double toTexture=textureSize/(double)mapSize;
         var shown=drawnCamera!=null?drawnCamera:rasterCamera();
-        return MapInteraction.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture);
+        return MapInteraction.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture,drawnChart);
     }
     private void cancelGlobeGesture() {
         if(spin.held()) {

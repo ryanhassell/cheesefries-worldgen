@@ -29,7 +29,11 @@ final class WrappedMap {
     }
 
     static double[] pick(int size, MapRaster.Camera c, double px, double py) {
-        var world=MapRaster.unproject(size,c,px,py);
+        return pick(size,c,px,py,null);
+    }
+
+    static double[] pick(int size, MapRaster.Camera c, double px, double py, GlobeChart chart) {
+        var world=MapRaster.unproject(size,c,px,py,chart);
         if (world!=null && wraps(c)) {
             world[0]=offset(c,world[0]);
             // A hit exactly on the globe's south pole belongs to the final
@@ -40,6 +44,10 @@ final class WrappedMap {
     }
 
     static double[] screen(int size, MapRaster.Camera c, double x, double z) {
+        return screen(size,c,x,z,null);
+    }
+
+    static double[] screen(int size, MapRaster.Camera c, double x, double z, GlobeChart chart) {
         if (wraps(c)) {
             // Older flat maps could save an adjacent copy. A period in Z
             // inverts a globe direction, so fold before projecting it.
@@ -47,7 +55,7 @@ final class WrappedMap {
             x=cx+offset(c,x-cx);
             z=cz+offset(c,z-cz);
         }
-        var p=project(size,c,x,z,c.sea()+8);
+        var p=project(size,c,x,z,c.sea()+8,chart);
         // A visible cube face can extend outside a zoomed texture. Use the
         // anchor, not the sprite's overhang, for drawing, names and picking.
         if (p[0]<0 || p[1]<0 || p[0]>=size || p[1]>=size) p[3]=0;
@@ -57,6 +65,13 @@ final class WrappedMap {
     /** The first cube surface on the camera ray owns the marker. A depth
      *  above zero only selects a hemisphere and can include a hidden face. */
     static double[] project(int size, MapRaster.Camera c, double x, double z, double height) {
+        return project(size,c,x,z,height,null);
+    }
+
+    static double[] project(int size, MapRaster.Camera c, double x, double z, double height, GlobeChart chart) {
+        // A ridge can hide a point on a front face or extend beyond the old cube.
+        // Keep the mesh ray's visibility decision in both cases.
+        if (MapRaster.chartCompatible(c,chart)) return MapRaster.screen(size,c,x,z,height,chart);
         var screen=MapRaster.screen(size,c,x,z,height);
         if(c.regional()) return screen;
         var p=c.surface().direction(x,z);
@@ -75,16 +90,21 @@ final class WrappedMap {
     // Two nearby banners may straddle the closing meridian or a polar fold.
     static int nearestAt(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c,
                          int size, double px, double py) {
+        return nearestAt(points,dimension,c,size,px,py,null);
+    }
+
+    static int nearestAt(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c,
+                         int size, double px, double py, GlobeChart chart) {
         // At full flat span, two nearby world positions can be at opposite
         // screen edges. Only the displayed copy is a possible delete target.
         if (px<0 || py<0 || px>=size || py>=size) return -1;
-        if (!c.regional() && pick(size,c,px,py)==null) return -1;
+        if (!c.regional() && pick(size,c,px,py,chart)==null) return -1;
         int best=-1;
         double radius=size*.04, limit=radius*radius;
         for (int i=0;i<points.size();i++) {
             var point=points.get(i);
             if (!point.dimension().equals(dimension)) continue;
-            var anchor=screen(size,c,point.x(),point.z());
+            var anchor=screen(size,c,point.x(),point.z(),chart);
             if (anchor[3]<=0) continue;
             double dx=anchor[0]-px, dy=anchor[1]-py;
             double distance=dx*dx+dy*dy;
@@ -149,7 +169,7 @@ final class WrappedMap {
         for (var m:markers) {
             var icon=locator(m.shape());
             if (icon==null) continue;
-            var p=screen(size,c,m.x(),m.z());
+            var p=screen(size,c,m.x(),m.z(),chart);
             if (p[3]<=0) continue;
             // Match MapRaster's whole-texel sprite origin, including half-texel anchors.
             int left=(int)Math.round(p[0])-(int)Math.floor(icon.anchorX()*scale);
@@ -175,7 +195,7 @@ final class WrappedMap {
     /** Keep the server's original sample coordinates, LOD footprints and exploration counts.
      *  Only render an opposite strip when the current packet actually contains ground there. */
     private static int[] terrain(int size, MapRaster.Camera c, MapRaster.Scene scene, int[] reuse, GlobeChart chart) {
-        if (chart!=null) return MapRaster.renderGlobe(size,c,scene,reuse,chart);
+        if (MapRaster.chartCompatible(c,chart)) return MapRaster.renderGlobe(size,c,scene,reuse,chart);
         if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene,reuse);
         var local=markers(c,scene,0,0);
         double edge=c.side()*.5, half=c.span()*.5;

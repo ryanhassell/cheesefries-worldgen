@@ -54,6 +54,64 @@ class GlobeWaypointTests {
         }
     }
 
+    // A ridge just before the east fold extends beyond the old cube outline.
+    // It also hides terrain that the front-face test by itself would accept.
+    private static GlobeChart ridge(boolean wrap) {
+        int n = 384;
+        byte[] land = new byte[n * n];
+        short[] heights = new short[n * n];
+        for (int z = 186; z <= 197; z++) for (int x = 233; x <= 238; x++) {
+            land[z * n + x] = 6;
+            heights[z * n + x] = 383;
+        }
+        return new GlobeChart(16384, 63, wrap, n, land, heights, List.of());
+    }
+
+    @Test void raisedRimUsesTheSamePointForBannerLabelClickAndDeletion() {
+        int size = 512;
+        var cam = pose(true, 0, 0);
+        var chart = ridge(true);
+        var flag = pin(1968 + cam.side(), 0); // an old save with the adjacent copy
+        var p = WrappedMap.screen(size, cam, flag.x(), flag.z(), chart);
+        assertEquals(1, p[3]);
+        assertNull(MapInteraction.pick(size, cam, p[0], p[1]));
+        assertArrayEquals(new double[]{1968, 0}, MapInteraction.pick(size, cam, p[0], p[1], chart), 1e-6);
+        assertEquals(0, WrappedMap.nearestAt(List.of(flag), DIM, cam, size, p[0], p[1], chart));
+        assertEquals(-1, WrappedMap.nearestAt(List.of(flag), "test:other", cam, size, p[0], p[1], chart));
+        var marker = new MapRaster.Marker(flag.x(), flag.z(), flag.color(), MapRaster.Marker.Shape.WAYPOINT, 0);
+        var image = WrappedMap.render(size, cam, new MapRaster.Scene(List.of(), List.of(marker)), null, chart);
+        int foot = ((int)Math.round(p[1]) - 1) * size + (int)Math.round(p[0]);
+        assertEquals(MapIcons.OUTLINE, image[foot]);
+    }
+
+    @Test void aRidgeCanOccludeAMarkerOnTheFrontFace() {
+        int size = 512;
+        var cam = pose(false, 0, 0);
+        var chart = ridge(false);
+        var flag = pin(2040, 0);
+        assertEquals(1, WrappedMap.screen(size, cam, flag.x(), flag.z())[3]);
+        var p = WrappedMap.screen(size, cam, flag.x(), flag.z(), chart);
+        assertEquals(0, p[3]);
+        assertNotNull(MapInteraction.pick(size, cam, p[0], p[1], chart));
+        assertEquals(-1, WrappedMap.nearestAt(List.of(flag), DIM, cam, size, p[0], p[1], chart));
+        var hidden = new MapRaster.Marker(flag.x(), flag.z(), -1, MapRaster.Marker.Shape.OTHER, 0);
+        assertArrayEquals(WrappedMap.render(size, cam, new MapRaster.Scene(List.of(), List.of()), null, chart),
+                WrappedMap.render(size, cam, new MapRaster.Scene(List.of(), List.of(hidden)), null, chart));
+    }
+
+    @Test void incompatibleChartsPreserveFlatPickingAndCubeOcclusion() {
+        var chart = ridge(true);
+        var camera = new MapCamera(MapProjection.wrapped(16384));
+        camera.lookAt(0, 0, false);
+        var biome = MapRaster.Camera.of(camera, 63, MapRaster.Layer.BIOME, MapStyle.defaults(), 4);
+        camera.setMode(MapCamera.Mode.REGION, false);
+        var flat = MapRaster.Camera.of(camera, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 4);
+        for (var cam : List.of(flat, biome, pose(false, 0, 0))) {
+            assertArrayEquals(WrappedMap.screen(512, cam, 2180, 0), WrappedMap.screen(512, cam, 2180, 0, chart));
+            assertArrayEquals(MapInteraction.pick(512, cam, 370, 256), MapInteraction.pick(512, cam, 370, 256, chart));
+        }
+    }
+
     @Test void regionalDistanceRemainsInWorldCoordinates() {
         for (boolean wrap : new boolean[]{true, false}) {
             var cam = new MapCamera(wrap ? MapProjection.wrapped(16384) : MapProjection.bounded(16384));

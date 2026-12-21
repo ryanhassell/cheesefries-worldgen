@@ -289,6 +289,8 @@ final class FieldSurvey {
         lines.add(4,Component.translatable(KEY+"notes",signs).withStyle(ChatFormatting.YELLOW));
         lines.add(5,notes.status().copy().withStyle(ChatFormatting.AQUA));
         lines.add(6,Component.translatable(KEY+"erase").withStyle(ChatFormatting.GRAY));
+        if(SpringStrike.reference(notes)!=null)
+            lines.add(7,Component.translatable("tooltip.realistic_worldgen.spring_strike").withStyle(ChatFormatting.GRAY));
     }
 
     static Clue panClue(PanYield.Pan pan,boolean silver,boolean gold,boolean tin) {

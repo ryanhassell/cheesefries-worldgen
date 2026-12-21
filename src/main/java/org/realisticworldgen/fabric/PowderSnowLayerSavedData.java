@@ -116,6 +116,30 @@ public final class PowderSnowLayerSavedData extends SavedData {
         for(long base:bases){var column=columns.get(base);if(column!=null)result.add(Map.entry(base,column));}
         return List.copyOf(result);
     }
+    /** A finite audit of this chunk's bases. Read the live ownership record at each visit:
+     *  an edit can remove a column or change its depth while other chunks are being serviced. */
+    static final class Review {
+        private final Iterator<Long> pending;
+
+        private Review(Set<Long> bases) {
+            pending=List.copyOf(bases).iterator();
+        }
+
+        boolean advance(PowderSnowLayerSavedData data,java.util.function.BiConsumer<Long,Column> check) {
+            for(int n=0;n<64&&pending.hasNext();n++) {
+                var base=pending.next();
+                var current=data.columns.get(base);
+                if(current!=null)check.accept(base,current);
+            }
+            return pending.hasNext();
+        }
+    }
+
+    Review beginReview(int cx,int cz) {
+        var bases=chunkBases.get(chunkKey(cx,cz));
+        return bases==null||bases.isEmpty()?null:new Review(bases);
+    }
+
     private static int ownedCount(Column column){return column.layers().size()+(column.stackOffset()==2?1:0);}
     private static long chunkKey(long base){BlockPos p=BlockPos.of(base);return chunkKey(p.getX()>>4,p.getZ()>>4);}
     private static long chunkKey(int cx,int cz){return (cx&0xffffffffL)|(cz&0xffffffffL)<<32;}

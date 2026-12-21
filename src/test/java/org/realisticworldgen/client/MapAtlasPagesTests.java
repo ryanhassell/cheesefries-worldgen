@@ -79,4 +79,47 @@ class MapAtlasPagesTests {
         assertNotSame(old,complete);
         assertEquals(old,complete);
     }
+
+    @Test void metadataUpdatesKeepTheLiveHeaderAndReuseTheTerrainSource() {
+        var first=view(List.of(cell(0),cell(1)));
+        var next=new View(23,first.dimension(),16384,0,63,0,false,false,5000,
+                -12,25,5,8,true,List.of(),0,true,List.of(cell(0),cell(1)));
+        var actual=refresh(first,next);
+        assertEquals(next,actual);
+        assertSame(first.points(),actual.points());
+        assertSame(first,MapAtlasPages.raster(first,actual));
+
+        var changed=refresh(actual,next.withPoints(List.of(cell(0),cell(2))));
+        assertSame(changed,MapAtlasPages.raster(first,changed));
+        var smaller=refresh(actual,next.withPoints(List.of(cell(0))));
+        assertSame(smaller,MapAtlasPages.raster(first,smaller));
+    }
+
+    @Test void cacheOnReopenSuppliesOnlyVerifiedCellsAndNeverOldHeaders() {
+        var cached=view(List.of(cell(0),cell(1)));
+        var next=new View(100,cached.dimension(),16384,0,63,0,false,false,40,
+                65,12,0,0,false,List.of(),0,true,List.of(cell(0),cell(1)));
+        pages.begin(MapAtlasPages.comparison(cached,next));
+        for(var c:next.points()) pages.add(c.sample(),c.explored());
+        var result=pages.finish(null,next);
+        assertEquals(next,result);
+        assertSame(cached.points(),result.points());
+
+        pages.begin(MapAtlasPages.comparison(cached,next));
+        pages.add(cell(0).sample(),1);
+        var truncated=pages.finish(null,next.withPoints(List.of(cell(0))));
+        assertEquals(List.of(cell(0)),truncated.points());
+        assertFalse(truncated.spawnKnown());
+    }
+
+    @Test void markerChangesAccessAndLodInvalidateTheSourceEvenWithSharedPoints() {
+        var first=view(List.of(cell(0)));
+        for(int i=0;i<9;i++) {
+            var updated=new View(12,i==0?"minecraft:the_nether":first.dimension(),16384,i==1?1:0,
+                    i==2?64:63,i==3?1:0,i==4,i==5,4096,10,5,i==6?7:5,8,i!=7,
+                    i==8?List.of(new AtlasPackets.PlayerMarker("Sam",10,11)):List.of(),0,true,first.points());
+            assertSame(updated,MapAtlasPages.raster(first,updated));
+            if(i<6&&i!=2) assertNull(MapAtlasPages.comparison(first,updated));
+        }
+    }
 }

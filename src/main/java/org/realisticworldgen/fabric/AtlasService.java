@@ -49,7 +49,7 @@ public final class AtlasService implements AutoCloseable {
     private final Map<StoreKey,Long> lastRebuild=new HashMap<>();
     private final Map<UUID,String> lastVisit=new HashMap<>();
     private final Map<UUID,Long> lastRequest=new HashMap<>();
-    private static final class Delivery {
+    static final class Delivery {
         final ServerPlayer player;final AtlasPackets.View view;int page;
         Delivery(ServerPlayer player,AtlasPackets.View view) {this.player=player;this.view=view;}
     }
@@ -84,9 +84,13 @@ public final class AtlasService implements AutoCloseable {
         private static final class Superseded extends RuntimeException {}
         List<AtlasStore.Cell> window(List<AtlasStore.Cell> recorded,AtlasReveal grant,int sideChunks,int lod,
                                      int x,int z,AtlasReveal.Samples samples) {
+            return window(recorded,grant,sideChunks,lod,x,z,false,samples);
+        }
+        List<AtlasStore.Cell> window(List<AtlasStore.Cell> recorded,AtlasReveal grant,int sideChunks,int lod,
+                                     int x,int z,boolean wrapped,AtlasReveal.Samples samples) {
             if(cancelled) return null;
             try {
-                var cells=AtlasReveal.window(recorded,grant,sideChunks,lod,x,z,(cx,cz)->{
+                var cells=AtlasReveal.window(recorded,grant,sideChunks,lod,x,z,wrapped,(cx,cz)->{
                     if(cancelled) throw new Superseded();
                     return samples.at(cx,cz);
                 });
@@ -99,6 +103,14 @@ public final class AtlasService implements AutoCloseable {
         deliveries.remove(id);
         var task=activeRequests.remove(id);
         if(task!=null) task.cancel();
+    }
+    // Handle closing on the server thread. A delayed close must never cancel a
+    // newer survey or affect another player, tracking, observations or rebuilds.
+    static void closeSurvey(UUID id,int token,Map<UUID,ViewTask> running,Map<UUID,Delivery> queued) {
+        var task=running.get(id);
+        if(task!=null&&task.token==token&&running.remove(id,task)) task.cancel();
+        var delivery=queued.get(id);
+        if(delivery!=null&&delivery.view.token()==token) queued.remove(id,delivery);
     }
     private void invalidateViews() {
         deliveries.clear();
@@ -158,6 +170,10 @@ public final class AtlasService implements AutoCloseable {
             if(service!=null) {var id=handler.player.getUUID();service.lastVisit.remove(id);service.lastRequest.remove(id);service.cancelView(id);}
         });
         ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Request.TYPE,(request,context)->{var service=active;if(service!=null) service.request(context.player(),request);});
+        ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Cancel.TYPE,(packet,context)->{
+            var service=active;
+            if(service!=null) closeSurvey(context.player().getUUID(),packet.token(),service.activeRequests,service.deliveries);
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher,access,environment)->{
             // Joins the operator-only /planet root registered by PlanetCommands; Brigadier keeps that root's requirement.
             dispatcher.register(atlasTree());
@@ -504,7 +520,8 @@ public final class AtlasService implements AutoCloseable {
             try {
                 if(task.cancelled) return;
                 var atlas=store(key);int lod=Math.min(request.level(),atlas.levels);
-                var recorded=atlas.view(request.centerX(),request.centerZ(),lod);
+                boolean wrapped=config.topology()==PlanetConfig.Topology.WRAPPED;
+                var recorded=atlas.view(request.centerX(),request.centerZ(),lod,wrapped);
                 // R248. What this viewer is granted beyond their exploration: every atlas, or their own grant with, while sharing,
                 // the shared atlas's. A viewer with no grant gets exactly the recorded view below.
                 var grant=everyone?AtlasReveal.everything():sharedView
@@ -521,7 +538,7 @@ public final class AtlasService implements AutoCloseable {
                 }
                 long explored=atlas.explored();int sideChunks=atlas.sideChunks;
                 Runnable finish=()->{
-                    var cells=task.window(recorded,grant,sideChunks,lod,request.centerX(),request.centerZ(),terrain::sample);
+                    var cells=task.window(recorded,grant,sideChunks,lod,request.centerX(),request.centerZ(),wrapped,terrain::sample);
                     if(cells==null) return;
                     var points=cells.stream().map(cell->new AtlasStore.Cell(debug?cell.sample():cell.sample().publicView(),cell.explored())).toList();
                     var packet=new AtlasPackets.View(token,dimension,config.side(),config.topology().ordinal(),config.seaLevel(),lod,debug,sharedView,

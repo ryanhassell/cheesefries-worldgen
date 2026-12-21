@@ -31,6 +31,13 @@ public final class AtlasPackets {
         });
         @Override public Type<Request> type() {return TYPE;}
     }
+    /** Optional stop signal for an unfinished survey. Version 2 request and view layouts stay unchanged. */
+    public record Cancel(int token) implements CustomPacketPayload {
+        public static final Type<Cancel> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_cancel_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,Cancel> CODEC=StreamCodec.of(
+                (b,p)->b.writeInt(p.token),b->new Cancel(b.readInt()));
+        @Override public Type<Cancel> type() {return TYPE;}
+    }
     /** Another player the server has decided this viewer may see. */
     public record PlayerMarker(String name,int x,int z) {
         public PlayerMarker {if(name==null||name.length()>16) throw new IllegalArgumentException("Invalid player marker");}
@@ -85,6 +92,7 @@ public final class AtlasPackets {
     }
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE,Request.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Cancel.TYPE,Cancel.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE,View.CODEC);
     }
 }

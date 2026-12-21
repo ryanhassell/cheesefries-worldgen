@@ -156,4 +156,12 @@ class PlanetWeatherRasterTests {
             assertTrue(Arrays.stream(pixels).distinct().count()>25);
         }
     }
+
+    @Test void colorAndOpacityMatchFloatRoundingAcrossEveryByteBoundary() {
+        for (int i = 0; i < 255; i++) {
+            float half = i + .5f;
+            for (float value : new float[]{i, Math.nextDown(half), half, Math.nextUp(half), i + 1})
+                assertEquals(Math.round(value), PlanetWeatherRaster.channel(value));
+        }
+    }
 }

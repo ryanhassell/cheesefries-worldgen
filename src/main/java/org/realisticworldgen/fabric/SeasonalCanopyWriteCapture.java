@@ -49,16 +49,8 @@ public final class SeasonalCanopyWriteCapture {
     static boolean recordChange(SeasonalCanopyChunkProvenance.State attached,
                                 java.util.Map<Long,SeasonalCanopyChunkProvenance.Leaf> writes,long position,
                                 SeasonalCanopyChunkProvenance.Leaf leaf) {
-        if(leaf==null&&!owned(attached,position)&&(writes==null||writes.get(position)==null))return false;
+        if(leaf==null&&!SeasonalCanopyChunkProvenance.owned(attached,position)&&(writes==null||writes.get(position)==null))return false;
         if(writes!=null)writes.put(position,leaf);
         return true;
-    }
-
-    private static boolean owned(SeasonalCanopyChunkProvenance.State state,long position) {
-        if(state==null)return false;
-        var leaves=state.leaves();int low=0,high=leaves.size()-1;
-        while(low<=high) {int middle=(low+high)>>>1;long found=leaves.get(middle).position();
-            if(found<position)low=middle+1;else if(found>position)high=middle-1;else return true;}
-        return false;
     }
 }

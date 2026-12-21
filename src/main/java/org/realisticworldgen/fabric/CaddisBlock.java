@@ -15,8 +15,11 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jspecify.annotations.Nullable;
 
 /** Legacy block. Keep all five state properties and their defaults for saved chunks.
  *  Only player placements carry recoverable tubes and stored flecks. */
@@ -59,6 +62,13 @@ public final class CaddisBlock extends CountedLitterBlock {
                 ?Math.min(existing.getValue(TUBES),existing.getValue(STORED_FLECKS)):0;
         return laid.setValue(BED,bed==null?CaddisContent.Bed.SAND:bed).setValue(PLACED,true)
                 .setValue(STORED_FLECKS,Math.min(laid.getValue(TUBES),stored+(flecked?1:0)));
+    }
+
+    /** Templates supply the destination fluid only when applying waterlogging. */
+    public static BlockState templateState(BlockState state, @Nullable FluidState destination) {
+        if(state.getValue(PLACED)) return state;
+        boolean wet=state.getValue(WATERLOGGED)||(destination!=null&&destination.isSourceOfType(Fluids.WATER));
+        return (wet?Blocks.WATER:Blocks.AIR).defaultBlockState();
     }
 
     @Override protected List<ItemStack> getDrops(BlockState state,LootParams.Builder params) {

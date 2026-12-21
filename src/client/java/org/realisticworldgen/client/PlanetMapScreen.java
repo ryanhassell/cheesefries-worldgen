@@ -51,7 +51,7 @@ public final class PlanetMapScreen extends Screen {
     private long lastUpload, retryAfter, lastStickMotion;
     private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
-    private AtlasPackets.View view;
+    private AtlasPackets.View view,terrain;
     // The worker checks packet identity before painting a queued sheet. All other inputs are captured.
     private final MapAtlasPages incoming=new MapAtlasPages();
     private int expectedPage;
@@ -129,15 +129,20 @@ public final class PlanetMapScreen extends Screen {
         rendered=false;shownCamera=null;drawnCamera=null;uploaded=null;dirty=true;
         place=null;placeCard=null;
     }
+    private void showView(AtlasPackets.View next,String key) {
+        terrain=MapAtlasPages.raster(terrain,next);
+        view=next;shownKey=key;dirty=true;
+    }
     public void receive(AtlasPackets.View packet) {
         if(closed||packet.token()!=token||minecraft.level==null||!minecraft.level.dimension().identifier().toString().equals(packet.dimension())) return;
         if(packet.page()==0) {
             expectedPage=0;
             // Revoke an old scientific or shared view as soon as the server announces changed access.
             if(view!=null&&(view.debug()!=packet.debug()||view.shared()!=packet.shared())) {
-                VIEWS.clear();view=null;shownKey=null;invalidateAccess();
+                VIEWS.clear();view=terrain=null;shownKey=null;invalidateAccess();
             }
-            incoming.begin(view);
+            String priorKey=pendingKeys.get(packet.token());
+            incoming.begin(view==null&&priorKey!=null?MapAtlasPages.comparison(VIEWS.get(priorKey),packet):view);
         }
         if(packet.page()!=expectedPage||incoming.size()+packet.points().size()>AtlasStore.MAX_POINTS) return;
         expectedPage++;
@@ -151,20 +156,19 @@ public final class PlanetMapScreen extends Screen {
         // Only complete atlas pages replace the last complete map. Zooming must not briefly erase its terrain.
         var complete=incoming.finish(view,packet);
         if(view!=null&&(view.debug()!=complete.debug()||view.shared()!=complete.shared())) {
-            VIEWS.clear();view=null;shownKey=null;invalidateAccess();
+            VIEWS.clear();view=terrain=null;shownKey=null;invalidateAccess();
         }
         boolean first=view==null,topologyChanged=first||view.side()!=complete.side()||view.topology()!=complete.topology();
-        String key=pendingKeys.get(packet.token());
+        String key=pendingKeys.remove(packet.token());
         // A late reply may populate the cache, but must not undo a newer cached selection.
         if(!topologyChanged&&key!=null&&!key.equals(candidateKey)&&!key.equals(shownKey)) {
             VIEWS.put(key,complete);return;
         }
-        view=complete;shownKey=key;
+        showView(complete,key);
         if(topologyChanged) {adoptTopology(complete);sky.reset();acceptedStormToken=stormToken;stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
         if(first) recenterNow();
-        dirty=true;
     }
     public void receiveStorms(AtmosphereMapPackets.State packet) {
         var storms=sky.latest();
@@ -226,7 +230,9 @@ public final class PlanetMapScreen extends Screen {
     }
     @Override public void tick() {
         long now=System.nanoTime();
+        if(closed) return;
         if(preferences.controller) pollGamepad(now);
+        if(closed) return; // Controller actions can replace this screen inside pollGamepad.
         if(preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
             boolean whole=camera.mode()==MapCamera.Mode.GLOBE;
             var frame=PlanetMapCloudOverlayPolicy.frame(whole,view==null?0:view.topology(),camera.side(),
@@ -242,17 +248,17 @@ public final class PlanetMapScreen extends Screen {
             }
         }
         if(ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)) {
-            int level=camera.atlasLevel();boolean whole=camera.requestsWholePlanet();int side=camera.side();
-            int cx=whole?0:(int)camera.centerX(),cz=whole?0:(int)camera.centerZ();
-            int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level);
+            var window=MapSurveyWindow.forCamera(camera);
+            int level=window.level(),cx=window.x(),cz=window.z(),side=camera.side();
+            boolean wrapped=camera.surface().latitudeLongitude()&&camera.surface().wrapsX()&&camera.surface().wrapsZ();
+            int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level,wrapped);
             String key=dimension()+"|"+side+"|"+level+"|"+origin[0]+"|"+origin[1];
             if(!key.equals(candidateKey)) {candidateKey=key;candidateSince=now;}
             boolean settled=now-candidateSince>=MapFramePolicy.SETTLE_NS;
-            if(settled&&!key.equals(shownKey)) {
+            if(!key.equals(shownKey)&&(settled||window.expanding(camera,view))) {
                 var cached=VIEWS.get(key);
-                if(cached!=null&&view!=null&&cached.topology()==view.topology()
-                        &&cached.debug()==view.debug()&&cached.shared()==view.shared()) {
-                    view=cached;shownKey=key;dirty=true;
+                if(window.matches(cached,view)) {
+                    showView(cached,key);
                 }
             }
             boolean changed=!key.equals(requestedKey)||requestMode!=AtlasPackets.VIEW;
@@ -342,9 +348,9 @@ public final class PlanetMapScreen extends Screen {
     private void scheduleFrame(long now) {
         if(closed||texture==null||worker.isShutdown()||frame!=null&&!frame.isDone()) return;
         var cam=rasterCamera();
-        if(!dirty&&frame==null&&uploaded!=null&&uploaded.atlas()==view&&uploaded.revision()==revision
+        if(!dirty&&frame==null&&uploaded!=null&&uploaded.atlas()==terrain&&uploaded.revision()==revision
                 &&uploaded.camera().equals(cam)) return;
-        var wanted=new MapFramePolicy.Source(view,cam,revision);
+        var wanted=new MapFramePolicy.Source(terrain,cam,revision);
         long interval=MapFramePolicy.interval(cam);
         boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
         boolean inMotion=moving||instantMotion.active(cam,now);
@@ -788,13 +794,16 @@ public final class PlanetMapScreen extends Screen {
             var pos=PlanetWeatherGlyphs.project(cam,textureSize,wx,wz,cam.sea());
             if(pos==null||pos[3]<=0) continue;
             int x=mapX+(int)Math.round(pos[0]*toGui),y=mapY+(int)Math.round(pos[1]*toGui);
-            boolean selected=stormHover==null&&system==null&&Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
-            // Even under the player's own marker, a direct hover can identify the hazard.
-            if(selected&&storm!=null&&storm.vortex()) stormHover=PlanetWeatherGlyphs.readout(storm,seconds);
+            boolean selected=stormHover==null&&system==null
+                    &&PlanetWeatherGlyphs.hit(cursorX-mapX,cursorY-mapY,mapSize,x-mapX,y-mapY);
             if(!reserve(x,y)) {
                 // The nearest vortex comes first. Keep its centre and footprint in world space,
                 // moving only the glyph when the player would otherwise hide it.
                 if(!playerVisible||storm==null||!storm.vortex()) continue;
+                // Only a hazard directly behind the player can be inspected
+                // without a drawn icon or leader. A rejected neighbour cannot steal hover.
+                if(selected&&Math.abs(x-occupiedX[0])<=9&&Math.abs(y-occupiedY[0])<=9)
+                    stormHover=PlanetWeatherGlyphs.readout(storm,seconds);
                 int target=HazardMarker.calloutY(x-mapX,y-mapY,occupiedX[0]-mapX,occupiedY[0]-mapY,mapSize)+mapY;
                 if(target==y||!reserve(x,target)) continue;
                 int end=target+(target<y?6:-6);
@@ -802,7 +811,7 @@ public final class PlanetMapScreen extends Screen {
                 g.fill(x-1,from,x+2,to,0xdd10182c);
                 g.fill(x,from,x+1,to,0xfffff4dd);
                 y=target;
-                selected|=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
+                selected|=PlanetWeatherGlyphs.hit(cursorX-mapX,cursorY-mapY,mapSize,x-mapX,y-mapY);
             }
             double heading=PlanetWeatherGlyphs.heading(cam,textureSize,wx,wz,pos,vx,vz,seconds);
             if(Double.isFinite(heading))
@@ -1005,8 +1014,17 @@ public final class PlanetMapScreen extends Screen {
     @Override public void onClose() {minecraft.gui.setScreen(parent);}
     /** Called when replaced by another screen too; settings return here, so only a real close releases the texture. */
     @Override public void removed() {
+        closed=true;
+        // The receiver only accepts pages while this screen is visible. Stop
+        // the unfinished stream and request a fresh first page on settings return.
+        if(pendingKeys.remove(token)!=null) {
+            var connection=minecraft.getConnection();
+            if(connection!=null&&connection.getConnection().isConnected()&&ClientPlayNetworking.canSend(AtlasPackets.Cancel.TYPE))
+                ClientPlayNetworking.send(new AtlasPackets.Cancel(token));
+            token++;requestedKey=null;
+        }
         if(openingSettings) {openingSettings=false;return;}
-        closed=true;worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
+        worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }
     @Override public void added() {closed=false;}

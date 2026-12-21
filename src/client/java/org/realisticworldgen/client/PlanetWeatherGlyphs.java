@@ -40,6 +40,15 @@ final class PlanetWeatherGlyphs {
             requests.add(new MapLabels.Request(x[i], y[i], null, 0, 0, radius));
     }
 
+    // Local GUI coordinates. A mark at the rim must not capture the side
+    // panel or a pointer on the compass drawn over the weather.
+    static boolean hit(double mx, double my, int size, int x, int y) {
+        return mx >= 0 && my >= 0 && mx < size && my < size
+                && x >= 0 && y >= 0 && x < size && y < size
+                && !(mx >= size - 31 && mx < size - 4 && my >= 5 && my < 32)
+                && Math.abs(mx - x) <= 9 && Math.abs(my - y) <= 9;
+    }
+
     record Readout(String title, String intensity, String motion) {}
 
     // Vortex strength is peak wind. For a cell the same byte is logarithmic

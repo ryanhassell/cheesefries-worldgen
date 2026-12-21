@@ -84,9 +84,23 @@ final class SeasonalCanopyChunkProvenance {
                 org.realisticworldgen.planet.SeasonalCanopyPhenology.Appearance.ORIGINAL);
     }
 
+    // State sorts signed packed positions and rejects duplicates at construction.
+    static boolean owned(State state,long position) {
+        if(state==null)return false;
+        var leaves=state.leaves();
+        int low=0,high=leaves.size()-1;
+        while(low<=high) {
+            int middle=(low+high)>>>1;
+            long found=leaves.get(middle).position();
+            if(found<position)low=middle+1;
+            else if(found>position)high=middle-1;
+            else return true;
+        }
+        return false;
+    }
+
     static State playerEdit(State state,long position) {
-        if(state==null)return null;
-        boolean owned=state.leaves().stream().anyMatch(leaf->leaf.position()==position);if(!owned)return state;
+        if(!owned(state,position))return state;
         var leaves=state.leaves().stream().filter(leaf->leaf.position()!=position).toList();
         var edits=new TreeSet<>(state.playerEdits());edits.add(position);
         int cursor=leaves.isEmpty()?0:Math.min(state.projectionCursor(),leaves.size()-1);

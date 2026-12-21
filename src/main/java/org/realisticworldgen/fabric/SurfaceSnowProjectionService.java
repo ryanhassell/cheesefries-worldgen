@@ -121,7 +121,7 @@ public final class SurfaceSnowProjectionService {
                 WeatherEventState event=WeatherEventState.clear(0);
                 if(atmosphereEvents) {
                     double[] p=cellCentre(cell);
-                    event=AtmosphereWeatherAdapter.eventAt(level,model,clock,p[0],p[1]);
+                    event=AtmosphereWeatherAdapter.powderEventAt(level,model,clock,p[0],p[1]);
                 }
                 var pack=pack(cell,physical);
                 return new LiveCell(pack.sweMm(),pack.metres(),pack.projected()&&isBlizzard(event),event,

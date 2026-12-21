@@ -1,34 +1,10 @@
 package org.realisticworldgen.fabric;
 
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.world.level.ChunkPos;
 
-import java.util.Map;
-import java.util.WeakHashMap;
-
-/** Persisted generated-leaf ownership: the loaded-chunk ledger and the player-edit barrier (the seasonal bare projection is gone). */
+/** Generated-leaf ownership lives on the chunk. Validate the attachment only when retiring a leaf. */
 public final class SeasonalCanopyProvenanceService {
-    private static final Map<net.minecraft.server.level.ServerLevel,Map<ChunkPos,SeasonalCanopyChunkProvenance.State>> LOADED=new WeakHashMap<>();
     private SeasonalCanopyProvenanceService() {}
-
-    static void register() {
-        ServerChunkEvents.CHUNK_LOAD.register((level,chunk,generated)->{
-            if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
-            var state=chunk.getAttached(SeasonalCanopyAttachment.TYPE);
-            if(state!=null&&validForChunk(state,chunk.getPos(),generator.model().fingerprint()))
-                LOADED.computeIfAbsent(level,ignored->new java.util.HashMap<>()).put(chunk.getPos(),state);
-        });
-        ServerChunkEvents.CHUNK_UNLOAD.register((level,chunk)->{
-            var loaded=LOADED.get(level);if(loaded!=null) {
-                loaded.remove(chunk.getPos());
-                if(loaded.isEmpty()){LOADED.remove(level);}
-            }
-        });
-        ServerLevelEvents.UNLOAD.register((server,level)->{LOADED.remove(level);});
-        ServerLifecycleEvents.SERVER_STOPPED.register(server->{LOADED.clear();});
-    }
 
     static boolean validForChunk(SeasonalCanopyChunkProvenance.State state,ChunkPos chunk,long modelFingerprint) {
         if(state==null||chunk==null||state.modelFingerprint()!=modelFingerprint)return false;
@@ -45,10 +21,13 @@ public final class SeasonalCanopyProvenanceService {
         var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);if(chunk==null)return false;
         synchronized(chunk) {
             var state=chunk.getAttached(SeasonalCanopyAttachment.TYPE);
-            if(!validForChunk(state,chunk.getPos(),generator.model().fingerprint()))return false;
+            // Placement, breaks and buckets include ordinary non-leaf edits. A miss on
+            // the sorted ledger needs neither a model lookup nor a full ownership scan.
+            if(!SeasonalCanopyChunkProvenance.owned(state,pos.asLong())
+                    ||!validForChunk(state,chunk.getPos(),generator.model().fingerprint()))return false;
             var next=SeasonalCanopyChunkProvenance.playerEdit(state,pos.asLong());if(next==state)return false;
             chunk.setAttached(SeasonalCanopyAttachment.TYPE,next);
-            LOADED.computeIfAbsent(level,ignored->new java.util.HashMap<>()).put(chunk.getPos(),next);return true;
+            return true;
         }
     }
 }

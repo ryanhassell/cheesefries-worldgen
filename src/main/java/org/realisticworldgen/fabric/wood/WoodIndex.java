@@ -11,7 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
+import org.realisticworldgen.fabric.LoadedChunkBlocks;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -27,7 +27,7 @@ import java.util.function.Predicate;
  *  the blocks themselves as they are cut, filled, placed and broken.
  *
  *  <h2>Finding them when a chunk loads</h2>
- *  A chunk is asked section by section whether its palette could hold either block at all ({@code maybeHas}), which
+ *  A chunk is asked section by section whether its palette could hold wood or retired river cases ({@code maybeHas}), which
  *  for almost every section is a no that costs a palette read; only a section that says yes is walked. The hollows a
  *  wood generates with and the ones cut since the chunk was last loaded are found alike, because both are simply
  *  blocks in the chunk.
@@ -46,7 +46,7 @@ public final class WoodIndex {
     private static final Map<ResourceKey<Level>,Map<Long,Integer>> TENANTS=new HashMap<>();
 
     public static void register() {
-        ServerChunkEvents.CHUNK_LOAD.register((level,chunk,generated)->scan(level,chunk));
+        ServerChunkEvents.CHUNK_LOAD.register(LoadedChunkBlocks::onLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register((level,chunk)->forget(level,chunk.getPos()));
         ServerLevelEvents.UNLOAD.register((server,level)->{
             HOLLOWS.remove(level.dimension());WELLS.remove(level.dimension());TENANTS.remove(level.dimension());
@@ -57,7 +57,7 @@ public final class WoodIndex {
         return (kind==Kind.HOLLOW?HOLLOWS:WELLS).computeIfAbsent(level.dimension(),k->new Long2ObjectOpenHashMap<>());
     }
     /** Which kind a block is, or null. */
-    static Kind kindOf(BlockState state) {
+    public static Kind kindOf(BlockState state) {
         if(state.getBlock() instanceof TreeHollowBlock) return Kind.HOLLOW;
         if(state.getBlock() instanceof SapWellBlock) return Kind.WELL;
         return null;
@@ -74,20 +74,6 @@ public final class WoodIndex {
         var set=of(level,kind).get(ChunkPos.pack(pos));
         if(set!=null) set.remove(pos.asLong());
         if(kind==Kind.HOLLOW) {var t=TENANTS.get(level.dimension());if(t!=null) t.remove(pos.asLong());}
-    }
-    private static void scan(ServerLevel level,LevelChunk chunk) {
-        var sections=chunk.getSections();
-        var base=chunk.getPos();
-        for(int i=0;i<sections.length;i++) {
-            var section=sections[i];
-            if(section==null||section.hasOnlyAir()) continue;
-            if(!section.maybeHas(s->kindOf(s)!=null)) continue;
-            int y0=SectionPos.sectionToBlockCoord(chunk.getMinSectionY()+i);
-            for(int y=0;y<16;y++) for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
-                var kind=kindOf(section.getBlockState(x,y,z));
-                if(kind!=null) placed(level,new BlockPos(base.getMinBlockX()+x,y0+y,base.getMinBlockZ()+z),kind);
-            }
-        }
     }
     private static void forget(ServerLevel level,ChunkPos pos) {
         long key=pos.pack();

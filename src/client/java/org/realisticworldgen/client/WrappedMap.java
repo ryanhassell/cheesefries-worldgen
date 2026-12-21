@@ -3,6 +3,7 @@ package org.realisticworldgen.client;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
 import org.realisticworldgen.atlas.MapCamera;
+import org.realisticworldgen.atlas.MapIcons;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.atlas.Waypoints;
 import org.realisticworldgen.planet.Vec3;
@@ -73,7 +74,7 @@ final class WrappedMap {
             var point=points.get(i);
             if (!point.dimension().equals(dimension)) continue;
             var anchor=screen(size,c,point.x(),point.z());
-            if (anchor[3]<=0 || anchor[0]<0 || anchor[1]<0 || anchor[0]>=size || anchor[1]>=size) continue;
+            if (!onMap(anchor,size)) continue;
             double dx=anchor[0]-px, dy=anchor[1]-py;
             double distance=dx*dx+dy*dy;
             if (distance<=limit) {best=i;limit=distance;}
@@ -107,10 +108,51 @@ final class WrappedMap {
         return new MapRaster.Scene(scene.points(),local);
     }
 
+    // The terrain depth test hides sea-level banners under high ground.
+    // Paint only the globe's selectable pins over the finished relief, in
+    // list order so the last of two coincident pins also wins nearestAt.
+    private static int[] globe(int size, MapRaster.Camera c, MapRaster.Scene scene) {
+        ArrayList<MapRaster.Marker> other=null;
+        var markers=scene.markers();
+        if (markers.size()>512) return MapRaster.render(size,c,scene); // preserve the renderer limit
+        for (int i=0;i<markers.size();i++) {
+            var m=markers.get(i);
+            if (m.shape()==MapRaster.Marker.Shape.WAYPOINT) {
+                if (other==null) other=new ArrayList<>(markers.subList(0,i));
+            } else if (other!=null) other.add(m);
+        }
+        if (other==null) return MapRaster.render(size,c,scene);
+        int[] pixels=MapRaster.render(size,c,new MapRaster.Scene(scene.points(),other));
+        int scale=Math.max(1,(int)Math.round(size/160.0*c.style().markerScale()));
+        var icon=MapIcons.BANNER;
+        for (var m:markers) {
+            if (m.shape()!=MapRaster.Marker.Shape.WAYPOINT) continue;
+            var p=screen(size,c,m.x(),m.z());
+            if (!onMap(p,size)) continue;
+            int left=(int)Math.round(p[0]-icon.anchorX()*scale);
+            int top=(int)Math.round(p[1]-icon.anchorY()*scale);
+            for (int y=0;y<icon.rows().length;y++) for (int x=0;x<icon.rows()[y].length();x++) {
+                int color=MapIcons.tone(icon.at(x,y),m.color());
+                if (color==0) continue;
+                int x0=Math.max(0,left+x*scale), x1=Math.min(size,left+(x+1)*scale);
+                if (x1<=x0) continue;
+                int end=Math.min(size,top+(y+1)*scale);
+                for (int row=Math.max(0,top+y*scale);row<end;row++)
+                    java.util.Arrays.fill(pixels,row*size+x0,row*size+x1,color);
+            }
+        }
+        return pixels;
+    }
+
+    private static boolean onMap(double[] p, int size) {
+        return p[3]>0 && p[0]>=0 && p[1]>=.5 && p[0]<size && p[1]<size;
+    }
+
     /** Keep the server's original sample coordinates, LOD footprints and exploration counts.
      *  Only render an opposite strip when the current packet actually contains ground there. */
     static int[] render(int size, MapRaster.Camera c, MapRaster.Scene scene) {
-        if (!c.regional() || !wraps(c)) return MapRaster.render(size,c,scene);
+        if (!c.regional()) return globe(size,c,scene);
+        if (!wraps(c)) return MapRaster.render(size,c,scene);
         var local=markers(c,scene,0,0);
         double edge=c.side()*.5, half=c.span()*.5;
         boolean crossX=Math.abs(c.centerX())+half>edge, crossZ=Math.abs(c.centerZ())+half>edge;

@@ -1,7 +1,7 @@
 package org.realisticworldgen.client.clouds.style.a;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.textures.FilterMode;
@@ -278,7 +278,7 @@ public final class StyleABackend implements CloudBackend {
     // One transient atlas, with two independent depth buffers side by side.
     // Keep the regular geometry path as fallback for unavailable shaders or
     // targets, any concurrent storms, and all frames outside the short swap.
-    private TextureTarget atlas;
+    private RenderTarget atlas;
     private Matrix4f restore;
 
     static Vector4f emptyGrowthPixel() {
@@ -291,32 +291,72 @@ public final class StyleABackend implements CloudBackend {
     private void closeAtlas() {
         if (atlas != null) atlas.destroyBuffers();
         atlas = null;
+        unusedFrames = 0;
         prepared = false;
+    }
+
+    private void idleAtlas() {
+        if (atlas != null && ++unusedFrames > 600) closeAtlas();
+    }
+
+    // Extend only the offscreen edge of a native-resolution axis. Both halves
+    // still have the same pixel pitch and the main viewport clips the padding.
+    // Start exact, then absorb small window drags without rebuilding every frame.
+    private static int capacity(int needed, int previous, int limit) {
+        if (previous == 0) return needed;
+        if (needed <= previous && previous - needed <= 64) return previous;
+        return Math.min(limit, (needed + 31) & ~31);
+    }
+
+    static StyleAObjects.Crop fitAtlas(RenderTarget target, StyleAObjects.Crop crop, int maxSize) {
+        int w = crop.targetWidth(), h = crop.targetHeight();
+        if (w > maxSize / 2 || h > maxSize) return null;
+        int tw = capacity(w, target.width / 2, maxSize / 2);
+        // Padding changes the pixel pitch of a scaled crop. In particular a
+        // previous 480-high growth target must not stretch a 448-high handover.
+        int th = crop.height() == h ? capacity(h, target.height, maxSize) : h;
+        if (target.width != tw * 2 || target.height != th) target.resize(tw * 2, th);
+        if (tw == w && th == h) return crop;
+        return new StyleAObjects.Crop(crop.x(), crop.y(), crop.width() + tw - w, crop.height() + th - h, tw, th);
+    }
+
+    static boolean canResolve(StyleAObjects.Blend<?> blend, StyleAObjects.Crop crop, boolean improved) {
+        // The separate OIT cloud target is drawn before the terrain. It has
+        // only one depth per pixel and cannot test two surfaces against land.
+        return !blend.handover || (!improved && blend.withinBudget(crop));
     }
 
     private void prepareGrowth(CloudStyleRouter.Frame frame) {
         var blend = objects.blend();
         if (unavailable || blend == null || blend.before.isEmpty() || blend.after.isEmpty()) {
-            if (atlas != null && ++unusedFrames > 600) closeAtlas();
+            idleAtlas();
             return;
         }
         var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         if (main.width < 1 || main.height < 1) return;
-        var crop = blend.crop(main.width, main.height);
-        var projection = crop.capture(main.width, main.height, frame.viewRotationProjection());
-        restore = crop.restore(main.width, main.height);
+        var request = blend.crop(main.width, main.height);
+        if (!canResolve(blend, request, Minecraft.getInstance().gameRenderer.useImprovedTransparency())) {
+            idleAtlas();
+            return;
+        }
         var capture = CloudPipelines.compiled(CloudPipelines.GROWTH_CAPTURE);
         if (capture == null || CloudPipelines.compiled(CloudPipelines.GROWTH_BLEND) == null) return;
         var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer index = indices.getBuffer(), ubo = frame.uniforms().current();
         if (index == null || ubo == null) return;
         try {
-            unusedFrames = 0;
-            if (atlas == null || atlas.width != crop.targetWidth() * 2 || atlas.height != crop.targetHeight()) {
-                closeAtlas();
-                atlas = new TextureTarget("Storm growth", crop.targetWidth() * 2, crop.targetHeight(),
-                        GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+            // Own the target before resize allocates the first attachment. If a
+            // later texture or view fails, closeAtlas can release the partial set.
+            if (atlas == null) atlas = new RenderTarget("Storm growth", GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT) {};
+            var crop = fitAtlas(atlas, request,
+                    RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSize());
+            if (crop == null) {
+                idleAtlas();
+                return; // Unsupported size only. A smaller window can recover.
             }
+            unusedFrames = 0;
+            var projection = crop.capture(main.width, main.height, frame.viewRotationProjection());
+            restore = crop.restore(main.width, main.height);
             var descriptor = RenderPassDescriptor.builder(() -> "Storm surfaces", RenderPassLayouts.COLOR_DEPTH);
             descriptor.withAttachment(atlas.getColorTextureView(), emptyGrowthPixel());
             descriptor.withAttachment(atlas.getDepthTextureView(), 0f);
@@ -355,13 +395,15 @@ public final class StyleABackend implements CloudBackend {
     }
 
     private void compositeGrowth(RenderPass pass, CompiledRenderPipeline composite, float u) {
+        boolean split = objects.blend().handover;
         pass.setPipeline(composite);
         var nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         pass.setUniform("DynamicTransforms", RenderSystem.getDynamicUniforms().writeTransform(
-                new Matrix4f(), new Vector4f(1, 1, 1, u), new Vector3f(), restore));
+                new Matrix4f(), new Vector4f(split ? 0 : 1, 1, 1, u), new Vector3f(), restore));
         pass.setUniform("GrowthColour", atlas.getColorTextureView(), nearest);
         pass.setUniform("GrowthDepth", atlas.getDepthTextureView(), nearest);
-        pass.draw(6, 1, 0, 0);
+        // Emit far then near in one draw with the existing reversed depth test.
+        pass.draw(split ? 12 : 6, 1, 0, 0);
     }
 
 
@@ -400,6 +442,7 @@ public final class StyleABackend implements CloudBackend {
                 if ((draw.band() || mix > 0) != band) {
                     continue;
                 }
+                if (composite != null && draw.complement() && objects.blend().before.contains(draw)) continue;
                 if (composite != null && objects.blend().after.contains(draw)) {
                     if (!resolved) {
                         compositeGrowth(pass, composite, objects.blend().fraction);
@@ -451,7 +494,7 @@ public final class StyleABackend implements CloudBackend {
         closed = true;
         // A backend can be retired inside a render pass. schedule always queues,
         // unlike execute. Do not create a fence or destroy a target in that pass.
-        TextureTarget retired = atlas;
+        RenderTarget retired = atlas;
         atlas = null;
         prepared = false;
         if (retired != null) Minecraft.getInstance().schedule(retired::destroyBuffers);

@@ -1,0 +1,20 @@
+SETUP seed=847 preset=small mode=ordinary ticks=12000 custom=false player=creative-hover initialSpawnMobs=false mobGriefing=true
+ARMED spawnMobs=true tick=390 player=(-4381.5, 137.0, 4444.5)
+SUMMARY mode=ordinary t=600 natural=10 targeted=0 attempts=0 ignored=0 active=4 removed=6 ran=10 pushed=8 gravel=2 nests=2 maxUp=26.78030554851397
+BIRTH t=752 id=a602c097-e08a-43db-8fb2-02eee74b6e79 via=chunk stack=7 at=(-4406.5, 99.0, 4454.5) tags=[] highRiver=true
+STEP t=752 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=1 stage=HOLD at=(-4406.484680048076, 99.005, 4454.504602382504) up=0.0 pushTicks=0
+STEP t=871 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=120 stage=PUSH at=(-4404.8340483934, 99.59999999999945, 4454.94744397273) up=0.0 pushTicks=0
+STEP t=928 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=177 stage=LEAP at=(-4396.853524917282, 100.72374550564489, 4454.988286660165) up=6.897420155759979 pushTicks=40
+STEP t=932 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=181 stage=HOLD at=(-4396.234504917281, 102.02466300564487, 4454.988286660165) up=6.897420155759979 pushTicks=40
+STEP t=934 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=183 stage=null at=(-4396.008937734184, 102.27531084178874, 4454.988286660165) up=0.0 pushTicks=0
+STEP t=940 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=189 stage=HOLD at=(-4395.520148978282, 101.33516290263675, 4454.986209948761) up=0.0 pushTicks=0
+STEP t=1059 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=308 stage=PUSH at=(-4393.369824594928, 101.50002619602257, 4455.144551811482) up=0.0 pushTicks=0
+STEP t=1118 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=367 stage=LEAP at=(-4384.889376838041, 101.77551650110776, 4453.90407290695) up=8.085640632289552 pushTicks=48
+STEP t=1128 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=377 stage=HOLD at=(-4384.420722439435, 101.42283922135277, 4453.90407290695) up=8.085640632289552 pushTicks=48
+SUMMARY mode=ordinary t=1200 natural=18 targeted=0 attempts=0 ignored=0 active=5 removed=13 ran=18 pushed=14 gravel=3 nests=3 maxUp=26.78030554851397
+STEP t=1271 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=520 stage=PUSH at=(-4382.69571711809, 101.57908313664362, 4454.317789892775) up=8.085640632289552 pushTicks=48
+STEP t=1288 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=537 stage=GRAVEL at=(-4380.901975910392, 101.66408313664354, 4453.606397276819) up=9.860888206243684 pushTicks=64
+STEP t=1328 id=a602c097-e08a-43db-8fb2-02eee74b6e79 age=577 stage=GUARD at=(-4380.726816696531, 101.86408313664336, 4453.51539444659) up=9.860888206243684 pushTicks=64
+NEST mode=ordinary via=chunk id=a602c097-e08a-43db-8fb2-02eee74b6e79 t=1328 age=577 up=9.860888206243684 pushTicks=64 pit=BlockPos{x=-4381, y=99, z=4453} tail=BlockPos{x=-4382, y=99, z=4453} calculatedRoe=1
+SUMMARY mode=ordinary t=1330 natural=22 targeted=0 attempts=0 ignored=0 active=8 removed=14 ran=22 pushed=15 gravel=4 nests=4 maxUp=26.78030554851397
+PASS mode=ordinary via=chunk id=a602c097-e08a-43db-8fb2-02eee74b6e79 t=1328 age=577 up=9.860888206243684 pushTicks=64 pit=BlockPos{x=-4381, y=99, z=4453} tail=BlockPos{x=-4382, y=99, z=4453} calculatedRoe=1

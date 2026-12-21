@@ -13,6 +13,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +70,19 @@ class CaddisGoldTests {
             assertTrue(laid.getValue(PLACED));
             assertEquals(1,laid.getValue(TUBES));
             assertEquals(marked?1:0,laid.getValue(STORED_FLECKS));
+        }
+    }
+
+    @Test void templatePastesUncoverOnlyNaturalCasesAndKeepSourceWater() {
+        var water=Fluids.WATER.getSource();
+        for(var state:legacyStates().getPossibleStates()) {
+            for(var destination:new FluidState[]{null,Fluids.EMPTY.defaultFluidState(),Fluids.LAVA.getSource(),
+                    Fluids.WATER.getFlowing(4),water}) {
+                var actual=CaddisBlock.templateState(state,destination);
+                if(state.getValue(PLACED)) assertSame(state,actual);
+                else assertSame((state.getValue(WATERLOGGED)||destination==water?Blocks.WATER:Blocks.AIR)
+                        .defaultBlockState(),actual);
+            }
         }
     }
 

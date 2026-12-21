@@ -142,4 +142,135 @@ class StormRetentionTests {
         assertTrue(frame(241).isEmpty());
         assertEquals(0, store.size());
     }
+
+    private List<StyleAObjects.Draw<ByteBuffer>> projected(double tick, double x, double y, double intro, boolean rims) {
+        var vp = new org.joml.Matrix4f().scaling(.001f, .004f, .001f);
+        var view = new StyleAObjects.View(x, y, 0, tick, (long) tick, null, null, null, 1024, 1024, intro, vp);
+        return objects.frame(view, store, gpu, rims ? new ArrayList<>() : null);
+    }
+
+    private void swap(int width) {
+        objects.live(true);
+        submit(0, 28, 19, 234, .06);
+        drain(0);
+        frame(0);
+        submit(79.82, width, 19, 232, .06);
+        assertEquals(2, drain(80));
+        projected(80, 0, 142, 1, false);
+        assertNull(objects.blend());
+    }
+
+    @Test void closeHandoverPreservesDirectFallbackAndReleasesOnTime() {
+        swap(31);
+        for (int i = 1; i < 60; i++) {
+            var direct = projected(80 + i, 0, 142, 1, false);
+            var mix = objects.blend();
+            assertNotNull(mix);
+            assertTrue(mix.handover);
+            assertEquals(2, mix.before.size());
+            assertEquals(2, mix.after.size());
+            assertEquals(4, direct.size());
+            for (var d : direct) {
+                assertTrue((d.complement() ? mix.before : mix.after).contains(d));
+                assertEquals(i / 60., d.alpha(), 1. / 64);
+                assertEquals(i / 60., mix.fraction, 1e-6);
+                assertEquals(1, d.upper());
+            }
+        }
+        assertEquals(2, projected(140, 0, 142, 1, false).size());
+        assertNull(objects.blend());
+        assertEquals(2, store.size());
+    }
+
+    @Test void distanceIntroRimsRetirementAndConcurrentStormsKeepOriginalDraws() {
+        swap(31);
+        projected(105, 550, 142, 1, false);
+        assertNull(objects.blend());
+        projected(106, 0, 230, 1, false);
+        assertNull(objects.blend());
+        projected(107, 0, 142, .9, false);
+        assertNull(objects.blend());
+        projected(108, 0, 142, 1, true);
+        assertNull(objects.blend());
+        projected(109, 0, 142, 1, false);
+        assertNotNull(objects.blend());
+        objects.accept(new StyleABuild(2, List.of(part(109, 28, 19, 236, .06, true)), 0), store, gpu);
+        drain(109);
+        assertEquals(5, projected(110, 0, 142, 1, false).size());
+        assertNull(objects.blend());
+        objects.expire(1, store, gpu);
+        projected(115, 0, 142, 1, false);
+        assertNull(objects.blend());
+    }
+
+    @Test void broadAnvilAvoidsRepeatedFullScreenCaptures() {
+        swap(35);
+        assertEquals(4, projected(110, 0, 142, 1, false).size());
+        assertNull(objects.blend());
+    }
+
+    @Test void clipAcrossTheEyeKeepsSkyAndRejectsOversizedResolve() {
+        var vp = new org.joml.Matrix4f().perspective(1.3f, 1.7f, .05f, 1000f);
+        var view = new StyleAObjects.View(0, 0, 0, 0, 0, null, null, null, 1024, 1024, 1, vp);
+        var mix = new StyleAObjects.Blend<>(1, .5f, true);
+        mix.include(view, new double[]{-340, 80, -400, 260, 175, 8});
+        var crop = mix.crop(1440, 840);
+        assertTrue(mix.withinBudget(crop));
+        assertEquals(448, crop.targetHeight());
+        assertEquals(840, crop.y() + crop.height());
+        assertTrue(crop.y() > 0);
+        assertTrue(mix.withinBudget(mix.crop(1920, 1080)));
+        assertFalse(mix.withinBudget(mix.crop(3840, 2160)));
+        mix.include(view, new double[]{-128, -128, -128, 128, 128, 128});
+        assertFalse(mix.withinBudget(mix.crop(1440, 840)));
+    }
+
+    @Test void recordedLateralSwapAdvancesContinuouslyAcrossDoubleRankSteps() {
+        // Capture 005 -> 006, 672x456 to 744x456. The direct shader still
+        // steps by 1/64, but the two physical layers can use the actual clock.
+        swap(31);
+        for (int step = 4; step < 240; ++step) {
+            double elapsed = step * .25;
+            var direct = projected(80 + elapsed, 0, 142, 1, false);
+            var mix = objects.blend();
+            assertEquals(elapsed / 60, mix.fraction, 1e-6);
+            for (var d : direct) assertEquals(Math.floor(elapsed * 64 / 60) / 64, d.alpha());
+        }
+        projected(140, 0, 142, 1, false);
+        assertNull(objects.blend());
+    }
+
+    @Test void separateCloudDepthBypassesOnlyTheMatureResolve() {
+        swap(31);
+        assertEquals(4, projected(110, 0, 142, 1, false).size());
+        var mature = objects.blend();
+        var crop = mature.crop(1440, 840);
+        assertTrue(StyleABackend.canResolve(mature, crop, false));
+        assertFalse(StyleABackend.canResolve(mature, crop, true));
+        var oversized = new StyleAObjects.Crop(0, 0, 3840, 2160, 1280, 448);
+        assertFalse(StyleABackend.canResolve(mature, oversized, false));
+        var growth = new StyleAObjects.Blend<>(1, .5f);
+        assertTrue(StyleABackend.canResolve(growth, growth.crop(3840, 2160), true));
+    }
+
+    @Test void priorWindowHeightCannotChangeScaledHandoverPixelPitch() {
+        class Target extends com.mojang.blaze3d.pipeline.RenderTarget {
+            int allocations;
+            Target() { super("Handover", null, null); }
+            @Override public void resize(int w, int h) {
+                width = w;
+                height = h;
+                allocations++;
+            }
+        }
+        var target = new Target();
+        StyleABackend.fitAtlas(target, new StyleAObjects.Crop(0, 0, 1280, 480, 1280, 480), 4096);
+        var scaled = new StyleAObjects.Crop(0, 464, 1920, 616, 1280, 448);
+        for (int i = 0; i < 60; ++i) {
+            assertNull(StyleABackend.fitAtlas(target, scaled, 2048));
+            assertEquals(scaled, StyleABackend.fitAtlas(target, scaled, 4096));
+        }
+        assertEquals(2, target.allocations);
+        assertEquals(448, target.height);
+    }
 }

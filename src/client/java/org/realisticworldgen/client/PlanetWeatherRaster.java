@@ -357,8 +357,10 @@ public final class PlanetWeatherRaster {
         }
     }
 
-    private static float unit(float x) { return Math.clamp(x, 0, 1); }
-    private static float smooth(float x) { return fade(unit(x)); }
+    private static float unit(float x) { return x <= 0 ? 0 : x >= 1 ? 1 : x; }
+    // The lighting ramps spend much of a dense sheet pinned at their ends.
+    // Both endpoints are fixed points of fade, so skip the polynomial there.
+    private static float smooth(float x) { return x <= 0 ? 0 : x >= 1 ? 1 : fade(x); }
     private static float fade(float x) { return x * x * (3 - 2 * x); }
 
     private static float hash(int x, int z) {
@@ -406,15 +408,19 @@ public final class PlanetWeatherRaster {
         return a + tz * (plane(i + 7, j + 13, tx, ty, MAX_FREQUENCY - 1) - a);
     }
 
+    // RGB and alpha are nonnegative byte-range floats. Add in double to
+    // preserve Math.round's half-up boundary even just below 0.5f.
+    static int channel(float value) { return (int) (value + .5d); }
+
     private static int lerp(int a, int b, float t) {
-        int r = Math.round((a >> 16) * (1 - t) + (b >> 16) * t);
-        int g = Math.round((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t);
-        int blue = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+        int r = channel((a >> 16) * (1 - t) + (b >> 16) * t);
+        int g = channel((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t);
+        int blue = channel((a & 255) * (1 - t) + (b & 255) * t);
         return r << 16 | g << 8 | blue;
     }
 
     private static int over(int below, int rgb, float opacity) {
-        int a = Math.round(255 * opacity);
+        int a = channel(255 * opacity);
         if (a <= 0) return below;
         int base = below >>> 24;
         if (base == 0 || a == 255) return a << 24 | rgb;

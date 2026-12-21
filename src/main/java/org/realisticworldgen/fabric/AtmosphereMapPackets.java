@@ -280,26 +280,31 @@ public final class AtmosphereMapPackets {
         if (between || cyclone) WeatherSampler.cells(a, b, cx, cz, reach + (cyclone ? 2000 : 0), tick, views);
         CellRec[] storms = between ? stormsAt(views) : frame.cells();
         SysRec[] pressure = between ? pressureAt(pair, cx, cz, reach) : frame.systems();
-        byte[] sky = layers(frame, cx, cz, span, grid);
-        byte[] marks = cells(storms, cx, cz, span, side, wrapped, hold);
+        // A wrapped full sheet already covers every camera. Keep its texels on
+        // the same world lattice across seam pans, including the last zoom tier
+        // where snapping has no spare margin. Keep the view centre for ranking.
+        boolean whole = wrapped && span == maxSpan;
+        int gridX = whole ? 0 : cx, gridZ = whole ? 0 : cz;
+        byte[] sky = layers(frame, gridX, gridZ, span, grid);
+        byte[] marks = cells(storms, cx, cz, span, side, wrapped, hold, gridX, gridZ);
         if (cyclone) {
             // The sampler already supplies the active eyewall and spiral-arm towers.
             // They are cloud detail only, never extra storm icons or radar returns.
             for (var c : views) if (c.kind == CellView.KIND_TC_TOWER && c.r > 0)
-                towerCover(sky, grid, cx, cz, span, side, wrapped, c);
+                towerCover(sky, grid, gridX, gridZ, span, side, wrapped, c);
             for (var v : vortices) if (v.isCyclone() && v.radius > 0)
-                cycloneCover(sky, grid, cx, cz, span, side, wrapped, frame, v);
+                cycloneCover(sky, grid, gridX, gridZ, span, side, wrapped, frame, v);
         }
-        if (!vortices.isEmpty()) marks = withVortices(marks, vortices, cx, cz, span, side, wrapped, hold);
-        return new State(request.token(), dimension, Math.max(0L, targetWeatherTick), age, cx, cz, span, grid,
+        if (!vortices.isEmpty()) marks = withVortices(marks, vortices, cx, cz, span, side, wrapped, hold, gridX, gridZ);
+        return new State(request.token(), dimension, Math.max(0L, targetWeatherTick), age, gridX, gridZ, span, grid,
                 sky, marks,
-                systems(pressure, cx, cz, span, side, wrapped, hold));
+                systems(pressure, cx, cz, span, side, wrapped, hold, gridX, gridZ));
     }
 
     // Use the same presence cut as AtmosphereReadout. Put confirmed vortices ahead of their
     // parent cells, both for the wire cap and for collision resolution in the GUI.
     private static byte[] withVortices(byte[] marks, List<VortexView> views, int cx, int cz, int span,
-                                       double side, boolean wrapped, boolean hold) {
+                                       double side, boolean wrapped, boolean hold, int gridX, int gridZ) {
         record Mark(VortexView view, double dx, double dz) {}
         List<Mark> kept = new ArrayList<>();
         for (var v : views) {
@@ -318,7 +323,8 @@ public final class AtmosphereMapPackets {
             var v = p.view;
             int kind = v.isCyclone() ? CYCLONE : v.kind == VortexRec.KIND_WATERSPOUT ? WATERSPOUT : TORNADO;
             float r = v.isCyclone() && v.r17 > 0 ? v.r17 : v.radius;
-            out.putShort((short) quantizeOffset(p.dx, span)).putShort((short) quantizeOffset(p.dz, span))
+            out.putShort((short) quantizeOffset(offset(v.isCyclone() ? v.x : v.cx, gridX, side, wrapped), span))
+                    .putShort((short) quantizeOffset(offset(v.isCyclone() ? v.z : v.cz, gridZ, side, wrapped), span))
                     .putShort((short) Math.clamp(Math.round(r), 1, 65535))
                     .put((byte) (hold ? 0 : velocity(v.vx, CELL_VELOCITY_STEP)))
                     .put((byte) (hold ? 0 : velocity(v.vz, CELL_VELOCITY_STEP)))
@@ -540,10 +546,10 @@ public final class AtmosphereMapPackets {
 
     /** The cells of kind THUNDER and above near the centre, nearest first, at most {@link #MAX_CELLS}, 12 bytes each. */
     static byte[] cells(CellRec[] records, int cx, int cz, int span, double side, boolean wrapped) {
-        return cells(records, cx, cz, span, side, wrapped, false);
+        return cells(records, cx, cz, span, side, wrapped, false, cx, cz);
     }
 
-    private static byte[] cells(CellRec[] records, int cx, int cz, int span, double side, boolean wrapped, boolean hold) {
+    private static byte[] cells(CellRec[] records, int cx, int cz, int span, double side, boolean wrapped, boolean hold, int gridX, int gridZ) {
         List<double[]> kept = new ArrayList<>();
         List<CellRec> list = new ArrayList<>();
         for (CellRec c : records) {
@@ -560,8 +566,8 @@ public final class AtmosphereMapPackets {
         ByteBuffer b = ByteBuffer.allocate(n * CELL_BYTES);
         for (int k = 0; k < n; k++) {
             CellRec c = list.get(order[k]);
-            double[] d = kept.get(order[k]);
-            b.putShort((short) quantizeOffset(d[0], span)).putShort((short) quantizeOffset(d[1], span))
+            b.putShort((short) quantizeOffset(offset(c.x(), gridX, side, wrapped), span))
+                    .putShort((short) quantizeOffset(offset(c.z(), gridZ, side, wrapped), span))
                     .putShort((short) Math.min(c.r(), 0xFFFF)).put((byte) (hold ? 0 : c.vx())).put((byte) (hold ? 0 : c.vz()))
                     .put((byte) c.kindStage()).put((byte) c.coreQ()).put((byte) c.ageQ()).put((byte) c.flashQ());
         }
@@ -570,10 +576,10 @@ public final class AtmosphereMapPackets {
 
     /** The synoptic systems near the centre, nearest first, at most {@link #MAX_SYSTEMS}, 10 bytes each. */
     static byte[] systems(SysRec[] records, int cx, int cz, int span, double side, boolean wrapped) {
-        return systems(records, cx, cz, span, side, wrapped, false);
+        return systems(records, cx, cz, span, side, wrapped, false, cx, cz);
     }
 
-    private static byte[] systems(SysRec[] records, int cx, int cz, int span, double side, boolean wrapped, boolean hold) {
+    private static byte[] systems(SysRec[] records, int cx, int cz, int span, double side, boolean wrapped, boolean hold, int gridX, int gridZ) {
         List<double[]> kept = new ArrayList<>();
         List<SysRec> list = new ArrayList<>();
         for (SysRec s : records) {
@@ -589,8 +595,8 @@ public final class AtmosphereMapPackets {
         ByteBuffer b = ByteBuffer.allocate(n * SYSTEM_BYTES);
         for (int k = 0; k < n; k++) {
             SysRec s = list.get(order[k]);
-            double[] d = kept.get(order[k]);
-            b.putShort((short) quantizeOffset(d[0], span)).putShort((short) quantizeOffset(d[1], span))
+            b.putShort((short) quantizeOffset(offset(s.x(), gridX, side, wrapped), span))
+                    .putShort((short) quantizeOffset(offset(s.z(), gridZ, side, wrapped), span))
                     .putShort((short) Math.min(s.coreR(), 0xFFFF)).put((byte) (hold ? 0 : s.vx())).put((byte) (hold ? 0 : s.vz()))
                     .put((byte) s.dpPeakQ()).put((byte) s.sign());
         }

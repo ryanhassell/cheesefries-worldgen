@@ -162,7 +162,7 @@ public final class StyleAObjects<B> {
         double heldTick = Double.NaN;
         Growth growth, initial;
         double[] placedBox;
-        boolean retained;
+        boolean retained, handover;
         double baseStep;
         double growthStart = Double.NaN;
 
@@ -231,13 +231,20 @@ public final class StyleAObjects<B> {
     static final class Blend<B> {
         final long key;
         final float fraction;
+        final boolean handover;
         final List<Draw<B>> before = new ArrayList<>(2), after = new ArrayList<>(2);
 
         Blend(long key, float fraction) {
+            this(key, fraction, false);
+        }
+
+        Blend(long key, float fraction, boolean handover) {
+            this.handover = handover;
             this.key = key;
             this.fraction = fraction;
         }
         private double minX = 1, minY = 1, maxX = -1, maxY = -1;
+        private double lowerLimit = -1, upperLimit = 1;
 
         // Project the two actual boxes, including the foot, before any crop.
         // Radial compression keeps directions. A box across the eye can fill the screen.
@@ -248,6 +255,22 @@ public final class StyleAObjects<B> {
                 double y = box[1 + ((i >> 1) & 1) * 3] - v.camY();
                 double z = box[2 + (i >> 2) * 3] - v.camZ();
                 double w = m.m03() * x + m.m13() * y + m.m23() * z + m.m33();
+                if (handover && w <= 0) {
+                    // For a lower clip plane y >= k*w, a negative w requires
+                    // k >= y/w. Keep the tighter front bound only if every
+                    // corner behind the eye also satisfies it. Reverse for top.
+                    minX = -1;
+                    maxX = 1;
+                    double yClip = m.m01() * x + m.m11() * y + m.m21() * z + m.m31();
+                    if (w < 0) {
+                        lowerLimit = Math.max(lowerLimit, yClip / w);
+                        upperLimit = Math.min(upperLimit, yClip / w);
+                    } else {
+                        if (yClip < 0) minY = -1;
+                        if (yClip > 0) maxY = 1;
+                    }
+                    continue;
+                }
                 if (!(w > 0)) {
                     minX = minY = -1;
                     maxX = maxY = 1;
@@ -262,10 +285,17 @@ public final class StyleAObjects<B> {
             }
         }
 
+        boolean withinBudget(Crop crop) {
+            // Limit both fill and magnification to 1.5x per axis.
+            return !handover || (crop.width() <= crop.targetWidth() * 3 / 2
+                    && crop.height() <= crop.targetHeight() * 3 / 2);
+        }
+
         Crop crop(int screenWidth, int screenHeight) {
-            int w = Math.min(screenWidth, 1280), h = Math.min(screenHeight, 896);
+            int w = Math.min(screenWidth, 1280), h = Math.min(screenHeight, handover ? 448 : 896);
             int left = pixel(minX, screenWidth, -6), right = pixel(maxX, screenWidth, 6);
-            int bottom = pixel(minY, screenHeight, -6), top = pixel(maxY, screenHeight, 6);
+            int bottom = pixel(minY < lowerLimit ? -1 : minY, screenHeight, -6);
+            int top = pixel(maxY > upperLimit ? 1 : maxY, screenHeight, 6);
             int width = extent(right - left, w, screenWidth);
             int height = extent(top - bottom, h, screenHeight);
             int x = Math.clamp((right + left - width) / 2, 0, screenWidth - width);
@@ -625,6 +655,12 @@ public final class StyleAObjects<B> {
             if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
                     && foot.current.offered.builtTick() == b.builtTick() && Math.abs(step) <= a.mesh().cellY()) {
                 tower.current.baseStep = foot.current.baseStep = step;
+                // Only compact, expanding pairs. Keep wide anvils, retained
+                // refreshes and level changes on the normal two-draw path.
+                if (newSpan > oldSpan && newSpan <= 768 && !tower.old.retained
+                        && Growth.regularCapture(a, b) && Growth.regularCapture(foot.old.drawn, foot.current.offered)) {
+                    tower.current.handover = foot.current.handover = true;
+                }
             }
             return;
         }
@@ -692,7 +728,7 @@ public final class StyleAObjects<B> {
         PackedTile keyed = new PackedTile(slot.handle, m.body(), m.rim(), m.originX(), m.originY(), m.originZ(),
                 m.cellX(), m.cellY(), m.cellZ());
         slot.growth = slot.initial = null;
-        slot.retained = false;
+        slot.retained = slot.handover = false;
         slot.baseStep = 0;
         slot.growthStart = Double.NaN;
         slot.offeredTile = keyed;
@@ -800,6 +836,8 @@ public final class StyleAObjects<B> {
         double[] planes = view.viewProjection() == null ? null : sidePlanes(view.viewProjection());
         double intro = clamp01(view.intro());
         blend = null;
+        Blend<B> handover = null;
+        int stormDraws = 0;
         var it = objects.entrySet().iterator();
         while (it.hasNext()) {
             var entry = it.next();
@@ -862,6 +900,7 @@ public final class StyleAObjects<B> {
             double left = rimOut == null ? obj.current.remaining(now) : 0;
             double previous = rimOut == null && obj.old != null ? obj.old.remaining(now) : 0;
             Growth growth = rimOut == null && (obj.old != null || left > 0) ? obj.current.growth : null;
+            int first = out.size();
             if (growth != null) {
                 Slot visible = obj.old == null || (t > 0 && obj.current.drawn != null) ? obj.current : obj.old;
                 double remaining = visible == obj.current ? left : previous;
@@ -896,9 +935,34 @@ public final class StyleAObjects<B> {
                 if (obj.old != null && t < 1) {
                     draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut,
                             previous > 0 ? obj.old.growth : null, 1 - previous, -step * t);
+                    if (obj.current.handover && live && rimOut == null && view.viewProjection() != null
+                            && intro == 1 && ceiling == 1
+                            && !obj.fadingOut && Double.isNaN(obj.returnStart)
+                            && obj.current.drawn == obj.current.offered && out.size() == first + 2
+                            && !Double.isFinite(obj.old.heldTick) && !Double.isFinite(obj.current.heldTick)
+                            && obj.current.placedBox[1] > view.camY() && obj.old.placedBox[1] > view.camY()) {
+                        Draw<B> next = out.get(first), prior = out.get(first + 1);
+                        long key = entry.getKey().key();
+                        if (near(next) && near(prior) && !next.complement() && prior.complement()
+                                && next.alpha() == prior.alpha()
+                                && (handover == null || (handover.key == key && handover.fraction == (float) t))) {
+                            // Ranks stay snapped for the direct fallback. Real alpha can
+                            // advance every frame without double steps at rank boundaries.
+                            if (handover == null) handover = new Blend<>(key, (float) t, true);
+                            handover.include(view, obj.current.placedBox);
+                            handover.include(view, obj.old.placedBox);
+                            handover.after.add(next);
+                            handover.before.add(prior);
+                        }
+                    }
                 }
             }
+            int kind = entry.getKey().kind();
+            if (kind == StyleAPart.STORM || kind == StyleAPart.STORM_FOOT) stormDraws += out.size() - first;
         }
+        // Growth always wins. Keep the direct list intact for a missing pipeline
+        // or atlas. Never resolve a partial pair or mix two storm depths.
+        if (blend == null && handover != null && handover.after.size() == 2 && stormDraws == 4) blend = handover;
         out.sort(Comparator.comparingDouble(Draw::distance));
         drawn += out.size();
         if (rimOut != null) {
@@ -921,6 +985,11 @@ public final class StyleAObjects<B> {
             }
         }
         return bytes;
+    }
+
+    private static boolean near(Draw<?> draw) {
+        return draw.upper() == 1 && draw.distance() < 512
+                && (draw.edgeEnd() <= 0 || draw.distance() < draw.edgeEnd());
     }
 
     private static <B> long slotBytes(TileStore<B> store, Slot slot) {

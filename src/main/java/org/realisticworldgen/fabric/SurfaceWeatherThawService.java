@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.realisticworldgen.planet.PlanetModel;
@@ -31,9 +32,11 @@ import java.util.function.IntToDoubleFunction;
 /** Bounded chunk-load catch-up for weather-owned snow, frost, and ice; never examines vanilla/player snow or ice. */
 final class SurfaceWeatherThawService {
     static final int MAX_REPLAY_CELLS=4;
-    private static final Map<ServerLevel,LinkedHashSet<Long>> QUEUED=new WeakHashMap<>();
-    private static final Map<ServerLevel,Integer> VIEW_CURSOR=new WeakHashMap<>();
-    private record Cover(BlockPos pos,int cell,boolean snow) {}
+    private static final Map<ServerLevel,Visits> VISITS=new WeakHashMap<>();
+    private static final Map<LevelChunk,PowderSnowLayerSavedData.Review> POWDER_REVIEWS=new WeakHashMap<>();
+    private record Cover(BlockPos pos,int cell,boolean snow,WeatherLoggedCoverData.Entry attachment) {
+        Cover(BlockPos pos,int cell,boolean snow){this(pos,cell,snow,null);}
+    }
     private record ThermalHistory(double current,double previous,double before) {}
     private SurfaceWeatherThawService() {}
 
@@ -43,56 +46,89 @@ final class SurfaceWeatherThawService {
             // A chunk can load before JOIN or beyond the immediate player neighbourhood. Inspect only its supplied
             // palettes here; climate, SavedData and block writes belong to the ordinary tick after loading completes.
             if(containsWeatherCover(chunk.getSections())||!WeatherLoggedCoverAccess.entries(chunk).isEmpty())
-                enqueue(level,chunk.getPos().x(),chunk.getPos().z());
+                visits(level).request(chunk.getPos().pack(),true);
         });
         ServerChunkEvents.CHUNK_UNLOAD.register((level,chunk)->{
-            var queue=QUEUED.get(level);
-            if(queue!=null)queue.remove(chunkKey(chunk.getPos().x(),chunk.getPos().z()));
+            POWDER_REVIEWS.remove(chunk);
+            var queue=VISITS.get(level);
+            if(queue!=null)queue.forget(chunk.getPos().pack());
         });
-        // Spawn chunks may finish loading before JOIN. Queue the loaded view, including its distant corners.
+        // JOIN can revisit already loaded chunks. Check the ledgers without melting
+        // another layer for each player. Preserve any pending first load.
         ServerPlayConnectionEvents.JOIN.register((handler,sender,server)->{
-            var player=handler.getPlayer();var level=player.level();
-            if(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator)
-                for(long key:LoadedSnowChunks.activeView(level))enqueue(level,
-                        net.minecraft.world.level.ChunkPos.getX(key),net.minecraft.world.level.ChunkPos.getZ(key));
+            var level=handler.getPlayer().level();
+            if(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator) {
+                var queue=visits(level);
+                for(long key:LoadedSnowChunks.activeView(level))queue.request(key,false);
+            }
         });
         ServerTickEvents.END_LEVEL_TICK.register(level->WeatherTickGuard.run(level,"SurfaceWeatherThawService",level.getGameTime(),()->{
             if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator))return;
             if(SurfaceSnowMigrationRuntimeGate.mode(level)==SurfaceSnowMigrationRuntimeGate.Mode.FROZEN)return;
-            // New loads have their own allowance so an old maintenance sweep cannot strand stale winter cover.
-            var visited=new HashSet<Long>();var queue=QUEUED.get(level);
-            for(int n=0;n<2&&queue!=null&&!queue.isEmpty();n++) {
-                long key=queue.iterator().next();queue.remove(key);
-                if(!visited.add(key)){queue.add(key);break;}
-                int cx=(int)(key>>32),cz=(int)key;
-                if(level.getChunkSource().getChunkNow(cx,cz)!=null&&thaw(level,cx,cz))enqueue(level,cx,cz);
-            }
-            var active=LoadedSnowChunks.activeView(level);if(active.isEmpty())return;
-            int cursor=Math.floorMod(VIEW_CURSOR.getOrDefault(level,0),active.size());
-            int budget=maintenanceBudget(active.size());
-            for(int n=0;n<budget;n++) {
-                long key=active.get((cursor+n)%active.size());
-                int cx=net.minecraft.world.level.ChunkPos.getX(key),cz=net.minecraft.world.level.ChunkPos.getZ(key);
-                if(visited.add(chunkKey(cx,cz))&&level.getChunkSource().getChunkNow(cx,cz)!=null
-                        &&thaw(level,cx,cz))enqueue(level,cx,cz);
-            }
-            VIEW_CURSOR.put(level,(cursor+budget)%active.size());
+            visits(level).tick(LoadedSnowChunks.activeView(level),(cx,cz,generatedPass)->
+                    level.getChunkSource().getChunkNow(cx,cz)!=null&&thaw(level,cx,cz,generatedPass));
         }));
-        ServerLevelEvents.UNLOAD.register((server,level)->{QUEUED.remove(level);VIEW_CURSOR.remove(level);});
+        ServerLevelEvents.UNLOAD.register((server,level)->VISITS.remove(level));
+    }
+
+    private static Visits visits(ServerLevel level) {
+        return VISITS.computeIfAbsent(level,ignored->new Visits());
+    }
+
+    @FunctionalInterface
+    interface Visit {
+        boolean thaw(int cx,int cz,boolean generatedPass);
+    }
+
+    /** Generated layers melt once on load and once per ordinary maintenance visit.
+     *  Extra ledger or powder work must not accelerate an entire chunk's thaw. */
+    static final class Visits {
+        private final LinkedHashMap<Long,Boolean> pending=new LinkedHashMap<>();
+        // A load ahead of this sweep's cursor already had its generated-snow turn.
+        private final Set<Long> loadedEarly=new HashSet<>();
+        private int cursor;
+
+        void request(long key,boolean firstLoad) {
+            if(firstLoad)pending.put(key,true);
+            else pending.putIfAbsent(key,false);
+        }
+
+        void forget(long key) {pending.remove(key);loadedEarly.remove(key);}
+
+        void tick(List<Long> active,Visit visit) {
+            if(cursor>=active.size()) {
+                cursor=0;
+                loadedEarly.clear();
+            }
+            int end=Math.min(active.size(),cursor+maintenanceBudget(active.size()));
+            var due=new LinkedHashSet<Long>();
+            while(cursor<end)due.add(active.get(cursor++));
+            // Take at most two keys already waiting. Retries go to the back for a
+            // later tick. Merge a coincident maintenance turn into the same visit.
+            int count=Math.min(2,pending.size());
+            for(int i=0;i<count;i++) {
+                var next=pending.pollFirstEntry();
+                if(next==null)break;
+                long key=next.getKey();
+                boolean scheduled=due.remove(key);
+                boolean generatedPass=next.getValue()||(scheduled&&!loadedEarly.remove(key));
+                if(next.getValue()&&!scheduled&&cursor<active.size())loadedEarly.add(key);
+                if(visit.thaw(ChunkPos.getX(key),ChunkPos.getZ(key),generatedPass))request(key,false);
+            }
+            for(long key:due) {
+                pending.remove(key);
+                if(visit.thaw(ChunkPos.getX(key),ChunkPos.getZ(key),!loadedEarly.remove(key)))request(key,false);
+            }
+            if(cursor>=active.size()) {
+                cursor=0;
+                loadedEarly.clear();
+            }
+        }
     }
 
     static int maintenanceBudget(int loadedChunks) {
         return loadedChunks<=0?0:Math.min(4,Math.max(1,(loadedChunks+1199)/1200));
     }
-
-    private static void enqueue(ServerLevel level,int cx,int cz) {
-        var queue=QUEUED.computeIfAbsent(level,ignored->new LinkedHashSet<>());
-        // Retain one coordinate per loaded relevant chunk. Dropping an arbitrary oldest key can strand snow after
-        // a large reload; work is bounded per tick, and unload eagerly removes its key.
-        queue.add(chunkKey(cx,cz));
-    }
-
-    private static long chunkKey(int cx,int cz) {return ((long)cx<<32)|(cz&0xffffffffL);}
 
     static boolean containsWeatherCover(net.minecraft.world.level.chunk.LevelChunkSection[] sections) {
         for(var section:sections)if(section.maybeHas(state->state.is(WorldgenContent.SURFACE_SNOW)
@@ -102,14 +138,17 @@ final class SurfaceWeatherThawService {
     }
 
     /** True asks for another bounded replay pass; no pass requests or loads a chunk. */
-    private static boolean thaw(ServerLevel level,int cx,int cz) {
+    private static boolean thaw(ServerLevel level,int cx,int cz,boolean generatedPass) {
         if(SurfaceSnowMigrationRuntimeGate.mode(level)==SurfaceSnowMigrationRuntimeGate.Mode.FROZEN)return true;
         var generator=(PlanetChunkGenerator)level.getChunkSource().getGenerator();
-        PlanetModel model=generator.model();var covers=surfaceCover(level,model,cx,cz);
+        PlanetModel model=generator.model();
         var clock=WeatherClockService.observe(level);long now=clock.canonicalProcessedTick();
         var powder=level.getDataStorage().computeIfAbsent(PowderSnowLayerSavedData.TYPE);
-        cleanupPowderOrphans(level,cx,cz,clock.source().modelFingerprint(),powder);
-        boolean powderMore=thawPowder(level,model,clock.source().modelFingerprint(),now,cx,cz,powder);
+        var chunk=level.getChunkSource().getChunkNow(cx,cz);
+        if(chunk==null)return false;
+        var covers=surfaceCover(level,model,chunk,clock.source().modelFingerprint(),powder);
+        cleanupPowderOrphans(level,chunk,clock.source().modelFingerprint(),powder);
+        boolean powderMore=thawPowder(level,model,clock.source().modelFingerprint(),chunk,powder);
         if(covers.isEmpty())return powderMore;
         long boundary=now-Math.floorMod(now,Year.TICKS_A_DAY);
         var markers=level.getDataStorage().computeIfAbsent(SurfaceSnowMarkerSavedData.TYPE);
@@ -120,6 +159,7 @@ final class SurfaceWeatherThawService {
         // LW-31: the current sample reads the climate plus the atmosphere's surface anomaly (0 where it does not serve).
         IntToDoubleFunction anomaly=cell->SurfaceAir.frame(level,model,cell,clock).anomalyC();
         var foreignRemoved=new HashMap<Integer,Set<Long>>();
+        WeatherLoggedCoverAccess.MaintenanceBatch melt=null;
         for(var cover:covers) {
             if(!cover.snow()) {
                 if(settledWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
@@ -152,6 +192,21 @@ final class SurfaceWeatherThawService {
             // The generator uses the dedicated SURFACE_SNOW identity specifically so non-player world snow can thaw;
             // vanilla SNOW remains untouched. With no creation timestamp, require reconstructed sustained warmth
             // before deleting it, rather than extending one warm endpoint backward across an unknown interval.
+            if(!generatedPass)continue;
+            var entry=cover.attachment();
+            if(entry!=null) {
+                // A saved attachment can outlast its snow marker. Even the last layer under a new
+                // roof must thaw. Use the generated-snow cadence and wait out any clock backlog.
+                if(unmarkedSnowCover(entry,markers,storm,clock.source().modelFingerprint(),cover.cell(),clock.pendingTicks())
+                        &&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
+                    if(melt==null)melt=WeatherLoggedCoverAccess.maintenanceBatch(level,chunk);
+                    if(melt.get(cover.pos())==entry) {
+                        if(entry.layers()==1)melt.remove(cover.pos());
+                        else melt.put(cover.pos(),entry.withLayers(entry.layers()-1));
+                    }
+                }
+                continue;
+            }
             var generated=level.getBlockState(cover.pos());
             if(generated.is(WorldgenContent.SURFACE_SNOW)
                     &&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
@@ -163,6 +218,7 @@ final class SurfaceWeatherThawService {
                 else if(removeOwned(level,cover.pos()))storm.retire(cover.pos().asLong());
             }
         }
+        if(melt!=null)melt.commit();
         if(!foreignRemoved.isEmpty())retire(markers,foreignRemoved,markers.state().modelFingerprint());
         if(SurfaceSnowMigrationRuntimeGate.mode(level)!=SurfaceSnowMigrationRuntimeGate.Mode.SPARSE
                 ||!markerModelMatches)return powderMore;
@@ -232,22 +288,27 @@ final class SurfaceWeatherThawService {
         return SurfaceSnowService.advance(snow,source,now,cells,catalogDays,SurfaceSnowSavedData.MAX_PERSISTED_CELLS,Year.DAYS);
     }
 
-    private static boolean thawPowder(ServerLevel level,PlanetModel model,long fingerprint,long now,int cx,int cz,
+    private static boolean thawPowder(ServerLevel level,PlanetModel model,long fingerprint,LevelChunk chunk,
                                       PowderSnowLayerSavedData powder) {
-        var entries=powder.inChunk(cx,cz);if(entries.isEmpty())return false;
-        final int limit=64;boolean more=entries.size()>limit;
-        int start=more?(int)Math.floorMod(level.getGameTime()/2*limit,entries.size()):0;
-        for(int n=0;n<Math.min(limit,entries.size());n++) {
-            var entry=entries.get((start+n)%entries.size());BlockPos base=BlockPos.of(entry.getKey());var column=entry.getValue();
+        // Time-based rotation can keep hitting the same 64 columns. Request another
+        // immediate visit only until the current snapshot has been checked once.
+        var review=POWDER_REVIEWS.get(chunk);
+        if(review==null) {
+            review=powder.beginReview(chunk.getPos().x(),chunk.getPos().z());
+            if(review==null)return false;
+        }
+        boolean more=review.advance(powder,(packed,column)->{
+            BlockPos base=BlockPos.of(packed);
             boolean compatible=powder.compatible(fingerprint)
                     &&model.grid.cellAt(base.getX(),base.getZ())==column.cell();
             if(!compatible||!SurfaceSnowProjectionService.matchesPowder(level,base,column)) {
-                SurfaceSnowProjectionService.retirePowder(level,base,column);powder.remove(entry.getKey());continue;
+                SurfaceSnowProjectionService.retirePowder(level,base,column);
+                powder.remove(packed);
             }
-            // Exact historical command decay and intraday natural melt are reconciled by applyPowder. Removing the
-            // complete column on the first warm maintenance visit made deep powder disappear at a visit-dependent
-            // rate and discarded still-present physical SWE.
-        }
+            // Historical decay and natural melt remain the responsibility of applyPowder.
+        });
+        if(more)POWDER_REVIEWS.put(chunk,review);
+        else POWDER_REVIEWS.remove(chunk);
         return more;
     }
 
@@ -255,9 +316,8 @@ final class SurfaceWeatherThawService {
      * Chunk palettes can outlive a level SavedData write across a crash. These two custom state families have no item
      * or non-weather producer, so an exact state absent from the ownership index is an interrupted-write orphan.
      */
-    private static void cleanupPowderOrphans(ServerLevel level,int cx,int cz,long fingerprint,
+    private static void cleanupPowderOrphans(ServerLevel level,LevelChunk chunk,long fingerprint,
                                              PowderSnowLayerSavedData powder) {
-        LevelChunk chunk=level.getChunkSource().getChunkNow(cx,cz);if(chunk==null)return;
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();var sections=chunk.getSections();
         for(int sectionIndex=0;sectionIndex<sections.length;sectionIndex++) {
             var section=sections[sectionIndex];
@@ -297,15 +357,39 @@ final class SurfaceWeatherThawService {
         return cell!=null&&cell.markers().containsKey(cover.pos().asLong());
     }
 
-    private static List<Cover> surfaceCover(ServerLevel level,PlanetModel model,int cx,int cz) {
+    static boolean unmarkedSnowCover(WeatherLoggedCoverData.Entry entry,SurfaceSnowMarkerSavedData markers,
+                                      SurfaceStormSnowSavedData storm,long fingerprint,int cell,long pendingTicks) {
+        return pendingTicks==0&&entry.natural()&&entry.kind()==WeatherLoggedCoverData.Kind.SNOW
+                &&markers.ownerCell(entry.position()).isEmpty()&&storm.floor(fingerprint,cell,entry.position())==0;
+    }
+
+    // A chunk attachment can survive a lost powder ledger write just like a palette layer.
+    // Never consult a neighbouring chunk or retire a player cover from this snapshot.
+    static boolean orphanPowderCover(WeatherLoggedCoverData.Entry entry,ChunkPos chunk,long fingerprint,
+                                     PowderSnowLayerSavedData powder) {
+        if(!entry.natural()||entry.kind()!=WeatherLoggedCoverData.Kind.POWDER)return false;
+        long key=entry.position();
+        return (BlockPos.getX(key)>>4)==chunk.x()&&(BlockPos.getZ(key)>>4)==chunk.z()
+                &&powder.ownerBase(fingerprint,key).isEmpty();
+    }
+
+    private static List<Cover> surfaceCover(ServerLevel level,PlanetModel model,LevelChunk chunk,long fingerprint,
+                                            PowderSnowLayerSavedData powder) {
         var found=new LinkedHashMap<Long,Cover>();
-        var chunk=level.getChunkSource().getChunkNow(cx,cz);
-        if(chunk!=null)for(var entry:WeatherLoggedCoverAccess.entries(chunk))
-            if(entry.natural()&&entry.kind()==WeatherLoggedCoverData.Kind.SNOW) {
+        int cx=chunk.getPos().x(),cz=chunk.getPos().z();
+        WeatherLoggedCoverAccess.MaintenanceBatch cleanup=null;
+        for(var entry:WeatherLoggedCoverAccess.entries(chunk)) {
+            if(orphanPowderCover(entry,chunk.getPos(),fingerprint,powder)) {
+                if(cleanup==null)cleanup=WeatherLoggedCoverAccess.maintenanceBatch(level,chunk);
                 var pos=BlockPos.of(entry.position());
-                if(WeatherLoggedCoverAccess.get(level,pos)!=null)
-                    found.put(entry.position(),new Cover(pos,model.grid.cellAt(pos.getX(),pos.getZ()),true));
+                if(cleanup.get(pos)==entry)cleanup.remove(pos);
+            } else if(entry.natural()&&entry.kind()==WeatherLoggedCoverData.Kind.SNOW) {
+                var pos=BlockPos.of(entry.position());
+                if((pos.getX()>>4)==cx&&(pos.getZ()>>4)==cz&&WeatherLoggedCoverAccess.get(level,pos)==entry)
+                    found.put(entry.position(),new Cover(pos,model.grid.cellAt(pos.getX(),pos.getZ()),true,entry));
             }
+        }
+        if(cleanup!=null)cleanup.commit();
         for(int dz=0;dz<16;dz++)for(int dx=0;dx<16;dx++) {
             int x=(cx<<4)+dx,z=(cz<<4)+dz;
             int floor=Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);

@@ -449,4 +449,42 @@ class StormGrowthTests {
         }
     }
 
+
+    @Test void resizingReusesBothHalvesWithoutRescalingVisiblePixels() {
+        class Target extends com.mojang.blaze3d.pipeline.RenderTarget {
+            int allocations;
+            Target() { super("Storm test", null, null); }
+            @Override public void resize(int w, int h) {
+                width = w;
+                height = h;
+                allocations++;
+            }
+        }
+        var target = new Target();
+        var vp = new org.joml.Matrix4f().perspective(1.1f, 1.7f, .1f, 3000f);
+        for (int frame = 0; frame < 192; frame++) {
+            int h = 800 + (frame < 96 ? frame : 191 - frame);
+            var original = new StyleAObjects.Crop(126, 0, 1600, h, 1280, h);
+            var crop = StyleABackend.fitAtlas(target, original, 4096);
+            assertEquals(2560, target.width);
+            assertEquals(crop.targetHeight(), target.height);
+            assertTrue(target.height >= h && target.height <= Math.min(896, h + 64));
+            assertEquals(crop.targetHeight(), crop.height());
+            assertEquals(original.x(), crop.x());
+            assertEquals(original.width(), crop.width());
+            assertTrue(crop.restore(1920, h).mul(crop.capture(1920, h, vp)).equals(vp, .00001f));
+        }
+        assertTrue(target.allocations <= 5);
+        var wide = new StyleAObjects.Crop(0, 0, 2560, 1369, 1280, 896);
+        assertNull(StyleABackend.fitAtlas(target, wide, 2048));
+        var narrow = new StyleAObjects.Crop(0, 0, 1024, 840, 1024, 840);
+        assertNotNull(StyleABackend.fitAtlas(target, narrow, 2048));
+        assertEquals(2048, target.width);
+        int allocations = target.allocations;
+        for (int i = 0; i < 96; i++) {
+            assertNull(StyleABackend.fitAtlas(target, wide, 2048));
+            assertNotNull(StyleABackend.fitAtlas(target, narrow, 2048));
+        }
+        assertEquals(allocations, target.allocations);
+    }
 }

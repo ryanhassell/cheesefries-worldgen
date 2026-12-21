@@ -130,14 +130,12 @@ public final class RealisticWorldgen implements ModInitializer {
         SurfaceSnowService.register();
         SurfaceSnowProjectionService.register();
         SurfaceWeatherThawService.register();
-        SeasonalCanopyProvenanceService.register();
         org.realisticworldgen.fabric.season.Seasons.register();
         SeasonalCanopyPlayerEdits.register();
         // Protective only: this cannot publish flood water. It prevents an owned dormant marker from disappearing before
         // its PLAYER_EDIT tombstone has crossed the SavedData codec barrier.
         SurfaceFloodPlayerRemovalService.register();
         SurfaceWetnessLiveService.register();
-        RetiredCases.register();
         RainPuddleService.register(WorldgenContent.RAIN_PUDDLE);
         IceSheetService.register(WorldgenContent.ICE_SHEET);
         WeatherLoggedCoverService.register();

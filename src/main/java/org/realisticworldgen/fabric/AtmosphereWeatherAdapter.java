@@ -382,11 +382,27 @@ public final class AtmosphereWeatherAdapter {
         return new RegionalWeatherService.Sample(n.rain(), n.snow(), n.convective(), n.windX(), n.windZ(), c.event(), false);
     }
 
-    /**
-     * The class of weather at a point from the atmosphere alone: no player memory. The trigger the surface-snow projection reads for blizzards and powder.
-     */
+    /** Weather at a point without player memory, including all solid precipitation. */
     static WeatherEventState eventAt(ServerLevel level, PlanetModel model, WeatherClockService.Advance clock,
                                      double x, double z) {
+        return eventAt(level, model, clock, x, z, false);
+    }
+
+    static WeatherEventState powderEventAt(ServerLevel level, PlanetModel model, WeatherClockService.Advance clock,
+                                           double x, double z) {
+        return eventAt(level, model, clock, x, z, true);
+    }
+
+    // The sampler includes ice pellets in snowIntensity. Only the flake share can
+    // build loose powder. Scale the already faded intensity to keep stale frames faded.
+    static Natural powderWeather(WeatherSample sample, Natural n) {
+        if (sample == null || !(sample.sleet > 0) || n.snow() == 0) return n;
+        double flakes = n.snow() * (1 - unit((double) sample.sleet / sample.snowIntensity));
+        return new Natural(n.rain(), flakes, n.convective(), n.windX(), n.windZ(), n.hailMm(), n.freezingRain());
+    }
+
+    private static WeatherEventState eventAt(ServerLevel level, PlanetModel model, WeatherClockService.Advance clock,
+                                              double x, double z, boolean powder) {
         long game = level.getGameTime();
         var snapshot = AtmosphereService.snapshot(level);
         int cell = model.grid.cellAt(x, z);
@@ -394,6 +410,7 @@ public final class AtmosphereWeatherAdapter {
         double y = Double.isNaN(ground) ? model.height(cell) : ground;
         WeatherSample sample = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model));
         Natural n = naturalOf(sample, snapshot, game);
+        if (powder) n = powderWeather(sample, n);
         return classify(n, AeolianDustLiveService.intensity(level, model, cell), null, game).event();
     }
 

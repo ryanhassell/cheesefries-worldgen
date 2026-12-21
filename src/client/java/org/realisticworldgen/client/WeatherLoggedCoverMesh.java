@@ -21,17 +21,46 @@ final class WeatherLoggedCoverMesh {
     }
 
     static List<Face> skin(List<AABB> boxes) {
-        boolean[][][] filled=new boolean[16][16][16];
-        for(var box:boxes)for(int y=lo(box.minY);y<hi(box.maxY);y++)for(int z=lo(box.minZ);z<hi(box.maxZ);z++)
-            for(int x=lo(box.minX);x<hi(box.maxX);x++)filled[x][y][z]=true;
+        if(boxes.isEmpty())return List.of();
+        if(boxes.size()==1)return single(boxes.getFirst());
+        // One bit per x in each (y,z) row. A union can expose a face only at
+        // the corresponding end of a box. Interior joins still need culling.
+        int[] filled=new int[16*16];
+        int up=0,north=0,south=0,west=0,east=0;
+        for(var box:boxes) {
+            int x0=lo(box.minX),y0=lo(box.minY),z0=lo(box.minZ);
+            int x1=hi(box.maxX),y1=hi(box.maxY),z1=hi(box.maxZ);
+            if(x0>=x1||y0>=y1||z0>=z1)continue;
+            up|=1<<y1;north|=1<<z0;south|=1<<z1;west|=1<<x0;east|=1<<x1;
+            int row=(1<<x1)-(1<<x0);
+            for(int y=y0;y<y1;y++)for(int z=z0;z<z1;z++)filled[y*16+z]|=row;
+        }
         var faces=new ArrayList<Face>();
-        for(var direction:new Direction[]{Direction.UP,Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST})
-            for(int plane=0;plane<=16;plane++)greedy(filled,direction,plane,faces);
+        var mask=new boolean[16][16];
+        planes(filled,Direction.UP,up,mask,faces);
+        planes(filled,Direction.NORTH,north,mask,faces);
+        planes(filled,Direction.SOUTH,south,mask,faces);
+        planes(filled,Direction.WEST,west,mask,faces);
+        planes(filled,Direction.EAST,east,mask,faces);
         return List.copyOf(faces);
     }
 
-    private static void greedy(boolean[][][] filled,Direction direction,int plane,List<Face> out) {
-        boolean[][] mask=new boolean[16][16];
+    private static List<Face> single(AABB box) {
+        int x0=lo(box.minX),y0=lo(box.minY),z0=lo(box.minZ);
+        int x1=hi(box.maxX),y1=hi(box.maxY),z1=hi(box.maxZ);
+        if(x0>=x1||y0>=y1||z0>=z1)return List.of();
+        return List.of(face(Direction.UP,y1,x0,z0,x1,z1),
+                face(Direction.NORTH,z0,x0,y0,x1,y1),face(Direction.SOUTH,z1,x0,y0,x1,y1),
+                face(Direction.WEST,x0,z0,y0,z1,y1),face(Direction.EAST,x1,z0,y0,z1,y1));
+    }
+
+    private static void planes(int[] filled,Direction direction,int planes,boolean[][] mask,List<Face> out) {
+        // Visit candidate planes in the same increasing order as the full scan.
+        for(int bits=planes;bits!=0;bits&=bits-1)
+            greedy(filled,direction,Integer.numberOfTrailingZeros(bits),mask,out);
+    }
+
+    private static void greedy(int[] filled,Direction direction,int plane,boolean[][] mask,List<Face> out) {
         for(int v=0;v<16;v++)for(int u=0;u<16;u++)mask[u][v]=exposed(filled,direction,plane,u,v);
         for(int v=0;v<16;v++)for(int u=0;u<16;u++)if(mask[u][v]) {
             int width=1;while(u+width<16&&mask[u+width][v])width++;
@@ -41,7 +70,7 @@ final class WeatherLoggedCoverMesh {
         }
     }
 
-    private static boolean exposed(boolean[][][] f,Direction d,int p,int u,int v) {return switch(d) {
+    private static boolean exposed(int[] f,Direction d,int p,int u,int v) {return switch(d) {
         case UP -> p>0&&cell(f,u,p-1,v)&&(p==16||!cell(f,u,p,v));
         case NORTH -> p<16&&cell(f,u,v,p)&&(p==0||!cell(f,u,v,p-1));
         case SOUTH -> p>0&&cell(f,u,v,p-1)&&(p==16||!cell(f,u,v,p));
@@ -49,7 +78,7 @@ final class WeatherLoggedCoverMesh {
         case EAST -> p>0&&cell(f,p-1,v,u)&&(p==16||!cell(f,p,v,u));
         default -> false;
     };}
-    private static boolean cell(boolean[][][] f,int x,int y,int z){return x>=0&&x<16&&y>=0&&y<16&&z>=0&&z<16&&f[x][y][z];}
+    private static boolean cell(int[] f,int x,int y,int z){return (f[y*16+z]&(1<<x))!=0;}
     private static Face face(Direction d,int p,int u0,int v0,int u1,int v1) {
         double a=p/16d,b0=u0/16d,c0=v0/16d,b1=u1/16d,c1=v1/16d;
         return switch(d) {

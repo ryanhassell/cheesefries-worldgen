@@ -440,6 +440,22 @@ public final class SalmonRunGoal extends Goal {
 
     public boolean running() {return RUNNING.contains(fish);}
 
+    /** RL-25. A goal starts life in HOLD even on a fish that has never run. Only expose live swims. */
+    static SalmonStation.Motion station(Stage stage,boolean running,boolean hopping) {
+        if(!running||hopping) return SalmonStation.Motion.NONE;
+        return switch(stage) {
+            case HOLD -> SalmonStation.Motion.HOLD;
+            case PUSH -> SalmonStation.Motion.PUSH;
+            default -> SalmonStation.Motion.NONE;
+        };
+    }
+
+    public static SalmonStation.Motion station(AbstractFish fish) {
+        var ref=GOALS.get(fish);
+        var goal=ref==null?null:ref.get();
+        return goal==null||FryGoal.isFry(fish)?SalmonStation.Motion.NONE:station(goal.stage,goal.running(),goal.hop!=null);
+    }
+
     /** A STEP (water surface one higher within 2 blocks upstream) or a ROCK (a solid block directly upstream with its top
      *  at most 1 above the surface) in the fish's way, checked every 10 ticks while it has the vigour for it; true when it leapt. */
     private boolean leapAhead(ServerLevel level) {

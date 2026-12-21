@@ -25,7 +25,9 @@ final class SurveyTable {
     static final int COOLDOWN=20;
     private static final String KEY="message."+RealisticWorldgen.ID+".prospecting_table.";
     record Lead(Ore ore,int x,int z) {}
-    record Sample(Block rock,int depth) {}
+    record Sample(Block rock,int depth,int top) {
+        int first() {return depth==0?0:4*((depth-1)/4)+1;}
+    }
 
     /** Old, copied and renamed charts have the same prospect/ marker. Never take a location from the title or lore. */
     static Lead lead(ItemStack stack) {
@@ -50,30 +52,48 @@ final class SurveyTable {
         return found;
     }
 
-    static Component check(ServerLevel level,BlockPos table,ItemStack stack,Lead lead) {
+    static Component check(ServerLevel level,BlockPos table,ItemStack stack,Lead lead,boolean note) {
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return Component.translatable(KEY+"unsupported");
         return read(table,lead,MapItem.getSavedData(stack,level),MineralSurvey.loaded(level),
-                ()->Deposits.of(generator.model()).near(lead.x,lead.z,lead.x,lead.z));
+                ()->Deposits.of(generator.model()).near(lead.x,lead.z,lead.x,lead.z),note?stack:ItemStack.EMPTY);
     }
 
     static Component read(BlockPos table,Lead lead,MapItemSavedData map,MineralSurvey.Loaded chunks,Supplier<List<Deposit>> geology) {
-        if(map==null||map.dimension!=Level.OVERWORLD||map.scale!=1
-                ||Math.abs((long)lead.x-map.centerX)>120||Math.abs((long)lead.z-map.centerZ)>120)
-            return Component.translatable(KEY+"unsupported");
-        double dx=(double)lead.x-table.getX(),dz=(double)lead.z-table.getZ();
-        if(dx*dx+dz*dz>RANGE*RANGE)
+        return read(table,lead,map,chunks,geology,ItemStack.EMPTY);
+    }
+
+    static boolean supported(Lead lead,MapItemSavedData map) {
+        return map!=null&&map.dimension==Level.OVERWORLD&&map.scale==1
+                &&Math.abs((long)lead.x-map.centerX)<=120&&Math.abs((long)lead.z-map.centerZ)<=120;
+    }
+
+    static boolean near(BlockPos pos,Lead lead) {
+        double dx=(double)lead.x-pos.getX(),dz=(double)lead.z-pos.getZ();
+        return dx*dx+dz*dz<=RANGE*RANGE;
+    }
+
+    static Component read(BlockPos table,Lead lead,MapItemSavedData map,MineralSurvey.Loaded chunks,
+                          Supplier<List<Deposit>> geology,ItemStack notebook) {
+        if(!supported(lead,map)) return Component.translatable(KEY+"unsupported");
+        if(!near(table,lead))
             return Component.translatable(KEY+"nearby",RANGE);
+        boolean writing=!notebook.isEmpty();
+        if(writing&&notebook.getCount()!=1) return SurveyNotes.text("single");
         var ground=chunks.chunk(lead.x>>4,lead.z>>4);
         if(ground==null) return Component.translatable(KEY+"unloaded");
         var match=sample(lead,ground,geology);
-        if(match==null) return Component.translatable(KEY+"unconfirmed");
+        if(match==null) {
+            if(writing) SurveyNotes.unconfirmed(notebook,lead);
+            return Component.translatable(KEY+"unconfirmed");
+        }
         var key=OreTooltips.keyForBlock(match.rock);
         if(key==null) return Component.translatable(KEY+"unconfirmed");
         var label=Component.translatable(key);
-        if(match.depth==0) return Component.translatable(KEY+"exposed",label);
-        int first=4*((match.depth-1)/4)+1;
-        return Component.translatable(KEY+"depth",label,first,first+3);
+        if(writing) return SurveyNotes.save(notebook,lead,match,label);
+        int first=match.first();
+        return first==0?Component.translatable(KEY+"exposed",label)
+                :Component.translatable(KEY+"depth",label,first,first+3);
     }
 
     /** A live block alone might be placed by a player. Require the same ore in the generated body's part too.
@@ -92,7 +112,7 @@ final class SurveyTable {
             if(ground.ore(state)!=lead.ore) continue;
             if(bodies==null) bodies=geology.get();
             for(var body:bodies) if(MineralSurvey.matches(body,x,y,z,lead.ore))
-                return new Sample(state.getBlock(),depth);
+                return new Sample(state.getBlock(),depth,top);
         }
         return null;
     }

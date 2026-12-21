@@ -375,10 +375,24 @@ final class DryColdDecoration {
         double strength=Beachrock.strength(s.temperature(),s.sediment(),s.productivity());
         double grade=.5*Math.hypot(model.column(x+1,z).height()-model.column(x-1,z).height(),model.column(x,z+1).height()-model.column(x,z-1).height());
         if(!Beachrock.ledge(seed,x,z,above,grade,strength)) return;
-        world.set(x,top,z,DryColdContent.COQUINA.defaultBlockState());
-        int laid=1;
+        COQUINA.addAndGet(cementShore(world,kinds,x,top,z,DryColdContent.COQUINA.defaultBlockState()));
+    }
+
+    /** Features have already planted this shore. Keep the soil under rooted plants, but
+     *  still cement the layer below it. Submerged seagrass can stand on the rock itself. */
+    static int cementShore(World world,Kinds kinds,int x,int top,int z,BlockState rock) {
+        var cover=world.get(x,top+1,z);
+        int laid=0;
+        if(!cover.is(Blocks.SUGAR_CANE)&&!cover.is(Blocks.CACTUS)&&!cover.is(Blocks.DEAD_BUSH)
+                &&!cover.is(Blocks.SHORT_DRY_GRASS)&&!cover.is(Blocks.TALL_DRY_GRASS)) {
+            world.set(x,top,z,rock);
+            laid++;
+        }
         var under=world.get(x,top-1,z);
-        if((kinds.sand(under)||under.is(Blocks.SANDSTONE))&&mayAlterGround(under)) {world.set(x,top-1,z,DryColdContent.COQUINA.defaultBlockState());laid++;}
-        COQUINA.addAndGet(laid);
+        if((kinds.sand(under)||under.is(Blocks.SANDSTONE))&&mayAlterGround(under)) {
+            world.set(x,top-1,z,rock);
+            laid++;
+        }
+        return laid;
     }
 }

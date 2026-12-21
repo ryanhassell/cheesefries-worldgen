@@ -16,6 +16,7 @@ import net.minecraft.util.Prediction;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BrushableBlockEntity;
@@ -127,6 +128,7 @@ public final class GoldPanning {
         var bed=StreamGarnet.bed(inputs,pos.getX(),pos.getY(),pos.getZ(),host);
         var reading=bed.gold();
         boolean isGravel=DepositBlocks.gravel(state);
+        boolean comparing=player.isShiftKeyDown()&&level.dimension()==Level.OVERWORLD;
         var grains=StreamCorundum.sample(bed,host,isGravel,
                 cell->Deposits.of(model).placer(Deposits.Ore.RUBY,cell),
                 cell->Deposits.of(model).placer(Deposits.Ore.SAPPHIRE,cell));
@@ -140,7 +142,9 @@ public final class GoldPanning {
         if(reading==null&&grade==0&&platinum==0&&tinSample.tin()==null&&!grains.present()) {
             var empty=PanYield.pan(null,host,1,0,0);
             deliver(level,player,at,ItemStack.EMPTY);
-            player.sendOverlayMessage(colourLine(empty));
+            // No supplies and no stock row. Keep this exit free of draws and saved-data lookups.
+            player.sendOverlayMessage(PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,
+                    pos,bed,host,isGravel,platinum,1,empty,colourLine(empty)));
             return new Result(Kind.PLAIN,ItemStack.EMPTY,empty);
         }
         long now=level.getGameTime();
@@ -182,6 +186,7 @@ public final class GoldPanning {
             if(recovered) StreamPlatinum.note(level,player);
             if(grey!=StreamPlatinum.Sign.NUGGET||recovered) {
                 boolean lens=player.getOffhandItem().is(GoldPanContent.HAND_LENS);
+                PlatinumCheck.observed(tool,player.getOffhandItem(),comparing,grey,recovered);
                 player.sendOverlayMessage(FieldSurvey.pan(player,RiverSamples.platinum(pos,grey,grain),
                         Component.translatable(grey.key(lens))));
             }
@@ -208,6 +213,8 @@ public final class GoldPanning {
         if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
         var line=silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
                 :panLine(pan,reading,player.getOffhandItem().is(GoldPanContent.HAND_LENS));
+        line=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,pos,bed,host,isGravel,
+                platinum,gravel.seen(),pan,line);
         player.sendOverlayMessage(FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line));
         return new Result(Kind.PLAIN,find,pan);
     }

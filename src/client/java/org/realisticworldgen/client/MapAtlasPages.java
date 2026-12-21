@@ -2,7 +2,10 @@ package org.realisticworldgen.client;
 
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
+import org.realisticworldgen.atlas.MapCamera;
+import org.realisticworldgen.atlas.MapProjection;
 import org.realisticworldgen.fabric.AtlasPackets;
+import org.realisticworldgen.planet.season.SeasonWindow;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,6 +14,22 @@ import java.util.List;
 final class MapAtlasPages {
     private final List<AtlasStore.Cell> cells=new ArrayList<>();
     private AtlasPackets.View matching;
+
+    // Use only the dimension's geometry to size the first survey. The atlas
+    // reply still owns the topology, access and every visible terrain cell.
+    static MapCamera openingCamera(MapCamera camera,SeasonWindow field) {
+        if(field==null||field.side()<4096||field.side()>1_048_576||field.side()%16!=0)
+            return camera;
+        return adopt(camera,field.wrapped()?MapProjection.wrapped(field.side()):MapProjection.bounded(field.side()));
+    }
+
+    static MapCamera adopt(MapCamera camera,MapProjection.Surface surface) {
+        // Keep zoom and mode chosen while the pages were in flight.
+        if(surface.equals(camera.surface())) return camera;
+        var next=new MapCamera(surface);
+        next.lookAt(camera.centerX(),camera.centerZ(),false);
+        return next;
+    }
 
     void begin(AtlasPackets.View current) {
         cells.clear();

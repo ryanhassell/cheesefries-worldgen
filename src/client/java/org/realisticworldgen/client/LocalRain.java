@@ -42,8 +42,8 @@ final class LocalRain implements AirEffect {
             if(!candidateVisible(loaded,firstOpen,y))continue;
             if(!Air.inSight(s,x,y,z))continue;
             var drift=LocalPrecipitationWind.rain(s.windX,s.windZ);
-            Air.draw(s,AtmosphereContent.RAIN_STREAK,x,y,z,drift.x(),
-                LocalPrecipitationWind.rainFall(s.random.nextDouble()),drift.z());
+            draw(s,x,y,z,drift.x(),LocalPrecipitationWind.rainFall(s.random.nextDouble()),drift.z(),
+                1,Double.NEGATIVE_INFINITY);
         }
     }
 
@@ -64,10 +64,14 @@ final class LocalRain implements AirEffect {
             if(!Air.inSight(s,x,y,z))continue;
             double fall=LocalPrecipitationWind.rainFall(s.random.nextDouble())*forms.fallScale();
             var drift=AtmospherePrecipitation.lean(s.windX,s.windZ,fall);
-            RainStreakParticle.lengthScale((float)forms.lengthScale());
-            try {Air.draw(s,AtmosphereContent.RAIN_STREAK,x,y,z,drift.x(),fall,drift.z());}
-            finally {RainStreakParticle.lengthScale(1);}
+            draw(s,x,y,z,drift.x(),fall,drift.z(),(float)forms.lengthScale(),floor);
         }
+    }
+
+    private static void draw(Air.State s,double x,double y,double z,double dx,double dy,double dz,float scale,double floor) {
+        RainStreakParticle.local(scale,floor);
+        try {Air.draw(s,AtmosphereContent.RAIN_STREAK,x,y,z,dx,dy,dz);}
+        finally {RainStreakParticle.local(1,Double.NaN);}
     }
 
     /** A neighboring opening can show rain while the observer stands under a roof. */

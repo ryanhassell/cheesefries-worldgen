@@ -18,8 +18,12 @@ final class StreamPlatinum {
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"pan/pan_platinum"));
     static final String CRITERION="panned_platinum";
 
+    static boolean accepts(PlacerHost host,boolean gravel) {
+        return host==PlacerHost.BLACK_SAND||host==PlacerHost.COARSE&&gravel;
+    }
+
     static double grade(StreamGarnet.Bed bed,PlacerHost host,boolean gravel,IntToDoubleFunction supply) {
-        if(host!=PlacerHost.BLACK_SAND&&!(host==PlacerHost.COARSE&&gravel)) return 0;
+        if(!accepts(host,gravel)) return 0;
         return bed.heavyGrade(supply);
     }
 

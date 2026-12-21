@@ -7,7 +7,10 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.fabric.mob.MobSpawns;
@@ -17,6 +20,7 @@ import org.realisticworldgen.fabric.wood.TreeHollowBlock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.LongFunction;
 import java.util.function.Predicate;
 
 /** R336, R366. WHERE a nest of each kind belongs, and how a bird finds one.
@@ -78,11 +82,19 @@ public final class Nests {
     }
     /** Every nest of a kind within a reach, nearest first, up to a limit. The census reads this too. */
     public static List<BlockPos> near(LevelReader level,BlockPos from,int reach,BirdNestBlock.Kind kind,int most) {
+        if(level instanceof ServerLevel server&&reach>=0&&reach<=COLONY_LOOK&&most>0) {
+            var source=server.getChunkSource();
+            return nearLoaded(from,reach,most,level.getMinSectionY(),state->isNest(state,kind),key->{
+                var chunk=source.getChunkNow(ChunkPos.getX(key),ChunkPos.getZ(key));
+                return chunk==null?null:chunk.getSections();
+            });
+        }
         var out=new ArrayList<BlockPos>();
         var cursor=new BlockPos.MutableBlockPos();
         for(int r=0;r<=reach&&out.size()<most;r++) {
             for(int dx=-r;dx<=r;dx++) for(int dz=-r;dz<=r;dz++) {
                 if(r>0&&Math.max(Math.abs(dx),Math.abs(dz))!=r) continue;
+                if(!level.hasChunkAt(from.getX()+dx,from.getZ()+dz)) continue;
                 // A colony is a place, not a column: a heronry's nests are at different heights in one canopy.
                 for(int dy=-8;dy<=8;dy++) {
                     cursor.set(from.getX()+dx,from.getY()+dy,from.getZ()+dz);
@@ -90,6 +102,47 @@ public final class Nests {
                     if(!isNest(state,kind)) continue;
                     out.add(cursor.immutable());
                     if(out.size()>=most) return out;
+                }
+            }
+        }
+        return out;
+    }
+    /** One synchronous search. The 17-block band always intersects exactly two section heights.
+     *  Visit chunks lazily so a bird reusing its own nest never has to inspect the whole colony. */
+    static List<BlockPos> nearLoaded(BlockPos from,int reach,int most,int minSectionY,
+                                     Predicate<BlockState> matches,LongFunction<LevelChunkSection[]> ready) {
+        var out=new ArrayList<BlockPos>();
+        int x0=(from.getX()-reach)>>4,z0=(from.getZ()-reach)>>4;
+        int width=((from.getX()+reach)>>4)-x0+1,depth=((from.getZ()+reach)>>4)-z0+1;
+        int low=from.getY()-8,high=from.getY()+8,base=low>>4;
+        var seen=new boolean[width*depth];
+        var layers=new LevelChunkSection[seen.length*2];
+        // Same order as the original square rings: radius, then x, z, and finally bottom to top.
+        for(int r=0;r<=reach;r++)for(int dx=-r;dx<=r;dx++) {
+            int step=Math.abs(dx)==r?1:2*r;
+            for(int dz=-r;dz<=r;dz+=step) {
+                int x=from.getX()+dx,z=from.getZ()+dz;
+                int cx=x>>4,cz=z>>4,slot=(cz-z0)*width+cx-x0;
+                if(!seen[slot]) {
+                    seen[slot]=true;
+                    var sections=ready.apply(ChunkPos.pack(cx,cz));
+                    if(sections==null)continue;
+                    for(int i=0;i<2;i++) {
+                        int index=base+i-minSectionY;
+                        if(index<0||index>=sections.length)continue;
+                        var section=sections[index];
+                        if(!section.hasOnlyAir()&&section.maybeHas(matches))layers[2*slot+i]=section;
+                    }
+                }
+                for(int i=0;i<2;i++) {
+                    var section=layers[2*slot+i];
+                    if(section==null)continue;
+                    int bottom=(base+i)<<4;
+                    for(int y=Math.max(low,bottom);y<=Math.min(high,bottom+15);y++) {
+                        if(!matches.test(section.getBlockState(x&15,y&15,z&15)))continue;
+                        out.add(new BlockPos(x,y,z));
+                        if(out.size()>=most)return out;
+                    }
                 }
             }
         }

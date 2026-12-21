@@ -3,6 +3,7 @@ package org.realisticworldgen.mixin;
 import net.minecraft.world.entity.animal.fish.AbstractFish;
 import net.minecraft.world.entity.animal.fish.Salmon;
 import org.realisticworldgen.fabric.mob.SalmonRunGoal;
+import org.realisticworldgen.fabric.mob.SalmonStation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,7 +25,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *  Listed in {@code docs/COMPATIBILITY.md}, as R335 requires, because a mod that also touches Salmon is where the
  *  conflict will be. */
 @Mixin(Salmon.class)
-public abstract class PlanetSalmonMixin {
+public abstract class PlanetSalmonMixin implements SalmonStation {
+    @Override public SalmonStation.Motion realisticWorldgen$station() {
+        return SalmonRunGoal.station((AbstractFish)(Object)this);
+    }
+
     @Inject(method="<init>",at=@At("TAIL"))
     private void realisticWorldgen$theRun(CallbackInfo callback) {
         var fish=(AbstractFish)(Object)this;

@@ -53,6 +53,10 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(item==Items.FILLED_MAP) {
+            SurveyNotes.tooltip(stack,lines);
+            return;
+        }
         if(item==Items.BRICK) {
             StreakTesting.tooltip(stack,lines);
             return;
@@ -72,6 +76,7 @@ public final class OreTooltips {
         if(item==GoldPanContent.GOLD_PAN) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.gold_pan.use").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.gold_pan.bed").withStyle(ChatFormatting.GRAY));
+            PlatinumCheck.tooltip(stack,lines);
             return;
         }
         var key=GossanContent.hint(Block.byItem(item));

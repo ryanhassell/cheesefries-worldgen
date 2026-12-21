@@ -29,7 +29,8 @@ final class HandLensItem extends Item {
     // A missed use after clicking an unrecognized block must never erase a survey.
     @Override public InteractionResult use(Level level,Player player,InteractionHand hand) {
         var lens=player.getItemInHand(hand);
-        if(hand!=InteractionHand.MAIN_HAND||!player.isShiftKeyDown()||player.isUsingItem()
+        if(!player.isShiftKeyDown()) return SurveyNotes.use(player,hand,lens);
+        if(hand!=InteractionHand.MAIN_HAND||player.isUsingItem()
                 ||player.getXRot()>-30f||FieldSurvey.read(lens)==null||player.getCooldowns().isOnCooldown(lens)
                 ||player.pick(player.blockInteractionRange(),1f,false).getType()!=HitResult.Type.MISS)
             return InteractionResult.PASS;

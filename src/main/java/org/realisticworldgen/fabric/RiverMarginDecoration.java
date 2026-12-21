@@ -245,11 +245,11 @@ final class RiverMarginDecoration {
         }
     }
 
-    /** RT-25b. The trees, shrubs and reeds of an anastomosing island: each column of an ISLAND reading asks {@link MultiThreadPainter#growth}
-     *  (a pure hash of the seed, the column and its four neighbours' tree sites, so the answer is the same in every chunk) and lays the stack
-     *  on the top block of the column, only into air. */
+    /** RT-25b. A neighbouring tree roll only nominates a side leaf. Water, a low bank or
+     *  an obstruction can still prevent the tree, including one later in the column scan. */
     private static void islandGrowth(WorldGenLevel level,ChunkAccess chunk,PlanetModel model) {
         if(!MultiThreadPainter.anyMulti(model)) return;
+        List<BlockPos> trunks=null,sides=null;
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z;
@@ -270,7 +270,34 @@ final class RiverMarginDecoration {
             boolean clear=true;
             for(int i=0;i<stack.length&&clear;i++) clear=stack[i]==null||level.getBlockState(ground.above(i+1)).isAir();
             if(!clear) continue;
+            if(growth==MultiThreadPainter.Growth.CANOPY) {
+                if(sides==null) sides=new java.util.ArrayList<>();
+                sides.add(ground.above(stack.length));
+                continue;
+            }
             for(int i=0;i<stack.length;i++) if(stack[i]!=null) set(level,ground.above(i+1),stack[i]);
+            if(growth==MultiThreadPainter.Growth.TREE) {
+                if(trunks==null) trunks=new java.util.ArrayList<>();
+                trunks.add(ground);
+            }
+        }
+        if(trunks!=null&&sides!=null) finishCrowns(level,trunks,sides);
+    }
+
+    /** Only this chunk's planted trees can vouch for a persistent leaf. Looking across
+     *  the border would depend on which neighbour was decorated first. */
+    static void finishCrowns(WorldGenLevel level,List<BlockPos> trunks,List<BlockPos> sides) {
+        var tree=MultiThreadPainter.stack(MultiThreadPainter.Growth.TREE);
+        var canopy=MultiThreadPainter.stack(MultiThreadPainter.Growth.CANOPY);
+        for(var leaf:sides) {
+            for(var ground:trunks) {
+                if(Math.abs(leaf.getX()-ground.getX())+Math.abs(leaf.getZ()-ground.getZ())!=1) continue;
+                int dy=leaf.getY()-ground.getY();
+                if(dy<1||dy>tree.length) continue;
+                if(!level.getBlockState(ground.above(dy)).is(tree[dy-1].getBlock())) continue;
+                if(level.getBlockState(leaf).isAir()) set(level,leaf,canopy[canopy.length-1]);
+                break;
+            }
         }
     }
 

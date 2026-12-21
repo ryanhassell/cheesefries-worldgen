@@ -15,6 +15,7 @@ import org.lwjgl.sdl.SDLGamepad;
 import org.lwjgl.sdl.SDLInit;
 import org.lwjgl.sdl.SDLStdinc;
 import org.realisticworldgen.atlas.*;
+import org.realisticworldgen.client.season.SeasonClientField;
 import org.realisticworldgen.fabric.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -82,6 +83,8 @@ public final class PlanetMapScreen extends Screen {
     @Override protected void init() {
         pickedCamera=null;
         if(waypoints==null) {
+            if(minecraft.level!=null)
+                camera=MapAtlasPages.openingCamera(camera,SeasonClientField.windowFor(minecraft.level.dimension().identifier()));
             waypointFile=WaypointFile.open(minecraft);
             waypoints=waypointFile.points();
         }
@@ -183,7 +186,7 @@ public final class PlanetMapScreen extends Screen {
     private void adoptTopology(AtlasPackets.View packet) {
         MapProjection.Surface surface=packet.topology()==1?MapProjection.wrapped(packet.side()):MapProjection.bounded(packet.side());
         if(packet.topology()==2) statusLines.add("Six-face display awaits the cube topology's face layout; shown with the bounded wrap.");
-        var next=new MapCamera(surface);next.lookAt(camera.centerX(),camera.centerZ(),false);camera=next;
+        camera=MapAtlasPages.adopt(camera,surface);
         if(minecraft!=null&&layerButton!=null) rebuildWidgets();
     }
     public AtlasPackets.View receivedView() {return view;}

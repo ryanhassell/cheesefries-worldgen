@@ -6,6 +6,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.fabric.Heights;
 
 /** R367. One length of falling rain in a curtain seen from outside it.
  *
@@ -19,11 +22,17 @@ import net.minecraft.core.particles.SimpleParticleType;
  *
  *  It is deliberately dim. A curtain works by taking the contrast out of what is behind it, not by being bright, and a
  *  vivid rain streak reads as a scratch on the screen. */
-final class RainStreakParticle extends SingleQuadParticle {
+final class RainStreakParticle extends SingleQuadParticle implements RainStreakBounds.Surface {
     private final float full;
-    /** The length multiplier of the next streak built (drizzle is shorter). Set by the emitter around its draw call; 1 otherwise. */
+    // Scoped to the synchronous LocalRain draw. NaN leaves distant curtains
+    // and spray alone. Local rain uses -infinity, virga its evaporation height.
     private static float nextLengthScale=1;
-    static void lengthScale(float scale){nextLengthScale=Float.isFinite(scale)&&scale>0?scale:1;}
+    private static double nextFloor=Double.NaN;
+    private final double floor=nextFloor;
+    static void local(float scale,double floorY) {
+        nextLengthScale=Float.isFinite(scale)&&scale>0?scale:1;
+        nextFloor=floorY;
+    }
     private RainStreakParticle(ClientLevel level,double x,double y,double z,double dx,double dy,double dz,FabricSpriteSet sprites) {
         super(level,x,y,z,sprites.first());
         setSize(.02F,.02F);
@@ -50,8 +59,17 @@ final class RainStreakParticle extends SingleQuadParticle {
         if(age++>=lifetime) {remove();return;}
         float life=(float)age/lifetime;
         setAlpha(full*Math.min(1,life*4)*Math.min(1,(1-life)*3));
+        if(!Double.isNaN(floor)) {
+            quadSize=RainStreakBounds.clip(this,floor,quadSize,x,z,x+xd,y+yd,z+zd);
+            if(quadSize<=0) {remove();return;}
+        }
         move(xd,yd,zd);
         faceTrajectory();
+    }
+
+    @Override public int firstOpen(int bx,int bz) {
+        var chunk=level.getChunkSource().getChunk(bx>>4,bz>>4,ChunkStatus.FULL,false);
+        return chunk==null?Integer.MAX_VALUE:Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING,bx,bz);
     }
 
     /** The texture and its displacement use one signed, projected velocity even as the camera turns. */

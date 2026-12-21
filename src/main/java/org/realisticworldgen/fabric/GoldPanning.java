@@ -148,7 +148,7 @@ public final class GoldPanning {
         deliver(level,player,at,find);
         if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
         player.sendOverlayMessage(silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
-                :fieldLine(pan,reading));
+                :panLine(pan,reading,player.getOffhandItem().is(GoldPanContent.HAND_LENS)));
         return new Result(Kind.PLAIN,find,pan);
     }
 
@@ -202,6 +202,20 @@ public final class GoldPanning {
         var remainder=find.copy();
         player.getInventory().add(remainder);
         if(!remainder.isEmpty()) player.drop(remainder,false,Prediction.SERVER_ONLY);
+    }
+
+    /** Magnify only a missed draw with actual colour. Never sample a second cell, roll
+     *  loot again or replace the depletion warning. Gilded pans use their own path. */
+    static Component panLine(PanYield.Pan pan,PlacerGold.Reading reading,boolean lens) {
+        var line=fieldLine(pan,reading);
+        if(!lens||reading==null||pan.find()||pan.pannedOut()||pan.colour()==PanYield.Colour.NONE) return line;
+        String grain=switch(reading.fining()) {
+            case PROXIMAL -> "coarse";
+            case MEDIAL -> "fine";
+            case DISTAL -> "flour";
+        };
+        return Component.translatable("message."+RealisticWorldgen.ID+".hand_lens.residue",line,
+                Component.translatable("message."+RealisticWorldgen.ID+".hand_lens."+grain));
     }
 
     /** Read only the local sediment trap. A reach model cannot guarantee an upstream vein.

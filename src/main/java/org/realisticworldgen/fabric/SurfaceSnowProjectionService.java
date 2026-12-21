@@ -885,12 +885,23 @@ public final class SurfaceSnowProjectionService {
                 ownAfter=true;var logged=WeatherLoggedCoverService.cover(level,pos);
                 layersAfter=logged!=null&&logged.kind()==WeatherLoggedCoverData.Kind.SNOW?logged.layers():target;
                 if(command>0)storm.record(live.fingerprint,cell,packed,command);
-            } else if(owned) {ownAfter=false;storm.retire(packed);}
+            } else if(owned) {
+                // Obstructed attachment growth leaves the old sheet in place. Keep its marker
+                // so it can grow after the occupant moves, or melt if the weather changes.
+                var kept=WeatherLoggedCoverService.cover(level,pos);
+                if(keepsSnowMarker(kept,old,target))return;
+                ownAfter=false;storm.retire(packed);
+            }
         }
         Integer recorded=batch.layers(cell,packed);
         if(ownAfter&&layersAfter==0)layersAfter=recorded==null?target:recorded;
         if(ownAfter==owned&&(!owned||recorded!=null&&recorded==layersAfter))return;
         if(ownAfter)batch.put(cell,physical.sourceIdentity(),packed,layersAfter);else batch.remove(cell,packed);
+    }
+
+    static boolean keepsSnowMarker(WeatherLoggedCoverData.Entry kept,int old,int target) {
+        return target>old&&kept!=null&&kept.natural()&&kept.kind()==WeatherLoggedCoverData.Kind.SNOW
+                &&kept.layers()==old;
     }
 
     private static boolean applyNewPowder(ServerLevel level,PlanetModel model,long fingerprint,SurfaceSnowBudget.State physical,

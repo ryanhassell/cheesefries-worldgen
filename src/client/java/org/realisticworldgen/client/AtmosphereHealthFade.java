@@ -4,6 +4,7 @@ import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 import org.realisticworldgen.planet.atmosphere.WindowCodec;
 
 import java.util.ArrayList;
@@ -160,6 +161,11 @@ final class AtmosphereHealthFade {
         s.sunOcclusion *= k;
         s.fogDensity *= k;
         s.inCloud *= k;
+        // The sky also caps view distance directly from this sample. Blend
+        // weather extinction (inverse visibility) towards the clear horizon.
+        double clear = 1 / WeatherSampler.CLEAR_VISIBILITY;
+        double extinction = s.visibilityBlocks > 0 ? 1.0 / s.visibilityBlocks : clear;
+        s.visibilityBlocks = (float) (1 / (clear + k * Math.max(0, extinction - clear)));
         s.lightningPotential *= k;
         s.cape *= k;
     }

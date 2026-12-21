@@ -34,7 +34,7 @@ public final class VolcanoContent {
             .isViewBlocking((state,level,pos,box)->state.getValue(AshLayerBlock.LAYERS)>=AshLayerBlock.MAX_LAYERS)
             .pushReaction(PushReaction.POPPED));
     /** Weathered, iron-stained volcanic rock. */
-    public static final Block OXIDE_ROCK=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("oxide_rock")))
+    public static final Block OXIDE_ROCK=new OxideRockBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("oxide_rock")))
             .mapColor(MapColor.TERRACOTTA_ORANGE).sound(BlockSoundSets.STONE).strength(1.2F,3F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
     /** VO-16c. Cinder: the dark loose lapilli of cones, rims and summits, a gravel that falls (the r2 FINAL tile, derived from

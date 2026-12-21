@@ -124,12 +124,13 @@ final class SurfaceProspecting {
                 if(flower!=null) store.set(x,y+1,z,IndicatorFlowers.block(flower).defaultBlockState());
                 continue;
             }
-            Block cap=switch(stain) {
-                case RUST -> VolcanoContent.OXIDE_ROCK;
-                case GREEN -> GossanContent.GREEN;
-                case BLUE -> GossanContent.BLUE;
+            var cap=switch(stain) {
+                case RUST -> VolcanoContent.OXIDE_ROCK.defaultBlockState().setValue(OxideRockBlock.BOXWORK,
+                        OxideRockBlock.Boxwork.of(samples[i].ore()));
+                case GREEN -> GossanContent.GREEN.defaultBlockState();
+                case BLUE -> GossanContent.BLUE.defaultBlockState();
             };
-            store.set(x,y,z,cap.defaultBlockState());
+            store.set(x,y,z,cap);
         }
     }
 }

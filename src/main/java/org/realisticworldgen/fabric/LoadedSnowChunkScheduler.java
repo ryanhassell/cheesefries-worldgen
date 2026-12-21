@@ -193,16 +193,28 @@ final class LoadedSnowChunkScheduler {
         return (int)Math.clamp(sweep,MIN_WORK_PER_TICK,MAX_WORK_PER_TICK);
     }
 
-    /** Six keyed four-bit Feistel rounds form a bijection with spatially scrambled prefixes. */
+    /** Shuffle catch-up columns individually. Live rounds shuffle small staggered patches
+     *  so a partial sweep at snow onset or thaw does not leave a checkerboard. */
     static int permutedLocalIndex(long chunkKey,long epoch,int sequence) {
         if(epoch<0||sequence<0||sequence>=COLUMNS_PER_CHUNK)throw new IllegalArgumentException("invalid local snow sequence");
         long seed=mix64(chunkKey^Long.rotateLeft(epoch*0x9e3779b97f4a7c15L,21));
-        int left=sequence>>>4,right=sequence&15;
+        // Epoch zero retains the exact catch-up order. Each later epoch permutes
+        // 64 patches instead, with the low two sequence bits visiting all four sites.
+        int bits=epoch==0?4:3,mask=(1<<bits)-1;
+        int index=epoch==0?sequence:sequence>>>2;
+        int left=index>>>bits,right=index&mask;
         for(int round=0;round<6;round++) {
-            int function=(int)mix64(seed+round*0x632be59bd9b4e019L+right*0x94d049bb133111ebL)&15;
+            int function=(int)mix64(seed+round*0x632be59bd9b4e019L+right*0x94d049bb133111ebL)&mask;
             int next=left^function;left=right;right=next;
         }
-        return left<<4|right;
+        if(epoch==0)return left<<4|right;
+        // Offset alternate rows, then shift each column by at most one. Both
+        // translations wrap within this chunk and are independently reversible.
+        int local=sequence^(int)(seed>>>32);
+        int offsetX=(int)seed&15,offsetZ=(int)(seed>>>4)&15;
+        int x=(right*2+(local&1)+(left&1)+offsetX)&15;
+        int z=(left*2+((local>>>1)&1)+offsetZ+((int)(seed>>>(16+x))&1))&15;
+        return (seed&256)==0?z<<4|x:x<<4|z;
     }
     static int permutedLocalIndex(long chunkKey,int sequence){return permutedLocalIndex(chunkKey,0,sequence);}
 

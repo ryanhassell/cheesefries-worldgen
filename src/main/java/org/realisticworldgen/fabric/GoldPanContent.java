@@ -24,6 +24,7 @@ public final class GoldPanContent {
     public static final int PAN_DURABILITY=250;
 
     public static final Item GOLD_PAN=new GoldPanItem(new Item.Properties().setId(itemKey("gold_pan")).durability(PAN_DURABILITY));
+    public static final Item HAND_LENS=new HandLensItem(new Item.Properties().setId(itemKey("hand_lens")).stacksTo(1));
     /** Nine flakes make a gold nugget. */
     public static final Item GOLD_FLAKE=new Item(new Item.Properties().setId(itemKey("gold_flake")));
     /** Four pinches make a black sand block. */
@@ -56,7 +57,10 @@ public final class GoldPanContent {
         Registry.register(BuiltInRegistries.ITEM,id("gold_pan"),GOLD_PAN);
         Registry.register(BuiltInRegistries.ITEM,id("gold_flake"),GOLD_FLAKE);
         Registry.register(BuiltInRegistries.ITEM,id("black_sand_pinch"),BLACK_SAND_PINCH);
-        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries->entries.accept(GOLD_PAN));
+        Registry.register(BuiltInRegistries.ITEM,id("hand_lens"),HAND_LENS);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries->{
+            entries.accept(GOLD_PAN);entries.accept(HAND_LENS);
+        });
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->{
             entries.accept(GOLD_FLAKE);entries.accept(BLACK_SAND_PINCH);
         });

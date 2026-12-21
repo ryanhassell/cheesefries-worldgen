@@ -51,7 +51,7 @@ public final class IceSheetService {
     }
 
     static void tick(ServerLevel level) {
-        // This precedes RainPuddleService's :11 maintenance so an expired puddle gets one final freezing-rain check.
+        // A still-owned puddle gets a final freezing-rain check before the :11 drying pass.
         if(sheet==null||level.getGameTime()%INTERVAL_TICKS!=9
                 ||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
         var clock=WeatherClockService.observe(level);
@@ -73,14 +73,15 @@ public final class IceSheetService {
             long packed=positions.get((start+checked)%positions.size());var pos=BlockPos.of(packed);
             if(level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)!=null) {
                 var state=level.getBlockState(pos);
+                double depth=RainPuddleService.ownedDepth(snapshot.get(packed),now);
                 if(!unfrozenPuddle(state))puddles.forget(packed);
-                else {
+                else if(depth>0) {
                     var weather=weather(level,generator,clock,pos,state);
                     boolean rain=IceSheetPolicy.freezingRain(weather.freezingEvent(),weather.intensity(),weather.surfaceCelsius(),weather.exposed());
                     // SN-24a: a cold night freezes an open puddle at the instant air (SurfaceAir <= -2 C), whatever the weather.
                     boolean cold=!rain&&RainPuddlePolicy.freezes(SurfaceAir.celsius(level,pos,generator.model(),clock));
                     if(ice.canOwn(packed)&&(rain||cold)) {
-                        int layers=cold?RainPuddlePolicy.iceLayers(snapshot.get(packed).depthMm()):1;
+                        int layers=cold?RainPuddlePolicy.iceLayers(depth):1;
                         // Cold-night ice does not keep growing by itself; only freezing rain re-arms the growth clock.
                         long next=cold?Long.MAX_VALUE:Math.addExact(now,IceSheetPolicy.growthTicks(weather.intensity()));
                         boolean changed=state.getBlock() instanceof RainPuddleBlock

@@ -150,11 +150,13 @@ public final class RainPuddleService {
     /** The depth of an owned puddle at {@code now}: evaporation since its last update, plus capped rain while it is open to it. */
     static double depthNow(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,BlockPos pos,
                            net.minecraft.world.level.block.state.BlockState state,RainPuddleSavedData.Entry entry,long now) {
+        double depth=ownedDepth(entry,now);
+        if(depth==0)return 0;
         long gap=Math.max(0,now-entry.lastUpdateTick());
         var sample=RegionalWeatherService.at(level,generator.model(),clock,null,pos.getX()+.5,pos.getZ()+.5);
         boolean exposed=level.canSeeSky(exposureProbe(pos,state));
         var env=environment(level,generator,clock,pos,sample,exposed,gap);
-        return RainPuddlePolicy.advance(entry.depthMm(),env.airC(),env.windMps(),env.sun(),env.humidity(),
+        return RainPuddlePolicy.advance(depth,env.airC(),env.windMps(),env.sun(),env.humidity(),
                 exposed&&liveRain(sample,AtmosphereService.snapshot(level))?sample.rain():0,gap);
     }
 
@@ -173,17 +175,29 @@ public final class RainPuddleService {
         var state=level.getBlockState(pos);var entry=data.get(key);
         if(entry!=null&&state.is(puddle)) {
             double depth=depthNow(level,generator,clock,pos,state,entry,now);
-            return data.set(key,depth+mm,now);
+            return storeFeed(data,key,depth+mm,now);
         }
         if(!state.isAir()||!level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP))return false;
-        if(!data.set(key,mm,now))return false;
+        if(!storeFeed(data,key,mm,now))return false;
         if(level.setBlock(pos,puddle.defaultBlockState(),Block.UPDATE_CLIENTS))return true;
         data.forget(key);return false;
     }
 
+    static boolean storeFeed(RainPuddleSavedData data,long key,double depth,long now) {
+        // set() below the cutoff may report a successful deletion of an old owner.
+        // That is never permission to place a new block.
+        return depth>=RainPuddlePolicy.GONE_MM&&data.set(key,depth,now);
+    }
+
+    // Reload cleanup drains only one chunk per tick. Neither drying nor freezing can
+    // renew an expired owner just because its chunk became visible before that pass.
+    static double ownedDepth(RainPuddleSavedData.Entry owner,long now) {
+        return owner==null||now-owner.lastUpdateTick()>=RainPuddlePolicy.STALE_TICKS?0:owner.depthMm();
+    }
+
     static int retireExpiredUnloaded(RainPuddleSavedData data,long now,LongPredicate loaded) {
         int retired=0;for(var entry:data.entries().values())
-            if(now-entry.lastUpdateTick()>=RainPuddlePolicy.STALE_TICKS&&!loaded.test(entry.position())&&data.forget(entry.position()))retired++;
+            if(ownedDepth(entry,now)==0&&!loaded.test(entry.position())&&data.forget(entry.position()))retired++;
         return retired;
     }
 
@@ -230,7 +244,7 @@ public final class RainPuddleService {
         for(var section:sections)if(section.maybeHas(state->owned(state,target)))return true;return false;
     }
     static boolean removeOnLoad(boolean isPuddle,RainPuddleSavedData.Entry owner,long now) {
-        return isPuddle&&(owner==null||now-owner.lastUpdateTick()>=RainPuddlePolicy.STALE_TICKS);
+        return isPuddle&&ownedDepth(owner,now)==0;
     }
     private static boolean owned(net.minecraft.world.level.block.state.BlockState state){return owned(state,puddle);}
     static boolean owned(net.minecraft.world.level.block.state.BlockState state,Block plain) {

@@ -25,7 +25,10 @@ public final class OreTooltips {
 
     /** The lang key of an item's line, or null when the item carries none (every item that is not an ore block's). */
     public static String keyOf(Item item) {
-        var block=Block.byItem(item);
+        return keyForBlock(Block.byItem(item));
+    }
+
+    static String keyForBlock(Block block) {
         if(block==Blocks.AIR||!isOre(block)) return null;
         return KEY_PREFIX+BuiltInRegistries.BLOCK.getKey(block).getPath();
     }
@@ -48,6 +51,11 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(item==GoldPanContent.HAND_LENS) {
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.hand_lens.use").withStyle(ChatFormatting.GRAY));
+            lines.add(2,Component.translatable("tooltip.realistic_worldgen.hand_lens.pan").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         if(item==GoldPanContent.GOLD_PAN) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.gold_pan.use").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.gold_pan.bed").withStyle(ChatFormatting.GRAY));

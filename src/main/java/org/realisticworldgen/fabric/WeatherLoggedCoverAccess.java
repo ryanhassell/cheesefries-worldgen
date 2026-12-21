@@ -11,12 +11,17 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Loaded-only access to persistent, tracked-client weather cover attached to a chunk. */
 public final class WeatherLoggedCoverAccess {
@@ -84,6 +89,26 @@ public final class WeatherLoggedCoverAccess {
         return put(level,pos,new WeatherLoggedCoverData.Entry(pos.asLong(),expectedHost,kind,layers,natural,timing));
     }
 
+    // A growing sheet can merge with the slab underneath. Once feet are inside that merged
+    // shape, vanilla's downward collision can miss the old floor. Retry growth after it clears.
+    static boolean growthAllowed(BlockGetter level,BlockPos pos,WeatherLoggedCoverData.Entry previous,
+                                 WeatherLoggedCoverData.Entry next,Predicate<VoxelShape> clear) {
+        if(!next.natural())return true; // Item placement checks its own added volume.
+        boolean sameHost=previous!=null&&previous.host()==next.host();
+        if(sameHost&&previous.kind()==next.kind()&&previous.layers()>=next.layers())return true;
+        if(next.kind()!=WeatherLoggedCoverData.Kind.ICE
+                &&!(next.kind()==WeatherLoggedCoverData.Kind.SNOW&&next.layers()>1))return true;
+        // Most cells are unoccupied. Only resolve the exact clipped shapes in occupied cells.
+        if(clear.test(Shapes.block().move(pos)))return true;
+        var context=CollisionContext.empty();
+        var added=WeatherLoggedCoverGeometry.collisionShape(level,pos,next,context);
+        if(sameHost) {
+            var old=WeatherLoggedCoverGeometry.collisionShape(level,pos,previous,context);
+            added=Shapes.joinUnoptimized(added,old,BooleanOp.ONLY_FIRST);
+        }
+        return added.isEmpty()||clear.test(added.move(pos));
+    }
+
     /** Absolute/idempotent update. Natural weather never adopts or overwrites a player-owned cover entry. */
     public static boolean put(ServerLevel level,BlockPos pos,WeatherLoggedCoverData.Entry entry) {
         AttachmentType<WeatherLoggedCoverData.State> type=TYPE;
@@ -95,6 +120,7 @@ public final class WeatherLoggedCoverAccess {
             var current=state(chunk);var previous=current.get(entry.position());
             if(previous!=null&&!previous.natural()&&entry.natural()&&!previous.equals(entry))return false;
             if(entry.equals(previous))return true;
+            if(!growthAllowed(level,pos,previous,entry,shape->level.isUnobstructed(null,shape)))return false;
             if(previous==null&&current.entries().size()>=WeatherLoggedCoverData.MAX_PER_CHUNK)return false;
             geometryChanged=previous==null||previous.host()!=entry.host()||previous.kind()!=entry.kind()
                     ||previous.layers()!=entry.layers();
@@ -155,6 +181,7 @@ public final class WeatherLoggedCoverAccess {
             var previous=entries.get(entry.position());
             if(previous!=null&&!previous.natural()&&entry.natural()&&!previous.equals(entry))return false;
             if(entry.equals(previous))return true;
+            if(!growthAllowed(level,pos,previous,entry,shape->level.isUnobstructed(null,shape)))return false;
             if(previous==null&&entries.size()>=WeatherLoggedCoverData.MAX_PER_CHUNK)return false;
             entries.put(entry.position(),entry);dirty=true;return true;
         }

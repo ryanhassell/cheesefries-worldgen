@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "realistic_worldgen:brass_ingot",
+    "minecraft:glass_pane",
+    "realistic_worldgen:brass_ingot"
+  ],
+  "result": {
+    "id": "realistic_worldgen:hand_lens",
+    "count": 1
+  }
+}

@@ -54,6 +54,10 @@ final class StreakTesting {
                 PegmatiteStudy.mark(stack)==null?"use":"next");
         lines.add(2,study.copy().withStyle(ChatFormatting.GRAY));
         lines.add(3,text("clean").copy().withStyle(ChatFormatting.GRAY));
+        if(HillsideStudy.of(mark.ore)!=null) {
+            lines.add(4,text("first").copy().withStyle(ChatFormatting.GRAY));
+            lines.add(5,text("outcrop."+mark.ore.id()).copy().withStyle(ChatFormatting.AQUA));
+        }
     }
 
     record Result(Component line,ItemStack replacement) {}
@@ -108,8 +112,13 @@ final class StreakTesting {
             if(server.isSpectator()||server.isUsingItem()||server.getCooldowns().isOnCooldown(stack)
                     ||!HandLensItem.sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return true;
             var result=test(stack,state);
-            if(!result.replacement.isEmpty()) server.setItemInHand(hand,result.replacement);
-            server.sendOverlayMessage(result.line);
+            var line=result.line;
+            if(!result.replacement.isEmpty()) {
+                server.setItemInHand(hand,result.replacement);
+                if(state.getBlock() instanceof OreFloatBlock)
+                    line=HillsideStudy.log(server,pos,result.replacement,line);
+            }
+            server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(stack,10);
         }
         return true;

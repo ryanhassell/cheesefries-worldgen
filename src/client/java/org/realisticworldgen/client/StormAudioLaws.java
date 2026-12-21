@@ -61,7 +61,11 @@ final class StormAudioLaws {
     }
 
     /** A peal waiting for the sound to arrive. {@code ux,uy,uz} is the unit direction of the flash from the listener. */
-    record Pending(long due,double gain,Peal peal,double distance,double ux,double uy,double uz) {}
+    record Pending(long due,double gain,Peal peal,double distance,double ux,double uy,double uz) {
+        Pending asRoll(double volume) {
+            return new Pending(due,volume,Peal.ROLL,distance,ux,uy,uz);
+        }
+    }
 
     /** The peals in the air. Everything but a roll plays the tick it is due; rolls pass a gate that lets one through per
      *  {@link #ROLL_GAP_TICKS}, and when it opens the loudest due roll plays and the other due rolls are dropped. */
@@ -84,14 +88,19 @@ final class StormAudioLaws {
         }
 
         /** What plays at {@code now}, written to {@code out} (cleared first). */
-        void poll(long now,List<Pending> out) {
+        void poll(long now,boolean sheltered,List<Pending> out) {
             out.clear();
             due.clear();
             for(int i=pending.size()-1;i>=0;i--) {
                 Pending p=pending.get(i);
                 // A clock that moved under the queue (portal, sleep, rejoin) must not leave a peal stuck for ever.
                 if(p.due()-now>MAX_PENDING_TICKS){pending.remove(i);continue;}
-                if(p.due()<=now){pending.remove(i);due.add(p);}
+                if(p.due()<=now) {
+                    pending.remove(i);
+                    // A sheltered arrival joins the roll gate. Never replay a late crack
+                    // after stepping outside, or attenuate a waiting roll every tick.
+                    due.add(sheltered&&p.peal()!=Peal.ROLL?p.asRoll(p.gain()):p);
+                }
             }
             Pending roll=null;
             for(Pending p:due) {
@@ -99,8 +108,10 @@ final class StormAudioLaws {
                 if(roll==null||p.gain()>roll.gain())roll=p;
             }
             if(roll==null)return;
-            if(now-lastRoll>=ROLL_GAP_TICKS){lastRoll=now;out.add(roll);}
-            else {
+            if(now-lastRoll>=ROLL_GAP_TICKS) {
+                lastRoll=now;
+                out.add(sheltered?roll.asRoll(pealGain(roll.distance(),true)):roll);
+            } else {
                 // The gate is shut: due rolls wait for it, the way a second clap waits on the first.
                 for(Pending p:due) if(p.peal()==Peal.ROLL)pending.add(p);
             }

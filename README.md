@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.71
+# Cheesefries’ World Generator 0.15.72
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -30,6 +30,10 @@ With Mobs installed, paw prints show where you first observed each animal form. 
 
 On a Planet world, wait for a prospector to stand near their own prospecting table. Hold a compass in your main hand and a sample such as coal or raw iron in your offhand. Right-click the table to request a map for that mineral. You keep the sample. If the prospector confirms a deposit, buy the map from them with emeralds and a compass. Coal, iron and copper unlock at Apprentice. Gem maps require a Master.
 
+**Following a hillside clue.** Hold a single plain brick in your main hand and a blank Brass Hand Lens in your offhand. Rub a flecked stone pile. A ruby, sapphire or platinum streak can give the lens a first clue. If you just cleared the lens, let it cool down, switch hands and sneak-use it on the pile to recover that clue.
+
+Keep the marked brick in your offhand. Sneak-use the lens on a matching outcrop in another column within 32 blocks horizontally. Look for marble for ruby, basalt or smooth basalt for sapphire, and peridotite or serpentinite for platinum. A second clue helps narrow the search. Expose the ore to confirm the deposit.
+
 **Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At a Prospecting Table, stand up and use the lens in your main hand with the purchased map in your offhand. One reading lets you compare minerals. A second clue lets you check the distance to X.
 
 Take two matching pan readings 8–192 blocks apart. The search area extends 96 blocks from the coarser sample, or from the latest one if you can’t tell them apart. Pair a pan with a matching clue on land instead and the search area extends 48 blocks from that clue.
@@ -44,9 +48,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.71. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.72. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.71.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.72.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -60,7 +64,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.71 · World Generator 0.15.71 · Biomes 0.6.71 · Mobs 0.62.71 · Weather & Effects 0.1.71
+Core 0.14.72 · World Generator 0.15.72 · Biomes 0.6.72 · Mobs 0.62.72 · Weather & Effects 0.1.72
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

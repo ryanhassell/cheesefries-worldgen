@@ -8,11 +8,13 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -35,7 +37,7 @@ final class FieldSurvey {
     static final int PAN_SPACING=8,PAN_SPAN=192;
     // Two cave readings must come from different columns in the same vicinity.
     static final int DRIP_SPAN=24,DRIP_HEIGHT=16,DRIP_SPACING=4;
-    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS,BANK,COBBLE,DRIP}
+    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS,BANK,COBBLE,DRIP,OUTCROP}
     enum Clue {
         PAN_SILVER(Kind.PAN,Ore.SILVER),PAN_GOLD(Kind.PAN,Ore.GOLD),PAN_TIN(Kind.PAN,Ore.TIN),
         SILVER(Kind.FLOAT,Ore.SILVER),GOLD(Kind.FLOAT,Ore.GOLD),TIN(Kind.FLOAT,Ore.TIN),IRON(Kind.FLOAT,Ore.IRON),
@@ -53,13 +55,15 @@ final class FieldSurvey {
         JADE(Kind.FLOAT,Ore.JADE),COBBLE(Kind.COBBLE,Ore.JADE),CLUSTER(Kind.COBBLE,Ore.JADE),
         ALYSSUM(Kind.FLOWER,Ore.JADE,Ore.PLATINUM),SERPENTINITE(Kind.BANK,Ore.JADE),
         BED_SILVER(Kind.PAN,Ore.SILVER),
-        LIMONITE(Kind.DRIP,Ore.IRON),MALACHITE(Kind.DRIP,Ore.COPPER);
+        LIMONITE(Kind.DRIP,Ore.IRON),MALACHITE(Kind.DRIP,Ore.COPPER),
+        RUBY_MARBLE(Kind.OUTCROP,Ore.RUBY),SAPPHIRE_BASALT(Kind.OUTCROP,Ore.SAPPHIRE),
+        PLATINUM_REEF(Kind.OUTCROP,Ore.PLATINUM);
 
         final Kind kind;
         final Ore ore,other;
         Clue(Kind kind,Ore ore) {this(kind,ore,null);}
         Clue(Kind kind,Ore ore,Ore other) {this.kind=kind;this.ore=ore;this.other=other;}
-        boolean canStart() {return kind!=Kind.VEIN&&kind!=Kind.BANK;}
+        boolean canStart() {return kind!=Kind.VEIN&&kind!=Kind.BANK&&kind!=Kind.OUTCROP;}
         boolean supports(Ore target) {return target!=null&&(target==ore||target==other);}
         String id() {return name().toLowerCase(Locale.ROOT);}
         static Clue parse(String id) {
@@ -117,7 +121,7 @@ final class FieldSurvey {
             return within(bx,bz,DRIP_SPAN)&&Math.abs((long)y-by)<=DRIP_HEIGHT;
         }
         Component label() {
-            if(drip()) return text("kind."+clue.id());
+            if(drip()||clue.kind==Kind.OUTCROP) return text("kind."+clue.id());
             if(clue==Clue.BED_SILVER) return text("kind.bed_silver");
             if(grain!=Grain.NONE) return text("grain."+grain.name().toLowerCase(Locale.ROOT));
             if(clue.kind==Kind.BANK||clue.kind==Kind.COBBLE) return text("bank."+clue.id());
@@ -197,6 +201,11 @@ final class FieldSurvey {
     // Different signs, separate patches of riverbed or distinct mineral drip columns.
     static String conflict(Sample first,Sample next) {
         var a=first.clue;var b=next.clue;
+        if(b.kind==Kind.OUTCROP) {
+            var study=HillsideStudy.of(a.ore);
+            if(study==null||a!=study.loose) return "host";
+            if(b!=study.host) return "other."+a.ore.id();
+        }
         if(b.kind==Kind.BANK) {
             if(a==Clue.LAPIS||a==Clue.GARNET) {
                 if(b!=(a==Clue.LAPIS?Clue.LAPIS_BAND:Clue.GNEISS)) return "other."+a.ore.id();
@@ -212,7 +221,8 @@ final class FieldSurvey {
             return dx*dx+dz*dz<DRIP_SPACING*DRIP_SPACING?"drip.repeat":null;
         }
         if(a.kind==b.kind&&!pans) return "repeat";
-        int radius=first.drip()||next.drip()?DRIP_SPAN:
+        int radius=b.kind==Kind.OUTCROP?HillsideStudy.SPAN:
+                first.drip()||next.drip()?DRIP_SPAN:
                 a.kind==Kind.PAN||b.kind==Kind.PAN?PAN_SPAN:
                 a.kind==Kind.COBBLE||b.kind==Kind.COBBLE?JadeCobble.RANGE:80;
         if(!first.within(next.x,next.z,radius)) return "apart";
@@ -224,6 +234,8 @@ final class FieldSurvey {
     // Separate from RiverSamples. Marble alone identifies neither lapis nor ruby.
     // Only the matching loose stone enables this comparison with bare rock.
     static Clue outcrop(ItemStack lens,ItemStack off,BlockState state) {
+        if(off.is(Items.BRICK))
+            return HillsideStudy.outcrop(read(lens),off,BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
         if(!off.isEmpty()) return null;
         var notes=read(lens);
         if(notes==null||notes.second!=null||notes.first.clue!=Clue.LAPIS&&notes.first.clue!=Clue.GARNET) return null;

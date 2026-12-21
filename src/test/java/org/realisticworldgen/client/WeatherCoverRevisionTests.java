@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,6 +28,34 @@ class WeatherCoverRevisionTests {
             }
         }
         fail("A single layer change must not restart a chunk's cover mesh");
+    }
+
+    @Test void replacementDropsOldCoatingAndGuardIndicesBeforeTheFirstPartialFrame() {
+        long key = -17L;
+        var far = new HashMap<Long, List<Integer>>();
+        far.put(key, List.of(65)); // Old neighbor referenced the 66th entry.
+        far.put(key + 1, List.of(0));
+        var keys = new ArrayList<Integer>();
+        for (int i = 0; i < 65; i++) keys.add(i);
+        // A new LevelChunk at the same coordinates cannot inherit any exact mesh.
+        ProgressiveMeshCache<Integer, Integer> fresh =
+                WeatherSurfaceCoatingRenderer.refreshMeshes(key, far, null, keys);
+        assertEquals(64, fresh.advance(64, i -> i));
+        assertFalse(fresh.complete());
+        assertFalse(far.containsKey(key));
+        assertEquals(List.of(0), far.get(key + 1));
+        assertEquals(1, fresh.advance(64, i -> i));
+        assertTrue(fresh.complete());
+
+        far.put(key, List.of(64));
+        assertSame(fresh, WeatherSurfaceCoatingRenderer.refreshMeshes(key, far, fresh, List.copyOf(keys)));
+        assertTrue(far.containsKey(key)); // Timing-only revision on the same chunk.
+        var resized = WeatherSurfaceCoatingRenderer.refreshMeshes(key, far, fresh, List.of(0));
+        assertFalse(far.containsKey(key));
+        assertTrue(resized.complete());
+        far.put(key, List.of(0));
+        assertFalse(WeatherSurfaceCoatingRenderer.refreshMeshes(key, far, null, List.of(0)).complete());
+        assertFalse(far.containsKey(key)); // New chunk, even when geometry matches.
     }
 
     @Test void aChangingSnowlineOnlySpendsBuildsOnChangedEntries() {

@@ -1,8 +1,12 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
@@ -81,14 +85,11 @@ public final class TowerKarstBlocks {
                 }
                 var over=column.above(y,surface);
                 if(over!=TowerKarst.Lay.KEEP) {
-                    var old=store.get(bx,y,bz);
                     switch(over) {
                         // The water the plain has nowhere to put: a paddy standing in a hollow of the corrosion surface,
                         // laid only into air, so it can never drown a cave the carve has opened under it.
-                        case WATER->{if(old.isAir()) store.set(bx,y,bz,Blocks.WATER.defaultBlockState());}
-                        case VINE->plant(store,bx,y,bz,vine(bx,y,bz,store));
-                        case LICHEN->plant(store,bx,y,bz,lichen(bx,y,bz,store));
-                        case FERN->plant(store,bx,y,bz,Blocks.FERN.defaultBlockState());
+                        case WATER->{if(store.get(bx,y,bz).isAir()) store.set(bx,y,bz,Blocks.WATER.defaultBlockState());}
+                        case VINE,LICHEN,FERN->plant(store,bx,y,bz,over);
                         default->{}
                     }
                 }
@@ -105,30 +106,29 @@ public final class TowerKarstBlocks {
                 .setValue(BlockStateProperties.VERTICAL_DIRECTION,Direction.DOWN)
                 .setValue(BlockStateProperties.SPELEOTHEM_THICKNESS,SpeleothemThickness.TIP);
     }
-    /** Growth only ever stands in air, and only where something holds it. */
-    private static void plant(Store store,int x,int y,int z,BlockState state) {
-        if(state==null||!store.get(x,y,z).isAir()) return;
-        store.set(x,y,z,state);
-    }
-    /** A vine hangs off a wall, so it needs a wall: the first solid side of this block, or nothing. */
-    private static BlockState vine(int x,int y,int z,Store store) {
-        var state=Blocks.VINE.defaultBlockState();boolean any=false;
-        for(var face:Direction.Plane.HORIZONTAL) {
-            var against=store.get(x+face.getStepX(),y,z+face.getStepZ());
-            if(against.isAir()||!against.getFluidState().isEmpty()) continue;
-            state=state.setValue(MultifaceBlock.getFaceProperty(face.getOpposite()),true);any=true;
+    /** A face points from the plant to the support. The store wraps reads into this chunk,
+     *  so skip only the outward face at a boundary and still test the other supports. */
+    static void plant(Store store,int x,int y,int z,TowerKarst.Lay growth) {
+        if(!store.get(x,y,z).isAir()) return;
+        if(growth==TowerKarst.Lay.FERN) {
+            if(store.get(x,y-1,z).is(BlockTags.SUPPORTS_VEGETATION))
+                store.set(x,y,z,Blocks.FERN.defaultBlockState());
+            return;
         }
-        return any?state:null;
-    }
-    /** Glow lichen is a mat on the rock, so it takes the faces a vine would and the one under it as well. */
-    private static BlockState lichen(int x,int y,int z,Store store) {
-        var state=Blocks.GLOW_LICHEN.defaultBlockState();boolean any=false;
+        boolean vine=growth==TowerKarst.Lay.VINE;
+        var state=(vine?Blocks.VINE:Blocks.GLOW_LICHEN).defaultBlockState();
+        var support=new BlockPos.MutableBlockPos();
+        boolean any=false;
         for(var face:Direction.values()) {
-            if(face==Direction.UP) continue;
-            var against=store.get(x+face.getStepX(),y+face.getStepY(),z+face.getStepZ());
-            if(against.isAir()||!against.getFluidState().isEmpty()) continue;
-            state=state.setValue(MultifaceBlock.getFaceProperty(face.getOpposite()),true);any=true;
+            if(face==Direction.UP||vine&&face==Direction.DOWN) continue;
+            int nx=x+face.getStepX(),ny=y+face.getStepY(),nz=z+face.getStepZ();
+            if((nx>>4)!=(x>>4)||(nz>>4)!=(z>>4)) continue;
+            var against=store.get(nx,ny,nz);
+            if(against.isAir()||against.hasBlockEntity()||!against.getFluidState().isEmpty()
+                    ||!MultifaceBlock.canAttachTo(EmptyBlockGetter.INSTANCE,face,support.set(nx,ny,nz),against)) continue;
+            state=state.setValue(vine?VineBlock.getPropertyForFace(face):MultifaceBlock.getFaceProperty(face),true);
+            any=true;
         }
-        return any?state:null;
+        if(any) store.set(x,y,z,state);
     }
 }

@@ -136,11 +136,12 @@ public final class SalmonRunGoal extends Goal {
     private double flowSpeed,cEff,upX,upZ,lee,lastX,lastZ,lastD;
     private int flowAge,pocketAge;
     private long pocket=Long.MIN_VALUE;
-    private SalmonRunHotspots.Kind leapKind=SalmonRunHotspots.Kind.FALL;
+    private static final int SUBMERGED_LIMIT=4;
+    private Launch launch;
     private static final net.minecraft.resources.Identifier FALLS=RiverObservation.id("salmon_falls");
     private BlockPos crest;
     private SalmonPoolHop hop;
-    private boolean leapWin,airborne;
+    private boolean leapWin;
     private int grounded;
     private boolean onRun;
     /** R397. The nest this fish cut, once it has cut one. */
@@ -207,6 +208,7 @@ public final class SalmonRunGoal extends Goal {
         heading=null;
         recheck=0;
         crest=null;
+        launch=null;
         hop=null;
         warning=null;
         RUNNING.remove(fish);
@@ -511,9 +513,42 @@ public final class SalmonRunGoal extends Goal {
         return !level.getBlockState(pos).getCollisionShape(level,pos).isEmpty();
     }
 
+    /** An impulse below a roof or inside a sheet of falling water can stay wholly submerged.
+     *  Anglers and hunting animals share the first breach, even if the fish later falls short. */
+    static final class Launch {
+        final SalmonRunHotspots.Kind kind;
+        private final Vec3 origin;
+        private final long tick;
+        private boolean airborne;
+        private boolean local=true;
+
+        Launch(SalmonRunHotspots.Kind kind,Vec3 origin,long tick) {
+            this.kind=kind;
+            this.origin=origin;
+            this.tick=tick;
+        }
+
+        boolean observe(Object river,long now,Vec3 position,boolean inWater,boolean onGround) {
+            if(airborne) return true;
+            // Leaving the launch pool invalidates this cue even if a later sample is back at the lip.
+            local&=origin.distanceToSqr(position)<=SalmonRunHotspots.POOL*SalmonRunHotspots.POOL;
+            if(inWater) return false;
+            airborne=true;
+            // Preserve landing physics even after displacement. Date valid cues at the first breach.
+            if(local&&!onGround&&now>tick&&now-tick<=SUBMERGED_LIMIT)
+                SalmonRunHotspots.record(river,now,BlockPos.containing(origin),kind);
+            return true;
+        }
+    }
+
+    private void startLeap(SalmonRunHotspots.Kind kind) {
+        stage=Stage.LEAP;timer=LEAP_TICKS;leaps++;grounded=0;
+        launch=new Launch(kind,fish.position(),lastSwim);
+    }
+
     /** A step or rock leap: thrown up and forward along the unit step (ux, uz); the odds decide HOW HIGH, so a failure comes down short. */
     private void leap(ServerLevel level,SalmonRunHotspots.Kind kind,int ux,int uz) {
-        stage=Stage.LEAP;timer=LEAP_TICKS;leaps++;airborne=false;grounded=0;leapKind=kind;
+        startLeap(kind);
         crest=null;
         boolean step=kind==SalmonRunHotspots.Kind.STEP;
         double odds=step?SalmonSwim.stepOdds(brain.vigour()):SalmonSwim.ROCK_ODDS;
@@ -523,20 +558,18 @@ public final class SalmonRunGoal extends Goal {
         double fwd=step?SalmonSwim.STEP_FORWARD:.16;
         if(!leapWin) {vy*=.7;fwd*=.4;}
         fish.setDeltaMovement(ux*fwd,vy,uz*fwd);
-        SalmonRunHotspots.record(level,fish.blockPosition(),kind);
         level.playSound(null,fish.blockPosition(),SoundEvents.PLAYER_SPLASH,SoundSource.NEUTRAL,.3F,1.4F);
     }
 
     /** The leap itself. The impulse is real -- the fish is thrown, it is not moved -- so it arcs, and so a failure
      *  looks like a failure: it comes down short, hits the sheet and washes back. */
     private void beginLeap(ServerLevel level,BlockPos fall) {
-        stage=Stage.LEAP;timer=LEAP_TICKS;leaps++;airborne=false;grounded=0;leapKind=SalmonRunHotspots.Kind.FALL;
+        startLeap(SalmonRunHotspots.Kind.FALL);
         brain.spend(LEAP_COST);
         crest=fall;
         var toward=Vec3.atCenterOf(fall).subtract(fish.position()).normalize();
         // Up hard and forward a little: a salmon at a fall goes almost vertically.
         fish.setDeltaMovement(toward.x*.28,.72+.14*brain.vigour(),toward.z*.28);
-        SalmonRunHotspots.record(level,fish.blockPosition(),SalmonRunHotspots.Kind.FALL);
         level.playSound(null,fish.blockPosition(),SoundEvents.PLAYER_SPLASH_HIGH_SPEED,SoundSource.NEUTRAL,.35F,1.5F);
     }
     // fallAhead returns the first air cell over a sheet at least three water cells high.
@@ -550,7 +583,7 @@ public final class SalmonRunGoal extends Goal {
         // Nose up on the way up and down on the way down: the one thing that makes a leaping fish read as a fish.
         fish.setXRot(fish.getDeltaMovement().y>0?-55:40);
         boolean inWater=fish.isInWater();
-        if(!inWater) airborne=true;
+        boolean airborne=launch.observe(level,lastSwim,fish.position(),inWater,fish.onGround());
         if(!inWater&&overLip(crest,fish.blockPosition())&&level.hasChunkAt(crest)
                 &&level.getBlockState(crest).isAir()&&level.getBlockState(crest.below()).is(Blocks.WATER)) {
             crest=null;
@@ -558,13 +591,13 @@ public final class SalmonRunGoal extends Goal {
         }
         --timer;
         // Still rising or in the air: wait. A leap that never cleared the water (4 ticks of it) counts as landed.
-        if(inWater&&!airborne&&++grounded<4&&timer>0) return;
+        if(inWater&&!airborne&&++grounded<SUBMERGED_LIMIT&&timer>0) return;
         if(!inWater&&timer>0) return;
         // Down again. Whether it made it is decided by where it landed AND by the odds -- a fish that lands in the
         // water above the lip has made it, and the odds are what put it there in the first place.
         if(inWater) {
             boolean higher=SalmonRun.inChannel(level,fish.blockPosition())
-                    &&(leapKind==SalmonRunHotspots.Kind.FALL?fish.getRandom().nextFloat()<leapOdds():leapWin);
+                    &&(launch.kind==SalmonRunHotspots.Kind.FALL?fish.getRandom().nextFloat()<leapOdds():leapWin);
             stage=Stage.HOLD;
             timer=higher?HOLD_MIN/2:HOLD_MIN+fish.getRandom().nextInt(HOLD_MAX-HOLD_MIN);
             if(!higher) {
@@ -579,6 +612,7 @@ public final class SalmonRunGoal extends Goal {
             // Out of water and out of time: it is on rock beside the fall. Back in it goes, hard.
             stage=Stage.HOLD;timer=HOLD_MIN;fish.setXRot(0);
         }
+        launch=null;
     }
     /** How likely this leap is to get the fish up, from what it has left. R310 asks for MOST of them to fail, and at
      *  one in five for a fresh fish and one in fifty for a spent one, most of them do. */

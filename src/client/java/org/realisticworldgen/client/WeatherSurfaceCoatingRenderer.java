@@ -82,6 +82,14 @@ public final class WeatherSurfaceCoatingRenderer {
 
     public static void forget(){world=null;CACHE.clear();FAR_CACHE.clear();LOCAL_MESHES.clear();scanOrder=List.of();scanRadius=-1;scanCursor=0;buildChunkCursor=0;farBuildChunkCursor=0;farValidationChunkCursor=0;}
 
+    // Far quads and neighbor indices belong to one exact mesh, even across equal revisions.
+    static <K,V> ProgressiveMeshCache<K,V> refreshMeshes(long key,Map<Long,?> farCache,
+            ProgressiveMeshCache<K,V> previous,List<K> geometry) {
+        var next=previous==null?new ProgressiveMeshCache<K,V>(geometry):previous.reconcile(geometry);
+        if(next!=previous)farCache.remove(key);
+        return next;
+    }
+
     public static void submit(LevelRenderState state,SubmitNodeCollector out) {
         var minecraft=Minecraft.getInstance();var level=minecraft.level;if(level==null){forget();return;}
         if(world!=level){forget();world=level;}
@@ -96,14 +104,11 @@ public final class WeatherSurfaceCoatingRenderer {
             long key=((long)cx<<32)^(cz&0xffffffffL);var snapshot=WeatherSurfaceCoatingAccess.state(chunk);
             if(snapshot.isEmpty()){CACHE.remove(key);FAR_CACHE.remove(key);continue;}
             var cached=CACHE.get(key);
-            if(cached==null||cached.source()!=chunk) {
+            boolean sameChunk=cached!=null&&cached.source()==chunk;
+            if(!sameChunk||cached.revision()!=snapshot.revision()) {
                 var geometry=geometry(snapshot);
-                cached=new CachedChunk(chunk,snapshot.revision(),geometry,new ProgressiveMeshCache<>(geometry));CACHE.put(key,cached);
-            } else if(cached.revision()!=snapshot.revision()) {
-                var geometry=geometry(snapshot);
-                if(!cached.meshes().matches(geometry))FAR_CACHE.remove(key);
-                cached=new CachedChunk(chunk,snapshot.revision(),geometry,cached.meshes().reconcile(geometry));
-                CACHE.put(key,cached);
+                var meshes=refreshMeshes(key,FAR_CACHE,sameChunk?cached.meshes():null,geometry);
+                CACHE.put(key,new CachedChunk(chunk,snapshot.revision(),geometry,meshes));
             }
         }
         CACHE.entrySet().removeIf(item->{

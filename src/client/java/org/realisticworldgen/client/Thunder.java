@@ -1,6 +1,9 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.FlashEvent;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
+import org.realisticworldgen.planet.atmosphere.WindowSchedule;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,8 +29,12 @@ import java.util.List;
 final class Thunder implements AirEffect {
     private final StormAudioLaws.ThunderQueue queue=new StormAudioLaws.ThunderQueue();
     private final List<StormAudioLaws.Pending> played=new ArrayList<>();
-    private Object flashLevel;
-    private long flashSeen=Long.MIN_VALUE;
+    private final double[] sides=new double[2];
+    private long epoch=Long.MIN_VALUE,source;
+    // Each advance publishes an immutable batch for its weather interval. Game time can repeat.
+    // Keep just the flash records so an inactive voice cannot pin a level or its weather frames.
+    private List<FlashEvent> seen=List.of();
+    private double lastX,lastZ;
 
     @Override public String name() {return "thunder";}
     /** Not a particle, ever. */
@@ -35,22 +42,8 @@ final class Thunder implements AirEffect {
     @Override public void emit(Air.State s,double share) {}
 
     @Override public void voice(Air.State s) {
-        if(StormAudio.authority(s.level))fromFlashes(s);
-    }
-
-    /** The flashes of this tick are scheduled by their distance, and what has arrived plays. */
-    private void fromFlashes(Air.State s) {
-        if(flashLevel!=s.level){flashLevel=s.level;queue.clear();flashSeen=Long.MIN_VALUE;}
-        var now=AtmosphereView.player();
-        if(now.ready()&&now.gameTime()!=flashSeen) {
-            flashSeen=now.gameTime();
-            boolean sheltered=s.underwater||s.underground||!s.skyOpen;
-            for(FlashEvent f:now.flashes()) {
-                var pending=pending(s.time,f.x()-s.x,f.y()-s.y,f.z()-s.z,sheltered);
-                if(pending!=null)queue.schedule(pending);
-            }
-        }
-        queue.poll(s.time,played);
+        if(!StormAudio.authority(s.level))return;
+        advance(s,AtmosphereView.player());
         if(played.isEmpty())return;
         for(var p:played) {
             // Vanilla's own clap is muted in atmosphere levels (P2-9 LightningThunderMuteMixin), so every due peal,
@@ -60,14 +53,50 @@ final class Thunder implements AirEffect {
         }
     }
 
+    /** Returns this tick's peals in a reused list. Air reads the new position before the next view is published. */
+    List<StormAudioLaws.Pending> advance(Air.State s,AtmosphereNow now) {
+        boolean newLevel=epoch!=s.levelEpoch;
+        if(newLevel||now.ready()&&source!=now.sourceId()) {
+            // Air runs before AtmosphereView.tick. On a transfer or rewind this is still the
+            // outgoing view. First startup and a source-only change can take their first batch.
+            seen=newLevel&&epoch!=Long.MIN_VALUE?now.flashes():List.of();
+            epoch=s.levelEpoch;
+            source=now.sourceId();
+            queue.clear();
+            sides[0]=sides[1]=0;
+        }
+        if(now.ready()&&!WeatherSampler.wrapSides(now.frameB()!=null?now.frameB():now.frameA(),sides))
+            sides[0]=sides[1]=0;
+        // Match the timeline's horizontal jump boundary, including short trips across a wrap.
+        double dx=VortexAudioLaws.offset(s.x-lastX,sides[0]),dz=VortexAudioLaws.offset(s.z-lastZ,sides[1]);
+        if(!newLevel&&dx*dx+dz*dz>WindowSchedule.TELEPORT_BLOCKS*WindowSchedule.TELEPORT_BLOCKS) {
+            queue.clear();
+            // The previous camera's last batch is stale even if the clock stood still.
+            seen=now.flashes();
+        }
+        lastX=s.x;
+        lastZ=s.z;
+        if(now.ready()&&!seen.equals(now.flashes())) {
+            seen=now.flashes();
+            for(FlashEvent f:seen) {
+                var pending=pending(s.time,VortexAudioLaws.offset(f.x()-s.x,sides[0]),f.y()-s.y,
+                        VortexAudioLaws.offset(f.z()-s.z,sides[1]));
+                if(pending!=null)queue.schedule(pending);
+            }
+        }
+        // The listener can cross a roof line while the sound is travelling.
+        queue.poll(s.time,s.underwater||s.underground||!s.skyOpen,played);
+        return played;
+    }
+
     /** One flash {@code (dx,dy,dz)} blocks from the listener at game time {@code time}, as the peal it will be: due after the
      *  speed-of-sound delay, gained by distance, pointing along the flash. Null beyond {@link StormAudioLaws#THUNDER_RANGE}. */
-    static StormAudioLaws.Pending pending(long time,double dx,double dy,double dz,boolean sheltered) {
+    static StormAudioLaws.Pending pending(long time,double dx,double dy,double dz) {
         double d=Math.sqrt(dx*dx+dy*dy+dz*dz);
         if(!(d<=StormAudioLaws.THUNDER_RANGE))return null;
         double inv=d>1e-6?1/d:0;
         double ux=dx*inv,uy=d>1e-6?dy*inv:1,uz=dz*inv;
         long due=time+Math.round(StormAudioLaws.thunderDelayTicks(d));
-        return new StormAudioLaws.Pending(due,StormAudioLaws.pealGain(d,sheltered),StormAudioLaws.peal(d,sheltered),d,ux,uy,uz);
+        return new StormAudioLaws.Pending(due,StormAudioLaws.thunderGain(d),StormAudioLaws.peal(d,false),d,ux,uy,uz);
     }
 }

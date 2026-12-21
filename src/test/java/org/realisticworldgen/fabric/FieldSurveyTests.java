@@ -158,7 +158,7 @@ class FieldSurveyTests {
         var root=Path.of("src/main/resources");
         var lang=JsonParser.parseString(Files.readString(root.resolve("assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
         for(var ore:List.of(Ore.IRON,Ore.COPPER,Ore.GOLD,Ore.SILVER,Ore.TIN,Ore.LEAD,Ore.ZINC,
-                Ore.RUBY,Ore.SAPPHIRE,Ore.PLATINUM)) {
+                Ore.RUBY,Ore.SAPPHIRE,Ore.PLATINUM,Ore.JADE)) {
             var file=root.resolve("data/realistic_worldgen/advancement/prospecting/survey_"+ore.id()+".json");
             var page=JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             assertEquals("realistic_worldgen:prospecting/lens",page.get("parent").getAsString());

@@ -48,16 +48,22 @@ public final class VolcanoStates {
         return s.dimension().equals(dimension) ? s : Snapshot.EMPTY;
     }
 
-    /** Told, on the receiving thread, which edifices changed (new, gone or a different state) whenever a packet changes the list:
-     *  the cooling-lava look uses it to rebuild the chunk sections around them. Null when nobody listens. */
+    /** General notifications retain all arrivals, departures and state changes. */
     private static volatile java.util.function.Consumer<List<VolcanoStatesPayload.Entry>> onChange;
+    private static volatile java.util.function.Consumer<List<VolcanoStatesPayload.Entry>> onVentChange;
 
     public static void setChangeListener(java.util.function.Consumer<List<VolcanoStatesPayload.Entry>> listener) {onChange = listener;}
+    static void setVentListener(java.util.function.Consumer<List<VolcanoStatesPayload.Entry>> listener) {onVentChange = listener;}
 
     public static void receive(VolcanoStatesPayload.States packet) {
         var before = current;
         var after = new Snapshot(packet.dimension(), packet.entries());
         current = after;
+        var vents = onVentChange;
+        if(vents != null) {
+            var changed = LavaLook.changedVents(before, after);
+            if(!changed.isEmpty()) vents.accept(changed);
+        }
         var listener = onChange;
         if(listener == null) return;
         var changed = LavaLook.changed(before, after);

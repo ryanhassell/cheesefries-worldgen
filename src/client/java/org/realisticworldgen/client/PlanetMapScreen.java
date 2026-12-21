@@ -772,7 +772,7 @@ public final class PlanetMapScreen extends Screen {
     private double[] pick(int x,int y,MapRaster.Camera cam,double scale) {
         if(x!=lastMouseX||y!=lastMouseY||!cam.equals(pickedCamera)) {
             pickedCamera=cam;lastMouseX=x;lastMouseY=y;
-            picked=WrappedMap.pick(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale);
+            picked=MapInteraction.pick(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale);
         }
         return picked;
     }
@@ -930,7 +930,7 @@ public final class PlanetMapScreen extends Screen {
     private double[] worldAt(double x,double y) {
         double toTexture=textureSize/(double)mapSize;
         var shown=drawnCamera!=null?drawnCamera:rasterCamera();
-        return WrappedMap.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture);
+        return MapInteraction.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture);
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
         // R476: the description card is above the map. Its close box shuts it; a press anywhere else on it is swallowed
@@ -979,7 +979,7 @@ public final class PlanetMapScreen extends Screen {
         return super.mouseDragged(event,dx,dy);
     }
     private void navigate(double dx,double dz,double zoom,double fx,double fy,boolean animate) {
-        if(zoom!=0) camera.zoomAt(zoom,preferences.zoomSensitivity,fx,fy,animate);
+        if(zoom!=0) MapInteraction.zoomAt(camera,zoom,preferences.zoomSensitivity,fx,fy,animate);
         if(dx!=0||dz!=0) camera.nudge(MapInteraction.horizontal(camera,dx),dz,preferences.sensitivity,animate);
         zoomFinish.input(camera,animate&&zoom!=0&&dx==0&&dz==0,System.nanoTime());
         snappedMotion.pending(animate);
@@ -1010,8 +1010,13 @@ public final class PlanetMapScreen extends Screen {
             case InputConstants.KEY_T -> toggleAtmosphere();
             case InputConstants.KEY_P -> {
                 if(overCard(cursorX,cursorY)) return true;
-                var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;
-                if(w!=null) addWaypoint(w[0],w[1]);else addCenterWaypoint();
+                if(inside(cursorX,cursorY)) {
+                    var w=worldAt(cursorX,cursorY);
+                    if(w!=null) {addWaypoint(w[0],w[1]);return true;}
+                    // A blank flat margin is not a request for a centre pin.
+                    if(drawnCamera==null?region():drawnCamera.regional()) return true;
+                }
+                addCenterWaypoint();
             }
             case InputConstants.KEY_DELETE,InputConstants.KEY_BACKSPACE -> {
                 if(overCard(cursorX,cursorY)) return true;

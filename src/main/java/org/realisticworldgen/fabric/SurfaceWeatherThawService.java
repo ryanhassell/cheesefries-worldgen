@@ -424,6 +424,9 @@ final class SurfaceWeatherThawService {
             }
         }
         if(cleanup!=null)cleanup.commit();
+        // Join and maintenance visits also reach bare chunks. Attachments above
+        // can exist without a matching block, so only skip the column scan.
+        if(!containsWeatherCover(chunk.getSections()))return List.copyOf(found.values());
         for(int dz=0;dz<16;dz++)for(int dx=0;dx<16;dx++) {
             int x=(cx<<4)+dx,z=(cz<<4)+dz;
             int floor=Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
@@ -431,8 +434,11 @@ final class SurfaceWeatherThawService {
             int cell=model.grid.cellAt(x,z);
             for(int at:coverHeights(floor,exposed)) {
                 var pos=new BlockPos(x,at,z);var state=level.getBlockState(pos);
-                if(SnowloggedVegetationBlock.isSnowlogged(state))pos=SnowloggedVegetationBlock.anchor(pos,state);
-                state=level.getBlockState(pos);long key=pos.asLong();
+                if(SnowloggedVegetationBlock.isSnowlogged(state)) {
+                    var anchor=SnowloggedVegetationBlock.anchor(pos,state);
+                    if(!anchor.equals(pos)){pos=anchor;state=level.getBlockState(pos);}
+                }
+                long key=pos.asLong();
                 if(state.is(WorldgenContent.SURFACE_SNOW)||SnowloggedVegetationBlock.isSnowlogged(state)
                         &&SnowloggedVegetationBlock.kind(state)==SnowloggedVegetationBlock.Kind.SNOW)
                     found.put(key,new Cover(pos,cell,true));

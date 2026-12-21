@@ -38,7 +38,7 @@ public final class PlanetClient implements ClientModInitializer {
         MercuryFluidRender.register();
         LavaLookRender.register();
         RiverWaterRender.register();
-        VolcanoStates.setChangeListener(LavaLookRender::markDirty);
+        VolcanoStates.setVentListener(LavaLookRender::markDirty);
         // RIVER-LIFE (RL-4): receivers and ticks, then the particle providers, in one hub each.
         RiverLifeClient.register();
         var menus=(WritableRegistry<MenuScreens.ScreenConstructor<?,?>>)BuiltInClientRegistries.MENU_SCREEN;

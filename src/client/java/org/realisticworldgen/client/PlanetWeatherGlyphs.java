@@ -139,9 +139,20 @@ final class PlanetWeatherGlyphs {
         if (cam.regional()) return Math.atan2(vz, vx);
         double step = Math.max(1, cam.span() * .001) / speed;
         var next = project(cam, size, x + vx * step, z + vz * step, cam.sea());
-        if (next == null) return Double.NaN;
+        if (next == null || next[3] <= 0) return Double.NaN;
         double dx = next[0] - pos[0], dy = next[1] - pos[1];
-        return next[3] > 0 && dx * dx + dy * dy >= 1e-8 ? Math.atan2(dy, dx) : Double.NaN;
+        if (dx * dx + dy * dy < 1e-8) return Double.NaN;
+        // Keep the original limb and stationary checks. On a visible fold the
+        // far end of that probe can be on another face, pointing back across
+        // the current track. Show the direction of the next tick of travel.
+        double tick = 1.0 / 20;
+        if (step > tick) {
+            var local = project(cam, size, x + vx * tick, z + vz * tick, cam.sea());
+            if (local == null || local[3] <= 0) return Double.NaN;
+            dx = local[0] - pos[0];
+            dy = local[1] - pos[1];
+        }
+        return dx == 0 && dy == 0 ? Double.NaN : Math.atan2(dy, dx);
     }
 
     // One mark per moving system. Draw behind the symbol so diagonal arms cannot

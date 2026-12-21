@@ -29,7 +29,7 @@ final class FieldSurvey {
     private FieldSurvey() {}
     static final String KEY="message."+RealisticWorldgen.ID+".field_survey.";
     static final String TAG=RealisticWorldgen.ID+":field_survey";
-    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS,BANK}
+    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS,BANK,COBBLE}
     enum Clue {
         PAN_SILVER(Kind.PAN,Ore.SILVER),PAN_GOLD(Kind.PAN,Ore.GOLD),PAN_TIN(Kind.PAN,Ore.TIN),
         SILVER(Kind.FLOAT,Ore.SILVER),GOLD(Kind.FLOAT,Ore.GOLD),TIN(Kind.FLOAT,Ore.TIN),IRON(Kind.FLOAT,Ore.IRON),
@@ -40,7 +40,9 @@ final class FieldSurvey {
         CALCITE(Kind.VEIN,Ore.GOLD,Ore.SILVER),GREISEN(Kind.VEIN,Ore.TIN),FLECKS(Kind.FLECKS,Ore.GOLD),
         PAN_RUBY(Kind.PAN,Ore.RUBY),PAN_SAPPHIRE(Kind.PAN,Ore.SAPPHIRE),PAN_PLATINUM(Kind.PAN,Ore.PLATINUM),
         RUBY(Kind.FLOAT,Ore.RUBY),SAPPHIRE(Kind.FLOAT,Ore.SAPPHIRE),PLATINUM(Kind.FLOAT,Ore.PLATINUM),
-        MARBLE(Kind.BANK,Ore.RUBY),BASALT(Kind.BANK,Ore.SAPPHIRE),ULTRAMAFIC(Kind.BANK,Ore.PLATINUM);
+        MARBLE(Kind.BANK,Ore.RUBY),BASALT(Kind.BANK,Ore.SAPPHIRE),ULTRAMAFIC(Kind.BANK,Ore.PLATINUM),
+        JADE(Kind.FLOAT,Ore.JADE),COBBLE(Kind.COBBLE,Ore.JADE),CLUSTER(Kind.COBBLE,Ore.JADE),
+        ALYSSUM(Kind.FLOWER,Ore.JADE,Ore.PLATINUM),SERPENTINITE(Kind.BANK,Ore.JADE);
 
         final Kind kind;
         final Ore ore,other;
@@ -57,6 +59,7 @@ final class FieldSurvey {
         static Clue of(BlockState state) {
             var b=state.getBlock();
             if(b instanceof OreFloatBlock) {
+                if(b==OreFloatBlock.of(Ore.JADE)) return JadeTrail.stone(state);
                 for(var c:ALL) if(c.kind==Kind.FLOAT&&b==OreFloatBlock.of(c.ore)) return c;
             } else if(b==VolcanoContent.OXIDE_ROCK) {
                 var texture=state.getValue(OxideRockBlock.BOXWORK);
@@ -69,6 +72,7 @@ final class FieldSurvey {
                 var species=IndicatorFlowers.species(b);
                 if(species==SurfaceProspecting.Flower.COPPER) return FLOWER;
                 if(species==SurfaceProspecting.Flower.VIOLET) return VIOLET;
+                if(species==SurfaceProspecting.Flower.ALYSSUM) return ALYSSUM;
             }
             return null;
         }
@@ -86,7 +90,7 @@ final class FieldSurvey {
         Sample(Clue clue,BlockPos pos) {this(clue,pos.getX(),pos.getZ());}
         Component label() {
             if(grain!=Grain.NONE) return text("grain."+grain.name().toLowerCase(Locale.ROOT));
-            if(clue.kind==Kind.BANK) return text("bank."+clue.id());
+            if(clue.kind==Kind.BANK||clue.kind==Kind.COBBLE) return text("bank."+clue.id());
             return text("kind."+clue.kind.name().toLowerCase(Locale.ROOT));
         }
         boolean within(int bx,int bz,int radius) {
@@ -126,7 +130,7 @@ final class FieldSurvey {
         }
         Sample anchor() {
             if(river()) return sorting()<0?first:second;
-            return second.clue.kind==Kind.PAN?first:second;
+            return second.clue.kind==Kind.PAN||second.clue.kind==Kind.COBBLE?first:second;
         }
         boolean local(BlockPos pos) {
             if(second==null) return false;
@@ -138,6 +142,8 @@ final class FieldSurvey {
             if(river()) return text("river."+target().id());
             if(second!=null) return text("seek."+target().id());
             if(first.clue==Clue.VIOLET) return text("start.violet");
+            if(first.clue==Clue.ALYSSUM) return text("start.alyssum");
+            if(first.clue.kind==Kind.COBBLE) return text("start."+first.clue.id());
             if(first.clue==Clue.RUBY||first.clue==Clue.SAPPHIRE||first.clue==Clue.PLATINUM)
                 return text("float."+first.clue.ore.id());
             return text("start."+first.clue.ore.id());
@@ -147,11 +153,17 @@ final class FieldSurvey {
     // Independent kinds of evidence, or two agreeing pans from separate patches of bed.
     static String conflict(Sample first,Sample next) {
         var a=first.clue;var b=next.clue;
-        if(b.kind==Kind.BANK&&a.kind!=Kind.PAN) return "host";
+        if(b.kind==Kind.BANK) {
+            if(b==Clue.SERPENTINITE) {
+                if(!JadeTrail.jade(a)) return "host";
+            } else if(a.kind!=Kind.PAN) return "host";
+        }
         boolean pans=a.kind==Kind.PAN&&b.kind==Kind.PAN;
         if(!a.supports(b.ore)&&!a.supports(b.other)) return "different";
         if(a.kind==b.kind&&!pans) return "repeat";
-        if(!first.within(next.x,next.z,a.kind==Kind.PAN||b.kind==Kind.PAN?192:80)) return "apart";
+        int radius=a.kind==Kind.PAN||b.kind==Kind.PAN?192:
+                a.kind==Kind.COBBLE||b.kind==Kind.COBBLE?JadeCobble.RANGE:80;
+        if(!first.within(next.x,next.z,radius)) return "apart";
         int dx=first.x-next.x,dz=first.z-next.z;
         if(dx*dx+dz*dz<(pans?64:1)) return "repeat";
         return null;
@@ -180,15 +192,20 @@ final class FieldSurvey {
                 // Compare the last two pans, or follow the coarser sample onto land.
                 previous=new Notes(sample.clue.kind==Kind.PAN?previous.second:previous.anchor(),null);
             }
+            if(previous.first.clue.kind==Kind.COBBLE&&sample.clue.kind==Kind.COBBLE)
+                return JadeTrail.follow(lens,previous.first,sample);
             var conflict=conflict(previous.first,sample);
             if(conflict!=null) return text(conflict);
         }
         var notes=previous==null?new Notes(sample,null):new Notes(previous.first,sample);
+        save(lens,notes);
+        return notes.status();
+    }
+    static void save(ItemStack lens,Notes notes) {
         var tag=new CompoundTag();
         tag.put("first",notes.first.save());
         if(notes.second!=null) tag.put("second",notes.second.save());
         CustomData.update(DataComponents.CUSTOM_DATA,lens,t->t.put(TAG,tag));
-        return notes.status();
     }
 
     static Component text(String key) {return Component.translatable(KEY+key);}

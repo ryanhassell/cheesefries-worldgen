@@ -55,8 +55,16 @@ record MapSurveyWindow(int level,int x,int z) {
     // A matching complete cached view can cover the widening map before
     // the send debounce expires. No requests, cell merging or extrapolation.
     boolean expanding(MapCamera camera,AtlasPackets.View shown) {
-        return shown!=null&&shown.topology()==1&&camera.mode()==MapCamera.Mode.REGION
-                &&level>shown.level()&&camera.span()>(63L*(16L<<shown.level()));
+        if(shown==null||camera.mode()!=MapCamera.Mode.REGION||level<=shown.level()) return false;
+        long cell=16L<<shown.level();
+        if(shown.topology()==1) return camera.span()>63*cell;
+        if(shown.topology()!=0||!camera.surface().bordered()||shown.side()!=camera.side()) return false;
+        // A bounded view has no seam allowance. Reuse the complete wider
+        // survey as soon as either axis exceeds the old 64-cell footprint.
+        // At corners leave the finer detail alone while only the margins grow.
+        double nearerAxis=Math.min(Math.abs(camera.centerX()),Math.abs(camera.centerZ()));
+        double visible=Math.min(camera.span(),(camera.side()+camera.span())*.5-nearerAxis);
+        return visible>64*cell;
     }
 
     boolean matches(AtlasPackets.View cached,AtlasPackets.View shown) {

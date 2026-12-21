@@ -446,8 +446,7 @@ public final class SeepStart {
                 int x = (int) (e.getKey() >> 32), z = (int) (long) e.getKey();
                 if (Math.abs(x - ax) > HALF || Math.abs(z - az) > HALF) return Outcome.refuse("BOUNDS: rim leaves the anchor box");
                 int top = view.column(x, z).top();
-                // containment: water never stands higher than every rim column's model top, so a column apply skips (a structure box, a log)
-                // is always a wall. No stone is poured on grass to make a rim.
+                // No dam above the model surface. A structure may still cut the bank later, checked at apply time.
                 if (e.getValue() > top) return Outcome.refuse("RIM: water at " + e.getValue() + " over a rim column whose ground is " + top);
             }
             return Outcome.ok(new Plan(head, look, ax, az, wrapSide, new ArrayList<>(map.values()), rims, run, cleared));
@@ -552,19 +551,24 @@ public final class SeepStart {
             Integer rim = plan.rims.get(key(px, pz));
             if (puts.isEmpty() && rim == null) continue;
             if (RiverHeadDecoration.boxed(boxes, x, z, Integer.MIN_VALUE, Integer.MAX_VALUE) || blocked(c, x, z, puts, rim)) continue;
-            if (rim != null) {
-                fill(c, x, z, rim, rim - 8, null, true);
+            // A structure can leave its bank open. Keep the facing column intact instead of carving
+            // a pool or vent into it. It becomes the rim, even below a previously planned shallow bed.
+            boolean setback = !boxes.isEmpty() && facesStructure(boxes, x, z, puts);
+            if (rim != null || setback) {
+                if (!setback) fill(c, x, z, rim, rim - 8, null, true);
                 // The rim stores only its highest level. A solid cap can hide cave air beside a deeper vent.
                 // Consult adjacent plan cells only. Never read another terrain column or fill beneath the water.
                 for (var side : SIDES) {
                     for (var neighbour : plan.column(px + side[0], pz + side[1])) {
                         int y = neighbour.y();
-                        if (y < rim && isWater(neighbour.state()) && !hasPut(puts, y) && c.get(x, y, z).isAir())
+                        if (!setback && (y >= rim || hasPut(puts, y))) continue;
+                        if (isWater(neighbour.state()) && c.get(x, y, z).isAir())
                             c.set(x, y, z, stoneOf(c, x, y - 1, z));
                     }
                 }
             }
-            boolean plantsOk = plantsFit(c, plan, x, z, px, pz, puts);
+            if (setback) continue;
+            boolean plantsOk = plantsFit(c, plan, x, z, px, pz, puts, boxes);
             for (var p : puts) {
                 if (!plantsOk && isPlant(p)) continue;
                 c.set(x, p.y(), z, p.state());
@@ -573,6 +577,16 @@ public final class SeepStart {
                 if (isWater(p.state())) fill(c, x, z, p.y() - 1, p.y() - 8, puts, true);
             }
         }
+    }
+
+    /** Use the gathered boxes in world coordinates. Never inspect the neighbouring chunk's terrain. */
+    private static boolean facesStructure(List<BoundingBox> boxes, int x, int z, List<Put> puts) {
+        for (var p : puts) {
+            if (!isWater(p.state()) && !p.state().is(Blocks.WATER)) continue;
+            for (var side : SIDES)
+                if (RiverHeadDecoration.boxed(boxes, x + side[0], z + side[1], p.y(), p.y())) return true;
+        }
+        return false;
     }
 
     /** Check and place through the same bounded walk. Rims fill water, supports stop at water or a planned cell. */
@@ -594,10 +608,41 @@ public final class SeepStart {
         return !p.cut() && !s.isAir() && !isWater(s) && !RiverHeadDecoration.solid(s) && !s.is(RiverHeadDecoration.vent());
     }
 
-    /** False when a plant put of the column would land on a log or leaves that its own column does not cut away: the column's plants are then all skipped (a tree is never overwritten). */
-    private static boolean plantsFit(RiverHeadDecoration.Canvas c, Plan plan, int x, int z, int px, int pz, List<Put> puts) {
+    /** Basin cane is planned one step from pool water. A protected column or its setback can remove
+     *  that water. Check the plan in its own frame and the boxes in world space, never a neighbour chunk. */
+    static boolean byPoolWater(Plan plan, Put root, int x, int z, List<BoundingBox> boxes) {
+        for (var side : SIDES) {
+            var adjacent = plan.column(root.x() + side[0], root.z() + side[1]);
+            for (var q : adjacent) {
+                if (q.y() != root.y() - 1 || !isWater(q.state())) continue;
+                int nx = x + side[0], nz = z + side[1];
+                if (boxes.isEmpty()) return true;
+                if (RiverHeadDecoration.boxed(boxes, nx, nz, Integer.MIN_VALUE, Integer.MAX_VALUE)
+                        || facesStructure(boxes, nx, nz, adjacent)) continue;
+                // Across a seam the other decorator can see our chunk as blind (StructureReach).
+                // In that case it will set the pool back even if our own box list is more precise.
+                if ((nx >> 4 != x >> 4 || nz >> 4 != z >> 4)
+                        && boxes.stream().anyMatch(b -> b.intersects(x & ~15, z & ~15, x | 15, z | 15))) continue;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Reject the whole plant column on an obstruction or an unsupported cane root. */
+    private static boolean plantsFit(RiverHeadDecoration.Canvas c, Plan plan, int x, int z, int px, int pz,
+                                     List<Put> puts, List<BoundingBox> boxes) {
+        boolean checkedCane = false;
         for (var p : puts) {
             if (!isPlant(p) || hasCut(puts, p.y())) continue;
+            if (!checkedCane && p.state().is(Blocks.SUGAR_CANE)) {
+                // Puts run bottom up. The margin filter may have dropped the intended mud.
+                int y = p.y() - 1;
+                var base = c.get(x, y, z);
+                for (var q : puts) if (q.y() == y) base = q.state();
+                if (!base.is(BlockTags.SUPPORTS_SUGAR_CANE) || !byPoolWater(plan, p, x, z, boxes)) return false;
+                checkedCane = true;
+            }
             var cur = c.get(x, p.y(), z);
             if (isTree(cur)) return false;                                    // a plant never replaces a tree,
             if (RiverHeadDecoration.solid(cur) && !plan.cleared.contains(key3(px, p.y(), pz))) return false;   // nor a solid block the plan has not cleared

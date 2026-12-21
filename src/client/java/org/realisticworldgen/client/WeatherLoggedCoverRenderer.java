@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -60,8 +61,10 @@ public final class WeatherLoggedCoverRenderer {
         outer: for(int ring=0;ring<=CHUNK_RADIUS;ring++)for(int dz=-ring;dz<=ring;dz++)for(int dx=-ring;dx<=ring;dx++) {
             if(Math.max(Math.abs(dx),Math.abs(dz))!=ring)continue;
             int cx=centerX+dx,cz=centerZ+dz;LevelChunk chunk=level.getChunkSource().getChunkNow(cx,cz);if(chunk==null)continue;
+            var snapshot=WeatherLoggedCoverAccess.state(chunk);
+            if(snapshot.isEmpty())continue; // also evict a previously covered chunk via retained below
             long key=((long)cx<<32)^(cz&0xffffffffL);retained.add(key);
-            var snapshot=WeatherLoggedCoverAccess.state(chunk);var cached=CACHE.get(key);
+            var cached=CACHE.get(key);
             if(cached==null||cached.source()!=chunk) {
                 cached=new CachedChunk(chunk,snapshot.revision(),new ProgressiveMeshCache<>(geometry(snapshot)));CACHE.put(key,cached);
             } else if(cached.revision()!=snapshot.revision()) {
@@ -74,22 +77,24 @@ public final class WeatherLoggedCoverRenderer {
                 int allowance=Math.min(buildBudget,MAX_ENTRY_BUILDS_PER_CHUNK);
                 int used=cached.meshes().advance(allowance,geometryKey->{
                     var entry=snapshot.get(geometryKey.position());BlockPos pos=BlockPos.of(geometryKey.position());
+                    var view=coverView(level,chunk,pos);
                     if(entry==null||!geometryKey.equals(geometryKey(entry))
-                            ||!sameGeometry(entry,WeatherLoggedCoverAccess.get(level,pos)))return null;
+                            ||!sameGeometry(entry,WeatherLoggedCoverAccess.get(view,pos)))return null;
                     var parts=new ArrayList<Part>();
                     for(var face:WeatherLoggedCoverMesh.skin(WeatherLoggedCoverGeometry.boxes(level,pos,entry)))
                         parts.add(new Part(pos,entry,move(face,pos)));
-                    return new Prepared(entry,level.getBlockState(pos.below()),List.copyOf(parts));
+                    return new Prepared(entry,view.getBlockState(pos.below()),List.copyOf(parts));
                 });
                 buildBudget-=used;
             }
             for(int entryIndex=0;entryIndex<cached.meshes().size();entryIndex++) {
                 var prepared=cached.meshes().value(entryIndex);if(prepared==null)continue;
                 var entry=prepared.entry();BlockPos entryPos=BlockPos.of(entry.position());
-                if(level.getBlockState(entryPos.below())!=prepared.below()){
+                var view=coverView(level,chunk,entryPos);
+                if(view.getBlockState(entryPos.below())!=prepared.below()){
                     cached.meshes().invalidate(entryIndex);continue;
                 }
-                if(!sameGeometry(entry,WeatherLoggedCoverAccess.get(level,entryPos)))continue;
+                if(!sameGeometry(entry,WeatherLoggedCoverAccess.get(view,entryPos)))continue;
                 for(var part:prepared.parts()) {
                     if(!state.cameraRenderState.cullFrustum.isVisible(bounds(part.face())))continue;
                     visible.add(part);if(visible.size()>=MAX_FACES)break outer;
@@ -102,6 +107,13 @@ public final class WeatherLoggedCoverRenderer {
         var pose=new PoseStack();pose.translate(-camera.x(),-camera.y(),-camera.z());
         out.submitCustomGeometry(pose,RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS),(at,buffer)->draw(level,mesh,false,at,buffer));
         out.submitCustomGeometry(pose,RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),(at,buffer)->draw(level,mesh,true,at,buffer));
+    }
+
+    // Reuse this submission's loaded chunk for the host and support checks only.
+    // Keep the level's out-of-height semantics and never wrap a foreign entry into a local slot.
+    private static BlockGetter coverView(BlockGetter level,LevelChunk chunk,BlockPos pos) {
+        return (pos.getX()>>4)==chunk.getPos().x()&&(pos.getZ()>>4)==chunk.getPos().z()
+                &&pos.getY()>chunk.getMinY()&&pos.getY()<=chunk.getMaxY()?chunk:level;
     }
 
     private static void draw(net.minecraft.client.multiplayer.ClientLevel level,List<Part> parts,boolean translucent,

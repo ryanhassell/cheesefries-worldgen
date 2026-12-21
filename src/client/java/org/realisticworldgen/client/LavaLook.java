@@ -28,8 +28,8 @@ public final class LavaLook {
     public static final double VENT_RADIUS = 24;
     /** The look-A strips cooling_lava_a_0 .. cooling_lava_a_4. */
     public static final int VARIANTS = 5;
-    /** The most blocks from the summit a state change dirties (a very wide edifice is capped, see {@link #dirtyReach}). */
-    public static final int DIRTY_CAP = 512;
+    /** The sprite can only change inside the vent's horizontal footprint. */
+    public static final int DIRTY_CAP = (int)Math.ceil(VENT_RADIUS);
 
     public static boolean isVolcanicBiome(String biomeId) {return biomeId != null && VOLCANIC_BIOMES.contains(biomeId);}
 
@@ -74,8 +74,27 @@ public final class LavaLook {
         return out;
     }
 
-    /** How far from an edifice's summit, in blocks, its sections are marked for rebuild: the plan radius plus the vent radius, capped. */
+    /** Only the presence of an erupting vent at (x,z) can change cooling. Compare both
+     *  ways so a stopped or relocated vent also restores the old footprint, even
+     *  when the server sent the same id at a different wrapped image. */
+    static List<VolcanoStatesPayload.Entry> changedVents(VolcanoStates.Snapshot before, VolcanoStates.Snapshot after) {
+        var out = new ArrayList<VolcanoStatesPayload.Entry>();
+        boolean same = before.dimension().equals(after.dimension());
+        for(var e : after.entries())
+            if(e.state() == State.ERUPTING && (!same || !eruptingAt(before, e.x(), e.z()))) out.add(e);
+        for(var e : before.entries())
+            if(e.state() == State.ERUPTING && (!same || !eruptingAt(after, e.x(), e.z()))) out.add(e);
+        return out;
+    }
+
+    private static boolean eruptingAt(VolcanoStates.Snapshot snapshot, int x, int z) {
+        for(var e : snapshot.entries())
+            if(e.state() == State.ERUPTING && e.x() == x && e.z() == z) return true;
+        return false;
+    }
+
+    /** Same radius as cooling(), at every height. The wider terrain plan is static. */
     public static int dirtyReach(VolcanoStatesPayload.Entry e) {
-        return (int)Math.min(DIRTY_CAP, (long)e.radius() + (long)VENT_RADIUS);
+        return DIRTY_CAP;
     }
 }

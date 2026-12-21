@@ -12,6 +12,35 @@ final class MapInteraction {
 
     record Center(int x, int z) {}
 
+    private static boolean outside(double coordinate, double half) {
+        return coordinate < -half || coordinate >= half;
+    }
+
+    // Keep the raw inverse projection available for transforms. Only a
+    // playable block may be hovered, described, pinned or double-clicked.
+    static double[] pick(int size, MapRaster.Camera view, double x, double y) {
+        var world = WrappedMap.pick(size, view, x, y);
+        if (world == null || !view.surface().bordered()) return world;
+        double half = view.side() * .5;
+        if (view.regional() && (outside(world[0], half) || outside(world[1], half))) return null;
+        // On the globe the closing meridian and south pole can return +half.
+        world[0] = Math.min(world[0], Math.nextDown(half));
+        world[1] = Math.min(world[1], Math.nextDown(half));
+        return world;
+    }
+
+    // A bounded overview can have margins because it keeps the globe's
+    // centre. Pinching into a margin must not pull more empty space into
+    // view. Keep each valid axis under the pointer, even during easing.
+    static void zoomAt(MapCamera camera, double steps, double sensitivity, double fx, double fy, boolean animate) {
+        if (steps > 0 && camera.mode() == MapCamera.Mode.REGION && camera.surface().bordered()) {
+            double half = camera.side() * .5;
+            if (outside(camera.centerX() + (fx - .5) * camera.span(), half)) fx = .5;
+            if (outside(camera.centerZ() + (fy - .5) * camera.span(), half)) fy = .5;
+        }
+        camera.zoomAt(steps, sensitivity, fx, fy, animate);
+    }
+
     // Match the block at the visible centre, including negative fractional positions.
     // Use input coordinates only before the first terrain frame is displayed.
     static Center center(MapRaster.Camera drawn, MapCamera input) {
@@ -23,6 +52,12 @@ final class MapInteraction {
                 && (drawn == null ? input.mode() == MapCamera.Mode.GLOBE : !drawn.regional())
                 && (drawn == null ? input.pitch() : drawn.pitch()) < 0)
             z = Math.nextDown(surface.side() * .5);
+        // The bounded camera can pan exactly to the outer line of the last block.
+        if (surface.bordered()) {
+            double last = Math.nextDown(surface.side() * .5);
+            x = Math.min(x, last);
+            z = Math.min(z, last);
+        }
         return new Center((int)Math.floor(x), (int)Math.floor(z));
     }
 

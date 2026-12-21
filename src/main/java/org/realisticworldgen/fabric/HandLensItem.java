@@ -52,14 +52,19 @@ final class HandLensItem extends Item {
             if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
             var line=observe(state,map,page->note(server,page));
-            if(line==null) return InteractionResult.PASS;
-            if(context.getHand()==InteractionHand.MAIN_HAND) {
+            if(line==null) {
+                if(!JadeTrail.eligible(context,server,state)) return InteractionResult.PASS;
+                line=JadeTrail.bank(server,context.getItemInHand(),pos);
+            } else if(context.getHand()==InteractionHand.MAIN_HAND) {
                 if(!server.isShiftKeyDown()&&PipeStudy.reference(map)) line=PipeStudy.inspect(server,pos,state,line);
                 else line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
             }
             server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
-        } else if(observe(context.getLevel().getBlockState(pos),map,page->{})==null) return InteractionResult.PASS;
+        } else {
+            var state=context.getLevel().getBlockState(pos);
+            if(observe(state,map,page->{})==null&&!JadeTrail.eligible(context,player,state)) return InteractionResult.PASS;
+        }
         return InteractionResult.SUCCESS;
     }
 

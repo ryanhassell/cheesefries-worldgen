@@ -11,6 +11,7 @@ import org.realisticworldgen.planet.*;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.IntToDoubleFunction;
 
 /** THE ORE, LAID (docs/PLAN-ore.md). The blocks of every {@link Deposit} that reaches a chunk, and nothing else.
  *
@@ -229,7 +230,8 @@ final class DepositBlocks {
 
     /** The placers of a column's bed: the diamond placer's SUSPICIOUS GRAVEL, and gold's GILDED sediments (RIVER-GOLD 6.8). */
     static void placers(PlanetModel model,Deposits deposits,int minX,int minZ,Top top,Store store) {
-        placers(model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model)),minX,minZ,top,store,true);
+        placers(model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model)),minX,minZ,top,store,true,
+                cell->deposits.placer(Deposits.Ore.SILVER,cell));
     }
     static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store) {placers(in,minX,minZ,top,store,true);}
 
@@ -239,6 +241,11 @@ final class DepositBlocks {
      *  water, never a lake or the sea); (4) a gold host in the window; (5) the exact prefilter; then {@link #gold}. {@code prefilter}
      *  false runs the full rule on every wet column (the tests prove the two give the same blocks). */
     static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store,boolean prefilter) {
+        placers(in,minX,minZ,top,store,prefilter,c->0);
+    }
+
+    static void placers(PlacerGold.Inputs in,int minX,int minZ,Top top,Store store,boolean prefilter,
+                        IntToDoubleFunction silver) {
         init();
         long seed=in.seed();int sea=in.seaLevel();
         int lastCell=-1;double gold=0,diamond=0;int reach=0;
@@ -257,7 +264,7 @@ final class DepositBlocks {
                 store.set(x,y,z,suspicious.defaultBlockState());
                 store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.DIAMOND);
             }
-            if(gold>=PlacerGold.P_MIN&&PlacerGold.wet(sea,s)) gold(in,x,z,t,s,gold,cell,reach,store,prefilter);
+            if(gold>=PlacerGold.P_MIN&&PlacerGold.wet(sea,s)) gold(in,x,z,t,s,gold,cell,reach,store,prefilter,silver);
         }
     }
 
@@ -280,7 +287,8 @@ final class DepositBlocks {
     }
 
     /** One wet column of a gold river (6.8 steps 4 to 8). {@code t} is the bed top. */
-    private static void gold(PlacerGold.Inputs in,int x,int z,int t,PlanetModel.Sample s,double p,int cell,int reach,Store store,boolean prefilter) {
+    private static void gold(PlacerGold.Inputs in,int x,int z,int t,PlanetModel.Sample s,double p,int cell,int reach,Store store,boolean prefilter,
+                             IntToDoubleFunction silver) {
         long seed=in.seed();
         var win=new BlockState[5];var gild=new Block[4];boolean any=false;
         for(int d=0;d<5;d++) win[d]=store.get(x,t-d,z);
@@ -311,6 +319,8 @@ final class DepositBlocks {
                 store.set(x,t-d,z,black);win[d]=black;gild[d]=GildedContent.BLACK_SAND;
             }
         }
+        // Only proven winning columns need the secondary ore query.
+        double supply=-1;
         for(int d=0;d<4;d++) {
             if(gild[d]==null||!solidBelow(win,d)) continue;
             var host=GildedContent.hostClass(gild[d]);
@@ -318,8 +328,9 @@ final class DepositBlocks {
             int y=t-d;
             if(!(PlacerGold.u(seed,PlacerGold.SALT_LOTTERY,x,y,z)<chance)) continue;
             var tier=PlacerGold.tier(read,host,PlacerGold.u(seed,PlacerGold.SALT_POCKET,x,y,z));
+            if(supply<0) supply=silver.applyAsDouble(cell);
             store.set(x,y,z,gild[d].defaultBlockState());
-            store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.of(tier));
+            store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.natural(tier,supply,seed,x,y,z));
         }
     }
 }

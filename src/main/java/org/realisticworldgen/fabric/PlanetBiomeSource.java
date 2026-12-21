@@ -1235,7 +1235,13 @@ public final class PlanetBiomeSource extends BiomeSource {
         // every roof SaltCaves.ROOF_MIN under the ground over it, and here the quart must lie CLAIM_DEPTH under its corner column's
         // own ground, so its top block is ten under the ground and the salt flat and sabkha bands above (eight down) never meet it.
         // Sited off wetlands, whose band reaches deeper, and clear of every crystal chamber; never over the selenite heat.
-        if(saltCaves.isPresent()&&y+2<=s.height()-SaltCaves.CLAIM_DEPTH&&SaltCaves.of(p).claims(x+2,y+2,z+2)) return saltCaves.get();
+        // SaltCaves.grow requires ground >= sea-1 and base+bottom >= ground-DEPTH_MAX+5
+        // at every sampled point. Its lowest bottom gets two 4-block margins and SHELL
+        // in Cave.minY. Allow another block for rounding. Deeper ring searches need not
+        // wait for the global salt layout, but low sea levels can still reach Y=2.
+        if(saltCaves.isPresent()&&y+2<=s.height()-SaltCaves.CLAIM_DEPTH
+                &&y+2>=p.config.seaLevel()-SaltCaves.DEPTH_MAX-SaltCaves.SHELL-5
+                &&SaltCaves.of(p).claims(x+2,y+2,z+2)) return saltCaves.get();
         // Built after every other authored cave and selected after their named biomes for the same reason: an overlap keeps
         // the established cave's identity, while the final block preflight preserves its cells.
         if(mercuryCaves.isPresent()&&y+2<=s.height()-MercuryCaves.ROOF_MIN&&MercuryCaves.of(p).claims(x+2,y+2,z+2)) return mercuryCaves.get();

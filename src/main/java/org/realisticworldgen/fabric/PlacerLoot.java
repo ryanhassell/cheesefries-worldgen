@@ -13,6 +13,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.planet.PlacerGold;
 import org.realisticworldgen.planet.PlacerTier;
 
 import java.util.List;
@@ -38,6 +39,25 @@ public final class PlacerLoot {
             case PAYSTREAK -> PAYSTREAK;
             case POCKET -> POCKET;
             case BLACK_SAND -> BLACK_SAND;
+        };
+    }
+
+    private static final ResourceKey<LootTable> SILVER_LEAN=key("archaeology/placer_gold_lean_silver"),
+            SILVER_PAYSTREAK=key("archaeology/placer_gold_silver"),
+            SILVER_POCKET=key("archaeology/placer_gold_pocket_silver"),
+            SILVER_BLACK_SAND=key("archaeology/placer_gold_black_sand_silver");
+
+    /** Only a naturally generated gilded block gets this draw. The silver-bearing
+     *  tables move eight of the hundred outcomes from flint to one silver nugget.
+     *  Keep a single pool so the brush and the pan both recover the same stack.
+     *  Save the chosen key and the original loot seed on the brushable itself. */
+    static ResourceKey<LootTable> natural(PlacerTier tier,double silver,long seed,int x,int y,int z) {
+        if(!(silver>0&&PlacerGold.u(seed,0x51A9E2L,x,y,z)<silver)) return of(tier);
+        return switch(tier) {
+            case LEAN -> SILVER_LEAN;
+            case PAYSTREAK -> SILVER_PAYSTREAK;
+            case POCKET -> SILVER_POCKET;
+            case BLACK_SAND -> SILVER_BLACK_SAND;
         };
     }
 

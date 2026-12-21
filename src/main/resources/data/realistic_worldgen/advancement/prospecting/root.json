@@ -22,6 +22,8 @@
             "items": [
               "realistic_worldgen:gold_pan",
               "realistic_worldgen:gold_flake",
+              "realistic_worldgen:silver_nugget",
+              "realistic_worldgen:raw_silver",
               "realistic_worldgen:black_sand_pinch",
               "realistic_worldgen:oxide_rock",
               "realistic_worldgen:gossan_green",

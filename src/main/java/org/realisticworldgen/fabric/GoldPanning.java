@@ -13,7 +13,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Prediction;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BrushableBlockEntity;
@@ -21,6 +23,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.mixin.BrushableBlockEntityAccess;
+import org.realisticworldgen.planet.Deposits;
+import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.PanStock;
 import org.realisticworldgen.planet.PanYield;
 import org.realisticworldgen.planet.PlacerGold;
@@ -131,10 +135,31 @@ public final class GoldPanning {
         var pan=plain(data.stock(),reading,host,pos.getX(),pos.getZ(),now,random.nextDouble(),random.nextDouble());
         data.setDirty();
         var find=ItemStack.EMPTY;
-        if(pan.find()) find=first(PlacerLoot.roll(level,pos,player,tool,GoldPanContent.panTable(pan.found()),random.nextLong()));
+        boolean silver=false;
+        if(pan.find()) {
+            long lootSeed=random.nextLong();
+            find=first(PlacerLoot.roll(level,pos,player,tool,GoldPanContent.panTable(pan.found()),lootSeed));
+            if(!pan.pannedOut()&&!find.isEmpty()&&gold(find.getItem())) {
+                int cell=inputs.cell(pos.getX(),pos.getZ());
+                double supply=Deposits.of(model).placer(Deposits.Ore.SILVER,cell);
+                silver=cofind(pan,supply,lootSeed);
+            }
+        }
         deliver(level,player,at,find);
-        player.sendOverlayMessage(fieldLine(pan,reading));
+        if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
+        player.sendOverlayMessage(silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
+                :fieldLine(pan,reading));
         return new Result(Kind.PLAIN,find,pan);
+    }
+
+    static boolean gold(Item item) {
+        return item==Items.GOLD_NUGGET||item==Items.RAW_GOLD||item==GoldPanContent.GOLD_FLAKE;
+    }
+
+    /** A pale grain alongside actual gold. Renewable beds get half the conditional
+     *  rate of natural gilded sediment. Use the same draw and no additional stock. */
+    static boolean cofind(PanYield.Pan pan,double supply,long lootSeed) {
+        return pan.find()&&!pan.pannedOut()&&supply>0&&Noise.unit(lootSeed^0xE1EC7A11L)<.04*supply;
     }
 
     private static Result completeGilded(ServerLevel level,ServerPlayer player,BlockPos pos,GildedBlock gilded,ItemStack tool,Vec3 at) {
@@ -169,6 +194,10 @@ public final class GoldPanning {
         }
         level.sendParticles(ParticleTypes.WAX_ON,at.x,at.y,at.z,3,.15,.1,.15,0);
         level.playSound(null,sound,SoundEvents.AMETHYST_BLOCK_CHIME,SoundSource.PLAYERS,.35f,1.6f);
+        offer(player,find);
+    }
+
+    private static void offer(ServerPlayer player,ItemStack find) {
         // Inventory.add mutates the offered stack. Keep the result intact for the caller.
         var remainder=find.copy();
         player.getInventory().add(remainder);

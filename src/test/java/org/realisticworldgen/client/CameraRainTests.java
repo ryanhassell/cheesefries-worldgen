@@ -26,6 +26,7 @@ class CameraRainTests {
         AtmospherePrecipitation.Forms forms = new AtmospherePrecipitation.Forms(0, 0, 1, 200, 63, 200);
         public AtmospherePrecipitation.Forms forms(ClientLevel level) { return forms; }
         public boolean loaded(ClientLevel level, BlockPos pos) { return true; }
+        public boolean impact(ClientLevel level, BlockPos pos) { return true; }
     }
     private final Site site = new Site();
     private final PrecipitationPass columns = new PrecipitationPass(site);

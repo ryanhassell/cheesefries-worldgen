@@ -276,7 +276,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
     private boolean advanceShapes(long tileId, List<CumulusInstance> clouds, int lod, double weatherTick) {
         java.util.Map<Long, CumulusShapes.Target> targets = new java.util.HashMap<>();
         for (CumulusInstance c : clouds) {
-            targets.put(c.id(), CumulusShapeEnvelope.targetOf(StyleAEnvelope.cumulus(c, lod), c));
+            targets.put(c.id(), CumulusShapeEnvelope.targetOf(c, lod));
         }
         return shapes.advance(tileId, targets, lod, weatherTick / 20.0);
     }

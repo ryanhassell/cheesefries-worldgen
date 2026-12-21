@@ -45,7 +45,6 @@ public final class PlanetMapScreen extends Screen {
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
     private AtlasPackets.View view;
     // The worker checks packet identity before painting a queued sheet. All other inputs are captured.
-    private volatile AtmosphereMapPackets.State storms;
     private final List<AtlasStore.Cell> incoming=new ArrayList<>();
     private int expectedPage;
     private final Map<Integer,String> pendingKeys=new HashMap<>();
@@ -53,7 +52,7 @@ public final class PlanetMapScreen extends Screen {
     private MapRaster.Layer layer=MapRaster.Layer.RELIEF;
     private boolean dirty=true,closed,rendered,dragging;
     private int requestMode=AtlasPackets.VIEW;
-    private long lastRequest,lastStormRequest,lastStormRequestTick=Long.MIN_VALUE,lastStormReceived,candidateSince,lastFrame,lastUpdate=System.nanoTime();
+    private long lastRequest,lastStormRequest,lastStormRequestTick=Long.MIN_VALUE,candidateSince,lastFrame,lastUpdate=System.nanoTime();
     private int stormRequestX=Integer.MIN_VALUE,stormRequestZ=Integer.MIN_VALUE,stormRequestSpan=-1;
     // A reopened screen must not accept late pages or weather packets from the previous screen's token sequence.
     private int token=ThreadLocalRandom.current().nextInt(1,1_000_000_000),
@@ -150,16 +149,17 @@ public final class PlanetMapScreen extends Screen {
             VIEWS.put(key,complete);return;
         }
         view=complete;shownKey=key;
-        if(topologyChanged) {adoptTopology(complete);storms=null;acceptedStormToken=stormToken;lastStormRequest=0;stormRequestSpan=-1;}
+        if(topologyChanged) {adoptTopology(complete);sky.reset();acceptedStormToken=stormToken;lastStormRequest=0;stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
         if(first) recenterNow();
         dirty=true;
     }
     public void receiveStorms(AtmosphereMapPackets.State packet) {
+        var storms=sky.latest();
         if(minecraft.level==null||!PlanetMapCloudOverlayPolicy.accept(closed,dimension(),acceptedStormToken,stormToken,
                 storms==null?Long.MIN_VALUE:storms.weatherTick(),packet))return;
-        storms=packet;acceptedStormToken=packet.token();lastStormReceived=System.nanoTime();
+        sky.receive(packet,camera.surface(),System.nanoTime());acceptedStormToken=packet.token();
     }
     private void adoptTopology(AtlasPackets.View packet) {
         MapProjection.Surface surface=packet.topology()==1?MapProjection.wrapped(packet.side()):MapProjection.bounded(packet.side());
@@ -354,15 +354,14 @@ public final class PlanetMapScreen extends Screen {
         if(lastFrame!=0&&now-lastFrame<interval||retryAfter!=0&&now-retryAfter<0) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
-        var sample=preferences.atmosphere&&!cam.regional()&&skyValid(storms,cam,lastStormReceived)
-                &&!sky.current(cam,storms)?storms:null;
-        long received=lastStormReceived;
+        var sample=preferences.atmosphere&&!cam.regional()?sky.select(cam,now):null;
+        boolean paintSky=sample!=null&&!sky.current(cam,sample.data());
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
             var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene));
             PlanetAtmosphereLayer.Frame weather=null;
-            if(sample!=null&&skyValid(sample,cam,received)) {
-                try {weather=PlanetAtmosphereLayer.paint(cam,sample,received);}
+            if(paintSky&&sky.select(cam,System.nanoTime())==sample) {
+                try {weather=PlanetAtmosphereLayer.paint(cam,sample.data(),sample.received());}
                 catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
             }
             return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather);
@@ -371,15 +370,11 @@ public final class PlanetMapScreen extends Screen {
     }
 
     // The frame-start timestamp can already be stale after a queue wait, raster or terrain upload.
-    private boolean skyValid(AtmosphereMapPackets.State data,MapRaster.Camera target,long received) {
-        return data!=null&&data==storms&&PlanetAtmosphereLayer.visible(data,target,received,System.nanoTime());
-    }
-
     private void uploadSky(PlanetAtmosphereLayer.Frame result,MapRaster.Camera target) {
-        if(result!=null&&preferences.atmosphere&&result.aligned(target)
-                &&!sky.current(target,result.data())&&skyValid(result.data(),target,result.received())) {
+        if(result==null||!preferences.atmosphere||!result.aligned(target)||sky.current(target,result.data())) return;
+        var selected=sky.select(target,System.nanoTime());
+        if(selected!=null&&selected.data()==result.data()&&selected.received()==result.received())
             sky.upload(minecraft.getTextureManager(),result);
-        }
     }
 
     private void uploadPixels(int[] pixels) {
@@ -535,7 +530,7 @@ public final class PlanetMapScreen extends Screen {
                 occupiedX[0]=playerX;occupiedY[0]=playerY;occupied=1;
             }
         }
-        drawStorms(g,cam,toGui);
+        drawStorms(g,cam,toGui,occupied!=0);
         if(player!=null&&player[3]>0) {
             double yaw=Math.toRadians(minecraft.player.getYRot());
             var pose=g.pose();
@@ -651,13 +646,12 @@ public final class PlanetMapScreen extends Screen {
             forecast=null;
         }
         if(!rendered||!preferences.atmosphere||forecast!=null||now<skyRetry||
-                !skyValid(storms,shownCamera,lastStormReceived)||
-                sky.current(shownCamera,storms)||(!shownCamera.regional()&&frame!=null)) return;
+                shownCamera==null||(!shownCamera.regional()&&frame!=null)) return;
         var target=shownCamera;
-        var data=storms;
-        long stamp=lastStormReceived;
-        forecast=CompletableFuture.supplyAsync(()->skyValid(data,target,stamp)
-                ?PlanetAtmosphereLayer.paint(target,data,stamp):null,worker);
+        var sample=sky.select(target,now);
+        if(sample==null||sky.current(target,sample.data())) return;
+        forecast=CompletableFuture.supplyAsync(()->sky.select(target,System.nanoTime())==sample
+                ?PlanetAtmosphereLayer.paint(target,sample.data(),sample.received()):null,worker);
     }
 
     private int lastMouseX,lastMouseY;
@@ -684,8 +678,9 @@ public final class PlanetMapScreen extends Screen {
         return true;
     }
 
-    private void drawStorms(GuiGraphicsExtractor g,MapRaster.Camera cam,double toGui) {
+    private void drawStorms(GuiGraphicsExtractor g,MapRaster.Camera cam,double toGui,boolean playerVisible) {
         conditions=null;system=null;visibleSky=null;
+        var storms=sky.latest();
         if(!rendered||!preferences.atmosphere||storms==null||!dimension().equals(storms.dimension())) return;
         long now=System.nanoTime();
         visibleSky=sky.draw(g,cam,mapX,mapY,mapSize,now);
@@ -709,7 +704,19 @@ public final class PlanetMapScreen extends Screen {
             boolean selected=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
             // Even under the player's own marker, a direct hover can identify the hazard.
             if(selected&&system==null&&storm!=null&&storm.vortex()) system=PlanetWeatherGlyphs.label(storm);
-            if(!reserve(x,y)) continue;
+            if(!reserve(x,y)) {
+                // The nearest vortex comes first. Keep its centre and footprint in world space,
+                // moving only the glyph when the player would otherwise hide it.
+                if(!playerVisible||storm==null||!storm.vortex()) continue;
+                int target=HazardMarker.calloutY(x-mapX,y-mapY,occupiedX[0]-mapX,occupiedY[0]-mapY,mapSize)+mapY;
+                if(target==y||!reserve(x,target)) continue;
+                int end=target+(target<y?6:-6);
+                int from=Math.min(y,end),to=Math.max(y,end)+1;
+                g.fill(x-1,from,x+2,to,0xdd10182c);
+                g.fill(x,from,x+1,to,0xfffff4dd);
+                y=target;
+                selected|=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
+            }
             double speed=Math.hypot(vx,vz);
             if(storm!=null) {
                 PlanetWeatherGlyphs.draw(g,x,y,storm.kind(),storm.flash()>0);

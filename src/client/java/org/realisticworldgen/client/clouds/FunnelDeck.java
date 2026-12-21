@@ -22,6 +22,12 @@ public final class FunnelDeck {
         return p.baseY + Math.clamp(0.04 * height, INTO_DECK + 1, 7);
     }
 
+    /** Light scattered by the deck fills the shadows at the join, falling away toward the hanging folds. */
+    static double ambientFill(double depth, double drop) {
+        double proximity = 1 - Math.clamp(depth / drop, 0, 1);
+        return 0.20 + 0.75 * proximity * proximity;
+    }
+
     /** Coherent folds in the rotating cloud frame. A whole turn shares its seam at all detail levels. */
     static double folds(long seed, double turns, double radius) {
         double a = turns + 0.14 * radius;

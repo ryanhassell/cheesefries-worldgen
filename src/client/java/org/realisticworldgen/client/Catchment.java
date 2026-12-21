@@ -128,13 +128,11 @@ final class Catchment implements AirEffect {
             double angle=about+(i/(SAMPLES-1.0)-.5)*2*FAN;
             double range=CATCH_NEAR+(CATCH_FAR-CATCH_NEAR)*random.nextDouble();
             int x=(int)Math.round(s.x+Math.cos(angle)*range),z=(int)Math.round(s.z+Math.sin(angle)*range);
+            if(!PrecipitationPass.loadedColumn(s.level,x,z)) continue;
             int top=s.top(x,z);
             double over=top-floor;
             if(over<RISE) continue;                               // not the high ground the water comes off
-            var biome=s.level.getBiome(pos.set(x,top+1,z));
-            // Rain must actually fall there: the model's own rain shadow, read off the ground as the curtain reads it.
-            if(!biome.value().hasPrecipitation()) continue;
-            if(biome.value().getPrecipitationAt(pos,s.level.getSeaLevel())==Biome.Precipitation.NONE) continue;
+            if(!AtmosphereSky.rainImpact(s,pos.set(x,top+1,z),false)) continue;
             into.add(new High(x+.5,top,z+.5,over));
             weight+=over;
         }
@@ -151,6 +149,10 @@ final class Catchment implements AirEffect {
             // grey strip at the top of the slot is the first thing a player sees.
             boolean cloud=random.nextFloat()<.12F;
             double x=column.x()+(random.nextDouble()-.5)*14,z=column.z()+(random.nextDouble()-.5)*14;
+            // The fan extends seven blocks to either side of a surveyed high point.
+            int bx=(int)Math.floor(x),bz=(int)Math.floor(z);
+            if(!PrecipitationPass.loadedColumn(s.level,bx,bz)
+                    ||!AtmosphereSky.rainImpact(s,s.scratch.set(bx,s.top(bx,bz)+1,bz),false)) continue;
             if(cloud) {
                 double y=column.top()+CLOUD*(.8+.4*random.nextDouble());
                 if(!Air.inSight(s,x,y,z)) continue;
@@ -178,13 +180,23 @@ final class Catchment implements AirEffect {
      *  It stands at the middle of the ground the rain is falling on, so it comes from up the canyon and a player can
      *  tell which way that is. Outside the particle budget, as every voice in this lane is. */
     @Override public void voice(Air.State s) {
-        if(high.isEmpty()||strength<=0) {stop();return;}
+        if(s.underwater||s.rain<=START||high.isEmpty()||strength<=0||!wetGround(s)) {stop();return;}
         if(voice==null||voice.gone()||voice.stalled(s.time)) {
             if(voice!=null) voice.retire();
             voice=new WaterVoice(AtmosphereContent.sound("water.catchment.rain").value(),sayX,sayY,sayZ,PITCH,s.random);
             voice.start(s.time);
         }
         voice.want(sayX,sayY,sayZ,(float)(ROAR*strength),PITCH);
+    }
+
+    // Voice runs before the next survey. A cached dry ridge must not sustain the roar.
+    private boolean wetGround(Air.State s) {
+        for(var column:high) {
+            int x=(int)Math.floor(column.x()),z=(int)Math.floor(column.z());
+            if(PrecipitationPass.loadedColumn(s.level,x,z)
+                    &&AtmosphereSky.rainImpact(s,s.scratch.set(x,column.top()+1,z),false)) return true;
+        }
+        return false;
     }
 
     private void stop() {

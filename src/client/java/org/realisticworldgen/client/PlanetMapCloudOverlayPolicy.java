@@ -16,13 +16,12 @@ final class PlanetMapCloudOverlayPolicy {
         return !closed&&packet!=null&&dimension!=null&&dimension.equals(packet.dimension())
                 &&packet.token()>acceptedToken&&packet.token()<=requestedToken&&packet.weatherTick()>=acceptedWeather;
     }
-    static boolean visible(boolean regional,double centerX,double centerZ,double span,AtmosphereMapPackets.State packet) {
-        if(packet==null)return false;if(!regional)return true;
-        if(packet.span()>span*3||packet.span()<span/3)return false;
+    static boolean overlaps(double centerX,double centerZ,double span,AtmosphereMapPackets.State packet) {
+        // Zoom does not change the world footprint. Keep drawing the part actually sampled.
         // A delayed response remains valid where its world coordinates overlap, but disappears after a pan entirely
         // leaves its sampled square instead of looking like a cloud field attached to the screen.
         double reach=(packet.span()+span)*.5;
-        return Math.abs(centerX-packet.centerX())<=reach&&Math.abs(centerZ-packet.centerZ())<=reach;
+        return Math.abs(centerX-packet.centerX())<reach&&Math.abs(centerZ-packet.centerZ())<reach;
     }
     /** Packet coordinates covering the view. A whole cube uses the atlas cross-net's four-face width. */
     static Frame frame(boolean whole,int topology,int side,double centerX,double centerZ,double span) {

@@ -47,7 +47,8 @@ public final class SurfaceAir {
     public static double celsius(ServerLevel level, BlockPos pos, PlanetModel model, WeatherClockService.Advance clock) {
         int cell = model.grid.cellAt(pos.getX() + .5, pos.getZ() + .5);
         double coarseAir = SurfaceMicroclimate.airCelsius(model, cell, seasonTick(level, clock));
-        return compose(coarseAir, pos.getY() - model.height(cell), frame(level, model, cell, clock).anomalyC());
+        double elevation = ThermometerReading.elevationAboveClimate(model, cell, pos.getY());
+        return compose(coarseAir, elevation, frame(level, model, cell, clock).anomalyC());
     }
 
     /** The pure rule: climate air at the cell, lapsed to the block's elevation above the model, plus the anomaly. */

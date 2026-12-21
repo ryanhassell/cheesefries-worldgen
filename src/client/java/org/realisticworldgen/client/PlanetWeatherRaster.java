@@ -21,9 +21,10 @@ public final class PlanetWeatherRaster {
     private static final class Field {
         final int n, stride, frequency;
         final float fine, micro;
-        final double twist;
+        final double twist, amplitude;
         final double cx, cz, scale;
-        final boolean wrapX, wrapZ;
+        final boolean wrapX, wrapZ, wholeGlobe;
+        float northLow, northHigh, southLow, southHigh;
         final float[] data;
         boolean empty = true;
 
@@ -42,19 +43,42 @@ public final class PlanetWeatherRaster {
             float footprint = (float)(dx * frequency / size);
             fine = 1 - smooth((footprint * 5.4f - .19f) / .34f);
             micro = 1 - smooth((footprint * 11.7f - .18f) / .31f);
+            amplitude = Math.min(.22, scale / frequency * .07);
             twist = cam.side() * .00005741;
-            // Pad with the adjacent cell only for a complete wrapped axis.
             // Never join the two edges of a partial packet across a seam.
             boolean full = s.span() == cam.side();
+            wholeGlobe = !cam.regional() && full && s.centerX() == 0 && s.centerZ() == 0;
             data = new float[stride * stride * 4];
-            for (int j = 0; j < stride; j++) {
-                int z = full && wrapZ ? Math.floorMod(j - 2, n) : Math.clamp(j - 2, 0, n - 1);
+            for (int z = 0; z < n; z++) {
+                int j = z + 2;
+                // At high latitudes one latitude step spans many longitude
+                // samples. Filter the two cloud channels once per packet row.
+                float spacing = wholeGlobe ? (float) (2 * Math.sin(Math.PI * (z + .5) / n)) : 1;
+                int radius = spacing < 1 ? (int) (1 / spacing) : 0;
                 for (int i = 0; i < stride; i++) {
                     int x = full && wrapX ? Math.floorMod(i - 2, n) : Math.clamp(i - 2, 0, n - 1);
                     int at = (j * stride + i) * 4;
                     float rain = s.strength(x, z) / 255f;
-                    data[at] = s.lowCloud(x, z) / 255f;
-                    data[at + 1] = s.highCloud(x, z) / 255f;
+                    // Join the cloud padding at the displayed meridian only
+                    // for a complete globe. Radar still obeys the world border.
+                    int lon = wholeGlobe && !wrapX ? Math.floorMod(i - 2, n) : x;
+                    data[at] = s.lowCloud(lon, z) / 255f;
+                    data[at + 1] = s.highCloud(lon, z) / 255f;
+                    if (radius > 0) {
+                        float weight = 1;
+                        for (int k = -radius; k <= radius; k++) {
+                            if (k == 0) continue;
+                            float w = 1 - Math.abs(k) * spacing;
+                            int other = lon + k;
+                            if (other < 0) other += n;
+                            else if (other >= n) other -= n;
+                            data[at] += w * (s.lowCloud(other, z) / 255f);
+                            data[at + 1] += w * (s.highCloud(other, z) / 255f);
+                            weight += w;
+                        }
+                        data[at] /= weight;
+                        data[at + 1] /= weight;
+                    }
                     data[at + 2] = rain;
                     // Interpolate snow mass, never the phase number of a dry cell.
                     data[at + 3] = rain * switch (s.phase(x, z)) {
@@ -63,6 +87,20 @@ public final class PlanetWeatherRaster {
                         default -> 0f;
                     };
                     if (data[at] + data[at + 1] + rain > 0) empty = false;
+                }
+            }
+            for (int j = 0; j < 2; j++) {
+                int top = full && wrapZ ? n + j : 2, bottom = full && wrapZ ? 2 + j : n + 1;
+                int width = stride * 4;
+                System.arraycopy(data, top * width, data, j * width, width);
+                System.arraycopy(data, bottom * width, data, (n + 2 + j) * width, width);
+            }
+            if (wholeGlobe) {
+                for (int x = 0; x < n; x++) {
+                    northLow += s.lowCloud(x, 0) / (255f * n);
+                    northHigh += s.highCloud(x, 0) / (255f * n);
+                    southLow += s.lowCloud(x, n - 1) / (255f * n);
+                    southHigh += s.highCloud(x, n - 1) / (255f * n);
                 }
             }
         }
@@ -75,15 +113,20 @@ public final class PlanetWeatherRaster {
             Vec3 eye = MapCamera.unrotate(new Vec3(0, 0, 1), cam.yaw(), cam.pitch());
             double pixel = cam.regional() ? cam.span() / cam.side() / size : 1 / (size * MapCamera.GLOBE_SCALE * cam.zoom());
             double centerU = cam.centerX() / cam.side(), centerV = cam.centerZ() / cam.side();
+            // Project the cube's bounds along the screen axes once. Skip
+            // empty margins without allocating another mask or texture.
+            int left = cam.regional() ? 0 : margin(right, pixel, size);
+            int top = cam.regional() ? 0 : margin(down, pixel, size);
             float[] heights = new float[size];
-            for (int y = 0; y < size; y++) {
+            for (int y = top; y < size - top; y++) {
                 double sy = (y + .5 - size * .5) * pixel;
-                float nw = Float.NaN;
-                for (int x = 0; x < size; x++) {
+                float nw = left == 0 ? Float.NaN : 0;
+                for (int x = left; x < size - left; x++) {
                     double sx = (x + .5 - size * .5) * pixel;
                     float prior = heights[x];
                     heights[x] = 0;
                     double u = centerU + sx, v = centerV + sy;
+                    double tx = u, tz = v, depth = 0;
                     if (!cam.regional()) {
                         double a = sx * right.x() + sy * down.x();
                         double b = sx * right.y() + sy * down.y();
@@ -96,13 +139,29 @@ public final class PlanetWeatherRaster {
                             nw = prior;
                             continue;
                         }
+                        double horizontal = a * a + c * c;
                         u = Math.atan2(a, c) / (2 * Math.PI);
-                        v = -Math.atan2(b, Math.sqrt(a * a + c * c)) / Math.PI;
+                        v = -Math.atan2(b, Math.sqrt(horizontal)) / Math.PI;
+                        // The closing meridian and south pole are exact hits on
+                        // odd-sized rasters. Keep them inside the half-open grid.
+                        if (u == .5 && !wrapX) u = .5 - Math.ulp(1.0);
+                        if (v == .5 && !wrapZ) v = .5 - Math.ulp(1.0);
+                        // Sample detail on one direction field shared by all
+                        // six faces. Longitude is singular at either pole.
+                        double k = .41 / Math.sqrt(horizontal + b * b);
+                        tx = a * k;
+                        tz = -b * k;
+                        depth = c * k * frequency;
                     }
-                    heights[x] = shade(pixels, y * size + x, u, v, y == 0 ? Float.NaN : nw);
+                    heights[x] = shade(pixels, y * size + x, u, v, tx, tz, depth, y == 0 ? Float.NaN : nw);
                     nw = prior;
                 }
             }
+        }
+
+        private static int margin(Vec3 axis, double pixel, int size) {
+            double extent = Math.abs(axis.x()) + Math.abs(axis.y()) + Math.abs(axis.z());
+            return Math.max(0, (int) (.5 * size - extent / pixel) - 1);
         }
 
         private static double hit(double p, double d) {
@@ -123,7 +182,7 @@ public final class PlanetWeatherRaster {
                     + z * z * (row(i + stride * 4, l, r) - centre));
         }
 
-        float shade(int[] pixels, int at, double u, double v, float nw) {
+        float shade(int[] pixels, int at, double u, double v, double tx, double tz, double w, float nw) {
             if ((!wrapX && (u < -.5 || u >= .5)) || (!wrapZ && (v < -.5 || v >= .5))) return 0;
             double dx = u - cx, dz = v - cz;
             if (wrapX) dx -= Math.floor(dx + .5);
@@ -132,10 +191,11 @@ public final class PlanetWeatherRaster {
             if (gx < 0 || gz < 0 || gx >= n || gz >= n) return 0;
             // World-anchored, periodic turbulence. The packet and camera can
             // move independently without reseeding or stretching the texture.
-            double x = u * frequency + twist, z = v * frequency - .67 * twist;
-            float flow = noise(x, z, frequency);
-            float curl = noise(z + 3.71, -x + 2.19, frequency);
-            double amplitude = Math.min(.22, scale / frequency * .07);
+            // Oblique projections alternate between octaves so no face
+            // reduces all of them to stripes. Regional views retain w = 0.
+            double x = tx * frequency + twist, z = tz * frequency - .67 * twist;
+            float flow = noise(x + .41*w, z + .89*w, frequency);
+            float curl = noise(z + 3.71 - .78*w, -x + 2.19 + .65*w, frequency);
             gx += 2 + flow * amplitude;
             gz += 2 + curl * amplitude;
             int a = (int) gx, b = (int) gz;
@@ -143,18 +203,28 @@ public final class PlanetWeatherRaster {
             float fx = (float) (gx - a), fz = (float) (gz - b);
             float low = read(cell, fx, fz);
             float high = read(cell + 1, fx, fz);
+            // All longitudes converge within the last cell. Approach the
+            // mean of this pole only, without smearing radar or snow phase.
+            if (wholeGlobe) {
+                double distance = (.5 - Math.abs(v)) * n;
+                if (distance < 1) {
+                    float mix = smooth((float) (1 - distance));
+                    low += mix * ((v < 0 ? northLow : southLow) - low);
+                    high += mix * ((v < 0 ? northHigh : southHigh) - high);
+                }
+            }
             float rate = read(cell + 2, fx, fz);
             if (low + high < .04f && rate < .012f) return 0;
 
             // The visible body comes from the simulated sheet. Its shoulder
             // carries high ice across the gaps between individual rain cores.
             // Fine turbulence changes relief, never cuts holes through the deck.
-            x += .62 * curl;
-            z -= .57 * flow;
-            float billow = noise(2*x + z, 2*z - x, frequency);
-            float detail = fine > 0 ? fine * noise(5*x - 2*z, 5*z + 2*x, frequency) : 0;
-            float grain = micro > 0 ? micro * noise(11*x + 4*z, 11*z - 4*x, frequency) : 0;
-            float streak = fine > 0 ? fine * noise(x + z, 5*z - 4*x, frequency) : 0;
+            x += (wholeGlobe ? .25 : .62) * curl;
+            z -= (wholeGlobe ? .23 : .57) * flow;
+            float billow = noise(2*x + z - .84*w, 2*z - x + 2.05*w, frequency);
+            float detail = fine > 0 ? fine * noise(5*x - 2*z + 3*w, 5*z + 2*x - 4.5*w, frequency) : 0;
+            float grain = micro > 0 ? micro * noise(11*x + 4*z + 7*w, 11*z - 4*x + 9*w, frequency) : 0;
+            float streak = fine > 0 ? fine * noise(x + z - w, 5*z - 4*x - 3*w, frequency) : 0;
             float texture = .12f * flow + .13f * billow + .09f * detail + .045f * grain;
             float column = unit(low + .24f * high);
             float body = smooth((column - .09f) * 1.4f);

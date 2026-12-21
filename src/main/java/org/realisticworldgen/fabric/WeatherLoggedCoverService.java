@@ -190,7 +190,7 @@ public final class WeatherLoggedCoverService {
             return;
         }
         var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
-        boolean exposed=level.canSeeSky(pos.above());
+        boolean exposed=PlanetGlobalWeather.open(level,pos.above());
         // The saved deadline is not evidence of rain. Only remove the natural attachment, never its host.
         if(entry.kind()==Kind.PUDDLE&&!frame.wet(sample,exposed)) {
             batch.remove(pos,Kind.PUDDLE,entry.host());return;
@@ -238,7 +238,7 @@ public final class WeatherLoggedCoverService {
         long weatherNow=clock.processedWeatherTick();
         long from=Math.max(0,weatherNow-Math.min(weatherNow,now-entry.lastObservedTick()));
         var model=generator.model();int cell=model.grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
-        double elevation=pos.getY()-model.height(cell);
+        double elevation=ThermometerReading.elevationAboveClimate(model,cell,pos.getY());
         var warm=WeatherThawExposure.warmIntervals(model,cell,
                 elevation,from,weatherNow);
         return warm.isEmpty()?IceSheetPolicy.advance(entry,now,false,surfaceCelsius,growthTicks)

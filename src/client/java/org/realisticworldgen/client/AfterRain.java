@@ -139,7 +139,7 @@ final class AfterRain implements AirEffect {
         int px=s.player.getBlockX(),py=s.player.getBlockY(),pz=s.player.getBlockZ();
         for(int i=0;i<PROBES;i++) {
             int x=px+random.nextInt(2*RADIUS+1)-RADIUS,z=pz+random.nextInt(2*RADIUS+1)-RADIUS;
-            if(!s.level.hasChunkAt(pos.set(x,py,z))) continue;
+            if(!s.level.hasChunkAt(pos.set(x,py,z))||!PrecipitationPass.loadedColumn(s.level,x,z)) continue;
             sampled++;
             // R399. Past the canopy, and the height is the fluid's own top face rather than a guess at it. A pond in a
             // wood was invisible to this before, because the heightmap answered with the leaves over it.
@@ -147,17 +147,18 @@ final class AfterRain implements AirEffect {
             var surface=s.level.getBlockState(pos.set(x,top,z));
             double water=s.waterSurface(x,z);
             int blockingTop=org.realisticworldgen.fabric.Heights.top(s.level,Heightmap.Types.MOTION_BLOCKING,x,z);
-            boolean surfaceRain=CanopyInterception.reachesSurface(s.localWeather,s.rain,
-                    s.level.isRainingAt(pos.set(x,top+1,z)),blockingTop,top);
+            pos.set(x,top+1,z);
+            boolean surfaceRain=landing>0&&blockingTop<=top&&AtmosphereSky.rainImpact(s,pos,false);
             if(water!=Air.DRY) {
-                if(landing>0&&surfaceRain) spots.add(new Spot(x+.5,water,z+.5,LAND));
+                if(surfaceRain) spots.add(new Spot(x+.5,water,z+.5,LAND));
                 // A rise is only worth drawing on water the player can see the surface of.
                 if(rising>0&&surface.getFluidState().isSource()) spots.add(new Spot(x+.5,water,z+.5,RISE));
                 continue;
             }
-            if(landing>0&&surfaceRain&&bounces(surface))
+            if(surfaceRain&&bounces(surface))
                 spots.add(new Spot(x+.5,top+1.02,z+.5,LAND));
-            if(pooling&&surfaceRain&&hollow(s,x,z,top)) spots.add(new Spot(x+.5,top+1.02,z+.5,POOL));
+            if(pooling&&surfaceRain&&hollow(s,x,z,top)&&AtmosphereSky.rainImpact(s,pos,true))
+                spots.add(new Spot(x+.5,top+1.02,z+.5,POOL));
             // A roof to drip off: something over the player with sky above it and air under it. Leaves hold the most,
             // which is why a wood goes on raining after the sky has stopped.
             if(dripping>0||landing>0||canopyWater>0) {
@@ -236,6 +237,16 @@ final class AfterRain implements AirEffect {
         for(var spot:spots) {
             if(spot.kind==POOL&&!pooling) continue;
             int count=Air.count(s,share*weight(s,spot)/total);
+            // The spot can outlive a weather bucket, an opening in the roof or even a chunk.
+            // The jitter stays within this block. Stored drips and fish rises have their own clocks.
+            if(count>0&&(spot.kind==LAND||spot.kind==POOL)) {
+                int x=(int)Math.floor(spot.x),z=(int)Math.floor(spot.z);
+                if(!PrecipitationPass.loadedColumn(s.level,x,z)) continue;
+                int top=s.top(x,z);
+                if(spot.y<top||spot.y>top+1.02) continue;
+                var at=s.scratch.set(x,top+1,z);
+                if(!AtmosphereSky.rainImpact(s,at,spot.kind==POOL)) continue;
+            }
             for(int i=0;i<count;i++) {
                 double x=spot.x+(random.nextDouble()-.5)*.8,z=spot.z+(random.nextDouble()-.5)*.8;
                 if(!Air.inSight(s,x,spot.y,z)) continue;

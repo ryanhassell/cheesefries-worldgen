@@ -1,16 +1,16 @@
 package org.realisticworldgen.client.clouds.style.a;
 
-import org.realisticworldgen.client.clouds.CloudBase;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.map.CumulusShapes;
 
 /**
- * A fair cumulus drawn from its kept shape (CLOUD-MAP.md 2.5, CM-4): one run {@code [0, n)} per {@code on} column of a
- * {@link CumulusShapes.Shape}, on the shape's level grid and flat base. It replaces {@link StyleAEnvelope.Cumulus} as the thing
- * that is meshed; the field's cumulus only gives the {@linkplain #targetOf target} the shape follows.
+ * A fair cumulus drawn from its kept shape (CLOUD-MAP.md 2.5, CM-4): one raised span per {@code on} column of a
+ * {@link CumulusShapes.Shape}, on the shape's level grid with the target's relief. The mesher uses this
+ * envelope while the field supplies the {@linkplain #targetOf target} the shape follows.
  */
 final class CumulusShapeEnvelope extends StyleAEnvelope {
     private final double cx, cz, radius;
+    private final long seed;
     private final int[] units;
     private final int i0, k0, ni, nk;
 
@@ -22,6 +22,7 @@ final class CumulusShapeEnvelope extends StyleAEnvelope {
                 s.i0() * StyleAMesher.cellSize(s.level()), s.k0() * StyleAMesher.cellSize(s.level()),
                 (s.i0() + s.ni()) * StyleAMesher.cellSize(s.level()) - 1e-6,
                 (s.k0() + s.nk()) * StyleAMesher.cellSize(s.level()) - 1e-6, CUMULUS_AMB_SCALE, CUMULUS_OCCLUSION, 0, 14, 1, 150);
+        seed = s.id();
         cx = s.cx();
         cz = s.cz();
         radius = s.radius();
@@ -40,19 +41,21 @@ final class CumulusShapeEnvelope extends StyleAEnvelope {
         return new CumulusShapeEnvelope(s, s.unitsCopy()).build();
     }
 
-    /** What the field says this cumulus is: the columns of its envelope (null envelope or no column: null). */
-    static CumulusShapes.Target targetOf(StyleAEnvelope e, CumulusInstance cloud) {
-        if (e == null) {
+    /** The retained target needs only thickness. Defer base relief and span allocation until it is drawn. */
+    static CumulusShapes.Target targetOf(CumulusInstance cloud, int lod) {
+        Cumulus e = cumulusProfile(cloud, lod);
+        if (e == null || !e.sizeGrid()) {
             return null;
         }
         int per = (int) Math.round(e.layer / CumulusShapes.UNIT);
         int[] u = new int[e.gridNi() * e.gridNk()];
         boolean any = false;
         for (int a = 0; a < e.gridNi(); a++) {
+            double x = (e.gridI0() + a + .5) * e.cell;
             for (int b = 0; b < e.gridNk(); b++) {
-                int[] sp = e.spans(e.gridI0() + a, e.gridK0() + b);
-                if (sp.length >= 2 && sp[1] > sp[0]) {
-                    u[a * e.gridNk() + b] = (sp[1] - sp[0]) * per;
+                int n = e.thickness(x, (e.gridK0() + b + .5) * e.cell);
+                if (n > 0) {
+                    u[a * e.gridNk() + b] = n * per;
                     any = true;
                 }
             }
@@ -71,8 +74,8 @@ final class CumulusShapeEnvelope extends StyleAEnvelope {
         if (u <= 0) {
             return EMPTY;
         }
-        int bottom = CloudBase.layers(x - cx, z - cz, radius, layer);
         int thickness = Math.max(1, (int) Math.round(u * (double) CumulusShapes.UNIT / layer));
+        int bottom = FairRelief.bottom(seed, x - cx, z - cz, radius, layer, thickness);
         return new int[] {bottom, bottom + thickness};
     }
 }

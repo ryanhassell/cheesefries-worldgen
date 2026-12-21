@@ -7,10 +7,12 @@ import net.minecraft.world.level.biome.Biome;
 /**
  * One instance per weather renderer or splash tick owner. Both vanilla loops read intensity before visiting
  * any columns. At that point take one camera sample and keep its ceiling and phase for the rest of this pass.
+ * Only the tick pass checks the landing site too. Do not sample the atmosphere per rendered streak.
  * A null phase delegates to vanilla. A dry planet has its own NONE even when the crash guard is tripped.
  */
 public final class PrecipitationPass {
     interface Reads {
+        boolean impact(ClientLevel level, BlockPos pos);
         default float rain(ClientLevel level, float partial) { return level.getRainLevel(partial); }
         default Biome.Precipitation biome(ClientLevel level, BlockPos pos) { return level.getPrecipitationAt(pos); }
         default boolean loaded(ClientLevel level, BlockPos pos) {
@@ -19,9 +21,10 @@ public final class PrecipitationPass {
         default AtmospherePrecipitation.Forms forms(ClientLevel level) { return AtmospherePrecipitation.live(level); }
     }
 
-    private static final Reads LIVE = new Reads() {};
+    private static final Reads LIVE = (level, pos) -> AtmosphereSky.rainImpact(level, pos, false);
     private final Reads reads;
     private Biome.Precipitation phase;
+    private boolean impacts;
     private double ceiling = Double.NaN;
 
     public PrecipitationPass() { this(LIVE); }
@@ -38,6 +41,7 @@ public final class PrecipitationPass {
     private float begin(ClientLevel level, float partial, boolean splashes) {
         ceiling = Double.NaN;
         phase = null;
+        impacts = splashes;
         if (!AtmosphereFacade.active(level)) return reads.rain(level, partial);
         if (!AtmosphereFacade.ready()) {
             phase = Biome.Precipitation.NONE;
@@ -64,6 +68,7 @@ public final class PrecipitationPass {
         if (phase == null) return reads.biome(level, pos);
         // A dry biome can have a local shower, but an unloaded column must not acquire one.
         if (phase == Biome.Precipitation.NONE || !reads.loaded(level, pos)) return Biome.Precipitation.NONE;
+        if (impacts && phase == Biome.Precipitation.RAIN && !reads.impact(level, pos)) return Biome.Precipitation.NONE;
         return phase;
     }
 }

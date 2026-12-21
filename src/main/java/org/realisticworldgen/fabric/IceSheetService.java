@@ -146,7 +146,7 @@ public final class IceSheetService {
         long weatherNow=clock.processedWeatherTick();
         long from=Math.max(0,weatherNow-Math.min(weatherNow,now-entry.lastObservedTick()));
         var model=generator.model();int cell=model.grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
-        double elevation=pos.getY()-model.height(cell);
+        double elevation=ThermometerReading.elevationAboveClimate(model,cell,pos.getY());
         var warm=WeatherThawExposure.warmIntervals(model,cell,
                 elevation,from,weatherNow);
         return warm.isEmpty()?IceSheetPolicy.advance(entry,now,false,surfaceCelsius,growthTicks)
@@ -193,7 +193,7 @@ public final class IceSheetService {
         var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
         double temperature=SurfaceMicroclimate.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,
                 clock.processedWeatherTick(),clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius();
-        boolean exposed=level.canSeeSky(exposureProbe(pos,state));
+        boolean exposed=PlanetGlobalWeather.open(level,exposureProbe(pos,state));
         return new Weather(IceSheetPolicy.icingEvent(sample.event().kind()),sample.event().intensity(),temperature,
                 Math.hypot(sample.windXMps(),sample.windZMps()),exposed,frame.wet(sample,exposed));
     }

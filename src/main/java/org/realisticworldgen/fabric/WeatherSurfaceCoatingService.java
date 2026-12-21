@@ -142,9 +142,10 @@ public final class WeatherSurfaceCoatingService {
             var cached=pending.get(chunkKey,stored.position());var working=cached==null?stored:cached;
             if(working.host()!=stored.host()||working.kind()!=stored.kind()||working.faceLayers()!=stored.faceLayers())working=stored;
             long from=Math.max(0,working.timing().lastObservedTick());
+            var model=generatorModel(level);
             var verified=modeledThaw(history.verified(source,cell,pos.getX()+.5,pos.getZ()+.5,
-                    from,now,faces,working.kind(),surfaceC),generatorModel(level),cell,
-                    pos.getY()-generatorModel(level).height(cell),from);
+                    from,now,faces,working.kind(),surfaceC),model,cell,
+                    ThermometerReading.elevationAboveClimate(model,cell,pos.getY()),from);
             var next=replay(working,now,conditions,verified);
             if(next==null){batch.remove(pos);pending.remove(chunkKey,stored.position());continue;}
             boolean geometry=next.kind()!=stored.kind()||next.faceLayers()!=stored.faceLayers();
@@ -172,7 +173,8 @@ public final class WeatherSurfaceCoatingService {
             if(fresh!=null)batch.put(pos,fresh);
             return;
         }
-        var retained=modeledThaw(window.history(),model,cell,pos.getY()-model.height(cell),window.from());
+        var retained=modeledThaw(window.history(),model,cell,
+                ThermometerReading.elevationAboveClimate(model,cell,pos.getY()),window.from());
         WeatherSurfaceCoatingData.Entry next=replayNew(pos,host,conditions,retained);
         if(next==null&&kind!=null)next=initial(pos,host,kind,faces,conditions,now);
         if(next!=null)batch.put(pos,next);

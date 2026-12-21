@@ -70,7 +70,7 @@ public final class SurfaceSnowProjectionService {
         PowderTarget powder(SurfaceSnowBudget.State physical,int cell,BlockPos pos,int existingLayers) {
             boolean existing=existingLayers>0;
             var live=cell(cell,physical);
-            double elevation=pos.getY()-model.height(cell);
+            double elevation=ThermometerReading.elevationAboveClimate(model,cell,pos.getY());
             boolean naturalStorm=PowderSnowStormPolicy.suitable(live.event(),PowderSnowStormPolicy.MAX_TEMPERATURE_C);
             boolean naturalCandidate=existing||naturalStorm;
             if(!naturalCandidate)return new PowderTarget(0,0);

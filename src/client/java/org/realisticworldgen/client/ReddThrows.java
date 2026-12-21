@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.animal.fish.AbstractFish;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
 import org.realisticworldgen.fabric.AirActs;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.Redds;
@@ -58,6 +60,18 @@ final class ReddThrows implements AirEffect {
     @Override public String name() {return "redd throws";}
     @Override public double cap() {return AirThrows.REDD_CAP;}
 
+    // CUT can arrive on either side of the block update. Gravel and both waterlogged redd
+    // shapes are solid. Stop there before testing the fluid or the plume starts inside the bed.
+    static BlockPos bedBelow(BlockGetter level,BlockPos.MutableBlockPos cursor) {
+        for(int down=0;down<BED_SEARCH;down++,cursor.move(0,-1,0)) {
+            var state=level.getBlockState(cursor);
+            if(state.isSolid()) return down==0?null:cursor.immutable();
+            // The run goal cuts through plain water. Allow submerged plants if the fish drifted.
+            if(!state.is(Blocks.WATER)&&!state.getFluidState().is(FluidTags.WATER)) return null;
+        }
+        return null;
+    }
+
     @Override public double want(Air.State s) {
         throwing.clear();
         now=s.time;
@@ -66,12 +80,8 @@ final class ReddThrows implements AirEffect {
             if(s.time-WHEN.get(i)>STALE) continue;
             if(!(s.level.getEntity(HEARD.getInt(i)) instanceof AbstractFish fish)) continue;
             if(s.distance(fish.getX(),fish.getY(),fish.getZ())>AirThrows.REDD_FAR) continue;
-            // The bed: down through the water to the first solid block.
-            cursor.set(fish.getBlockX(),fish.getBlockY(),fish.getBlockZ());
-            int down=0;
-            while(down<BED_SEARCH&&s.level.getFluidState(cursor).is(FluidTags.WATER)) {cursor.move(0,-1,0);down++;}
-            if(down==0||down>=BED_SEARCH||!s.level.getBlockState(cursor).isSolid()) continue;
-            var bed=cursor.immutable();
+            var bed=bedBelow(s.level,cursor.set(fish.getBlockX(),fish.getBlockY(),fish.getBlockZ()));
+            if(bed==null) continue;
             double dx=0,dz=0;
             int surface=Redds.surfaceY(s.level,bed);
             if(surface>=0) {

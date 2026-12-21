@@ -51,7 +51,7 @@ final class PlanetWeatherGlyphs {
             case CYCLONE -> hurricane(g, x, y);
             case TORNADO, WATERSPOUT -> funnel(g, x, y, kind == WATERSPOUT ? 0xff52f0ff : 0xffff815a);
             case 1 -> bolt(g, x, y, flash ? 0xffffffff : 0xfffff58a, flash ? 0xfffff78a : 0xffffad37);
-            case 2 -> spiral(g, x, y, flash ? 0xffffffff : 0xffffe3ad, flash ? 0xffffc05c : 0xffff7778);
+            case 2 -> spiral(g, x, y, flash ? 0xffffffff : 0xffffe3ad, 0xffff7778);
             case 3 -> flake(g, x, y, white, ice);
             case 4 -> {
                 int star = flash ? 0xfffff694 : 0xffd398ff;

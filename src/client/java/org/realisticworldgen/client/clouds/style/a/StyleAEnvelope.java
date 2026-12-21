@@ -1,6 +1,5 @@
 package org.realisticworldgen.client.clouds.style.a;
 
-import org.realisticworldgen.client.clouds.CloudBase;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.DeckField;
 import org.realisticworldgen.client.clouds.RainShaft;
@@ -214,27 +213,33 @@ public abstract class StyleAEnvelope {
      */
     abstract int[] compute(double x, double z);
 
-    /**
-     * Fills the dense grid over the bounding box, once. Returns this object, or {@code null} when the grid would be over
-     * {@link #MAX_GRID_COLUMNS} columns (the object is then refused and counted).
-     */
-    final StyleAEnvelope build() {
+    /** Validate the bounds once, including for thickness-only targets. */
+    final boolean sizeGrid() {
         double loD = Math.floor(minX / cell), hiD = Math.floor(maxX / cell);
         double kloD = Math.floor(minZ / cell), khiD = Math.floor(maxZ / cell);
         double cols = (hiD - loD + 1) * (khiD - kloD + 1);
         if (!(cols >= 1 && cols <= MAX_GRID_COLUMNS)) {
             REFUSED.incrementAndGet();
-            return null;
+            return false;
         }
         long lo = (long) loD, hi = (long) hiD, klo = (long) kloD, khi = (long) khiD;
         if (hi < lo || khi < klo) {
             REFUSED.incrementAndGet();
-            return null;
+            return false;
         }
         i0 = (int) lo;
         k0 = (int) klo;
         ni = (int) (hi - lo + 1);
         nk = (int) (khi - klo + 1);
+        return true;
+    }
+
+    /**
+     * Fills the dense grid over the bounding box, once. Returns this object, or {@code null} when the grid would be over
+     * {@link #MAX_GRID_COLUMNS} columns (the object is then refused and counted).
+     */
+    final StyleAEnvelope build() {
+        if (!sizeGrid()) return null;
         int[][] g = new int[ni * nk][];
         for (int a = 0; a < ni; a++) {
             for (int b = 0; b < nk; b++) {
@@ -271,11 +276,16 @@ public abstract class StyleAEnvelope {
     // ---- factories -----------------------------------------------------------------------------------------------
 
     /**
-     * A cumulus cloud from its shared instance. Its height is {@code depth · growth}, so a cloud grows layer by layer as
-     * its growth rises (the continuity rule of CLOUD-RENDERER 1.9, style A's quantised depth). Returns {@code null} for a
+     * A cumulus cloud starts compact and widens as
+     * its quantised depth increases (CLOUD-RENDERER 1.9). Returns {@code null} for a
      * non-finite or empty instance, which is counted.
      */
     public static StyleAEnvelope cumulus(CumulusInstance c, int lod) {
+        Cumulus profile = cumulusProfile(c, lod);
+        return profile == null ? null : profile.build();
+    }
+
+    static Cumulus cumulusProfile(CumulusInstance c, int lod) {
         if (!(Double.isFinite(c.x()) && Double.isFinite(c.z()) && Double.isFinite(c.radius()) && Double.isFinite(c.depth())
                 && Double.isFinite(c.baseY()) && Double.isFinite(c.growth()))) {
             REFUSED.incrementAndGet();
@@ -286,7 +296,11 @@ public abstract class StyleAEnvelope {
         if (!(depth > 0)) {
             return null;
         }
-        return new Cumulus(c, r, depth, lod).build();
+        // A young thermal rises before it spreads. The depth curve stays monotone,
+        // adds at most six blocks early on, and never exceeds the mature thickness.
+        double young = 1 - AtmosMath.smooth(depth / 24);
+        double crown = Math.min(Math.min(c.depth(), 10_000), depth * (1 + .92 * young));
+        return new Cumulus(c, r, crown, lod, 1 - .28 * young);
     }
 
     /**
@@ -387,62 +401,91 @@ public abstract class StyleAEnvelope {
 
     /** Fair cumulus: a gently curved base, a scalloped foot, a main dome and turrets that step inward. */
     static final class Cumulus extends StyleAEnvelope {
-        private final Lobe[] lobes;
-        private final double cx, cz, radius;
+        private final Puff[] lobes;
+
+        // Compare squared dome heights. One square root for the winning thermal,
+        // no fractional power for each of the overlapping lobes at every column.
+        private record Puff(double x, double z, double height2, double slope) {
+            static Puff of(double x, double z, double r, double h) {
+                return new Puff(x, z, h * h, h * h / (r * r));
+            }
+
+            double squared(double px, double pz) {
+                double dx = x - px, dz = z - pz;
+                return height2 - (dx * dx + dz * dz) * slope;
+            }
+        }
+
+        private final double cx, cz, radius, depth;
         private final long seed;
 
-        Cumulus(CumulusInstance c, double radius, double depth, int lod) {
-            // The flat base snaps to the level's absolute layer grid (at most half a layer: 2 blocks at level 0), so all
+        Cumulus(CumulusInstance c, double radius, double depth, int lod, double spread) {
+            // Furthest lobe reaches at most hypot(.62, .4) + .60 radii, even at full growth.
+            // The base snaps to the level's absolute layer grid (at most half a layer: 2 blocks at level 0), so all
             // cumulus of one level share one Y grid.
             super(KIND_CUMULUS, lod, gridRound(c.baseY(), lod), gridRound(c.baseY(), lod) + depth + 8,
-                    c.x() - radius * 1.6, c.z() - radius * 1.6,
-                    c.x() + radius * 1.6, c.z() + radius * 1.6, CUMULUS_AMB_SCALE, CUMULUS_OCCLUSION, 0, 14, 1, 150);
+                    c.x() - radius * 1.4, c.z() - radius * 1.4,
+                    c.x() + radius * 1.4, c.z() + radius * 1.4, CUMULUS_AMB_SCALE, CUMULUS_OCCLUSION, 0, 14, 1, 150);
             this.seed = c.id();
             SplittableRandom rnd = new SplittableRandom(seed);
-            ArrayList<Lobe> list = new ArrayList<>();
+            ArrayList<Puff> list = new ArrayList<>(11);
             this.cx = c.x();
             this.cz = c.z();
             this.radius = radius;
+            this.depth = depth;
+            // Only the lobes vary in width. Keep the grid fixed so growth does
+            // not re-index the retained columns or shift their condensation base.
+            radius *= spread;
             // A chain of overlapping thermals, all sharing a condensation level.
             // Offset the updraft and its satellites so even the view straight up
             // has scalloped edges rather than a disk around a central dome.
             double axis = rnd.nextDouble() * Math.PI;
             double ux = Math.cos(axis), uz = Math.sin(axis);
             double skew = rnd.nextDouble(-.22, .22);
-            double along = rnd.nextDouble(.36, .56);
+            double along = rnd.nextDouble(.35, .62);
             for (int j = -1; j <= 1; j++) {
                 double d = j * along, cross = j == 0 ? 0 : skew + rnd.nextDouble(-.18, .18);
                 double px = cx + radius * (ux * d - uz * cross);
                 double pz = cz + radius * (uz * d + ux * cross);
-                double r = j == 0 ? .61 : rnd.nextDouble(.38, .61);
-                double crown = j == 0 ? 1 : rnd.nextDouble(.38, .82);
-                list.add(new Lobe(px, pz, radius * r, depth * crown, .48));
+                double r = j == 0 ? .60 : rnd.nextDouble(.38, .60);
+                double crown = j == 0 ? 1 : rnd.nextDouble(.32, .86);
+                // A shallow shoulder joins each satellite to the rising core.
+                if (j != 0) list.add(Puff.of(.5 * (cx + px), .5 * (cz + pz), radius * .47, depth * .48));
+                list.add(Puff.of(px, pz, radius * r, depth * crown));
             }
             int turrets = 3 + rnd.nextInt(4);
             double phase = rnd.nextDouble() * Math.PI * 2;
             for (int t = 0; t < turrets; t++) {
                 double a = phase + (t + rnd.nextDouble(-.27, .27)) * Math.PI * 2 / turrets;
-                double offset = radius * rnd.nextDouble(.41, .73);
-                double r = radius * rnd.nextDouble(.23, .42);
-                double h = depth * rnd.nextDouble(.31, .83);
-                list.add(new Lobe(cx + Math.cos(a) * offset, cz + Math.sin(a) * offset, r, h, .5));
+                double offset = radius * rnd.nextDouble(.40, .74);
+                double r = radius * rnd.nextDouble(.24, .39);
+                double h = depth * rnd.nextDouble(.26, .76);
+                list.add(Puff.of(cx + Math.cos(a) * offset, cz + Math.sin(a) * offset, r, h));
             }
-            this.lobes = list.toArray(new Lobe[0]);
+            this.lobes = list.toArray(new Puff[0]);
+        }
+
+        int thickness(double x, double z) {
+            double peak = 0;
+            for (Puff l : lobes) {
+                if (l.height2 > peak) peak = Math.max(peak, l.squared(x, z));
+            }
+            if (!(peak > 0)) return 0;
+            double h = Math.sqrt(peak);
+            // Keep the relief fixed under advection. Independent layer-sized jitter
+            // can scatter a single shallow thermal into scores of one-cell flakes.
+            double width = Math.max(32, .52 * radius);
+            double shoulder = valueNoise((x - cx) / width, (z - cz) / width, seed ^ 0xA12L);
+            h += .48 * (shoulder - .58) * h * (1 - h / depth) * Math.min(1, h / (2 * layer));
+            return (int) Math.round(h / layer);
         }
 
         @Override
         int[] compute(double x, double z) {
-            double h = 0;
-            for (Lobe l : lobes) {
-                h = Math.max(h, l.height(x, z));
-            }
-            if (!(h > 0)) {
-                return EMPTY;
-            }
-            h += (hash01(x, z, seed) - 0.5) * 0.7 * layer;
-            int n = (int) Math.round(h / layer);
-            int bottom = CloudBase.layers(x - cx, z - cz, radius, layer);
-            return n <= 0 ? EMPTY : new int[] {bottom, bottom + n};
+            int n = thickness(x, z);
+            if (n <= 0) return EMPTY;
+            int bottom = FairRelief.bottom(seed, x - cx, z - cz, radius, layer, n);
+            return new int[] {bottom, bottom + n};
         }
     }
 

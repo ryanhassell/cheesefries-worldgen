@@ -43,6 +43,17 @@ public final class ThermometerReading {
         return MIN_CELSIUS+level*10;
     }
 
+    /** The model's base air temperature already uses sea level over submerged terrain.
+     *  Count air above the waterline, never the water depth. Keep signed offsets below ground. */
+    public static double elevationAboveClimate(PlanetModel model,int cell,int blockY) {
+        return elevationAboveClimate(model.height(cell),model.config.seaLevel(),blockY);
+    }
+
+    static double elevationAboveClimate(float terrainY,int seaLevel,int blockY) {
+        if(terrainY<seaLevel&&blockY>terrainY)return Math.max(0,blockY-seaLevel);
+        return blockY-terrainY;
+    }
+
     /** Uses the same coarse-cell elevation lapse already used by live snow and weather cover. */
     public static double planetAirCelsius(double coarseCellAirCelsius,double elevationAboveModel) {
         if(!Double.isFinite(coarseCellAirCelsius)||!Double.isFinite(elevationAboveModel))

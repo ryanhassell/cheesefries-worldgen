@@ -26,6 +26,9 @@ class PrecipitationPassTests {
     private static final class Site implements PrecipitationPass.Reads, AtmosphereFacade.ViewSource {
         int vanillaLevels, vanillaColumns, loadedChecks, biomeReads, formsReads, samples, readyChecks;
         boolean missingWest;
+        int impacts;
+        boolean wet = true;
+        public boolean impact(ClientLevel level, BlockPos pos) { impacts++; return wet; }
         float global = 1;
         float partial;
         Biome.Precipitation climate = RAIN;
@@ -111,6 +114,24 @@ class PrecipitationPassTests {
         assertEquals(2, site.formsReads);
         assertEquals(2, site.samples);
         assertEquals(0, site.vanillaLevels + site.vanillaColumns + site.biomeReads);
+    }
+
+    @Test void wetCameraDoesNotMakeDryRoofSplashAndRendererDoesNotProbeImpacts() {
+        mode(true);
+        site.wet = false;
+        assertEquals(441, extract(10, 70, x -> 64));
+        assertEquals(0, site.impacts);
+        assertEquals(0, tick(70, 64, false, false));
+        assertEquals(99, site.impacts);
+        site.missingWest = true;
+        assertEquals(NONE, splashes.at(null, new BlockPos(-1, 64, 0)));
+        assertEquals(99, site.impacts);
+        site.wet = true;
+        assertEquals(RAIN, splashes.at(null, new BlockPos(0, 64, 0)));
+        assertEquals(100, site.impacts);
+        mode(false);
+        assertEquals(99, tick(70, 64, false, false));
+        assertEquals(100, site.impacts);
     }
 
     @Test void vanillaPassesThroughPartialTicksPhaseAndUnloadedChecksExactlyOnce() {

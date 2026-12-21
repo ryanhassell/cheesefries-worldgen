@@ -70,9 +70,41 @@ public final class AtlasService implements AutoCloseable {
         var t=ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);t.setName("planet-atlas-reveal-"+t.getPoolIndex());t.setDaemon(true);return t;
     },null,false);
     private final AtomicInteger revealPending=new AtomicInteger();
-    private final Map<UUID,Integer> latestToken=new ConcurrentHashMap<>();
-    /** Exact requests still reading or sampling. A retry with the same token joins this work instead of starting it again. */
-    private final Map<UUID,Integer> activeRequests=new ConcurrentHashMap<>();
+    // The server thread starts and supersedes views. Workers may retire only their own task.
+    private final Map<UUID,ViewTask> activeRequests=new ConcurrentHashMap<>();
+
+    static final class ViewTask {
+        final int token;
+        private volatile boolean cancelled;
+        ViewTask(int token) {this.token=token;}
+        void cancel() {cancelled=true;}
+
+        // The reveal pool can already be inside a parallel 64x64 survey when a new centre arrives.
+        // Stop before the next model call and discard the entire obsolete window, never a partial page.
+        private static final class Superseded extends RuntimeException {}
+        List<AtlasStore.Cell> window(List<AtlasStore.Cell> recorded,AtlasReveal grant,int sideChunks,int lod,
+                                     int x,int z,AtlasReveal.Samples samples) {
+            if(cancelled) return null;
+            try {
+                var cells=AtlasReveal.window(recorded,grant,sideChunks,lod,x,z,(cx,cz)->{
+                    if(cancelled) throw new Superseded();
+                    return samples.at(cx,cz);
+                });
+                return cancelled?null:cells;
+            } catch(Superseded ignored) {return null;}
+        }
+    }
+
+    private void cancelView(UUID id) {
+        deliveries.remove(id);
+        var task=activeRequests.remove(id);
+        if(task!=null) task.cancel();
+    }
+    private void invalidateViews() {
+        deliveries.clear();
+        activeRequests.values().forEach(ViewTask::cancel);
+        activeRequests.clear();
+    }
     private int cursor;
     private final AtomicLong observations=new AtomicLong(),observeNanos=new AtomicLong(),maxObserveNanos=new AtomicLong(),
             requests=new AtomicLong(),maxRequestNanos=new AtomicLong(),rebuilds=new AtomicLong(),repairs=new AtomicLong();
@@ -123,7 +155,7 @@ public final class AtlasService implements AutoCloseable {
         ServerLifecycleEvents.SERVER_STOPPING.register(server->{var service=active;if(service!=null) {service.close();active=null;}});
         ServerPlayConnectionEvents.DISCONNECT.register((handler,server)->{
             var service=active;
-            if(service!=null) {var id=handler.player.getUUID();service.lastVisit.remove(id);service.lastRequest.remove(id);service.deliveries.remove(id);service.latestToken.remove(id);service.activeRequests.remove(id);}
+            if(service!=null) {var id=handler.player.getUUID();service.lastVisit.remove(id);service.lastRequest.remove(id);service.cancelView(id);}
         });
         ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Request.TYPE,(request,context)->{var service=active;if(service!=null) service.request(context.player(),request);});
         CommandRegistrationCallback.EVENT.register((dispatcher,access,environment)->{
@@ -223,7 +255,7 @@ public final class AtlasService implements AutoCloseable {
     }
     private static int setRevealAll(CommandSourceStack source,boolean value) {
         var service=active;if(service==null) return 0;
-        service.revealAll=value;service.deliveries.clear();service.saveSettings();
+        service.revealAll=value;service.invalidateViews();service.saveSettings();
         if(!value) service.submit(()->{
             // Every per-atlas grant goes with it: "everyone" back to explored-only means every atlas.
             service.grants.clear();
@@ -269,7 +301,7 @@ public final class AtlasService implements AutoCloseable {
             boolean done=ok;
             server.execute(()->{
                 // Views already paging out were made under the old grant.
-                deliveries.clear();
+                invalidateViews();
                 if(done) source.sendSuccess(()->Component.literal(success),true);
                 else source.sendFailure(Component.literal(refused));
             });
@@ -299,11 +331,11 @@ public final class AtlasService implements AutoCloseable {
         return 1;
     }
     private static int setShared(CommandSourceStack source,boolean value) {
-        var service=active;if(service==null) return 0;service.shared=value;service.lastVisit.clear();service.deliveries.clear();service.saveSettings();
+        var service=active;if(service==null) return 0;service.shared=value;service.lastVisit.clear();service.invalidateViews();service.saveSettings();
         source.sendSuccess(()->Component.literal("Atlas exploration is now "+(value?"shared. Only visits made while sharing is on enter the shared atlas.":"private.")),true);return 1;
     }
     private static int setTracking(CommandSourceStack source,Tracking value) {
-        var service=active;if(service==null) return 0;service.tracking=value;service.deliveries.clear();service.saveSettings();
+        var service=active;if(service==null) return 0;service.tracking=value;service.invalidateViews();service.saveSettings();
         source.sendSuccess(()->Component.literal("Map player tracking is now "+value.name().toLowerCase(Locale.ROOT)+"."),true);return 1;
     }
     private void saveSettings() {
@@ -442,8 +474,8 @@ public final class AtlasService implements AutoCloseable {
     private void request(ServerPlayer player,AtlasPackets.Request request) {
         if(!ServerPlayNetworking.canSend(player,AtlasPackets.View.TYPE)||request.level()>16) return;
         var level=player.level();if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return;
-        var id=player.getUUID();var queued=deliveries.get(id);
-        if(Objects.equals(activeRequests.get(id),request.token())||queued!=null&&queued.view.token()==request.token()) return;
+        var id=player.getUUID();var queued=deliveries.get(id);var running=activeRequests.get(id);
+        if(running!=null&&running.token==request.token()||queued!=null&&queued.view.token()==request.token()) return;
         long now=System.nanoTime();if(now-lastRequest.getOrDefault(player.getUUID(),0L)<250_000_000L) return;
         lastRequest.put(player.getUUID(),now);observe(player,request.mode()!=AtlasPackets.VIEW);
         boolean operator=debugAllowed(player),debug=request.debug()&&operator,sharedView=shared;
@@ -462,12 +494,15 @@ public final class AtlasService implements AutoCloseable {
         }
         boolean filterByAtlas=mode==Tracking.EXPLORED&&!operator;
         var config=generator.config;
-        int token=request.token();latestToken.put(id,token);activeRequests.put(id,token);
+        // The client discards all other tokens, including pages already being streamed.
+        cancelView(id);
+        int token=request.token();var task=new ViewTask(token);activeRequests.put(id,task);
         boolean everyone=revealAll;
         var terrain=revealed.computeIfAbsent(dimension,d->new RevealedTerrain(generator,d));
         maxRequestNanos.accumulateAndGet(System.nanoTime()-now,Math::max);requests.incrementAndGet();
         boolean accepted=submit(()->{
             try {
+                if(task.cancelled) return;
                 var atlas=store(key);int lod=Math.min(request.level(),atlas.levels);
                 var recorded=atlas.view(request.centerX(),request.centerZ(),lod);
                 // R248. What this viewer is granted beyond their exploration: every atlas, or their own grant with, while sharing,
@@ -486,41 +521,43 @@ public final class AtlasService implements AutoCloseable {
                 }
                 long explored=atlas.explored();int sideChunks=atlas.sideChunks;
                 Runnable finish=()->{
-                    var cells=AtlasReveal.window(recorded,grant,sideChunks,lod,request.centerX(),request.centerZ(),terrain::sample);
+                    var cells=task.window(recorded,grant,sideChunks,lod,request.centerX(),request.centerZ(),terrain::sample);
+                    if(cells==null) return;
                     var points=cells.stream().map(cell->new AtlasStore.Cell(debug?cell.sample():cell.sample().publicView(),cell.explored())).toList();
                     var packet=new AtlasPackets.View(token,dimension,config.side(),config.topology().ordinal(),config.seaLevel(),lod,debug,sharedView,
                             explored,px,pz,spawnKnown?spawn.getX():0,spawnKnown?spawn.getZ():0,spawnKnown,others,0,true,points);
                     server.execute(()->{
                         try {
                             if(player.hasDisconnected()||shared!=sharedView||!player.level().dimension().identifier().toString().equals(dimension)||
-                                    (debug&&!debugAllowed(player))||!Objects.equals(latestToken.get(id),token)) return;
+                                    (debug&&!debugAllowed(player))||task.cancelled) return;
                             deliveries.put(id,new Delivery(player,packet));
-                        } finally {activeRequests.remove(id,token);}
+                        } finally {activeRequests.remove(id,task);}
                     });
                 };
+                if(task.cancelled) return;
                 if(grant.isEmpty()) {finish.run();return;}
                 // A revealed window samples up to 4,096 chunks from the model. A retry of this exact request is coalesced
                 // above, so generation may take as long as it needs without its own five-second heartbeat cancelling it.
-                if(revealPending.incrementAndGet()>REVEAL_QUEUE) {revealPending.decrementAndGet();activeRequests.remove(id,token);return;}
+                if(revealPending.incrementAndGet()>REVEAL_QUEUE) {revealPending.decrementAndGet();activeRequests.remove(id,task);return;}
                 try {
                     revealPool.execute(()->{
                         try {
-                            if(Objects.equals(latestToken.get(id),token)) finish.run();
-                            else activeRequests.remove(id,token);
+                            finish.run();
                         } catch(RuntimeException e) {
-                            activeRequests.remove(id,token);
+                            activeRequests.remove(id,task);
                             RealisticWorldgen.LOGGER.error("Revealed atlas view failed; nothing unexplored is sent",e);
                         } finally {revealPending.decrementAndGet();}
                     });
-                } catch(RejectedExecutionException e) {revealPending.decrementAndGet();activeRequests.remove(id,token);}
+                } catch(RejectedExecutionException e) {revealPending.decrementAndGet();activeRequests.remove(id,task);}
             } catch(IOException|RuntimeException e) {
-                activeRequests.remove(id,token);throw e;
+                activeRequests.remove(id,task);throw e;
             }
         });
-        if(!accepted) activeRequests.remove(id,token);
+        if(!accepted) activeRequests.remove(id,task);
     }
     @Override public void close() {
         // Revealed views are never written, so the pool is simply stopped.
+        invalidateViews();
         revealPool.shutdownNow();
         // Drain all previously accepted writes before closing cached tiles. The queue insert blocks rather than
         // being rejected, because this final flush must not be lost to a full queue.

@@ -119,7 +119,7 @@ public final class RainPuddleService {
         if(vegetation==null) {
             BlockPos partial=WeatherLoggedCoverService.partialHost(level,pos,WeatherLoggedCoverData.Kind.PUDDLE);
             if(partial!=null) {
-                if(!level.canSeeSky(partial.above()))return;
+                if(!PlanetGlobalWeather.open(level,partial.above()))return;
                 var sample=frame.at(level,generator,x+.5,z+.5);
                 if(!frame.raining(sample))return;
                 int cell=generator.model().grid.cellAt(x+.5,z+.5);double wetness=wetness(level,cell);
@@ -131,7 +131,8 @@ public final class RainPuddleService {
         }
         if(!open&&vegetation==null)return;
         BlockPos skyProbe=open?pos.above():vegetation.lowerPos().above(vegetation.upper().isPresent()?2:1);
-        if(!level.canSeeSky(skyProbe))return;
+        // Glass and bars admit skylight but shelter the surface, including when added after a storm starts.
+        if(!PlanetGlobalWeather.open(level,skyProbe))return;
         var ground=pos.below();if(open&&!level.getBlockState(ground).isFaceSturdy(level,ground,Direction.UP))return;
         var sample=frame.at(level,generator,x+.5,z+.5);
         if(!frame.raining(sample))return;
@@ -183,7 +184,7 @@ public final class RainPuddleService {
     private static double depthNow(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
                            RainFrame frame,BlockPos pos,
                            net.minecraft.world.level.block.state.BlockState state,RainPuddleSavedData.Entry entry,long now) {
-        boolean exposed=level.canSeeSky(exposureProbe(pos,state));
+        boolean exposed=PlanetGlobalWeather.open(level,exposureProbe(pos,state));
         var sample=exposed&&frame.coversTarget()?frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5):null;
         double depth=frame.retainedDepth(entry,now,sample,exposed);
         if(depth==0)return 0;
@@ -204,7 +205,7 @@ public final class RainPuddleService {
         var clock=WeatherClockService.observe(level);
         if(!RegionalWeatherService.ledgerLevel(level,clock))return false;
         var frame=rainFrame(level,clock);
-        if(!frame.coversTarget()||!level.canSeeSky(pos.above())
+        if(!frame.coversTarget()||!PlanetGlobalWeather.open(level,pos.above())
                 ||!frame.raining(frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5)))return false;
         long now=level.getGameTime(),key=pos.asLong();
         var data=level.getDataStorage().computeIfAbsent(RainPuddleSavedData.TYPE);

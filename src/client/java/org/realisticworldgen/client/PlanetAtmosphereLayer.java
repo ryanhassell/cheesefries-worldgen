@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.atlas.MapRaster;
+import org.realisticworldgen.atlas.MapProjection;
 import org.realisticworldgen.fabric.AtmosphereMapPackets;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
@@ -19,9 +20,45 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     private static final int SIZE=384;
     private PlanetTexture sheet;
     private Frame shown;
+    record Reading(AtmosphereMapPackets.State data,long received) {}
+    // One extra packet, never a second texture. A regional response must not erase the last globe.
+    private volatile Reading latest,overview;
+
+    AtmosphereMapPackets.State latest() {
+        var last=latest;
+        return last==null?null:last.data;
+    }
+
+    void receive(AtmosphereMapPackets.State data,MapProjection.Surface surface,long now) {
+        var next=new Reading(data,now);
+        if(whole(data,surface)) overview=next;
+        latest=next;
+    }
+
+    void reset() {
+        latest=null;overview=null;shown=null;
+    }
+
+    Reading select(MapRaster.Camera view,long now) {
+        var last=latest;
+        if(last==null||view==null) return null;
+        var full=overview;
+        // Prefer the current request, except when zooming far beyond its sampled area.
+        boolean local=visible(last.data,view,last.received,now);
+        if(local&&(full==last||last.data.span()*3.0>=view.span())) return last;
+        if(full!=null&&full!=last&&full.data.dimension().equals(last.data.dimension())
+                &&visible(full.data,view,full.received,now)) return full;
+        return local?last:null;
+    }
+
+    private static boolean whole(AtmosphereMapPackets.State data,MapProjection.Surface surface) {
+        return data.span()==surface.side()&&(surface.wrapsX()||data.centerX()==0)
+                &&(surface.wrapsZ()||data.centerZ()==0);
+    }
+
     record Frame(AtmosphereMapPackets.State data, MapRaster.Camera camera, long received, int[] pixels) {
         boolean aligned(MapRaster.Camera view) {
-            return camera.regional() ? view.regional() : camera.equals(view);
+            return camera.regional() ? view.regional()&&camera.surface().equals(view.surface()) : camera.equals(view);
         }
     }
 
@@ -30,10 +67,12 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     }
 
     static boolean visible(AtmosphereMapPackets.State data,MapRaster.Camera view,long received,long now) {
-        return data!=null && view!=null && now-received<15_000_000_000L &&
-                PlanetMapCloudOverlayPolicy.visible(view.regional(),
-                        data.centerX()+offset(view,view.centerX()-data.centerX()),
-                        data.centerZ()+offset(view,view.centerZ()-data.centerZ()),view.span(),data);
+        if(data==null||view==null||now-received>=15_000_000_000L||data.span()>view.side()
+                ||!view.surface().latitudeLongitude()) return false;
+        if(!view.regional()) return whole(data,view.surface());
+        return PlanetMapCloudOverlayPolicy.overlaps(
+                data.centerX()+offset(view,view.centerX()-data.centerX()),
+                data.centerZ()+offset(view,view.centerZ()-data.centerZ()),view.span(),data);
     }
 
     static Frame paint(MapRaster.Camera view, AtmosphereMapPackets.State data, long received) {
@@ -58,32 +97,51 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
 
     Frame draw(GuiGraphicsExtractor g,MapRaster.Camera view,int x,int y,int size,long now) {
         if(shown==null||!shown.aligned(view)||!visible(shown.data,view,shown.received,now)) return null;
-        int w=size,h=size,originX=x,originY=y;
-        if(view.regional()) {
-            var data=shown.data;
-            double ratio=size/view.span(),span=data.span()*ratio;
-            double left=offset(view,data.centerX()-view.centerX())*ratio+(size-span)*.5;
-            double top=offset(view,data.centerZ()-view.centerZ())*ratio+(size-span)*.5;
-            int dx=(int)Math.round(left),dy=(int)Math.round(top);
-            w=(int)Math.round(left+span)-dx;
-            h=(int)Math.round(top+span)-dy;
-            x+=dx;
-            y+=dy;
+        if(!view.regional()) {
+            g.blit(GuiPipeline.TEXTURED,ID,x,y,0,0,size,size,SIZE,SIZE,SIZE,SIZE);
+            return shown;
         }
-        if(view.regional()&&view.surface().latitudeLongitude()&&view.surface().wrapsX()&&shown.data.span()==view.side()) {
-            // Tile the complete field at a torus seam. GUI scissoring clips the copies.
-            for(int ix=x-w;ix<originX+size;ix+=w) {
-                if(ix+w<=originX) continue;
-                for(int iy=y-h;iy<originY+size;iy+=h)
-                    if(iy+h>originY) g.blit(GuiPipeline.TEXTURED,ID,ix,iy,0,0,w,h,SIZE,SIZE,SIZE,SIZE);
-            }
-        } else g.blit(GuiPipeline.TEXTURED,ID,x,y,0,0,w,h,SIZE,SIZE,SIZE,SIZE);
+        var data=shown.data;
+        double range=view.span()/data.span();
+        double u=start(view,view.centerX()-data.centerX(),data.span());
+        double v=start(view,view.centerZ()-data.centerZ(),data.span());
+        tile(g,x,y,size,u,v,range);
+        if(view.surface().wrapsX()) {
+            // At most one neighbour on each axis. Partial sheets repeat only after a whole world.
+            double period=(double)view.side()/data.span();
+            double du=u<0?period:-period,dv=v<0?period:-period;
+            boolean acrossX=u+du<1&&u+du+range>0,acrossZ=v+dv<1&&v+dv+range>0;
+            if(acrossX) tile(g,x,y,size,u+du,v,range);
+            if(acrossZ) tile(g,x,y,size,u,v+dv,range);
+            if(acrossX&&acrossZ) tile(g,x,y,size,u+du,v+dv,range);
+        }
         return shown;
+    }
+
+    // Work in sheet coordinates. The pointer stays tied to its terrain point even at fractional zoom.
+    static double start(MapRaster.Camera view,double distance,int span) {
+        return .5+(offset(view,distance)-view.span()*.5)/span;
+    }
+
+    private static void tile(GuiGraphicsExtractor g,int x,int y,int size,double u,double v,double range) {
+        if(u>=0&&v>=0&&u+range<=1&&v+range<=1) {
+            // Normal case is one cropped blit. No matrix, allocation or off-screen geometry.
+            g.blit(ID,x,y,x+size,y+size,(float)u,(float)(u+range),(float)v,(float)(v+range));
+            return;
+        }
+        double u0=Math.max(0,u),v0=Math.max(0,v),u1=Math.min(1,u+range),v1=Math.min(1,v+range);
+        if(u1<=u0||v1<=v0) return;
+        var pose=g.pose();
+        pose.pushMatrix();
+        pose.translate((float)(x+(u0-u)*size/range),(float)(y+(v0-v)*size/range));
+        pose.scale((float)((u1-u0)/range),(float)((v1-v0)/range));
+        g.blit(ID,0,0,size,size,(float)u0,(float)u1,(float)v0,(float)v1);
+        pose.popMatrix();
     }
 
     @Override public void close() {
         if(sheet!=null) sheet.close();
         sheet=null;
-        shown=null;
+        reset();
     }
 }

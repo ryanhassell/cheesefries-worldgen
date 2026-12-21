@@ -138,8 +138,11 @@ public final class FunnelGeometryE {
      */
     public static double visibleRc(double rc, double baseY, double groundY, double vmax, int kind, int stage) {
         double h = Math.max(20, baseY - groundY);
-        boolean rope = kind == FunnelGeometry.KIND_LANDSPOUT || stage == FunnelGeometry.ROPE_STAGE;
-        double neck = (rope ? 0.35 : 1.15) * 1.1;
+        // A thinning tornado keeps the mature aspect cap. Relaxing it at rope-out
+        // can triple the core and dust radius just as the wind starts to fall.
+        boolean useRopeNeck = kind == FunnelGeometry.KIND_LANDSPOUT
+                || (kind != FunnelGeometry.KIND_TORNADO && stage == FunnelGeometry.ROPE_STAGE);
+        double neck = (useRopeNeck ? 0.35 : 1.15) * 1.1;
         double byAspect = 0.85 * h / (2 * neck * minAspect(ef(vmax)));
         return Math.min(Math.min(rc, 0.4 * h), byAspect);
     }
@@ -159,10 +162,14 @@ public final class FunnelGeometryE {
         double form = hash(p.id, 73, 17, 5);
         double g = rope ? 0.12 : 0.21 + 0.21 * form, t = rope ? 0.35 : 1.15;
         int e = ef(p.vmax);
-        // A pinched cone or a fuller trunk opening into the wall cloud.
-        // Keep the same radius at the join and vary the skirt per vortex.
-        double pw = rope ? 1.0 : (e <= 2 ? 2.35 : e == 3 ? 1.80 : 1.35) + .72 * form;
+        // A broad foot carries farther up the column. The same seeded shape follows
+        // the vortex through all detail levels, with both endpoint radii fixed.
+        double pw;
+        if (rope) pw = 1.0;
+        else if (p.kind == FunnelGeometry.KIND_TORNADO) pw = (e <= 2 ? 2.2 : e == 3 ? 1.8 : 1.4) + .4 * (.5 - form);
+        else pw = (e <= 2 ? 2.35 : e == 3 ? 1.80 : 1.35) + .72 * form;
         double r = rcv(p) * (g + (t - g) * Math.pow(Math.max(0, Math.min(1, s)), pw));
+        if (rope && p.kind == FunnelGeometry.KIND_TORNADO) r *= .6 + .4 * Math.clamp(p.windFactor, 0, 1);
         if (p.kind == FunnelGeometry.KIND_WATERSPOUT) r *= 0.6;
         return r;
     }
@@ -258,10 +265,12 @@ public final class FunnelGeometryE {
             double fog = c == 0 ? fogR : c == 1 ? fogG : fogB;
             VREF[c] = Math.min(1, r + (fog - r) * hazeW);
         }
+        // The dark storm base sets a common floor for the deck and the shadow fill in its hanging folds.
+        double floor = 0.34 - 0.25 * Math.clamp(p.night, 0, 1);
         for (int c = 0; c < 3; c++) {
             double cloud = (p.cloudRgb >> (16 - 8 * c) & 255) / 255.0;
-            // dark, but never black: a storm base is a dark grey (floor 0.34 by day, 0.09 at night)
-            DECK[c] = Math.max(0.34 - 0.25 * Math.max(0, Math.min(1, p.night)), 0.85 * (lt[3 + c] + 0.5 * lt[6 + c]) * cloud);
+            DECK[c] = Math.max(floor, 0.85 * (lt[3 + c] + 0.5 * lt[6 + c]) * cloud);
+            DECK_FILL[c] = Math.max(floor, DECK[c] * CloudPalette.faceFactor(CloudPalette.FACE_NORTH));
         }
         double ref = luma(VREF[0], VREF[1], VREF[2]), b = p.backdrop, delta = p.guardDelta;
         double target = ref;
@@ -512,20 +521,22 @@ public final class FunnelGeometryE {
     static final double[] MOUND_SCALE = {1.0, 0.7, 0.5, 0.38};
 
     /** The storm deck's underside colour for this frame (linear): the palette's ambient plus half the bounce, times the vanilla cloud colour. */
-    private static final double[] DECK = new double[3];
+    private static final double[] DECK = new double[3], DECK_FILL = new double[3];
 
     /**
-     * Flat colour of a mound face: the storm deck's own colour ({@link CloudPalette}'s light times vanilla's cloud colour) times the
-     * palette's face factor {@code k} ({@link CloudPalette#faceFactor}), lifted by lightning and hazed toward the fog only as far as the
-     * deck itself is. A dark stepped extension of the base, never the pale fog colour of an open sky.
+     * Near the deck, applying a second full face shadow to its already dark underside leaves a black collar.
+     * Fill that shadow from the same ambient light before flash and haze. The wall writes depth, so grade
+     * the colour at the two ends of each step and retain its original coverage.
      */
-    private static int baseShade(FunnelGeometry.Params p, double k) {
+    private static int baseShade(FunnelGeometry.Params p, double k, double fill) {
         double lift = 1 + 0.9 * Math.max(0, Math.min(1, p.flash));
         double haze = 0.75 * hazeW;
         int out = 0;
         for (int c = 0; c < 3; c++) {
             double fog = c == 0 ? fogR : c == 1 ? fogG : fogB;
-            double v = Math.min(1, DECK[c] * k * lift + 0.08 * Math.max(0, p.flash));
+            double face = DECK[c] * k;
+            face += Math.max(0, DECK_FILL[c] - face) * fill;
+            double v = Math.min(1, face * lift + 0.08 * Math.max(0, p.flash));
             v += (fog * 0.8 - v) * haze;
             out = out << 8 | (Math.max(0, Math.min(255, (int) Math.round(v * 255))) & ~3);
         }
@@ -604,14 +615,15 @@ public final class FunnelGeometryE {
                 double h2 = q / 2;
                 if (!s.open(FunnelGeometry.WALL)) return;
                 double deep = scud ? 0.0 : (double) L / Math.max(1, lmax);
-                int cu = argb(scud ? 0.5 * fade : fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_DOWN) * (1 - 0.3 * deep)));
+                double fill = FunnelDeck.ambientFill(yTop - yb, drop);
+                int cu = argb(scud ? 0.5 * fade : fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_DOWN) * (1 - 0.3 * deep), fill));
                 for (int i = 0; i < 4; i++) {
                     s.put(FunnelGeometry.WALL, wx + (EX[i] * cr - EZ[i] * sr) * h2, yb, wz + (EX[i] * sr + EZ[i] * cr) * h2, 0.5, 0.5, cu);
                 }
                 s.close(FunnelGeometry.WALL);
                 if (scud) continue;
                 if (p.camY > yt && s.open(FunnelGeometry.WALL)) {
-                    int c = argb(fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_UP)));
+                    int c = argb(fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_UP), 0));
                     for (int i = 0; i < 4; i++) {
                         s.put(FunnelGeometry.WALL, wx + (EX[i] * cr - EZ[i] * sr) * h2, yt, wz + (EX[i] * sr + EZ[i] * cr) * h2, 0.5, 0.5, c);
                     }
@@ -635,11 +647,14 @@ public final class FunnelGeometryE {
                         double y0 = strip == 0 ? yb : Math.max(ytn, yb), y1 = strip == 0 ? Math.min(ybn, yt) : yt;
                         if (y1 <= y0 + 1e-6) continue;
                         if (!s.open(FunnelGeometry.WALL)) return;
-                        int c = argb(fade, baseShade(p, strip == 0 ? kSide * 0.9 : kSide));
-                        s.put(FunnelGeometry.WALL, p0x, y0, p0z, 0.5, 0.5, c);
-                        s.put(FunnelGeometry.WALL, p1x, y0, p1z, 0.5, 0.5, c);
-                        s.put(FunnelGeometry.WALL, p1x, y1, p1z, 0.5, 0.5, c);
-                        s.put(FunnelGeometry.WALL, p0x, y1, p0z, 0.5, 0.5, c);
+                        double k = strip == 0 ? kSide * 0.9 : kSide;
+                        int upper = argb(fade, baseShade(p, k, FunnelDeck.ambientFill(yTop - y1, drop)));
+                        // Both ends of an upper strip are inside the deck.
+                        int lower = strip == 0 ? argb(fade, baseShade(p, k, fill)) : upper;
+                        s.put(FunnelGeometry.WALL, p0x, y0, p0z, 0.5, 0.5, lower);
+                        s.put(FunnelGeometry.WALL, p1x, y0, p1z, 0.5, 0.5, lower);
+                        s.put(FunnelGeometry.WALL, p1x, y1, p1z, 0.5, 0.5, upper);
+                        s.put(FunnelGeometry.WALL, p0x, y1, p0z, 0.5, 0.5, upper);
                         s.close(FunnelGeometry.WALL);
                     }
                 }

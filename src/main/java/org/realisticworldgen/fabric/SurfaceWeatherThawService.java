@@ -348,7 +348,7 @@ final class SurfaceWeatherThawService {
                                          IntToDoubleFunction anomaly) {
         int cell=cover.cell();
         var history=cache.computeIfAbsent(cell,key->thermalHistory(model,key,now,sunOffset,anomaly.applyAsDouble(key)));
-        double elevation=cover.pos().getY()-model.height(cell);
+        double elevation=ThermometerReading.elevationAboveClimate(model,cell,cover.pos().getY());
         double lapse=elevation*PlanetModel.LAPSE_PER_METRE
                 *org.realisticworldgen.planet.SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
         return WeatherThawExposure.aboveFreezing(history.current()-lapse);
@@ -358,7 +358,7 @@ final class SurfaceWeatherThawService {
                                                    Map<Integer,ThermalHistory> cache,IntToDoubleFunction anomaly) {
         long boundary=now-Math.floorMod(now,Year.TICKS_A_DAY);if(boundary<2*Year.TICKS_A_DAY)return false;
         var history=cache.computeIfAbsent(cover.cell(),key->thermalHistory(model,key,now,sunOffset,anomaly.applyAsDouble(key)));
-        double elevation=cover.pos().getY()-model.height(cover.cell());
+        double elevation=ThermometerReading.elevationAboveClimate(model,cover.cell(),cover.pos().getY());
         double lapse=elevation*PlanetModel.LAPSE_PER_METRE
                 *org.realisticworldgen.planet.SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
         return settledGeneratedWarmth(boundary,history.current()-lapse,history.previous()-lapse,history.before()-lapse);

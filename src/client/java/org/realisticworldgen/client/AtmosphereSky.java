@@ -37,8 +37,7 @@ public final class AtmosphereSky {
 
     /** Exposure belongs to the individual block, even for two neighbours in the same weather column. */
     public static Biome.Precipitation precipitationAt(ClientLevel level, BlockPos pos) {
-        if (!AtmosphereView.ready() || !level.canHaveWeather() || !level.canSeeSky(pos)
-                || Heights.free(level,Heightmap.Types.MOTION_BLOCKING,pos.getX(),pos.getZ()) > pos.getY()) {
+        if (!AtmosphereView.ready() || !exposed(level, pos)) {
             return Biome.Precipitation.NONE;
         }
         AtmosphereNow now = AtmosphereView.player();
@@ -50,10 +49,29 @@ public final class AtmosphereSky {
             return AtmosphereWeatherAdapter.phase(AtmosphereWeatherAdapter.columnOf(s,
                     now.introRamp() * now.staleFactor()));
         }
-        return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, (x, z) -> {
+        return COLUMNS.phase(now.sourceId(), now.generation(), level.getGameTime(), pos, reader(level));
+    }
+
+    /** Client tick only, at the first open block of a loaded site. A camera shower alone cannot cause an impact. */
+    static boolean rainImpact(Air.State state, BlockPos pos, boolean pool) {
+        return state.localWeather ? rainImpact(state.level, pos, pool) : state.level.isRainingAt(pos);
+    }
+
+    static boolean rainImpact(ClientLevel level, BlockPos pos, boolean pool) {
+        return AtmosphereView.rainVisible(level) && exposed(level, pos)
+                && COLUMNS.impact(AtmosphereView.player(), level.getGameTime(), pos, pool, reader(level));
+    }
+
+    private static boolean exposed(ClientLevel level, BlockPos pos) {
+        return level.canHaveWeather() && level.canSeeSky(pos)
+                && Heights.free(level, Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) <= pos.getY();
+    }
+
+    private static ClientRainColumns.Reader reader(ClientLevel level) {
+        return (x, z) -> {
             int ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             return AtmosphereView.sampleAt(x, ground + 1, z, ground, 0, SCRATCH);
-        });
+        };
     }
 
     /** The displayed vanilla rain level for the sky (0 while no frame is held). */

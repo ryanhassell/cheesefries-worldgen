@@ -101,14 +101,14 @@ final class BayGlow {
     private static void rain(ClientLevel level,int px,int pz,RandomSource random,BlockPos.MutableBlockPos pos) {
         for(int i=0;i<RAIN;i++) {
             int x=px+random.nextInt(49)-24,z=pz+random.nextInt(49)-24;
-            if(!level.hasChunk(x>>4,z>>4)) continue;
+            if(!PrecipitationPass.loadedColumn(level,x,z)) continue;
             // R399: past the canopy, or a bay with trees over its edge never sees the rain land on it.
             int top=org.realisticworldgen.fabric.Heights.top(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
             pos.set(x,top,z);
             if(!level.getFluidState(pos).is(FluidTags.WATER)||!bay(level,pos)||!dark(level,pos)) continue;
+            pos.set(x,top+1,z);
             boolean reachesWater=LocalWeatherView.hasAuthoritativeSample(level)
-                ?org.realisticworldgen.fabric.Heights.top(level,Heightmap.Types.MOTION_BLOCKING,x,z)<=top
-                :level.isRainingAt(pos.set(x,top+1,z));
+                ?AtmosphereSky.rainImpact(level,pos,false):level.isRainingAt(pos);
             if(!reachesWater) continue;
             double y=top+level.getFluidState(pos.set(x,top,z)).getHeight(level,pos)-.12;
             level.addParticle(WorldgenContent.BIOLUMINESCENCE,x+random.nextDouble(),y,z+random.nextDouble(),0,-.02,0);

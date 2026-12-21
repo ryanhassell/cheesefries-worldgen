@@ -81,7 +81,7 @@ public final class SeasonalIceService {
     }
 
     private static double lapse(PlanetModel model,int cell,BlockPos pos) {
-        return (pos.getY()-model.height(cell))*PlanetModel.LAPSE_PER_METRE
+        return ThermometerReading.elevationAboveClimate(model,cell,pos.getY())*PlanetModel.LAPSE_PER_METRE
                 *SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
     }
 

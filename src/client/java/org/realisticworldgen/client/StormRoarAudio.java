@@ -10,8 +10,28 @@ final class StormRoarAudio {
     static final double LOUDEST=.3;
     /** How much a roar is hushed under a roof. */
     static final double INDOOR=.3;
-    /** Grains a second at full strength, for each storm. */
-    static final double BLIZZARD_GRAINS_PER_SECOND=1.5,SAND_GRAINS_PER_SECOND=2.5;
+    /** Grain attempts a second at full strength, before spacing. */
+    static final double BLIZZARD_GRAINS_PER_SECOND=1.5,SAND_GRAINS_PER_SECOND=.45;
+    static final float SAND_GAIN=.075F,SAND_MIN_PITCH=.65F;
+
+    /** The longest grain is 0.69 s before pitch adjustment. Keep even the slowest
+     *  playback clear of the next hit, including when a front flickers in and out. */
+    static final class SandGrains {
+        static final int MIN_GAP=32;
+        private long epoch,lastTick,lastPlay;
+        private boolean played;
+
+        boolean play(long levelEpoch,long tick,double strength,double roll) {
+            if(epoch!=levelEpoch||tick<lastTick)played=false;
+            epoch=levelEpoch;
+            lastTick=tick;
+            if(played&&tick-lastPlay<MIN_GAP)return false;
+            if(!(roll<grainChance(strength,SAND_GRAINS_PER_SECOND)))return false;
+            played=true;
+            lastPlay=tick;
+            return true;
+        }
+    }
     /** Ticks in a second, for turning a per-second rate into a per-tick chance. */
     static final double TICKS_PER_SECOND=20;
     private StormRoarAudio() {}

@@ -26,7 +26,7 @@ public final class StormShadowRenderer {
     static final double LIFT=.035;
     private record Receiver(int x,double y,int z) {}
     private record Sample(int x,double y,int z,int alpha,int light) {}
-    private record Tile(int x,int z,double y00,double y01,double y11,double y10,int alpha,int l00,int l01,int l11,int l10) {}
+    private record Tile(int x,int z,double y00,double y01,double y11,double y10,int a00,int a01,int a11,int a10,int l00,int l01,int l11,int l10) {}
     private static ClientLevel level;private static long built=Long.MIN_VALUE;private static List<Tile> tiles=List.of();private static RenderType type;
     private static ShadowMask sampledMask;
     private StormShadowRenderer() {}
@@ -57,22 +57,31 @@ public final class StormShadowRenderer {
         for(var receiver:receivers) {
                 int x=receiver.x,z=receiver.z;double y=receiver.y;
                 double cover=shadow.opacity(x,y,z,state.rain);
-                if(cover<.035)continue;
                 pos.set(x,(int)Math.ceil(y),z);
-                int alpha=(int)Math.round(96*cover);if(alpha<3)continue;
+                int alpha=shade(cover,x-state.x,z-state.z);
                 long key=key(x,z);var sample=new Sample(x,y,z,alpha,LightCoordsUtil.getLightCoords(state.level,pos));
                 samples.merge(key,sample,(a,b)->a.alpha>=b.alpha?a:b);
         }
         var out=new java.util.ArrayList<Tile>(samples.size());
         for(var a:samples.values()){var b=samples.get(key(a.x,a.z+STEP));var c=samples.get(key(a.x+STEP,a.z+STEP));var d=samples.get(key(a.x+STEP,a.z));
             if(b==null||c==null||d==null||!StormShadowTerrain.fits(a.y,b.y,c.y,d.y))continue;
-            int alpha=Math.min(Math.min(a.alpha,b.alpha),Math.min(c.alpha,d.alpha));out.add(new Tile(a.x,a.z,a.y,b.y,c.y,d.y,alpha,a.light,b.light,c.light,d.light));if(out.size()==MAX_TILES)break;}
+            if((a.alpha|b.alpha|c.alpha|d.alpha)==0)continue;
+            out.add(new Tile(a.x,a.z,a.y,b.y,c.y,d.y,a.alpha,b.alpha,c.alpha,d.alpha,a.light,b.light,c.light,d.light));
+            if(out.size()==MAX_TILES)break;
+        }
         tiles=List.copyOf(out);
+    }
+
+    // Adjacent faces share their edge samples, including fully unshaded samples.
+    // Finish the fade one step inside the sampled radius even as the camera moves.
+    static int shade(double cover,double dx,double dz) {
+        double t=Math.clamp((RADIUS-STEP-Math.hypot(dx,dz))/(3*STEP),0,1);
+        return (int)Math.round(36*Math.clamp(cover,0,CloudShadowVolume.MASK_CAP)*t*t*(3-2*t));
     }
 
     private static RenderType type(){
         // BANNER_PATTERN is TRANSLUCENT with reversed-depth GREATER_THAN_OR_EQUAL and depth writes disabled.
-        // The white/transparent cloud sprite therefore masks black vertex colour and multiplies its bounded alpha;
+        // Use just the central opaque texel as a solid brush. The shared sky mask supplies the shape.
         // terrain still occludes the overlay and the overlay cannot occlude later geometry by writing depth.
         if(type==null)type=RenderTypes.bannerPattern(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/storm_cloud.png"));
         return type;
@@ -86,8 +95,16 @@ public final class StormShadowRenderer {
     static void forget(){sampledMask=null;level=null;built=Long.MIN_VALUE;tiles=List.of();}
     private static long key(int x,int z){return (long)x<<32^(z&0xffffffffL);}
     private static boolean loaded(ClientLevel level,int x,int z){return level.hasChunk(x>>4,z>>4);}
-    private static void quad(VertexConsumer b,PoseStack.Pose p,Tile t){int c=t.alpha<<24;
-        vertex(b,p,t.x,t.y00+LIFT,t.z,c,t.l00,0,0);vertex(b,p,t.x,t.y01+LIFT,t.z+STEP,c,t.l01,0,1);vertex(b,p,t.x+STEP,t.y11+LIFT,t.z+STEP,c,t.l11,1,1);vertex(b,p,t.x+STEP,t.y10+LIFT,t.z,c,t.l10,1,0);
+    // One fixed sample, never a copy of the cloud sprite stretched over each terrain tile.
+    static final float BRUSH_UV=8.5f/16;
+    private static void quad(VertexConsumer b,PoseStack.Pose p,Tile t) {
+        vertex(b,p,t.x,t.y00+LIFT,t.z,t.a00,t.l00);
+        vertex(b,p,t.x,t.y01+LIFT,t.z+STEP,t.a01,t.l01);
+        vertex(b,p,t.x+STEP,t.y11+LIFT,t.z+STEP,t.a11,t.l11);
+        vertex(b,p,t.x+STEP,t.y10+LIFT,t.z,t.a10,t.l10);
     }
-    private static void vertex(VertexConsumer b,PoseStack.Pose p,double x,double y,double z,int color,int light,float u,float v){b.addVertex(p,(float)x,(float)y,(float)z).setColor(color).setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(p,0,1,0);}
+    private static void vertex(VertexConsumer b,PoseStack.Pose p,double x,double y,double z,int alpha,int light) {
+        b.addVertex(p,(float)x,(float)y,(float)z).setColor(alpha<<24).setUv(BRUSH_UV,BRUSH_UV)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(p,0,1,0);
+    }
 }

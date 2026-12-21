@@ -5,7 +5,6 @@ import net.minecraft.core.Holder;
 import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.fabric.AtmosphereContent;
@@ -15,29 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.realisticworldgen.client.wind.WispSignal;
 
-/** R367. What the wind picks up: dust devils in hot dry basins, and loose material streaming off a crest.
- *
- *  A DUST DEVIL is not weather. It is a column of air spun up by ground so hot the air over it rises faster than it can
- *  be replaced, and it lasts a minute or two, wanders where the wind pushes it, leans as it goes and dies. So it is a
- *  SITE here rather than a particle effect: a place with a radius, a height and a life, which moves and is eventually
- *  replaced, and the dust is drawn on a helix up it -- tight at the ground and opening out with height, the way a real
- *  one stands. It is visible from a long way off, which is the point of it, so it is drawn out to {@link #FAR} blocks
- *  rather than to the short radius everything else uses. At most {@link #DEVILS} stand at once however big the basin is.
- *
- *  A CREST is the other half, and it is one rule serving two of R367's lines: on a ridge in wind, snow streams off the
- *  top as spindrift; on a dune field in wind, sand skates over the crests. Both are "a column of loose material with the
- *  ground falling away downwind of it", so the survey looks for exactly that, and what streams off is whatever the
- *  column is made of -- {@link GroundParticle} takes its colour from the block, so snow comes off white and quartz sand
- *  comes off pale without either being named here.
- *
- *  The old haboob wall geometry is retained but dormant. Dry biome plus thunder alone cannot create a physically owned
- *  dust wall: a future producer must first prove that explicit loose sediment was lifted and transported by the storm.
- *
- *  A SNOW DEVIL is the cold cousin, and it is the same code: {@link GroundParticle} takes its colour from the block, so
- *  a devil standing on snow comes out white and one on red sand comes out red, without either being named here. Only
- *  {@link #raise} knows the difference, and only because snow wants cold country where dust wants dry.
- *
- *  All of it wants wind. Under {@link #BREEZE} nothing moves at all, and that is most days. */
+/** Lift grains off windward crests and track storm arrival for fog and sound.
+ *  Dry ground already sheds low, material-coloured grains in WindGroundDebris.
+ *  Reserve rising columns for loose snow in freezing air over real snow cover. */
 final class WindAir implements AirEffect {
     static final int RADIUS=34,PROBES=14,GATE=20,DEVILS=2;
     static final double FAR=110;
@@ -47,7 +26,7 @@ final class WindAir implements AirEffect {
     static final int SHORTEST=260,LONGEST=900;
     static final double DEVIL_NEAR=24,DEVIL_FAR=95;
 
-    /** Dormant haboob geometry, pending a source-bound airborne sediment event. */
+    /** Maximum time to retain storm-front coordinates for local fog and sound. */
     static final int HABOOB_LIFE=2600;
     /** How long a commanded wall keeps rolling after its event stops being sent (the event drifts off the player long before the wall arrives). */
     static final int HABOOB_GRACE=1200;
@@ -76,8 +55,8 @@ final class WindAir implements AirEffect {
     }
     /** A real loaded leaf canopy which locates a restrained rustle. */
     private record Canopy(double x,double y,double z,net.minecraft.sounds.SoundEvent sound) {}
-    /** A dust devil: where it stands, how big it is and when it dies. */
-    private static final class Devil {double x,z,ground,radius,height,spin;long out;boolean snow;}
+    /** A snow swirl: where it stands, how big it is and when it dies. */
+    private static final class Devil {double x,z,ground,radius,height,spin;long out;}
 
     /** The wall of a haboob: where its front is, which way it is going, and how long it has left. */
     private static final class Haboob {double x,z,px,pz,dx,dz,ground,strength;long out,seen;boolean commanded;}
@@ -92,7 +71,7 @@ final class WindAir implements AirEffect {
     private int gate;
     private long said;
     private net.minecraft.client.multiplayer.ClientLevel surveyLevel;
-    private double dry,cold,rawCue;
+    private double rawCue;
     private ParticleWind particles=ParticleWind.CALM;
     private boolean lifting,leafShelter;
     /** Whether the player stands under leaf canopy, for the wind wisps (they thin and slow there). Package-private. */
@@ -117,25 +96,19 @@ final class WindAir implements AirEffect {
         }
         rawCue=WispSignal.cue(s.wind,s.rain,s.snow,Math.max(AirSky.bank(),AirSky.groundMist()));
         lifting=s.rain<=.15F;
-        // How dry and hot the country is: what a devil needs. The biome's own precipitation is the model's aridity as
-        // the ground records it, which is the same reading R367's rain shadow uses.
-        dry=lifting&&s.skyOpen&&s.sunUp&&s.sunY>.22?Math.clamp((s.temperature-.75)/.5,0,1)*(1-s.rain):0;
-        // Cold country with the sun on it lifts loose snow the way hot country lifts dust: the sun is the engine either
-        // way, and a polar noon is not warm but it is warmer than the snow under it.
-        cold=lifting&&s.skyOpen&&s.sunUp&&s.sunY>.18&&s.freezing?Math.clamp((.25-s.temperature)/.5,0,1)*(1-s.rain):0;
         particles=lifting?ParticleWind.of(s.localWeather,s.windX,s.windZ):ParticleWind.CALM;
-        if(!lifting) {crests.clear();devils.clear();}
+        if(!lifting) crests.clear();
+        boolean snowLift=canLiftSnow(s);
+        if(!snowLift) devils.clear();
         if(--gate<=0) {gate=GATE;survey(s);}
         var event=LocalWeatherView.events(s.level);
         if(DustTransition.blocked(s,event)) {
             // The survey and the wandering columns can outlive their source. Keep only real spindrift.
-            dry=0;
             crests.removeIf(c->!c.snow());
-            devils.removeIf(d->!d.snow);
         }
         shelter=leafShelter&&!s.skyOpen&&!s.underground;
         devils.removeIf(d->s.time>d.out);
-        if(dry+cold>.15&&devils.size()<DEVILS&&s.random.nextFloat()<.008F) raise(s);
+        if(snowLift&&devils.size()<DEVILS&&s.random.nextFloat()<.008F) raise(s);
         boolean commanded=haboobWall(s.skyOpen,event);
         commandedSand=commandedSand(commandedSand,commanded,commanded?event.intensity():0);
         if(haboob!=null&&s.time>haboob.out) haboob=null;
@@ -161,7 +134,7 @@ final class WindAir implements AirEffect {
         }
         if(haboob==null) SandLook.clear();
         else {
-            // The sand under the player's feet tints the whole wall, pulled toward tan so no ground can make it blue-grey.
+            // Keep the published front sample compatible with weather clients.
             if(s.time%40==0||wallTintAt<0) {
                 var pos=new BlockPos(s.player.getBlockX(),s.top(s.player.getBlockX(),s.player.getBlockZ()),s.player.getBlockZ());
                 int rgb=s.level.getBlockState(pos).getMapColor(s.level,pos).col;
@@ -326,31 +299,28 @@ final class WindAir implements AirEffect {
     static double commandedSand(double previous,boolean active,double intensity){double target=active?Math.clamp(intensity,0,1):0;return previous+Math.clamp(target-previous,-.08,.08);}
     private static void align(Haboob wall,double windX,double windZ){double length=Math.hypot(windX,windZ);if(length>1e-6){wall.dx=windX/length;wall.dz=windZ/length;}}
 
-    /** Raise a devil on hot dry open ground, or on cold open snow, at a distance a player can watch it from. */
+    /** A hot biome must never bid for a column of footfall puffs. */
+    static boolean canLiftSnow(Air.State s) {
+        return !s.underwater&&s.rain<=.15F&&s.skyOpen&&s.sunUp&&s.sunY>.18&&s.freezing
+                &&Math.clamp((.25-s.temperature)/.5,0,1)*(1-s.rain)>.15;
+    }
+
+    private boolean snowAt(Air.State s,int x,int y,int z) {
+        var pos=s.scratch.set(x,y,z);
+        var state=s.level.getBlockState(pos);
+        return (state.is(Blocks.SNOW)||state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.POWDER_SNOW))
+                &&s.level.getBiome(pos).value().coldEnoughToSnow(pos,s.level.getSeaLevel());
+    }
+
     private void raise(Air.State s) {
         var random=s.random;
         double angle=random.nextDouble()*Math.PI*2;
         double range=DEVIL_NEAR+random.nextDouble()*(DEVIL_FAR-DEVIL_NEAR);
         int x=(int)Math.round(s.x+Math.cos(angle)*range),z=(int)Math.round(s.z+Math.sin(angle)*range);
-        var pos=new BlockPos.MutableBlockPos();
         if(!loaded(s,x,z))return;
-        int top=s.top(x,z);                                      // R399: a devil stands on the ground, not on leaves
-        var biome=s.level.getBiome(pos.set(x,top,z));
-        var state=s.level.getBlockState(pos.set(x,top,z));
-        boolean snow=state.is(Blocks.SNOW)||state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.POWDER_SNOW);
-        if(snow) {
-            // R377's snow devil: cold ground with the sun on it, and nothing else about it differs from a dust devil.
-            if(cold<=.15||!biome.value().coldEnoughToSnow(pos,s.level.getSeaLevel())) return;
-        } else {
-            // Dry country, as the ground itself records it: a basin the model gave no moisture to.
-            if(dry<=.15) return;
-            if(biome.value().getPrecipitationAt(pos,s.level.getSeaLevel())!=Biome.Precipitation.NONE) return;
-            boolean loose=state.is(BlockTags.SAND)||state.is(Footfalls.SANDS)||state.is(RockContent.GRAVELS_TAG)
-                    ||state.is(Blocks.DIRT)||state.is(Blocks.COARSE_DIRT)||state.is(Blocks.TERRACOTTA)
-                    ||state.is(org.realisticworldgen.fabric.WorldgenContent.DRIED_MUD);
-            if(!loose) return;
-        }
-        var devil=new Devil();devil.snow=snow;
+        int top=s.top(x,z);
+        if(!snowAt(s,x,top,z))return;
+        var devil=new Devil();
         devil.x=x+.5;devil.z=z+.5;devil.ground=top+1;
         devil.radius=.9+random.nextDouble()*2.0;
         devil.height=9+random.nextDouble()*20;
@@ -374,8 +344,10 @@ final class WindAir implements AirEffect {
             double nextX=devil.x+particles.x*3+(random.nextDouble()-.5)*.06;
             double nextZ=devil.z+particles.z*3+(random.nextDouble()-.5)*.06;
             if(!loaded(s,nextX,nextZ)){iterator.remove();continue;}
-            devil.x=nextX;devil.z=nextZ;
-            devil.ground=s.top(WindVisualColumns.block(nextX),WindVisualColumns.block(nextZ))+1;
+            int bx=WindVisualColumns.block(nextX),bz=WindVisualColumns.block(nextZ);
+            int top=s.top(bx,bz);
+            if(!snowAt(s,bx,top,bz)){iterator.remove();continue;}
+            devil.x=nextX;devil.z=nextZ;devil.ground=top+1;
         }
         for(var crest:crests) {
             double weight=crestWeight(s,crest);

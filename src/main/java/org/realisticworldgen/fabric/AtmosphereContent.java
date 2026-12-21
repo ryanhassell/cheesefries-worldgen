@@ -82,7 +82,7 @@ public final class AtmosphereContent {
             "ambient.anchialine_cave.loop","ambient.bioluminescent_bay.loop","ambient.blue_hole.loop",
             "ambient.brine_pool.loop","ambient.crystal_caves.loop",
             "ambient.dappled_forest.fall","ambient.dappled_forest.loop","ambient.drowned_tower_karst.boom",
-            "ambient.drowned_tower_karst.loop","ambient.fairy_chimneys.loop","ambient.geyser_basins.gulp",
+            "ambient.drowned_tower_karst.loop","ambient.geyser_basins.gulp",
             "ambient.geyser_basins.loop","ambient.glacier.loop","ambient.gypsum_dunes.loop",
             "ambient.hot_springs.loop","ambient.hydrothermal_vents.boom","ambient.hydrothermal_vents.loop",
             "ambient.kelp_forest.creak",

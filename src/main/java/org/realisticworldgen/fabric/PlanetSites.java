@@ -197,10 +197,6 @@ public final class PlanetSites {
                 m->funnel(m.rainbowMountains().census(),m.rainbowMountains().provinces(),new int[]{1,2,3,4,5},
                         "it has no land above the sea","none of its land is a sandstone and mudstone sequence","none of its clastic country is hot and arid",
                         "none of its hot clastic country is gently folded","none of its folded red beds stands raised and unstepped"))));
-        register(new Kind("fairy_chimneys","fairy chimneys","realistic_worldgen:fairy_chimneys",Ground.SURFACE,checkedSites(m->m.fairyChimneys().fields(),(m,f)->new double[]{f.x(),f.z()},
-                PlanetSites::fairyChimneySite,FairyChimneys.RADIUS_MAX*FairyChimneys.REACH+1,
-                m->funnel(m.fairyChimneys().census(),m.fairyChimneys().fields().size(),new int[]{2,3},
-                        "it has no dry, dissected volcanic tuff sheet","its tuff districts drew no candidate field"))));
         register(new Kind("yardangs","yardangs","realistic_worldgen:yardangs",Ground.SURFACE,
                 sites(m->m.yardangs().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::yardangSite,0,
                 m->funnel(m.yardangs().census(),m.yardangs().fields().size(),new int[]{1,2,3,4,5,6,7},
@@ -1364,37 +1360,6 @@ public final class PlanetSites {
                 c.reachesSea&&c.cenote!=null?"the sea or the cenote over it":c.reachesSea?"swimming in from the sea":"the cenote over it");
         return List.of(new Site(bx,y,bz,note));
     }
-    /** R219. Prefer a clear place beside the tallest cap, then try the field centre and the local ground. */
-    private static List<Site> fairyChimneySite(Query q,FairyChimneys.Field f) {
-        var m=q.model();var chimneys=m.fairyChimneys();
-        var layout=chimneys.layout(f);
-        if(q.expired()) return List.of();
-        var tallest=layout.chimneys.stream().filter(FairyChimneys.Chimney::capped).max(Comparator.comparingInt(FairyChimneys.Chimney::height));
-        String note=String.format(Locale.ROOT,"%.0f m across, %d chimneys",2*f.radius(),layout.chimneys.size());
-        LocalSite landing=(x,z)->{
-            if(q.distance(x+.5,z+.5)>q.radius()||chimneys.field(x,z)!=f) return null;
-            var s=m.column(x,z);
-            int y=s.top(m.config.seaLevel())+1;
-            if(!chimneys.claims(x,y,z)||!chimneys.claims(centre(x),centre(y),centre(z))) return null;
-            for(var c:layout.at(x,z)) for(int h=y;h<=y+1;h++)
-                if(FairyChimneys.code(c,x,h,z)!=FairyChimneys.Block.NONE) return null;
-            return q.matches(x,y,z)?new Site(x,y,z,note):null;
-        };
-        if(tallest.isPresent()) {
-            var c=tallest.get();
-            for(double reach=c.r0()+2;reach<c.r0()+9;reach+=1.5) for(int a=0;a<12;a++) {
-                if(q.expired()) return List.of();
-                int x=(int)Math.floor(c.x()+reach*Math.cos(a*Math.PI/6)),z=(int)Math.floor(c.z()+reach*Math.sin(a*Math.PI/6));
-                var site=landing.at(x,z);
-                if(site!=null) return List.of(new Site(x,site.y(),z,note+String.format(Locale.ROOT,", beside a capped one %d m tall",c.height())));
-            }
-        }
-        var site=landing.at((int)Math.floor(f.x()),(int)Math.floor(f.z()));
-        if(site!=null) return List.of(site);
-        if(q.distance(f.x(),f.z())>f.radius()*FairyChimneys.REACH+17) return List.of();
-        return localEdge(q,f.x(),f.z(),landing);
-    }
-
     /** R223. On a polygon's own centre, beside the border the frost sorted round it: the ground the pattern is read from,
      *  rather than the field's drawn centre, which may be a trough or a stone ridge. */
     private static List<Site> patternedGroundSite(PlanetModel m,PatternedGround.Field f) {

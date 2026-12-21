@@ -600,7 +600,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             if(type==current) {after=true;continue;}
             if(!after) continue;
             if((type==CaveRegistry.Type.LAVA_TUBE||type==CaveRegistry.Type.LAVA_INFLATION||type==CaveRegistry.Type.LAVA_COLLAPSE_PIT)&&!planetBiomes.hasLavaTubes()) continue;
-            if(type==CaveRegistry.Type.GLACIER_CAVE&&!planetBiomes.hasGlaciers()) continue;
+            if(type==CaveRegistry.Type.GLACIER_CAVE&&(!planetBiomes.hasGlaciers()
+                    ||GlacierReach.nearby(registry.model(),minX,minZ)==null)) continue;
             if(type==CaveRegistry.Type.STEAM_CAVE&&!planetBiomes.hasGeyserBasins()) continue;
             if(system.measurable()&&system.touches(minX,minZ)) later.add(system);
         }
@@ -679,11 +680,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private void buildGlacierCaves(ChunkAccess chunk,Runtime r) {
-        var caves=GlacierCaves.of(r.model);var branches=GlacierCaveBranches.of(r.model);
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        if(!caves.touches(minX,minZ)&&!branches.touches(minX,minZ)) return;
+        var ice=GlacierReach.nearby(r.model,minX,minZ);
+        if(ice==null||!ice.caves().touches(minX,minZ)&&!ice.branches().touches(minX,minZ)) return;
         var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
-        GlacierCaveBlocks.carveComposite(caves,branches,minX,minZ,getMinY()+6,topY(),rock::at,new GlacierCaveBlocks.Store() {
+        GlacierCaveBlocks.carveComposite(ice.caves(),ice.branches(),minX,minZ,getMinY()+6,topY(),rock::at,new GlacierCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
             @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
         },(x,y,z)->false);
@@ -711,11 +712,27 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         },(x,y,z)->false);
     }
 
+    // Registry touches uses Core's exact local proposals until the full cave index exists. Do not
+    // build the planet-wide index merely to reject an empty chunk on its first terrain pass.
+    private static CaveRegistry.Type mechanicalType(MechanicalCaves.Type family) {
+        return switch(family) {
+            case TALUS -> CaveRegistry.Type.TALUS_CAVE;
+            case CREVICE -> CaveRegistry.Type.CREVICE_CAVE;
+        };
+    }
+
+    /** forEachShielded also protects a wall in this chunk when the void is across a face.
+     *  Only cardinal neighbours can contribute a cell from its one-block shell. */
+    static boolean mechanicalShieldReaches(CaveRegistry.System system,int x,int z) {
+        return system.touches(x,z)||system.touches(x-16,z)||system.touches(x+16,z)
+                ||system.touches(x,z-16)||system.touches(x,z+16);
+    }
+
     private void carveMechanical(ChunkAccess chunk,MechanicalCaves.Type family,CaveRegistry.Type type) {
-        var r=ready();var caves=MechanicalCaves.of(r.model);
+        var r=ready();var registry=CaveRegistry.of(r.model);
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        if(!caves.touches(family,minX,minZ)) return;
-        var registry=CaveRegistry.of(r.model);var earlier=new java.util.ArrayList<CaveRegistry.System>();
+        if(!registry.touches(type,minX,minZ)) return;
+        var caves=MechanicalCaves.of(r.model);var earlier=new java.util.ArrayList<CaveRegistry.System>();
         for(var before:CaveRegistry.CARVE_ORDER) {
             if(before==type) break;
             var system=registry.system(before);if(system.measurable()&&system.touches(minX,minZ)) earlier.add(system);
@@ -859,20 +876,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         };
         StoneForestBlocks.build(StoneForests.of(r.model),minX,minZ,getMinY()+6,topY(),
                 (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),palette,store);
-    }
-    /** R219. Builds the fairy chimney fields after the surface pass ({@link FairyChimneyBlocks#build}): the pale sheet laid over the
-     *  tuff the pass painted, the soil stripped from the valley sides, the chimneys and their caps, dry grass on what soil is left.
-     *  After the pass for the stone forests' reason, before the carvers (masked under every chimney) and the features. A lava cap is
-     *  the lid rock painted as the pass paints that unit. A chunk no field reaches costs one bin lookup. */
-    private void buildFairyChimneys(ChunkAccess chunk,Runtime r) {
-        var pos=new BlockPos.MutableBlockPos();long seed=r.model.seed;
-        int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        FairyChimneyBlocks.build(FairyChimneys.of(r.model),minX,minZ,getMinY()+6,topY(),
-                (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),
-                (field,bx,y,bz)->r.materials.lithology(field.lid(),seed,bx,y,bz),new FairyChimneyBlocks.Store() {
-                    @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
-                    @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
-                });
     }
     /** R223. Lays the patterned ground and its pingos after the surface pass ({@link PatternedGroundBlocks#build}): the
      *  mounds first, then the frost network over the ground round them, the snow drifted into its troughs and the sedge on
@@ -1868,7 +1871,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         if(planetBiomes.hasBlueHoles()) dressBlueHoles(chunk,r);
         if(planetBiomes.hasBrinePools()) dressBrinePools(chunk);
         if(planetBiomes.hasStoneForests()) buildStoneForests(chunk,r);
-        if(planetBiomes.hasFairyChimneys()) buildFairyChimneys(chunk,r);
         if(planetBiomes.hasObsidianFlows()) buildObsidianFlows(chunk,r);
         if(planetBiomes.hasPatternedGround()) buildPatternedGround(chunk,r);
         if(planetBiomes.hasThermokarst()) buildThermokarst(chunk,r);
@@ -1964,7 +1966,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     // VU-B3: the Volcanic Depths are the chamber's own hall dressed (they claim its air), never another family's void
                     if(type==CaveRegistry.Type.MAGMA_CHAMBER||type==CaveRegistry.Type.VOLCANIC_DEPTHS||type==CaveRegistry.Type.BACKGROUND_POROSITY||!system.measurable()) continue;
                     if((type==CaveRegistry.Type.LAVA_TUBE||type==CaveRegistry.Type.LAVA_INFLATION||type==CaveRegistry.Type.LAVA_COLLAPSE_PIT)&&!planetBiomes.hasLavaTubes()) continue;
-                    if(type==CaveRegistry.Type.GLACIER_CAVE&&!planetBiomes.hasGlaciers()) continue;
+                    if(type==CaveRegistry.Type.GLACIER_CAVE&&(!planetBiomes.hasGlaciers()
+                            ||GlacierReach.nearby(r.model,x0,z0)==null)) continue;
                     if(type==CaveRegistry.Type.STEAM_CAVE&&!planetBiomes.hasGeyserBasins()) continue;
                     if(system.touches(x0,z0)) list.add(system);
                 }
@@ -2247,13 +2250,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             var blue=planetBiomes.hasBlueHoles()&&reaches(CaveRegistry.Type.BLUE_HOLE,chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())?BlueHoles.of(r.model):null;
             var brine=planetBiomes.hasBrinePools()&&reaches(CaveRegistry.Type.BRINE_POOL,chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())?BrinePools.of(r.model):null;
             var forest=planetBiomes.hasStoneForests()&&StoneForests.of(r.model).touches(chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())?StoneForests.of(r.model):null;
-            // R219. Every chimney reaching this chunk: a carver through a chimney's foot leaves its column standing on air.
-            if(planetBiomes.hasFairyChimneys()) {
-                int cx0=chunk.getPos().getMinBlockX(),cz0=chunk.getPos().getMinBlockZ();
-                for(var c:FairyChimneys.of(r.model).near(cx0,cz0,cx0+15,cz0+15))
-                    for(int z=Math.max(0,c.minZ()-cz0);z<=Math.min(15,c.maxZ()-cz0);z++) for(int x=Math.max(0,c.minX()-cx0);x<=Math.min(15,c.maxX()-cx0);x++)
-                        for(int y=Math.max(getMinY()+6,c.base()-FairyChimneys.FOOT-6);y<=Math.min(topY(),c.top());y++) shield.set(x,y,z);
-            }
             // R232. The peat bogs reaching this chunk, or null: a carver through a bog would drain it.
             var bog=planetBiomes.hasPeatBogs()&&PeatBogs.of(r.model).touches(chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())?PeatBogs.of(r.model):null;
             // R275. The anchialine rule, where this source names one and a system reaches this chunk.
@@ -2509,11 +2505,13 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             // Protect the new host-driven cavities and their seals from later vanilla carvers.
             {
                 int cx0=chunk.getPos().getMinBlockX(),cz0=chunk.getPos().getMinBlockZ();
-                var mechanical=MechanicalCaves.of(r.model);
-                for(var family:MechanicalCaves.Type.values())
-                    mechanical.forEachShielded(family,cx0,cz0,(x,y,z)->{
+                var registry=CaveRegistry.of(r.model);
+                for(var family:MechanicalCaves.Type.values()) {
+                    if(!mechanicalShieldReaches(registry.system(mechanicalType(family)),cx0,cz0)) continue;
+                    MechanicalCaves.of(r.model).forEachShielded(family,cx0,cz0,(x,y,z)->{
                         if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                     });
+                }
                 SandstoneCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
@@ -2554,12 +2552,16 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     VolcanicCaves.of(r.model).forEachShielded(family,cx0,cz0,(x,y,z)->{
                         if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                     });
-                if(planetBiomes.hasGlaciers()) GlacierCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
-                    if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
-                });
-                if(planetBiomes.hasGlaciers()) GlacierCaveBranches.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
-                    if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
-                });
+                if(planetBiomes.hasGlaciers()) {
+                    var conduits=GlacierReach.nearby(r.model,cx0,cz0);
+                    if(conduits!=null) {
+                        GlacierCaves.Shield mark=(x,y,z)->{
+                            if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
+                        };
+                        conduits.caves().forEachShielded(cx0,cz0,mark);
+                        conduits.branches().forEachShielded(cx0,cz0,mark);
+                    }
+                }
                 if(planetBiomes.hasGeyserBasins()) SteamCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
@@ -2916,7 +2918,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     /** Preserve earlier dry junctions while repairing dry cave walls. Later solver volumes own their
      * intersections, including their water and rims; a dry repair must never erase those cells. */
     private void settleMechanical(WorldGenLevel level,ChunkAccess chunk) {
-        var r=ready();var caves=MechanicalCaves.of(r.model);var registry=CaveRegistry.of(r.model);
+        var r=ready();var registry=CaveRegistry.of(r.model);
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new MechanicalCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
@@ -2925,10 +2927,10 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++) {
             if((dx!=0||dz!=0)&&!level.hasChunk(cx+dx,cz+dz)) continue;
             int x0=(cx+dx)*16,z0=(cz+dz)*16;
-            if(!caves.touches(x0,z0)) continue;
             for(var family:MechanicalCaves.Type.values()) {
-                if(!caves.touches(family,x0,z0)) continue;
-                var current=family==MechanicalCaves.Type.TALUS?CaveRegistry.Type.TALUS_CAVE:CaveRegistry.Type.CREVICE_CAVE;
+                var current=mechanicalType(family);
+                if(!registry.touches(current,x0,z0)) continue;
+                var caves=MechanicalCaves.of(r.model);
                 var later=laterCaves(registry,current,x0,z0);
                 var earlier=new java.util.ArrayList<CaveRegistry.System>();
                 for(var type:CaveRegistry.CARVE_ORDER) {
@@ -3209,7 +3211,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private void settleGlacierCaves(WorldGenLevel level,ChunkAccess chunk) {
-        var r=ready();var caves=GlacierCaves.of(r.model);var branches=GlacierCaveBranches.of(r.model);
+        var r=ready();
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new GlacierCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
@@ -3218,7 +3220,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++) {
             if((dx!=0||dz!=0)&&!level.hasChunk(cx+dx,cz+dz)) continue;
             int x0=(cx+dx)*16,z0=(cz+dz)*16;
-            if(caves.touches(x0,z0)||branches.touches(x0,z0)) GlacierCaveBlocks.settleComposite(caves,branches,x0,z0,
+            var ice=GlacierReach.nearby(r.model,x0,z0);
+            if(ice!=null&&(ice.caves().touches(x0,z0)||ice.branches().touches(x0,z0))) GlacierCaveBlocks.settleComposite(ice.caves(),ice.branches(),x0,z0,
                     getMinY()+6,topY(),rock::at,store,(x,y,z)->false);
         }
     }
@@ -3271,8 +3274,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             if(height<=0) continue;
             // R208. A stone forest's blades are its own rock columns; a hoodoo stacked on a pinnacle's needle is two landforms in one.
             if(planetBiomes.hasStoneForests()&&StoneForests.of(model).column(bx,bz)!=null) continue;
-            // R219. A fairy chimney field's columns are its own; a hoodoo among them is a second landform on the same ground.
-            if(planetBiomes.hasFairyChimneys()&&FairyChimneys.of(model).field(bx,bz,FairyChimneys.PALE_REACH)!=null) continue;
             // R223. A rock column standing on frost-sorted tundra is a second landform on ground the frost has already ruled.
             if(planetBiomes.hasPatternedGround()&&PatternedGround.of(model).field(bx,bz)!=null) continue;
             // R274. A rock landmark standing in a termite mound field is a second landform on ground a colony has ruled,

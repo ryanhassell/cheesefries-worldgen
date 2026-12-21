@@ -213,7 +213,9 @@
     "sounds": [
       {
         "name": "realistic_worldgen:ambient/sabkha_loop",
-        "stream": true
+        "stream": true,
+        "volume": 0.14,
+        "pitch": 0.72
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.ambient.sabkha.loop"
@@ -226,15 +228,6 @@
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.ambient.salt_flats.loop"
-  },
-  "ambient.fairy_chimneys.loop": {
-    "sounds": [
-      {
-        "name": "realistic_worldgen:ambient/fairy_chimneys_loop",
-        "stream": true
-      }
-    ],
-    "subtitle": "subtitles.realistic_worldgen.ambient.fairy_chimneys.loop"
   },
   "ambient.rainbow_mountains.loop": {
     "sounds": [
@@ -403,7 +396,8 @@
       {
         "name": "realistic_worldgen:ambient/hyperarid_desert_loop",
         "stream": true,
-        "volume": 0.4
+        "volume": 0.22,
+        "pitch": 0.82
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.ambient.hyperarid_desert.loop"
@@ -651,15 +645,21 @@
     "sounds": [
       {
         "name": "realistic_worldgen:ambient/weather_wind_gust",
-        "stream": false
+        "stream": false,
+        "volume": 0.22,
+        "pitch": 0.82
       },
       {
         "name": "realistic_worldgen:ambient/weather_wind_gust_2",
-        "stream": false
+        "stream": false,
+        "volume": 0.22,
+        "pitch": 0.82
       },
       {
         "name": "realistic_worldgen:ambient/weather_wind_gust_3",
-        "stream": false
+        "stream": false,
+        "volume": 0.22,
+        "pitch": 0.82
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.weather.wind.gust"

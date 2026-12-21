@@ -317,10 +317,9 @@ public final class VolcanoDecoration {
         long seed=l.seed();
         int poke=LaharFill.poke(seed,x,z);
         // A trunk's column tops out in its own log (the buried trunk), every other in mud.
-        var wood=VolcanoColumn.woodOf(l.tree()).stripped();
-        if(!top.is(Blocks.MUD)&&!(poke>0&&top.is(wood))) return;
         if(poke>0) {
-            var log=wood.defaultBlockState().setValue(RotatedPillarBlock.AXIS,Direction.Axis.Y);
+            var log=VolcanoColumn.laharBlock(l,0,x,z);
+            if(top!=log||SolverBlocks.protectedCell(top)) return;
             for(int k=1;k<=poke;k++) if(!g.get(x,y+k,z).isAir()||g.boxed(x,y+k,z)||!g.fluid(x,y+k,z).isEmpty()) return;
             for(int k=1;k<=poke;k++) g.set(x,y+k,z,log);
             n[8]++;
@@ -328,14 +327,21 @@ public final class VolcanoDecoration {
         }
         int cut=LaharFill.cut(seed,x,z);
         if(cut<=0||y-cut<=g.minY()+3) return;
-        for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++) if(!g.fluid(x+dx,y,z+dz).isEmpty()||!g.fluid(x+dx,y+1,z+dz).isEmpty()) return;
-        for(int k=0;k<cut;k++) if(g.get(x,y-k,z).isAir()||g.boxed(x,y-k,z)||!lahar(g.get(x,y-k,z))) return;
+        // Check the entire slice before cutting. #logs also includes builds and occupied tree hollows.
+        // The surface pass knows the exact layer, species and axis of every buried log.
+        for(int k=0;k<cut;k++) {
+            if(g.boxed(x,y-k,z)) return;
+            var state=k==0?top:g.get(x,y-k,z);
+            if(state!=VolcanoColumn.laharBlock(l,k,x,z)||SolverBlocks.protectedCell(state)) return;
+        }
+        // Keep the surface buffer and check each new wall face down to the bottom of the hollow.
+        // A neighbouring freeze pass can already have turned the water into ice.
+        for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++)
+            if(g.wetOrFrozen(x+dx,y,z+dz)||g.wetOrFrozen(x+dx,y+1,z+dz)) return;
+        for(int k=1;k<cut;k++) for(var side:DecoDecoration.HORIZONTAL)
+            if(g.wetOrFrozen(x+side.getStepX(),y-k,z+side.getStepZ())) return;
         for(int k=0;k<cut;k++) g.set(x,y-k,z,Blocks.AIR.defaultBlockState());
         n[9]++;
-    }
-    /** Whether a block is one a lahar fill lays (the hollow digs only those). */
-    private static boolean lahar(BlockState s) {
-        return s.is(Blocks.MUD)||s.is(Blocks.PACKED_MUD)||s.is(Blocks.PODZOL)||s.is(Blocks.COARSE_DIRT)||s.is(BlockTags.LOGS);
     }
 
     // ---------------------------------------------------------------- snags

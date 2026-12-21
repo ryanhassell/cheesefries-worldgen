@@ -228,8 +228,11 @@ class LocatorRangeTests {
         checkLocalLanding("stone_forests",-2170,105,-141);
     }
 
-    @Test void besideChimneysAwayFromTheTallestCap() {
-        checkLocalLanding("fairy_chimneys",-6489,105,627);
+    @Test void retiredChimneysHaveNoSiteOrBiomeLocator() {
+        assertNull(PlanetSites.kind("fairy_chimneys"));
+        assertNull(PlanetSites.byBiome("realistic_worldgen:fairy_chimneys"));
+        assertNotNull(PlanetSites.kind("stone_forests"));
+        assertNotNull(PlanetSites.kind("obsidian_flows"));
     }
 
     @Test void insideAGlassLobeAwayFromTheMainTongueSample() {

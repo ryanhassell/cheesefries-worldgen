@@ -31,6 +31,36 @@ class WeatherVoiceTests {
     private static final Set<String> PEALS_AND_GUSTS = Set.of(
             "weather.thunder.crack", "weather.thunder.close", "weather.thunder.roll", "weather.wind.gust");
 
+    @Test void sandHitsLeaveSpaceEvenWhenDustFlickers() {
+        var grains = new StormRoarAudio.SandGrains();
+        assertTrue(StormRoarAudio.SAND_GAIN <= .08F);
+        assertTrue(StormRoarAudio.SAND_GRAINS_PER_SECOND <= .5);
+        assertTrue(StormRoarAudio.SandGrains.MIN_GAP > .69 * 20 / StormRoarAudio.SAND_MIN_PITCH);
+        assertFalse(grains.play(1, 0, 0, 0));
+        assertTrue(grains.play(1, 0, 1, 0));
+        for (int tick = 0; tick < 32; tick++)
+            assertFalse(grains.play(1, tick, tick % 2, 0));
+        assertTrue(grains.play(1, 32, 1, 0));
+        assertTrue(grains.play(1, 8, 1, 0));
+        assertTrue(grains.play(2, 8, 1, 0));
+        assertFalse(grains.play(2, 100, .001, .1));
+    }
+
+    @Test void dryCoastLoopsAndGustsHaveHeadroom() throws Exception {
+        var sounds = JsonParser.parseString(Files.readString(ASSETS.resolve("sounds.json"))).getAsJsonObject();
+        for (String event : List.of("ambient.sabkha.loop", "ambient.hyperarid_desert.loop", "weather.wind.gust")) {
+            var variants = sounds.getAsJsonObject(event).getAsJsonArray("sounds");
+            assertEquals(event.equals("weather.wind.gust") ? 3 : 1, variants.size());
+            for (var variant : variants) {
+                var file = variant.getAsJsonObject();
+                double volume = file.get("volume").getAsDouble();
+                double pitch = file.get("pitch").getAsDouble();
+                assertTrue(volume > 0 && volume <= (event.equals("ambient.sabkha.loop") ? .15 : .23), event);
+                assertTrue(pitch >= .6 && pitch <= .85, event);
+            }
+        }
+    }
+
     @Test void allVariationsDecodeAndOnlyStormBedsStream() throws Exception {
         var sounds = JsonParser.parseString(Files.readString(ASSETS.resolve("sounds.json"))).getAsJsonObject();
         var lang = JsonParser.parseString(Files.readString(ASSETS.resolve("lang/en_us.json"))).getAsJsonObject();

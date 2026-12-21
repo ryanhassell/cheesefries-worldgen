@@ -19,6 +19,14 @@ public final class RealisticWorldgen implements ModInitializer {
     /** Opt-in only: production servers must not pay for per-world model diagnostics. */
     public static final boolean VERBOSE = Boolean.getBoolean(ID+".verbose");
 
+    /** The first terrain workers all need the same station table. Start it after its landforms
+     *  are ready, off the level-load thread even if warm-up already finished. The normal lazy
+     *  getter remains authoritative, including for an early chunk or a failed preparation. */
+    static java.util.concurrent.CompletableFuture<Void> prepareRiverTypes(
+            java.util.concurrent.CompletableFuture<Void> landforms,Runnable classify) {
+        return landforms.thenRunAsync(classify,java.util.concurrent.ForkJoinPool.commonPool());
+    }
+
     @Override public void onInitialize() {
         WorldgenContent.register();
         // Preserve placed blocks and inventory stacks from before the host ore cleanup.
@@ -151,6 +159,11 @@ public final class RealisticWorldgen implements ModInitializer {
                 var manifest=server.getWorldPath(LevelResource.ROOT).resolve("realistic_worldgen").resolve(dimension+".rwp");
                 try { PlanetStore.verifyOrCreate(manifest,generator.model()); }
                 catch(java.io.IOException e) { throw new java.io.UncheckedIOException("Planet save verification failed; refusing to generate changed terrain",e); }
+                // createState already started this model's warm-up. Only the model goes to the worker.
+                var planet=generator.model();
+                prepareRiverTypes(planet.warmUp(),planet::riverTypes).whenComplete((ignored,error)->{
+                    if(error!=null) LOGGER.warn("River table preparation failed, will retry on demand",error);
+                });
                 // Rehydrate assignment-only current state before the first level tick or packet survey. Daily routing
                 // resumes separately and retains this intent in the authoritative river checkpoint.
                 SurfaceRiverFlowService.installRetainedCurrentIntentAtStartup(level);

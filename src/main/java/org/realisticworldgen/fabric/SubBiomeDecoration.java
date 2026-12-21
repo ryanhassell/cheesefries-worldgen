@@ -14,6 +14,8 @@ import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.material.Fluids;
 import org.realisticworldgen.planet.*;
 import java.util.List;
@@ -31,10 +33,38 @@ final class SubBiomeDecoration {
                     net.minecraft.resources.Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"sabkha"));
     private SubBiomeDecoration() {}
 
+    /** A desert village's adapted start includes a rectangular halo and the empty space
+     *  between its pieces. Keep all actual house, foundation and path columns protected. */
+    record VillageMargin(List<BoundingBox> pieces,List<BoundingBox> others) {
+        boolean open(BoundingBox column) {
+            int x=column.minX(),z=column.minZ();
+            for(var piece:pieces) if(piece.intersects(x,z,x,z)) return false;
+            for(var other:others) if(other.intersects(column)) return false;
+            return true;
+        }
+    }
+
+    private static VillageMargin villageMargin(WorldGenLevel level,List<StructureStart> starts) {
+        if(starts.isEmpty()) return null;
+        var registry=level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        var desert=registry.get(BuiltinStructures.VILLAGE_DESERT);
+        if(desert.isEmpty()||starts.stream().noneMatch(s->s.getStructure()==desert.get().value())) return null;
+        var pieces=new java.util.ArrayList<BoundingBox>();
+        var others=new java.util.ArrayList<BoundingBox>();
+        for(var start:starts) {
+            if(start.getStructure()==desert.get().value()) {
+                for(var piece:start.getPieces()) pieces.add(piece.getBoundingBox());
+            } else others.add(start.getBoundingBox());
+        }
+        return new VillageMargin(pieces,others);
+    }
+
     static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
         // ChunkStatusTasks already supplies a manager bound to this generation region.
-        var protectedBoxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
-                .filter(start->!start.getPieces().isEmpty()).map(start->start.getBoundingBox()).toList();
+        var starts=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
+                .filter(start->!start.getPieces().isEmpty()).toList();
+        var protectedBoxes=starts.stream().map(StructureStart::getBoundingBox).toList();
+        var village=villageMargin(level,starts);
         int sea=model.config.seaLevel();
         var terraces=TravertineTerraces.of(model);
         var springs=HotSprings.of(model);
@@ -55,7 +85,20 @@ final class SubBiomeDecoration {
             int y=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x,z);
             if(y<=level.getMinY()+6||y>=level.getMaxY()-6) continue;
             var base=new BlockPos(bx,y,bz);
-            if(protectedBoxes.stream().anyMatch(box->box.intersects(new BoundingBox(bx,y-3,bz,bx,y+5,bz)))) continue;
+            if(!protectedBoxes.isEmpty()) {
+                var column=new BoundingBox(bx,y-3,bz,bx,y+5,bz);
+                if(protectedBoxes.stream().anyMatch(box->box.intersects(column))) {
+                    if(village!=null&&village.open(column)&&chunk.getBlockState(base).is(Blocks.GRASS_BLOCK)
+                            &&chunk.getBlockState(base.above()).isAir()
+                            &&(SubBiomes.sabkha(model,s,bx,bz)||chunk.getBiome(bx,y,bz).is(SABKHA))) {
+                        // Only the exposed skin. Never excavate a crack, raise a dune, or touch a foundation.
+                        var ground=Sabkhas.of(model).ground(s,bx,bz);
+                        var sand=WorldgenContent.sand(GroundCover.sand(Sands.of(model),sea,bx,bz,s)).defaultBlockState();
+                        set(level,base,sabkhaSkin(ground,sand));
+                    }
+                    continue;
+                }
+            }
             // Heightmaps can include trees and features. Only explicit natural substrates may be repainted.
             if(!natural(level.getBlockState(base))) {
                 // R230. A lake's own fine sediment is not repainted, but salt settles on it as on any bed.
@@ -767,22 +810,22 @@ final class SubBiomeDecoration {
 
     private static void spring(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,List<BoundingBox> protectedBoxes) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        int localX=6+(int)(SubBiomes.roll(model.seed,minX,minZ,0x61A2L)*4);
-        int localZ=6+(int)(SubBiomes.roll(model.seed,minX,minZ,0x61A3L)*4);
-        int x=minX+localX,z=minZ+localZ;
+        var pool=SubBiomes.springCandidate(model.seed,model.grid,minX,minZ);
+        if(pool==null) return;
+        int x=pool.x,z=pool.z,localX=x-minX,localZ=z-minZ;
         var s=model.column(x,z);
         if(TravertineTerraces.of(model).nearest(x,z)!=null) return;// R206: an apron's own spring, not a second one
         if(HotSprings.of(model).nearest(x,z)!=null) return;// R231: a cluster's own pools, not a concentric one cut among them
         if(!Fumaroles.dryGround(model.config.seaLevel(),s.height(),s.water())||s.channelDistance()<2
-                ||!model.fumaroles.hydrothermalSurface(x,z,s.temperature())
-                ||SubBiomes.roll(model.seed,x,z,0x5F21A6L)>.18) return;
+                ||!model.fumaroles.hydrothermalSurface(x,z,s.temperature())) return;
         int base=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,localX,localZ);
         if(base<level.getMinY()+8||base>level.getMaxY()-8) return;
-        var footprint=new BoundingBox(x-5,base-3,z-5,x+5,base+3,z+5);
+        int r=SubBiomes.SpringPool.RADIUS;
+        var footprint=new BoundingBox(x-r,base-3,z-r,x+r,base+3,z+r);
         if(protectedBoxes.stream().anyMatch(box->box.intersects(footprint))) return;
-        // Validate the entire footprint before writing. Two solid layers seal both tiers against caves.
-        for(int dz=-5;dz<=5;dz++) for(int dx=-5;dx<=5;dx++) {
-            if(dx*dx+dz*dz>25) continue;
+        // Validate every bank and bed column before the first write.
+        for(int dz=-r;dz<=r;dz++) for(int dx=-r;dx<=r;dx++) {
+            if(!pool.contains(dx,dz)) continue;
             var column=model.column(x+dx,z+dz);
             if(Double.isFinite(column.water())||column.channelDistance()<1.5) return;
             int ground=Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,localX+dx,localZ+dz);
@@ -792,22 +835,29 @@ final class SubBiomeDecoration {
                 if(y<=base-2?!natural(state):!natural(state)&&!state.isAir()&&!smallPlant(state)) return;
             }
         }
-        springBlocks(level,x,base,z);
+        // Sink the floor one block so the water meets the surrounding ground.
+        SpringBlocks.place(level,pool,base-1);
     }
 
-    static void springBlocks(WorldGenLevel level,int x,int base,int z) {
-        for(int dz=-5;dz<=5;dz++) for(int dx=-5;dx<=5;dx++) {
-            if(dx*dx+dz*dz>25) continue;
-            int top=SubBiomes.springTop(base,dx,dz);
-            for(int y=base-2;y<=base+3;y++) {
-                var state=y>top?Blocks.AIR.defaultBlockState():y==top&&SubBiomes.springWater(dx,dz)?
-                        Blocks.WATER.defaultBlockState():Blocks.CALCITE.defaultBlockState();
-                set(level,new BlockPos(x+dx,y,z+dz),state);
+    static final class SpringBlocks {
+        static void place(WorldGenLevel level,SubBiomes.SpringPool pool,int base) {
+            int r=SubBiomes.SpringPool.RADIUS;
+            // Finish the whole mineral shell and hot vent before placing any sources.
+            for(int dz=-r;dz<=r;dz++) for(int dx=-r;dx<=r;dx++) {
+                if(!pool.contains(dx,dz)) continue;
+                int top=pool.springTop(base,dx,dz);
+                for(int y=base-2;y<=base+4;y++) {
+                    if(y==top&&pool.springWater(dx,dz)) continue;
+                    level.setBlock(new BlockPos(pool.x+dx,y,pool.z+dz),
+                            y>top?Blocks.AIR.defaultBlockState():Blocks.CALCITE.defaultBlockState(),2);
+                }
             }
+            var vent=new BlockPos(pool.x,base,pool.z);
+            level.setBlock(vent.below(),Blocks.MAGMA_BLOCK.defaultBlockState(),2);
+            level.setBlock(vent,Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,PotentSulfurState.DORMANT),2);
+            for(int dz=-r;dz<=r;dz++) for(int dx=-r;dx<=r;dx++)
+                if(pool.springWater(dx,dz)) level.setBlock(vent.offset(dx,1,dz),Blocks.WATER.defaultBlockState(),2);
         }
-        var vent=new BlockPos(x,base,z);
-        set(level,vent.below(),Blocks.MAGMA_BLOCK.defaultBlockState());
-        set(level,vent,Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,PotentSulfurState.DORMANT));
     }
 
     private static boolean smallPlant(BlockState state) {
@@ -922,6 +972,16 @@ final class SubBiomeDecoration {
         }
         if(!cover.isAir()&&cover.canBeReplaced()) set(level,above,Blocks.AIR.defaultBlockState());
     }
+    private static BlockState sabkhaSkin(Sabkhas.Ground ground,BlockState sand) {
+        var feature=ground.feature();
+        return switch(ground.floor()) {
+            case MUD->Blocks.MUD.defaultBlockState();
+            case PACKED->(feature==Sabkhas.Feature.SHELLS?Blocks.CALCITE:Blocks.PACKED_MUD).defaultBlockState();
+            case DRIED->(feature==Sabkhas.Feature.SHELLS?Blocks.CALCITE:WorldgenContent.DRIED_MUD).defaultBlockState();
+            case SAND->sand;
+        };
+    }
+
     /** R204. A sabkha's column, as {@link Sabkhas#ground} describes it: up the grade from the sea, wet mud, packed sediment, the dried mud of the supratidal flat and blown sand ({@code sand}, the shore's own grain, R228), with calcite
      *  where a stranded shell line crosses; every one over mud, because a sabkha's surface is a skin over the wet mud the sea
      *  keeps soaked from below. The dried flat is this mod's cracked dried mud, {@link Sabkhas#DRIED_DEPTH} blocks of
@@ -934,12 +994,7 @@ final class SubBiomeDecoration {
         boolean flooded=!cover.getFluidState().isEmpty();
         var floor=ground.floor();var feature=ground.feature();
         boolean dried=!flooded&&floor==Sabkhas.Floor.DRIED;
-        BlockState top=flooded?Blocks.MUD.defaultBlockState():switch(floor) {
-            case MUD->Blocks.MUD.defaultBlockState();
-            case PACKED->(feature==Sabkhas.Feature.SHELLS?Blocks.CALCITE:Blocks.PACKED_MUD).defaultBlockState();
-            case DRIED->(feature==Sabkhas.Feature.SHELLS?Blocks.CALCITE:WorldgenContent.DRIED_MUD).defaultBlockState();
-            case SAND->sand;
-        };
+        BlockState top=flooded?Blocks.MUD.defaultBlockState():sabkhaSkin(ground,sand);
         set(level,base,top);
         for(int d=1;d<=3;d++) {
             var below=base.below(d);

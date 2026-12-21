@@ -103,15 +103,10 @@ public final class WorldgenContent {
     /** R206. The travertine terraces' biome, for what has to know the terraces from their biome rather than from the model:
      *  the decoration where only the zoomed biome holds. */
     public static final ResourceKey<net.minecraft.world.level.biome.Biome> TRAVERTINE_TERRACES_BIOME=ResourceKey.create(Registries.BIOME,id("travertine_terraces"));
-    /** R219. Ignimbrite: the soft ash-flow tuff a fairy chimney field is cut from, pale cream with a pink cast. Vanilla tuff is the
-     *  same kind of rock and stays honest for the grey tuff between lava flows, but a grey chimney is not Cappadocia's; calcite is a
-     *  white vein mineral, white terracotta is fired clay with no grain and smooth sandstone is yellow sand, so none of them is this
-     *  rock (R225). Soft enough to carve a house into with hand tools, so it breaks quicker than tuff, and it sounds like tuff. */
+    /** Retain the ignimbrite block for existing structures and inventories. */
     public static final Block IGNIMBRITE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("ignimbrite")))
             .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.TUFF).strength(1.1F,4F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
-    /** R219. The fairy chimneys' biome. */
-    public static final ResourceKey<net.minecraft.world.level.biome.Biome> FAIRY_CHIMNEYS_BIOME=ResourceKey.create(Registries.BIOME,id("fairy_chimneys"));
     /** R223. Frozen peat: the black fibrous ground of a permafrost lowland, half plant and half ice, which is what the
      *  centre of a frost polygon and the bed a pingo lifts are actually made of. Nothing vanilla is this material (R225):
      *  dirt and rooted dirt are mineral soil, coarse dirt is gravelly silt, podzol is a forest floor with its own grey ash

@@ -158,6 +158,13 @@ final class DecoDecoration {
         @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
         @Override public FluidState fluid(int x,int y,int z) {return level.getFluidState(pos.set(x,y,z));}
         @Override public BlockState anywhere(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
+        @Override public boolean wetOrFrozen(int x,int y,int z) {
+            // An unavailable neighbour cannot prove a dry face. Region metadata alone is insufficient.
+            if(!inside(x,z)&&(!level.hasChunk(x>>4,z>>4)
+                    ||level instanceof net.minecraft.server.level.WorldGenRegion region&&!region.isWithinWriteZone(pos.set(x,y,z))))
+                return true;
+            return DecoGround.super.wetOrFrozen(x,y,z);
+        }
         @Override public void set(int x,int y,int z,BlockState state) {
             if(inside(x,z)) level.setBlock(pos.set(x,y,z),state,2);
         }

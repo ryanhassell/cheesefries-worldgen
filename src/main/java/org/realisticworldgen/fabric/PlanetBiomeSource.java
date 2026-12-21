@@ -27,7 +27,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         NATRON_LAKES("natron_lakes"),SULFUR_FLATS("sulfur_flats"),SABKHA("sabkha"),BLUE_HOLES("blue_holes"),
         TRAVERTINE_TERRACES("travertine_terraces"),STONE_FORESTS("stone_forests"),CRYSTAL_CAVES("crystal_caves"),MERCURY_CAVES("mercury_caves"),
         LAVA_TUBES("lava_tubes"),BIOLUMINESCENT_BAYS("bioluminescent_bays"),HYDROTHERMAL_VENTS("hydrothermal_vents"),
-        KELP_FORESTS("kelp_forests"),BRINE_POOLS("brine_pools"),SALT_CAVES("salt_caves"),RAINBOW_MOUNTAINS("rainbow_mountains"),FAIRY_CHIMNEYS("fairy_chimneys"),OBSIDIAN_FLOWS("obsidian_flows"),PATTERNED_GROUND("patterned_ground"),HOT_SPRINGS("hot_springs"),MUD_VOLCANOES("mud_volcanoes"),PEAT_BOGS("peat_bogs"),TIANKENG("tiankeng"),GEYSER_BASINS("geyser_basins"),ANCHIALINE_CAVES("anchialine_caves"),GLACIERS("glaciers"),LIMNIC_GAS("limnic_gas"),YARDANGS("yardangs"),GYPSUM_DUNES("gypsum_dunes"),TEPUI_SUMMIT("tepui_summit"),TEPUI_WALL("tepui_wall"),TEPUI_TALUS("tepui_talus"),SLOT_CANYON("slot_canyon"),SALAR("salar"),PARAMO("paramo"),TOWER_KARST("tower_karst"),DROWNED_TOWER_KARST("drowned_tower_karst"),
+        KELP_FORESTS("kelp_forests"),BRINE_POOLS("brine_pools"),SALT_CAVES("salt_caves"),RAINBOW_MOUNTAINS("rainbow_mountains"),OBSIDIAN_FLOWS("obsidian_flows"),PATTERNED_GROUND("patterned_ground"),HOT_SPRINGS("hot_springs"),MUD_VOLCANOES("mud_volcanoes"),PEAT_BOGS("peat_bogs"),TIANKENG("tiankeng"),GEYSER_BASINS("geyser_basins"),ANCHIALINE_CAVES("anchialine_caves"),GLACIERS("glaciers"),LIMNIC_GAS("limnic_gas"),YARDANGS("yardangs"),GYPSUM_DUNES("gypsum_dunes"),TEPUI_SUMMIT("tepui_summit"),TEPUI_WALL("tepui_wall"),TEPUI_TALUS("tepui_talus"),SLOT_CANYON("slot_canyon"),SALAR("salar"),PARAMO("paramo"),TOWER_KARST("tower_karst"),DROWNED_TOWER_KARST("drowned_tower_karst"),
         HYPERARID_DESERT("hyperarid_desert"),LOMAS("lomas"),
         FYNBOS("fynbos"),THERMOKARST("thermokarst"),PRAIRIE_POTHOLES("prairie_potholes"),
         OASIS("oasis"),ICE_SHELVES("ice_shelves"),
@@ -134,9 +134,6 @@ public final class PlanetBiomeSource extends BiomeSource {
     /** R218. The rainbow mountains of folded red-bed country. A source without them names that ground as the climate or zoning
      *  names it; the hills and banded beds are the rock's, the model's and the surface pass's, and stand either way. */
     private final Optional<Holder<Biome>> rainbowMountains;
-    /** R219. The fairy chimneys: the dry, dissected tuff plateaus where valleys have left cones and capped columns standing. A
-     *  source without them keeps that ground the biome it had; the generator builds chimneys only where its source can name them. */
-    private final Optional<Holder<Biome>> fairyChimneys;
     /** R220. The obsidian flows of erupting silica-rich volcanic districts. A source without them keeps the flank as it was: the
      *  generator lays a flow only where its source can name it. */
     private final Optional<Holder<Biome>> obsidianFlows;
@@ -300,7 +297,6 @@ public final class PlanetBiomeSource extends BiomeSource {
         brinePools=named(Named.BRINE_POOLS);
         saltCaves=named(Named.SALT_CAVES);
         rainbowMountains=named(Named.RAINBOW_MOUNTAINS);
-        fairyChimneys=named(Named.FAIRY_CHIMNEYS);
         obsidianFlows=named(Named.OBSIDIAN_FLOWS);
         patternedGround=named(Named.PATTERNED_GROUND);
         thermokarst=named(Named.THERMOKARST);
@@ -372,7 +368,6 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean hasBrinePools() {return brinePools.isPresent();}
     public boolean hasSaltCaves() {return saltCaves.isPresent();}
     public boolean hasRainbowMountains() {return rainbowMountains.isPresent();}
-    public boolean hasFairyChimneys() {return fairyChimneys.isPresent();}
     public boolean hasObsidianFlows() {return obsidianFlows.isPresent();}
     public boolean hasPatternedGround() {return patternedGround.isPresent();}
     public boolean hasThermokarst() {return thermokarst.isPresent();}
@@ -625,8 +620,6 @@ public final class PlanetBiomeSource extends BiomeSource {
         //                     channels, lakes and wetlands, in a wet climate, so none of the claims above can reach it
         //      rainbow mountains - R218: the bare, banded hills of a folded red-bed province (RainbowMountains), from under the
         //                     ground to the air over it; beside the stone forest and for its reasons, dry, raised, off channels
-        //      fairy chimneys - R219: a chimney field on a dry, dissected volcanic tuff sheet (FairyChimneys), from a little under
-        //                     its ground to the air over its tallest chimney, after the stone forests for the same reasons
         //      yardangs     - R271: the streamlined ridges and lag corridors a steady wind cuts into the soft beds of a dry
         //                     basin floor (Yardangs), after the rainbow mountains and disjoint from them by folding
         //      slot canyon  - R383: the flash-flood corridor cut into a dry, flat-lying sandstone bench (SlotCanyons),
@@ -636,9 +629,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         //      gypsum dunes - R272: the white dune field a steady wind blows downwind off a dried evaporite pan
         //                     (GypsumDunes), claimed with the basin biomes above and BEFORE the salt flat, whose floor
         //                     its first dunes stand on
-        //      mud volcanoes - R224: a field of mud cones, mounds and pools on the squeezed soft sediment of a compressional
-        //                     belt (MudVolcanoes), from a little under its ground to the air over its tallest cone, beside
-        //                     the fairy chimneys and for their reasons
+        //      mud volcanoes - R224: a field of mud cones, mounds and pools on the squeezed soft sediment of a compressional belt
         //      lomas        - R388: the green band on a hyperarid coast at the height the coastal fog reaches (Lomas),
         //                     after the páramo, because it is the second band on a hillside whose
         //                     edges are an atmospheric ceiling; before the shore, which would name its bare fringe a
@@ -784,7 +775,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // uplift past RainbowMountains.UPLIFT_LOW to fold its beds and a yardang field refuses any uplift at all past
         // that line, so no cell can satisfy both rules. Dry, flat, unfolded, arid basin floor off channels and
         // wetlands, never evaporite, so the basin claims above -- soda lake, sulfur field, salt flat, gypsum dunes --
-        // can none of them reach it, the stone forests need wet carbonate and the fairy chimneys a volcanic tuff sheet.
+        // can none of them reach it, the stone forests need wet carbonate.
         if(yardangs.isPresent()&&Yardangs.of(p).claims(x*4+2,y*4+2,z*4+2)) return yardangs.get();
         // R383. A slot canyon's corridor and the strip of bench either side of it, read at the quart's centre block and
         // after the yardangs, whose ground it can never share: a yardang field stands in the soft lake beds round a dry
@@ -797,11 +788,6 @@ public final class PlanetBiomeSource extends BiomeSource {
         // stands IN one of those two -- a dune field or a stony desert -- and is the one place in it that is not that desert. Its own
         // rule keeps it off every channel, lake and evaporite pan (Oases), so no basin claim above can reach it.
         if(oasis.isPresent()&&Oases.of(p).claims(x*4+2,y*4+2,z*4+2)) return oasis.get();
-        // R219. A fairy chimney field's quart, read at its centre block as the stone forest is, and after it for the same reasons:
-        // after the caves, so a passage under a field keeps its cave biome, and before the shore and zoning, whose band it lies in.
-        // Dry land off channels and wetlands on a volcanic tuff sheet in dry country, so no claim above can reach it and the stone
-        // forests, on wet carbonate, never meet it.
-        if(fairyChimneys.isPresent()&&FairyChimneys.of(p).claims(x*4+2,y*4+2,z*4+2)) return fairyChimneys.get();
         // R220. An obsidian flow's quart, read at its centre block as the stone forest is, from a little under the ground the lava
         // ran over to the air over its top. After the caves, so a passage under a flow keeps its cave biome; before the shore and
         // zoning, whose band it lies in. Dry volcanic upland off every channel, lake and shore, so no claim above can reach it.
@@ -812,9 +798,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // the flank of a silicic cone or the floor of a caldera and keeps its own biome there, and the edifice takes the rest
         // of the ground it has made. After the caves, so a passage or a lava tube under a cone keeps its cave biome; before
         // the paramo, the glaciers and the shore, which would name a volcano's flank by its climate or its
-        // coast. Its own rule bounds it to the bare edifice, which no claim above reaches: the fairy chimneys need a dry,
-        // dissected tuff sheet with no edifice standing on it, and every other claim above needs a basin, a coast, the sea or
-        // carbonate.
+        // coast. Its own rule bounds it to the bare edifice.
         if(hasVolcanoes()) {
             var edifice=volcanoBiome(p,x,y,z);
             if(edifice!=null) return edifice;
@@ -861,10 +845,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // channels, lakes and wetlands, never a salt flat's or a sabkha's column (the two evaporite claims whose own
         // band lies under this one), on a coast the model has made hyperarid.
         if(lomas.isPresent()&&Lomas.of(p).claims(x*4+2,y*4+2,z*4+2)) return lomas.get();
-        // R223. A patterned ground field's quart, read at its centre block as the fairy chimneys' is and after them for the
-        // same reasons: after the caves, before the shore and zoning. Disjoint from everything above by its own rule -- dry,
-        // flat, unbroken land off channels and wetlands on frozen, wet, LOW ground -- which no warm or arid claim can reach,
-        // and which the fairy chimneys' own unfrozen clause keeps them out of.
+        // R223. Read the patterned ground at the quart centre after caves and before shore and zoning.
         if(patternedGround.isPresent()&&PatternedGround.of(p).claims(x*4+2,y*4+2,z*4+2)) return patternedGround.get();
         // R394. The thermokarst's quart, read at its centre block as the patterned ground's is and IMMEDIATELY after
         // it, because the two are one country read at the two ends of one number and nothing may come between them.
@@ -874,10 +855,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // Its own rule bounds it to dry, flat, ice-rich, wooded lowland off channels, lakes and wetlands, so no claim
         // above can reach it either.
         if(thermokarst.isPresent()&&Thermokarst.of(p).claims(x*4+2,y*4+2,z*4+2)) return thermokarst.get();
-        // R224. A mud volcano field's quart, read at its centre block as the fairy chimney field is and after it for the same
-        // reasons. Dry land off channels and wetlands on a mudstone-led sedimentary basin in a compressional belt, so no claim
-        // above can reach it: the fairy chimneys need volcanic tuff, the stone forests wet carbonate, the rainbow mountains
-        // hot, folded red beds, and every basin claim above needs an evaporite cell or a coast, which a mud province is not.
+        // R224. Mud volcanoes occupy mudstone basins in compressional belts.
         if(mudVolcanoes.isPresent()&&MudVolcanoes.of(p).claims(x*4+2,y*4+2,z*4+2)) return mudVolcanoes.get();
         // R232. A peat bog's quart, read at its centre block as the stone forest is, from a little under the ground the
         // peat grew on to the air over its surface. After the caves, so a passage under a bog keeps its cave biome;

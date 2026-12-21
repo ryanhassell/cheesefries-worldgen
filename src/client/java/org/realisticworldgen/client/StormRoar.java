@@ -12,6 +12,7 @@ final class StormRoar implements AirEffect {
     static final double GRAIN_REACH=6;
     static final float SNOW_PITCH=.8F,SAND_PITCH=.7F;
     private AirLoopVoice blizzard,sandstorm;
+    private final StormRoarAudio.SandGrains grains=new StormRoarAudio.SandGrains();
 
     @Override public String name(){return "storm roar";}
     @Override public double want(Air.State s){return 0;}
@@ -51,8 +52,9 @@ final class StormRoar implements AirEffect {
         float hush=s.skyOpen?1:(float)StormRoarAudio.INDOOR;
         if(snow>0&&s.random.nextDouble()<StormRoarAudio.grainChance(snow,StormRoarAudio.BLIZZARD_GRAINS_PER_SECOND))
             grain(s,"weather.blizzard.grain",.15F*hush,.6F+.2F*s.random.nextFloat());
-        if(dust>0&&s.random.nextDouble()<StormRoarAudio.grainChance(dust,StormRoarAudio.SAND_GRAINS_PER_SECOND))
-            grain(s,"weather.sandstorm.grain",.3F*hush,.8F+.2F*s.random.nextFloat());
+        if(dust>0&&grains.play(s.levelEpoch,s.time,dust,s.random.nextDouble()))
+            grain(s,"weather.sandstorm.grain",StormRoarAudio.SAND_GAIN*hush,
+                    StormRoarAudio.SAND_MIN_PITCH+.12F*s.random.nextFloat());
     }
 
     /** Keeps one loop playing at {@code target}, starting it when needed and letting it fade out and stop at zero. */

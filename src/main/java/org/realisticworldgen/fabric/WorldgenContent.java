@@ -756,6 +756,9 @@ public final class WorldgenContent {
         LateriteContent.register();
         SpeleoContent.register();
         VolcanoContent.register();// R440
+        GossanContent.register();
+        IndicatorFlowers.register();
+        OreFloatBlock.register();
         // R382. The one block a tower karst plain needs that nothing else has: the black algal band at the waterline.
         TowerKarstContent.register();
         AnchialineContent.register();

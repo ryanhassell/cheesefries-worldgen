@@ -90,6 +90,16 @@ public final class GoldPanning {
         return PanYield.host(black,sand);
     }
 
+    /** Plain beds use the same four layers and boulder veto as generation. The sample height
+     *  is the natural bed, independent of any pond a player builds above or below that column. */
+    static PlacerGold.Reading reading(PlacerGold.Inputs inputs,int x,int y,int z) {
+        var sample=inputs.column(x,z);
+        double depth=Math.floor(sample.height())-y;
+        if(!(depth>=0&&depth<=3)||!PlacerGold.wet(inputs.seaLevel(),sample)
+                ||inputs.gold(inputs.cell(x,z))<PlacerGold.P_MIN||inputs.boulder(x,z,sample)) return null;
+        return PlacerGold.evaluate(inputs,x,z,sample);
+    }
+
     // ------------------------------------------------------------------------------------------ the server side
 
     /** What a finished pan did. */
@@ -106,8 +116,14 @@ public final class GoldPanning {
             return new Result(Kind.NONE,ItemStack.EMPTY,null);
         var model=generator.model();
         var inputs=model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
-        var reading=PlacerGold.evaluate(inputs,pos.getX(),pos.getZ(),inputs.column(pos.getX(),pos.getZ()));
+        var reading=reading(inputs,pos.getX(),pos.getY(),pos.getZ());
         var host=hostOf(state);
+        if(reading==null) {
+            var empty=PanYield.pan(null,host,1,0,0);
+            deliver(level,player,at,ItemStack.EMPTY);
+            player.sendOverlayMessage(colourLine(empty));
+            return new Result(Kind.PLAIN,ItemStack.EMPTY,empty);
+        }
         long now=level.getGameTime();
         var data=GoldPanStockService.data(level);
         data.touch(now);
@@ -117,7 +133,7 @@ public final class GoldPanning {
         var find=ItemStack.EMPTY;
         if(pan.find()) find=first(PlacerLoot.roll(level,pos,player,tool,GoldPanContent.panTable(pan.found()),random.nextLong()));
         deliver(level,player,at,find);
-        player.sendOverlayMessage(colourLine(pan));
+        player.sendOverlayMessage(fieldLine(pan,reading));
         return new Result(Kind.PLAIN,find,pan);
     }
 
@@ -132,7 +148,8 @@ public final class GoldPanning {
         var source=gildedSource(!held.isEmpty(),table,seed,gilded.defaultTable(),pos);
         var find=source.origin()==Origin.HELD?held.copy()
                 :first(PlacerLoot.roll(level,pos,player,tool,source.table(),source.seed()));
-        if(consumesBed(true)) level.setBlock(pos,gilded.getTurnsInto().defaultBlockState(),3);
+        if(!level.setBlock(pos,gilded.getTurnsInto().defaultBlockState(),3))
+            return new Result(Kind.NONE,ItemStack.EMPTY,null);
         level.playSound(null,pos,gilded.getBrushCompletedSound(),SoundSource.BLOCKS,1f,1f);
         deliver(level,player,at,find);
         return new Result(Kind.GILDED,find,null);
@@ -152,8 +169,20 @@ public final class GoldPanning {
         }
         level.sendParticles(ParticleTypes.WAX_ON,at.x,at.y,at.z,3,.15,.1,.15,0);
         level.playSound(null,sound,SoundEvents.AMETHYST_BLOCK_CHIME,SoundSource.PLAYERS,.35f,1.6f);
-        player.getInventory().add(find);
-        if(!find.isEmpty()) player.drop(find,false,Prediction.SERVER_ONLY);
+        // Inventory.add mutates the offered stack. Keep the result intact for the caller.
+        var remainder=find.copy();
+        player.getInventory().add(remainder);
+        if(!remainder.isEmpty()) player.drop(remainder,false,Prediction.SERVER_ONLY);
+    }
+
+    /** Read only the local sediment trap. A reach model cannot guarantee an upstream vein.
+     *  A depleted bed keeps the recovery message instead of a second hint. */
+    static Component fieldLine(PanYield.Pan pan,PlacerGold.Reading reading) {
+        var line=colourLine(pan);
+        if(reading==null||pan.pannedOut()||pan.colour()==PanYield.Colour.NONE) return line;
+        String key="message."+RealisticWorldgen.ID+".gold_pan.trap."
+                +reading.trap().name().toLowerCase(java.util.Locale.ROOT);
+        return Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.field",line,Component.translatable(key));
     }
 
     /** The action-bar line of a plain pan: the colour, and "This spot is panned out" when the stock was low where fresh gold read well. */

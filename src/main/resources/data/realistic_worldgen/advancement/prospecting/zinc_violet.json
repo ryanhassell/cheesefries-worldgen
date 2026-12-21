@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:zinc_violet"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.zinc_violet.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.zinc_violet.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:zinc_violet"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/rust"
+}

@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:oxide_rock"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.rust.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.rust.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:oxide_rock"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/root"
+}

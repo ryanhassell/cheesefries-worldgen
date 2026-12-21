@@ -19,7 +19,7 @@ import java.util.Set;
  *  ({@link HostOreContent#of}: a vein type's in its vein rock, a country type's in the rock it replaces, a pair the table does
  *  not lay is skipped, a promoted body falls back to vanilla's stone and deepslate ores). A body is laid in the
  *  columns whose rock is one of its type's hosts, over blocks that are stone or its kin (never air, water, a cave, soil or
- *  sand) and never in the top block of a column, so the surface a player walks on is the surface the pass left. Everything
+ *  sand) and never in the top block of a column. A weathered cap may stain that top after the ore is laid. Everything
  *  it reads is its own chunk's blocks and the planet model, never a neighbour's, so a body that crosses a chunk border is
  *  laid by each side from the same answer and the world comes out the same whichever chunk was made first
  *  ({@code DepositBlockTests}).
@@ -179,6 +179,7 @@ final class DepositBlocks {
     static void layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {
         init();
         if(!list.isEmpty()) {
+            var stains=new SurfaceProspecting();
             Geology.Province[] province=null;
             int[] tops=new int[256];
             for(int i=0;i<256;i++) tops[i]=Integer.MIN_VALUE;
@@ -211,10 +212,18 @@ final class DepositBlocks {
                         int claim=(y-floor)*256+i;
                         if(claimed!=null&&claimed.get(claim)) continue;
                         var laid=block(d,part,over,x,y,z);
-                        if(laid!=over) {store.set(x,y,z,laid);if(claimed!=null) claimed.set(claim);}
+                        if(laid!=over) {
+                            store.set(x,y,z,laid);
+                            if(claimed!=null) claimed.set(claim);
+                            if((part==Deposits.Part.ORE||part==Deposits.Part.SECOND)
+                                    &&tops[i]-y<=SurfaceProspecting.LIMIT)
+                                stains.record(i,tops[i]-y,HostOreContent.oreOf(laid.getBlock()),d,x,z);
+                        }
                     }
                 }
             }
+            stains.finish(minX,minZ,tops,store,(x,z)->SurfaceProspecting.dry(model,x,z));
+            stains.scatter(minX,minZ,tops,top,store);
         }
     }
 

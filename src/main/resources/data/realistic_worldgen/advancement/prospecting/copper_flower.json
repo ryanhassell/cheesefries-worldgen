@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:copper_flower"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.copper_flower.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.copper_flower.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:copper_flower"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/copper"
+}

@@ -22,8 +22,10 @@ import org.realisticworldgen.planet.PanAction;
 import org.realisticworldgen.planet.PlacerHost;
 
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import com.google.common.collect.MapMaker;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.block.Block;
 
 /** GOLD-PANNING 2.1: the gold pan, a timed use on the brush pattern. Right-click a pannable bed block that has one or two blocks of water
  *  above it while standing in water; a four second swirl ({@link #USE_TICKS}); then {@link GoldPanning#complete} on the server.
@@ -44,7 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *  (Design risk 1 does not occur; PAN-4 judges the look.)</li>
  *  </ul>
  *
- *  <p>The target is remembered per player in {@link #TARGETS} (both sides; the map is only a per-player pointer) so that the use is
+ *  <p>The target is remembered per player in {@link #TARGETS} (one entry per live player instance) so that the use is
  *  released when the crosshair leaves the block the swirl started on, and so that the pan that finishes is the pan that started. */
 public class GoldPanItem extends Item {
     /** The swirl: 80 ticks (4 s). */
@@ -55,7 +57,18 @@ public class GoldPanItem extends Item {
     /** The host's brush sound plays every this many ticks. */
     public static final int SOUND_PERIOD=16;
 
-    private static final Map<UUID,BlockPos> TARGETS=new ConcurrentHashMap<>();
+    // Entity.equals compares numeric ids. In an integrated game both sides can have the same
+    // id AND UUID. Weak identity keys isolate them and do not hold disconnected players alive.
+    static <K> Map<K,Target> targets() {return new MapMaker().weakKeys().makeMap();}
+    private static final Map<Player,Target> TARGETS=targets();
+
+    record Target(ResourceKey<Level> dimension,BlockPos pos,Block bed,InteractionHand hand) {
+        Target {pos=pos.immutable();}
+
+        boolean matches(ResourceKey<Level> world,BlockPos hit,Block block,InteractionHand used) {
+            return dimension==world&&pos.equals(hit)&&bed==block&&hand==used;
+        }
+    }
 
     public GoldPanItem(Properties properties) {super(properties);}
 
@@ -65,8 +78,11 @@ public class GoldPanItem extends Item {
         var pos=context.getClickedPos();
         // a refusal is a plain pass: a pan in the hand never blocks normal building
         if(!check(context.getLevel(),player,pos).ok()) return InteractionResult.PASS;
-        TARGETS.put(player.getUUID(),pos.immutable());
+        if(player.isUsingItem()) return InteractionResult.PASS;
+        var level=context.getLevel();
         player.startUsingItem(context.getHand());
+        if(!player.isUsingItem()) return InteractionResult.PASS;
+        TARGETS.put(player,new Target(level.dimension(),pos,level.getBlockState(pos).getBlock(),context.getHand()));
         return InteractionResult.CONSUME;
     }
 
@@ -76,11 +92,11 @@ public class GoldPanItem extends Item {
 
     @Override public void onUseTick(Level level,LivingEntity entity,ItemStack stack,int remaining) {
         if(!(entity instanceof Player player)) {entity.releaseUsingItem();return;}
+        var target=TARGETS.get(player);
+        if(target==null&&level.isClientSide()) return; // another player's animation
         var hit=hit(player);
-        if(hit==null) {forget(player);player.releaseUsingItem();return;}
+        if(!valid(target,level,player,hit)) {forget(player);player.releaseUsingItem();return;}
         var pos=hit.getBlockPos();
-        var target=TARGETS.putIfAbsent(player.getUUID(),pos.immutable());
-        if((target!=null&&!target.equals(pos))||!check(level,player,pos).ok()) {forget(player);player.releaseUsingItem();return;}
         int used=USE_TICKS-remaining;
         var state=level.getBlockState(pos);
         if(level.isClientSide()&&used%SWIRL_PERIOD==0) swirl(level,pos,state,hit.getLocation(),used);
@@ -102,13 +118,13 @@ public class GoldPanItem extends Item {
             if(entity instanceof Player player) forget(player);
             return stack;
         }
-        var target=TARGETS.remove(player.getUUID());
+        var target=TARGETS.remove(player);
         var hit=hit(player);
         // the pan that finishes is the pan that started: the crosshair must still be on the block, and the rule must still pass
-        if(hit==null||(target!=null&&!target.equals(hit.getBlockPos()))||!check(server,player,hit.getBlockPos()).ok()) return stack;
+        if(!valid(target,server,player,hit)) return stack;
         var pos=hit.getBlockPos();
-        GoldPanning.complete(server,player,pos,server.getBlockState(pos),stack,hit.getLocation());
-        stack.hurtAndBreak(1,player,player.getUsedItemHand());
+        var result=GoldPanning.complete(server,player,pos,server.getBlockState(pos),stack,hit.getLocation());
+        if(result.kind()!=GoldPanning.Kind.NONE) stack.hurtAndBreak(1,player,player.getUsedItemHand());
         return stack;
     }
 
@@ -129,7 +145,14 @@ public class GoldPanItem extends Item {
         return result.getType()==HitResult.Type.BLOCK?(net.minecraft.world.phys.BlockHitResult)result:null;
     }
 
-    private static void forget(Player player) {TARGETS.remove(player.getUUID());}
+    private static boolean valid(Target target,Level level,Player player,net.minecraft.world.phys.BlockHitResult hit) {
+        if(target==null||hit==null) return false;
+        var pos=hit.getBlockPos();
+        return target.matches(level.dimension(),pos,level.getBlockState(pos).getBlock(),player.getUsedItemHand())
+                &&check(level,player,pos).ok();
+    }
+
+    private static void forget(Player player) {TARGETS.remove(player);}
 
     /** Client: one splash on the water surface, one bubble rising from the bed and one puff of bed-block dust, round the hit point. */
     private static void swirl(Level level,BlockPos bed,net.minecraft.world.level.block.state.BlockState state,Vec3 at,int used) {

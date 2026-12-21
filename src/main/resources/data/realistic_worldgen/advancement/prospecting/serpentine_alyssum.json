@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:serpentine_alyssum"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.serpentine_alyssum.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.serpentine_alyssum.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:serpentine_alyssum"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/root"
+}

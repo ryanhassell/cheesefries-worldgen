@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:milkvetch"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.milkvetch.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.milkvetch.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:milkvetch"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/root"
+}

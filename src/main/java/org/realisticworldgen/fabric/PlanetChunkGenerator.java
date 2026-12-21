@@ -2214,10 +2214,17 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             }
         });
     }
+    // Match CaveRegistry's steam gate. Asking for the index first validates every
+    // steam conduit on the planet, even for chunks far from any possible geyser.
+    static @Nullable SteamCaves steamAt(PlanetModel model,int minX,int minZ) {
+        if(!SteamCaves.mayTouch(model,minX,minZ)) return null;
+        var caves=SteamCaves.of(model);
+        return caves.touches(minX,minZ)?caves:null;
+    }
     private void buildSteamCaves(ChunkAccess chunk,Runtime r) {
-        var caves=SteamCaves.of(r.model);
         int x0=chunk.getPos().getMinBlockX(),z0=chunk.getPos().getMinBlockZ();
-        if(!caves.touches(x0,z0))return;
+        var caves=steamAt(r.model,x0,z0);
+        if(caves==null)return;
         var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         SteamCaveBlocks.carve(caves,x0,z0,getMinY()+6,topY(),rock::at,(x,y,z)->false,new SteamCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
@@ -2562,7 +2569,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                         conduits.branches().forEachShielded(cx0,cz0,mark);
                     }
                 }
-                if(planetBiomes.hasGeyserBasins()) SteamCaves.of(r.model).forEachShielded(cx0,cz0,(x,y,z)->{
+                var steam=planetBiomes.hasGeyserBasins()?steamAt(r.model,cx0,cz0):null;
+                if(steam!=null) steam.forEachShielded(cx0,cz0,(x,y,z)->{
                     if(y>=getMinY()+6&&y<=topY()) shield.set(x-cx0,y,z-cz0);
                 });
                 // VC-4. Every coded block of a magma chamber (its air, pool, seal, shell, plug and conduit lining): a carver through the seal would open the lava lake.
@@ -3171,8 +3179,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         }
     }
     private void settleSteamCaves(WorldGenLevel level,ChunkAccess chunk) {
-        var r=ready();var caves=SteamCaves.of(r.model);var registry=CaveRegistry.of(r.model);
-        var environment=SteamCaveEnvironment.of(r.model);
+        var r=ready();var registry=CaveRegistry.of(r.model);
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();var pos=new BlockPos.MutableBlockPos();var rock=rock(r,pos);
         var store=new SteamCaveBlocks.Store() {
             @Override public BlockState get(int x,int y,int z) {return level.getBlockState(pos.set(x,y,z));}
@@ -3185,7 +3192,10 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++) {
             if((dx!=0||dz!=0)&&!level.hasChunk(cx+dx,cz+dz))continue;
             int x0=(cx+dx)*16,z0=(cz+dz)*16;
-            if(!caves.touches(x0,z0))continue;
+            // An empty centre does not rule out a loaded neighbour needing repair.
+            var caves=steamAt(r.model,x0,z0);
+            if(caves==null)continue;
+            var environment=SteamCaveEnvironment.of(r.model);
             var later=laterCaves(registry,CaveRegistry.Type.STEAM_CAVE,x0,z0);
             SteamCaveBlocks.settle(caves,x0,z0,getMinY()+6,topY(),rock::at,(x,y,z)->ownedBy(later,x,y,z),store);
             SteamCaveDressing.dress(caves,environment,x0,z0,getMinY()+6,topY(),(x,y,z)->ownedBy(later,x,y,z),dressingStore,

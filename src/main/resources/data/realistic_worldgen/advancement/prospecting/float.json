@@ -1,0 +1,21 @@
+{
+  "parent": "realistic_worldgen:prospecting/root",
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:loose_pebbles"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.float.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.float.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "collected_float": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

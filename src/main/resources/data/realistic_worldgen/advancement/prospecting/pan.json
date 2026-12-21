@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:gold_pan"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.pan.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.pan.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:gold_pan"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/root"
+}

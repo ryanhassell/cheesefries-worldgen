@@ -1,0 +1,146 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "realistic_worldgen:block/float_gem_b",
+    "all": "realistic_worldgen:block/float_gem_b"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        0,
+        6
+      ],
+      "to": [
+        10,
+        2,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            5,
+            4
+          ],
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [
+            0,
+            5,
+            5,
+            7
+          ],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [
+            5,
+            5,
+            9,
+            7
+          ],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [
+            5,
+            3,
+            10,
+            5
+          ],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [
+            10,
+            3,
+            14,
+            5
+          ],
+          "texture": "#all"
+        },
+        "down": {
+          "uv": [
+            15,
+            15,
+            16,
+            16
+          ],
+          "texture": "#all"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        2,
+        7
+      ],
+      "to": [
+        8,
+        3,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            0,
+            10,
+            3
+          ],
+          "texture": "#all"
+        },
+        "south": {
+          "uv": [
+            0,
+            7,
+            2,
+            8
+          ],
+          "texture": "#all"
+        },
+        "east": {
+          "uv": [
+            2,
+            7,
+            5,
+            8
+          ],
+          "texture": "#all"
+        },
+        "north": {
+          "uv": [
+            0,
+            4,
+            2,
+            5
+          ],
+          "texture": "#all"
+        },
+        "west": {
+          "uv": [
+            2,
+            4,
+            5,
+            5
+          ],
+          "texture": "#all"
+        },
+        "down": {
+          "uv": [
+            15,
+            15,
+            16,
+            16
+          ],
+          "texture": "#all"
+        }
+      }
+    }
+  ]
+}

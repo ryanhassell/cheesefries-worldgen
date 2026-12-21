@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
-    "realistic_worldgen:fireweed"
+    "realistic_worldgen:fireweed",
+    "realistic_worldgen:copper_flower",
+    "realistic_worldgen:zinc_violet",
+    "realistic_worldgen:serpentine_alyssum",
+    "realistic_worldgen:milkvetch"
   ]
 }

@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/milkvetch_a"
+      },
+      {
+        "model": "realistic_worldgen:block/milkvetch_b"
+      }
+    ]
+  }
+}

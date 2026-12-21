@@ -1,0 +1,126 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "realistic_worldgen:ore_float_silver",
+        "state": {
+          "pieces": "1"
+        }
+      },
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:quartz",
+          "weight": 80
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:raw_silver",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:silver_nugget",
+          "weight": 15
+        }
+      ],
+      "modifier": {
+        "type": "minecraft:explosion_decay"
+      }
+    },
+    {
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "realistic_worldgen:ore_float_silver",
+        "state": {
+          "pieces": "2"
+        }
+      },
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:quartz",
+          "weight": 80
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:raw_silver",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:silver_nugget",
+          "weight": 15
+        }
+      ],
+      "modifier": {
+        "type": "minecraft:explosion_decay"
+      }
+    },
+    {
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "realistic_worldgen:ore_float_silver",
+        "state": {
+          "pieces": "3"
+        }
+      },
+      "rolls": 3,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:quartz",
+          "weight": 80
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:raw_silver",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:silver_nugget",
+          "weight": 15
+        }
+      ],
+      "modifier": {
+        "type": "minecraft:explosion_decay"
+      }
+    },
+    {
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "realistic_worldgen:ore_float_silver",
+        "state": {
+          "pieces": "4"
+        }
+      },
+      "rolls": 4,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:quartz",
+          "weight": 80
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:raw_silver",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:silver_nugget",
+          "weight": 15
+        }
+      ],
+      "modifier": {
+        "type": "minecraft:explosion_decay"
+      }
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/ore_float_silver"
+}

@@ -176,7 +176,17 @@ public final class StyleAObjects<B> {
         boolean fadingIn;
         /** A fade-out: the object is on its way off screen and is freed when it ends. */
         boolean fadingOut;
-        double outStart;
+        // Freeze the mesh swap while the whole object fades. Reversing the swap would
+        // bring back deleted faces and leave shared faces visible until the final frame.
+        double outStart, outMix;
+        // A returning object resumes its swap and restores coverage independently.
+        double returnStart = Double.NaN;
+
+        double returnLevel(double clock) {
+            return Double.isNaN(returnStart) ? 1
+                    : CloudSmoothing.progress(returnStart, clock, CloudSmoothing.FADE_IN_TICKS);
+        }
+
         /** Game time of the last rebuild that changed the mesh (or the object's birth). */
         double lastSwap;
         /** The range fade (0..1) it was last drawn at: how far from its range edge it was (CL-17 diagnostic). */
@@ -278,11 +288,14 @@ public final class StyleAObjects<B> {
                 obj.fadingOut = false;
                 obj.fadingIn = true;
                 obj.fadeTicks = CloudSmoothing.FADE_IN_TICKS;
-                obj.fadeStart = clock - level * obj.fadeTicks;
+                obj.returnStart = clock - level * obj.fadeTicks;
+                obj.fadeStart = clock - obj.outMix * obj.fadeTicks;
                 obj.lod = part.lod();
                 obj.lastSwap = clock;
                 tally.add(CloudFadeStats.Cause.RETURN);
                 CloudFadeStats.flips(CloudFadeStats.Cause.RETURN, part.faces());
+                // Keep the resident hand-over groups when the same mesh comes back.
+                if (obj.current.drawn == obj.current.offered && sameMesh(obj.current.drawn, part)) continue;
             } else if (live && obj.current.drawn != null && part.lod() == obj.lod && (obj.old != null || obj.fadingIn)) {
                 // A live source changes cover all the time: a rebuild that lands while the last one is still fading in
                 // would swap the half-faded mesh hard. The next rebuild is at most LIVE_NEAR_INTERVAL ticks away.
@@ -413,22 +426,26 @@ public final class StyleAObjects<B> {
             return;
         }
         if (obj.current.drawn == null) {
-            objects.remove(key);
+            // A queued replacement has not reached the screen. Cancel its upload
+            // and fade the resident version instead of dropping both at once.
             release(store, gpu, obj.current);
-            if (obj.old != null) {
-                release(store, gpu, obj.old);
+            if (obj.old == null) {
+                objects.remove(key);
+                return;
             }
-            return;
+            obj.current = obj.old;
+            obj.old = null;
+            obj.fadingIn = false;
         }
         double level = obj.fadingIn ? obj.fadeStart != obj.fadeStart ? 0 : CloudSmoothing.progress(obj.fadeStart, clock, obj.fadeTicks) : 1;
         CloudFadeStats.Cause leftCause = why != null ? why : obj.lastRangeFade >= CloudFadeStats.INSIDE_FADE
                 ? CloudFadeStats.Cause.LEFT_INSIDE : CloudFadeStats.Cause.LEFT_EDGE;
         CloudFadeStats.flips(leftCause, obj.current.offered == null ? 0 : obj.current.offered.faces());
         tally.add(leftCause);
-        if (obj.old != null) {
-            release(store, gpu, obj.old);
-            obj.old = null;
-        }
+        boolean swapping = obj.old != null || obj.current.drawnGroups != null;
+        obj.outMix = swapping ? level : 1;
+        level = Math.min(swapping ? 1 : level, obj.returnLevel(clock));
+        obj.returnStart = Double.NaN;
         obj.fadingIn = false;
         obj.fadingOut = true;
         obj.outStart = clock - (1 - level) * CloudSmoothing.FADE_OUT_TICKS;
@@ -502,21 +519,21 @@ public final class StyleAObjects<B> {
                 release(store, gpu, obj.old);
                 obj.old = null;
             }
+            double t = 1, ceiling = 1;
             if (obj.fadingOut) {
-                double p = CloudSmoothing.progress(obj.outStart, clock, CloudSmoothing.FADE_OUT_TICKS);
-                if (p >= 1) {
+                ceiling = 1 - CloudSmoothing.progress(obj.outStart, clock, CloudSmoothing.FADE_OUT_TICKS);
+                if (ceiling <= 0) {
                     it.remove();
                     release(store, gpu, obj.current);
+                    release(store, gpu, obj.old);
                     continue;
                 }
-                store.markSeen(obj.current.handle, view.gameTick());
-                draw(view, store, obj.current, 1 - p, intro, false, planes, out, rimOut);
-                continue;
-            }
-            double t = 1;
-            if (obj.fadingIn) {
+                t = obj.outMix;
+            } else if (obj.fadingIn) {
                 t = Double.isNaN(obj.fadeStart) ? 0 : CloudSmoothing.progress(obj.fadeStart, clock, obj.fadeTicks);
-                if (t >= 1) {
+                ceiling = obj.returnLevel(clock);
+                if (t >= 1 && ceiling >= 1) {
+                    obj.returnStart = Double.NaN;
                     obj.fadingIn = false;
                     if (obj.old != null) {
                         release(store, gpu, obj.old);
@@ -525,11 +542,11 @@ public final class StyleAObjects<B> {
                 }
             }
             store.markSeen(obj.current.handle, view.gameTick());
-            draw(view, store, obj.current, t, intro, false, planes, out, rimOut);
+            draw(view, store, obj.current, t, ceiling, intro, false, planes, out, rimOut);
             obj.lastRangeFade = obj.current.lastRangeFade;
             if (obj.old != null) {
                 store.markSeen(obj.old.handle, view.gameTick());
-                draw(view, store, obj.old, t, intro, true, planes, out, rimOut);
+                draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut);
             }
         }
         out.sort(Comparator.comparingDouble(Draw::distance));
@@ -585,7 +602,7 @@ public final class StyleAObjects<B> {
      * {@code t} times the combined fade {@code F} (first-data ramp and range fade); the outgoing version of a cross-fade
      * keeps it when the hash is at or above that same snapped level and below {@code F}, so a cell in both is drawn once.
      */
-    private void draw(View view, TileStore<B> store, Slot slot, double t, double intro, boolean complement,
+    private void draw(View view, TileStore<B> store, Slot slot, double t, double ceiling, double intro, boolean complement,
                       double[] planes, List<Draw<B>> out, List<Draw<B>> rims) {
         StyleAPart part = slot.drawn;
         PackedTile tile = slot.drawnTile;
@@ -611,7 +628,9 @@ public final class StyleAObjects<B> {
             return;
         }
         double fade = intro * (part.object() ? p.rangeFade : 1.0);
-        float lo = CloudSmoothing.snap(t * fade), hi = CloudSmoothing.snap(fade);
+        // Clip both bands to the retiring object's ceiling. No pixel can change
+        // from the new version back to the old one as the coverage shrinks.
+        float lo = CloudSmoothing.snap(Math.min(t, ceiling) * fade), hi = CloudSmoothing.snap(ceiling * fade);
         LiveHandOver.Groups groups = slot.drawnGroups;
         // A hand-over version (CL-16) draws its kept faces at full strength from the first frame, so it is on screen even
         // while the level is still 0; a plain mesh needs the level.

@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/copper_flower_a"
+      },
+      {
+        "model": "realistic_worldgen:block/copper_flower_b"
+      }
+    ]
+  }
+}

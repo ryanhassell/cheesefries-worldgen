@@ -7,7 +7,6 @@ import org.realisticworldgen.client.DustWallRenderer;
 import org.realisticworldgen.client.SalarMirror;
 import org.realisticworldgen.client.TrackDecals;
 import org.realisticworldgen.client.StormFunnelRenderer;
-import org.realisticworldgen.client.StormShadowRenderer;
 import org.realisticworldgen.client.WispRenderer;
 import org.realisticworldgen.client.WeatherLoggedCoverRenderer;
 import org.realisticworldgen.client.WeatherSurfaceCoatingRenderer;
@@ -28,10 +27,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class SurfLevelRendererMixin {
     @Inject(method="submitFeatures",at=@At("TAIL"))
     private void realistic_worldgen$surf(LevelRenderState level,SubmitNodeCollector collector,boolean outline,CallbackInfo info) {
+        // Omit the ground shadow sheet. Its four corners can bridge dunes or cut into slopes.
         // R384. The salar's mirror, drawn the same way and for the same reasons: its own sheet over vanilla's water,
         // submitted with everything else translucent, changing nothing about the water under it.
         SalarMirror.submit(level,collector);
-        StormShadowRenderer.submit(level,collector);
         WispRenderer.submit(level,collector);
         StormFunnelRenderer.submit(level,collector);
         DustWallRenderer.submit(level,collector);

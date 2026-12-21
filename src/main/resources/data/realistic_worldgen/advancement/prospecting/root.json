@@ -1,0 +1,48 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:writable_book"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.root.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.root.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false,
+    "background": "minecraft:gui/advancements/backgrounds/adventure"
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:gold_pan",
+              "realistic_worldgen:gold_flake",
+              "realistic_worldgen:black_sand_pinch",
+              "realistic_worldgen:oxide_rock",
+              "realistic_worldgen:gossan_green",
+              "realistic_worldgen:gossan_blue",
+              "realistic_worldgen:copper_flower",
+              "realistic_worldgen:zinc_violet",
+              "realistic_worldgen:serpentine_alyssum",
+              "realistic_worldgen:milkvetch"
+            ]
+          }
+        ]
+      }
+    },
+    "collected_float": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "sample",
+      "collected_float"
+    ]
+  ]
+}

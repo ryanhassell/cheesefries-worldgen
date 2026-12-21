@@ -1,0 +1,140 @@
+{
+  "variants": {
+    "pieces=1": [
+      {
+        "model": "realistic_worldgen:block/float_metal_a_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_1",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_1",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_1",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_1",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_1",
+        "y": 270
+      }
+    ],
+    "pieces=2": [
+      {
+        "model": "realistic_worldgen:block/float_metal_a_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_2",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_2",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_2",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_2",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_2",
+        "y": 270
+      }
+    ],
+    "pieces=3": [
+      {
+        "model": "realistic_worldgen:block/float_metal_a_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_3",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_3",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_3",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_3",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_3",
+        "y": 270
+      }
+    ],
+    "pieces=4": [
+      {
+        "model": "realistic_worldgen:block/float_metal_a_4",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_4",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_4",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_a_4",
+        "y": 270
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_4",
+        "y": 0
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_4",
+        "y": 90
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_4",
+        "y": 180
+      },
+      {
+        "model": "realistic_worldgen:block/float_metal_c_4",
+        "y": 270
+      }
+    ]
+  }
+}

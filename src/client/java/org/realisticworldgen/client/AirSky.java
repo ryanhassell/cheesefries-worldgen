@@ -65,7 +65,7 @@ public final class AirSky {
             murk=ease(murk,WaterLight.turbidity());
             cast=ease(cast,WaterLight.tintShare());
         } else {murk=0;cast=0;}
-        double wantGloom=0,wantDistant=0,wantBank=0,wantMist=LocalGroundMist.tick(state);java.util.List<DistantStormLayout.Cue> shadowCues=java.util.List.of();
+        double wantGloom=0,wantDistant=0,wantBank=0,wantMist=LocalGroundMist.tick(state);
         tickLocalEventFog(state,LocalWeatherView.events(state.level));
         // Neither of these is a thing that happens to a player under a roof, under the ground or under the water: the
         // sky is what is being described, and down there the game is already describing something else.
@@ -73,7 +73,6 @@ public final class AirSky {
             if(state.skyOpen) {
                 double local=AirStorm.gloom(state.rain,state.thunder,state.front);
                 var cues=DistantStormView.cues(state);
-                shadowCues=DistantStormView.shadowCues(state);
                 if(!cues.isEmpty())wantDistant=DistantStormGloom.strength(cues,state.x,state.z,state.rain);
                 wantGloom=Math.max(local,wantDistant);
                 wantDistant=wantGloom<=0?0:wantDistant/wantGloom;
@@ -82,7 +81,6 @@ public final class AirSky {
             // is what it looks like from inside it, and that is only asked once the player is actually in one.
             wantBank=state.seaFog;
         }
-        StormShadowRenderer.tick(state,shadowCues);
         gloom=ease(gloom,wantGloom);
         distantCast=ease(distantCast,wantDistant);
         bank=ease(bank,wantBank);

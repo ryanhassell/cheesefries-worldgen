@@ -46,9 +46,21 @@ public final class OreTooltips {
      *  stack is left alone. The event runs after vanilla has added enchantments and detail lines, so the line is inserted, not appended. */
     public static void insert(ItemStack stack,List<Component> lines) {
         if(stack.isEmpty()||lines.isEmpty()) return;
-        var key=keyOf(stack.getItem());
-        if(key==null) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
+        var item=stack.getItem();
+        if(item==GoldPanContent.GOLD_PAN) {
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.gold_pan.use").withStyle(ChatFormatting.GRAY));
+            lines.add(2,Component.translatable("tooltip.realistic_worldgen.gold_pan.bed").withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        var key=GossanContent.hint(Block.byItem(item));
+        if(item==NewOreItems.RAW_URANIUM) key="tooltip.realistic_worldgen.prospect.raw_uranium";
+        if(item==GoldPanContent.GOLD_FLAKE) key="tooltip.realistic_worldgen.gold_flake";
+        if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";
+        if(Block.byItem(item) instanceof GildedBlock) key="tooltip.realistic_worldgen.gilded";
+        if(key==null) key=IndicatorFlowers.hint(Block.byItem(item));
+        if(key==null) key=keyOf(item);
+        if(key==null) return;
         lines.add(1,Component.translatable(key).withStyle(ChatFormatting.GRAY));
     }
 }

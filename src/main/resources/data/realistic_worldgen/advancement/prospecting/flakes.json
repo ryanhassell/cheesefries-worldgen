@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:gold_flake"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.flakes.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.flakes.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "realistic_worldgen:gold_flake"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "realistic_worldgen:prospecting/pan"
+}

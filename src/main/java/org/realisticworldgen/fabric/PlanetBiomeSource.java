@@ -522,7 +522,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // metres under the bed is cave country whose biome the depth parameter already chooses.
         if(y*4>=s.height()-8&&y*4<=Math.max(s.height(),Double.isFinite(s.water())?s.water():s.height())+8) {
             boolean lake=lake(s,p.config.seaLevel());
-            Holder<Biome> carved=carvedRiver(p,x,z,s.temperature(),lake);
+            Holder<Biome> carved=carvedRiver(p,x,z,s,lake);
             // The generic lake fallback also catches elevated oasis ponds. Keep the pond's
             // own water color and fish list without taking a channel, frozen water or bank.
             if(lake&&carved!=null&&carved.is(Biomes.RIVER)&&oasis.isPresent()) {
@@ -709,7 +709,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // among them is only that it comes before the caves, shore and zoning for their reason: the apron is above sea
         // level in the zoning band. The band reaches from under the ground to over the tallest tread. At the quart's corner
         // column, as the sulfur flat is read, which the decoration reads too.
-        if(travertineTerraces.isPresent()&&y*4>=s.height()-8&&y*4<=s.height()+32&&TravertineTerraces.of(p).claims(s,x*4,z*4))
+        if(travertineTerraces.isPresent()&&ventSurface(s,y*4,p.config.seaLevel())&&TravertineTerraces.of(p).claims(s,x*4,z*4))
             return travertineTerraces.get();
         // R231. A hot spring cluster's ground, in the travertine apron's own band and straight after it, because the two are the
         // same country read two ways and this is the one that gives: a spring is refused outright inside an apron's reach
@@ -717,7 +717,10 @@ public final class PlanetBiomeSource extends BiomeSource {
         // slope an apron is built on, so no column can satisfy both rules. Dry land off channels, wetlands, salt flats and the
         // shore margin, so nothing above reaches it either; before the caves, shore and zoning for the apron's reason. Read at
         // the quart's corner column, as the apron and the sulfur flat are, which the decoration reads too.
-        if(hotSprings.isPresent()&&y*4>=s.height()-8&&y*4<=s.height()+24&&HotSprings.of(p).claims(x*4,z*4))
+        // A diagonal rim can extend outside dry ground. Even that lip must reach a pool
+        // above the four-block shore margin with at most two blocks of build.
+        if(hotSprings.isPresent()&&s.height()>p.config.seaLevel()&&y*4>=s.height()-8&&y*4<=s.height()+24
+                &&HotSprings.of(p).claims(x*4,z*4))
             return hotSprings.get();
         // R268. A tiankeng's inside, read at the quart's centre block as the stone forest and blue hole claims are: inside the
         // pit's own walls, from a little under its floor to a little over its rim, so the floor, the walls, the air between
@@ -730,7 +733,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // R222. A geyser basin's floor, in the travertine's own band and its own place among the claims, and for its reasons:
         // the sinter sheet stands above sea level inside the zoning band, so it must come before the caves, shore and zoning.
         // Read at the quart's corner column, as the sulfur flat and the travertine are, which the decoration reads too.
-        if(geyserBasins.isPresent()&&y*4>=s.height()-8&&y*4<=s.height()+32&&GeyserBasins.of(p).claims(s,x*4,z*4))
+        if(geyserBasins.isPresent()&&ventSurface(s,y*4,p.config.seaLevel())&&GeyserBasins.of(p).claims(s,x*4,z*4))
             return geyserBasins.get();
         // R275. An anchialine cave's inside, read at the quart's centre block as the tiankeng and the blue hole claims are:
         // the cave's own void and the rock just round it, so the fresh lens, the halocline, the salt water under it, the
@@ -846,7 +849,10 @@ public final class PlanetBiomeSource extends BiomeSource {
         // band lies under this one), on a coast the model has made hyperarid.
         if(lomas.isPresent()&&Lomas.of(p).claims(x*4+2,y*4+2,z*4+2)) return lomas.get();
         // R223. Read the patterned ground at the quart centre after caves and before shore and zoning.
-        if(patternedGround.isPresent()&&PatternedGround.of(p).claims(x*4+2,y*4+2,z*4+2)) return patternedGround.get();
+        // Core takes dry ground above sea + ABOVE_SEA, floors its height and extends six blocks down.
+        // Use the centre Y only. The corner sample can be lower than the ground under the centre.
+        if(patternedGround.isPresent()&&y*4+2>=p.config.seaLevel()+(int)PatternedGround.ABOVE_SEA-6
+                &&PatternedGround.of(p).claims(x*4+2,y*4+2,z*4+2)) return patternedGround.get();
         // R394. The thermokarst's quart, read at its centre block as the patterned ground's is and IMMEDIATELY after
         // it, because the two are one country read at the two ends of one number and nothing may come between them.
         // R223 takes every column whose thermal coordinate is at or under PatternedGround.FROZEN_GONE and this takes
@@ -1123,7 +1129,12 @@ public final class PlanetBiomeSource extends BiomeSource {
     /** R205. A sulfur flat's surface, in the salt flat's own band: from just under the ground to the air over its terraces
      *  and chimneys. */
     static boolean sulfurSurface(PlanetModel p,PlanetModel.Sample sample,int x,int y,int z) {
-        return y>=sample.height()-8&&y<=sample.height()+32&&SulfurFlats.of(p).claims(sample,x,z);
+        return saltSurface(sample,y,p.config.seaLevel())&&SulfurFlats.of(p).claims(sample,x,z);
+    }
+    /** Both terraces and geyser basins require this same dry corner. Check before asking
+     *  for either global inventory, especially during vanilla's Y=0 stronghold searches. */
+    static boolean ventSurface(PlanetModel.Sample s,int y,int sea) {
+        return y>=s.height()-8&&y<=s.height()+32&&Fumaroles.dryGround(sea,s.height(),s.water());
     }
     /** From just under the lake bed to the air over the water, measured up from the SURFACE rather than the bed: the
      *  water in arid basins is mostly deep (60 of 86 such SMALL samples lie under 13 m or more), and a band off the bed
@@ -1238,20 +1249,20 @@ public final class PlanetBiomeSource extends BiomeSource {
      *  56.7 million of 61.5 million lake-water columns on MEDIUM at seed 847 -- and a lake read from play as the jungle
      *  flooded ("it stays as a sparse jungle biome"). Vanilla has no lake biome; its lakes are river water. Soda and
      *  natron lakes are claimed before this and keep their own biomes, and a wetland's pools keep the wetland's. */
-    private Holder<Biome> carvedRiver(PlanetModel p,int x,int z,double temperature,boolean lake) {
-        boolean channel=lake||wet(p,x*4+2,z*4+2);
-        if(!channel) {
-            int corners=0;
-            for(int dz=0;dz<=3;dz+=3) for(int dx=0;dx<=3;dx+=3) if(wet(p,x*4+dx,z*4+dz)) corners++;
-            channel=corners>=2;
-        }
-        if(!channel) return null;
+    private Holder<Biome> carvedRiver(PlanetModel p,int x,int z,PlanetModel.Sample origin,boolean lake) {
+        int first=lake?-1:riverVote(i->{
+            var d=QUART_COLUMNS[i];
+            int bx=x*4+d[0],bz=z*4+d[1];
+            // getNoiseBiome has already sampled the north-west corner.
+            return wet(p,bx,bz,i==1?origin:p.column(bx,bz));
+        });
+        if(!lake&&first<0) return null;
         resolveRivers();
         // RT-22. The water-colour class of the reach this quart lies in. A lake keeps the plain river biome. Asked only where it can
         // matter: a source that names a class biome, or a quart at the frozen line (a GEOTHERMAL reach is never frozen).
-        boolean below=temperature<=FROZEN_RIVER;
+        boolean below=origin.temperature()<=FROZEN_RIVER;
         var reach=RiverWaterClasses.Reach.NONE;
-        if(!lake&&(riverClasses||(below&&frozenRiver!=null))) reach=reachOfQuart(p,x,z);
+        if(!lake&&(riverClasses||(below&&frozenRiver!=null))) reach=reachOfQuart(p,x,z,first);
         return riverFor(reach,below,()->{
             // R214. Where a fall runs below a river the winter freezes, the water at its brink stays open: a frozen river there would
             // have vanilla freeze the still water feeding the curtain (as a feature and on random ticks) and drain the fall dry. Read
@@ -1290,21 +1301,35 @@ public final class PlanetBiomeSource extends BiomeSource {
      *  remembered: the engine asks a quart once per storey. */
     private record Reached(long key,RiverWaterClasses.Reach reach) {}
     private static final int[][] QUART_COLUMNS={{2,2},{0,0},{3,0},{0,3},{3,3}};
+    /** Return the first wet column in the original reach order, or -1 if the quart is dry.
+     *  The centre suffices alone. Otherwise stop on the second wet corner or the third dry one.
+     *  A new column can require a full terrain sample during the stronghold search. */
+    static int riverVote(java.util.function.IntPredicate wet) {
+        if(wet.test(0)) return 0;
+        int first=-1;
+        for(int i=1;i<QUART_COLUMNS.length;i++) {
+            if(first<0&&i==QUART_COLUMNS.length-1) break;
+            if(wet.test(i)) {
+                if(first>=0) return first;
+                first=i;
+            }
+        }
+        return -1;
+    }
     private final Reached[] reachCache=new Reached[4096];
-    private RiverWaterClasses.Reach reachOfQuart(PlanetModel p,int x,int z) {
+    private RiverWaterClasses.Reach reachOfQuart(PlanetModel p,int x,int z,int first) {
         long key=(long)x<<32^(z&0xFFFFFFFFL);
         int slot=(int)(Noise.mix(key^0x7E2C4A1L)&4095);
         Reached held=reachCache[slot];
         if(held!=null&&held.key()==key) return held.reach();
-        var reach=RiverWaterClasses.Reach.NONE;
-        for(var d:QUART_COLUMNS) if(wet(p,x*4+d[0],z*4+d[1])) {reach=RiverWaterClasses.reachAt(p,x*4+d[0],z*4+d[1]);break;}
+        var d=QUART_COLUMNS[first];
+        var reach=RiverWaterClasses.reachAt(p,x*4+d[0],z*4+d[1]);
         reachCache[slot]=new Reached(key,reach);
         return reach;
     }
     /** A corner is wet where a channel's water stands in it. RR-8a (3.9): not a RILL, which is a block or two wide and would paint RIVER
      *  stripes; the rill is the explicit tag in the column's owner slot (not a flow threshold, which would also drop thread columns). */
-    private static boolean wet(PlanetModel p,int blockX,int blockZ) {
-        var column=p.column(blockX,blockZ);
+    private static boolean wet(PlanetModel p,int blockX,int blockZ,PlanetModel.Sample column) {
         if(!(column.channelDistance()<1&&Double.isFinite(column.water()))) return false;
         return !(p.riverForm.headwaters()&&org.realisticworldgen.planet.riverform.RiverFeatures.isRill(p.channelOwner(blockX,blockZ)));
     }

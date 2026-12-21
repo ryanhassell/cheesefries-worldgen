@@ -17,25 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *  displaced and every vanilla goal keeps the priority it was given.
  *
  *  <h2>What is added</h2>
- *  {@link SalmonRunGoal} at priority 2: below vanilla's panic (0) and its swim (1), above its random swimming and its
- *  flock-following. A running fish yields to being hurt, which is right -- a salmon that ignored a drowned because it
- *  was busy running would be a worse animal, not a better one.
- *
- *  <h2>What is NOT added, and why that matters more</h2>
- *  Nothing is removed and nothing is replaced. The salmon keeps its drops, its bucket, its spawn egg, its breeding, its
- *  schooling, its size variants and its own spawn rules. No farm a player has built on vanilla salmon behaviour changes
- *  in any way. The goal itself refuses to do anything unless all three of these hold at once:
- *
- *  <ol>
- *  <li>it is the server side of a world this mod generated (any other dimension, a superflat, another mod's world, and
- *      the model lookup returns null);</li>
- *  <li>the run's window of days is open -- eight days of a thirty-two day year;</li>
- *  <li>this fish is standing in a river the drainage says runs to the sea, is cold enough and is not frozen.</li>
- *  </ol>
- *
- *  Outside all three, {@code canUse} is false at its first or second question and this feature costs a field read and a
- *  modulo. That is what "everywhere else the animal behaves exactly as vanilla does" means when it is enforced rather
- *  than promised.
+ *  {@link SalmonRunGoal} at priority 2. Vanilla panic remains above it and random swimming
+ *  and flock following below it. Fry use their own goal. A run needs an eligible planet
+ *  river, year round. Season affects supplemental density only.
  *
  *  Listed in {@code docs/COMPATIBILITY.md}, as R335 requires, because a mod that also touches Salmon is where the
  *  conflict will be. */

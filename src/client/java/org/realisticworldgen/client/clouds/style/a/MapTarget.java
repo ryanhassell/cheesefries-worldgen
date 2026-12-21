@@ -43,6 +43,7 @@ final class MapTarget implements MapRules.Target {
         if (!d.present || !(cover > 0)) {
             return false;
         }
+        out.sculpted = group == CloudSource.GROUP_HIGH || !stack.nimbostratus;
         out.cover = cover;
         out.baseY = d.undersideY(x, z);
         out.topY = d.topY;

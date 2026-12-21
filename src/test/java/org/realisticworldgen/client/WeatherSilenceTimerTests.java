@@ -1,6 +1,11 @@
 package org.realisticworldgen.client;
 
 import java.nio.ByteBuffer;
+import org.realisticworldgen.client.clouds.LayerStack;
+import org.realisticworldgen.client.clouds.source.AtmosphereCloudSource;
+import org.realisticworldgen.planet.atmosphere.CellView;
+import org.realisticworldgen.planet.atmosphere.CloudGeometry;
+import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.WindowCodec;
@@ -8,6 +13,65 @@ import org.realisticworldgen.planet.atmosphere.WindowCodec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class WeatherSilenceTimerTests {
+    @Test void distantCoverAndRainUseTheSameHealthOnceDuringSilenceAndRecovery() {
+        var feed = new HealthFeed();
+        var source = new AtmosphereCloudSource(feed);
+        point(0, 0);
+        for (long tick = 0; tick <= 2620; tick++) {
+            if (tick % 20 == 0) health.observe(tick);
+            if (tick == 2420) point(tick, tick);
+            feed.factor = health.factor(tick);
+            if (tick == 2399) assertEquals(1.0 / 60, feed.factor, 1e-12);
+            if (tick == 2421) assertEquals(.00007475, feed.factor, 1e-12);
+            if (tick == 2620) assertEquals(1, feed.factor);
+            for (double x : new double[]{0, 35, 80}) { // near, halfway through overlap, far
+                var stack = new LayerStack();
+                source.layers(x, 0, 63, stack);
+                assertEquals(feed.factor, stack.lowCover, 1e-6);
+                assertEquals(.5 * feed.factor, stack.midCover, 1e-6);
+                assertEquals(.25 * feed.factor, stack.highCover, 1e-6);
+                assertEquals((1 - Math.exp(-2)) * feed.factor, source.rainIntensity(x, 0), 1e-6);
+            }
+        }
+    }
+
+    private static final class HealthFeed implements AtmosphereCloudSource.Feed {
+        double factor;
+        public long sourceId() { return 847; }
+        public double tick() { return 0; } // A held window must follow health even when weather time is stationary.
+        public boolean ready() { return true; }
+        public boolean nearExtent(double[] out) {
+            out[0] = out[1] = -50;
+            out[2] = out[3] = 50;
+            out[4] = 10;
+            return true;
+        }
+        public boolean sample(double x, double y, double z, double ground, WeatherSample out) {
+            out.lowType = LayerStack.STRATOCUMULUS;
+            out.cloudLow = 1;
+            out.cloudMid = .5f;
+            out.cloudHigh = .25f;
+            out.rainIntensity = (float) (1 - Math.exp(-2));
+            AtmosphereHealthFade.scale(out, factor);
+            return true;
+        }
+        public boolean farAt(double x, double z, double[] out) {
+            if (factor == 0) return false;
+            out[0] = 1;
+            out[1] = .25;
+            out[2] = .5;
+            out[3] = 2 * CloudGeometry.P0;
+            out[4] = 60;
+            out[5] = 63;
+            return true;
+        }
+        public double farHealth() { return factor; }
+        public double driftX() { return Double.NaN; }
+        public double driftZ() { return Double.NaN; }
+        public void cells(double x, double z, double r, java.util.List<CellView> out) {}
+        public void steering(double x, double z, double[] out) {}
+    }
+
     private final AtmosphereHealthFade health = new AtmosphereHealthFade();
     private final AtmosphereTimeline timeline = new AtmosphereTimeline();
 

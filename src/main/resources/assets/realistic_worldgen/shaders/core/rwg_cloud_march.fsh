@@ -315,7 +315,7 @@ vec4 record_texel(int src, ivec2 at, int t) {
 
 // ------------------------------------------------------------------------------------------- density ---
 
-// The reference's puffDensity of one record: puffs, cauliflower billow, flat base, footprint prefilter. The record's
+// The reference's puffDensity of one record: puffs, cauliflower billow, base, footprint prefilter. The record's
 // centre is relative to 'origin'; the noise is sampled at the point minus 'noiseOffset'.
 float puff_density(int src, ivec2 at, vec2 origin, vec2 noiseOffset, vec3 p, float v) {
     vec4 head = record_texel(src, at, 0);
@@ -368,6 +368,14 @@ float puff_density(int src, ivec2 at, vec2 origin, vec2 noiseOffset, vec3 p, flo
     s += 1.25 * (b - 0.58) * w;
     float soft = 0.16 + 1.2 * v / radius;
     float rho = clamp(s / soft, 0.0, 1.0);
+    // Round the lower edges of live fair cumulus inward. The puff field already
+    // describes each lobe's rim, and the existing billow breaks up the low shelf.
+    if (src == 0 && game_mode() && hf < 0.14) {
+        float roll = min(12.0, min(0.14 * height, 0.12 * radius));
+        float rim = clamp(1.0 - 1.25 * s, 0.0, 1.0);
+        float lip = 0.60 * rim * rim + 0.12 * clamp(1.0 - b, 0.0, 1.0);
+        rho *= smoothstep(lip, lip + 0.28, (p.y - base) / roll);
+    }
     if (v > radius) {
         rho *= min(1.0, 1.6 * radius * radius / (v * v));
     }

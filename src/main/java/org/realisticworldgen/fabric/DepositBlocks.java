@@ -292,6 +292,11 @@ final class DepositBlocks {
         if(GildedContent.forHost(below.getBlock())==null) return true;
         return below.getBlock()==Blocks.CLAY&&(host==PlacerHost.SAND||host==PlacerHost.COARSE);
     }
+    /** Original concentration of the final host, independent of pocket rolls, silver and later depletion. */
+    static boolean denseGold(PlacerGold.Reading reading,PlacerHost host) {
+        return reading.richness(host)>=PanYield.RICH;
+    }
+
     /** Sand and gravel (vanilla or family), the hosts a black-sand streak may turn: never cobble, mud or clay. */
     private static boolean streakable(Block gilded) {
         return gilded==GildedContent.SAND||gilded==GildedContent.RED_SAND||gilded==GildedContent.GRAVEL;
@@ -340,7 +345,7 @@ final class DepositBlocks {
             if(!(PlacerGold.u(seed,PlacerGold.SALT_LOTTERY,x,y,z)<chance)) continue;
             var tier=PlacerGold.tier(read,host,PlacerGold.u(seed,PlacerGold.SALT_POCKET,x,y,z));
             if(supply<0) supply=silver.applyAsDouble(cell);
-            store.set(x,y,z,gild[d].defaultBlockState());
+            store.set(x,y,z,gild[d].defaultBlockState().setValue(GildedBlock.RICH,denseGold(read,host)));
             store.brushable(x,y,z,Noise.mix(seed^x*31L^y*17L^z),PlacerLoot.natural(tier,supply,seed,x,y,z));
         }
     }

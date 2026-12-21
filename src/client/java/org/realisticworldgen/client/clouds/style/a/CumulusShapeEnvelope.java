@@ -1,5 +1,6 @@
 package org.realisticworldgen.client.clouds.style.a;
 
+import org.realisticworldgen.client.clouds.CloudBase;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.map.CumulusShapes;
 
@@ -9,6 +10,7 @@ import org.realisticworldgen.client.clouds.map.CumulusShapes;
  * that is meshed; the field's cumulus only gives the {@linkplain #targetOf target} the shape follows.
  */
 final class CumulusShapeEnvelope extends StyleAEnvelope {
+    private final double cx, cz, radius;
     private final int[] units;
     private final int i0, k0, ni, nk;
 
@@ -17,6 +19,9 @@ final class CumulusShapeEnvelope extends StyleAEnvelope {
                 s.i0() * StyleAMesher.cellSize(s.level()), s.k0() * StyleAMesher.cellSize(s.level()),
                 (s.i0() + s.ni()) * StyleAMesher.cellSize(s.level()) - 1e-6,
                 (s.k0() + s.nk()) * StyleAMesher.cellSize(s.level()) - 1e-6, CUMULUS_AMB_SCALE, CUMULUS_OCCLUSION, 0, 14, 1, 150);
+        cx = s.cx();
+        cz = s.cz();
+        radius = s.radius();
         this.units = units;
         this.i0 = s.i0();
         this.k0 = s.k0();
@@ -63,6 +68,8 @@ final class CumulusShapeEnvelope extends StyleAEnvelope {
         if (u <= 0) {
             return EMPTY;
         }
-        return new int[] {0, Math.max(1, (int) Math.round(u * (double) CumulusShapes.UNIT / layer))};
+        int bottom = CloudBase.layers(x - cx, z - cz, radius, layer);
+        int thickness = Math.max(1, (int) Math.round(u * (double) CumulusShapes.UNIT / layer));
+        return new int[] {bottom, bottom + thickness};
     }
 }

@@ -98,10 +98,22 @@ public final class FaceLightTerms {
         double rim = env.styleB()
                 ? Math.floor(t * Math.pow(c, 14) * 4 + 0.5) / 4 * env.rimGain()
                 : k * (1.15 * Math.pow(c, 24) + 0.18 * Math.pow(c, 3)) * env.rimGain();
+        // Style A normally has identical ambient colours. Weather adds up to
+        // 0.18 red to the underside in dry daylight. Match that existing lift
+        // without changing the uniform layout or requiring the optional mod.
+        double lift = env.styleB() || direction == 0 ? 0
+                : Math.clamp((env.bottom()[0] - env.top()[0]) / .18, 0, 1);
         double[] out = new double[3];
         for (int i = 0; i < 3; i++) {
             double v = amb[i] * a + env.key()[i] * (k * diffuse + rim) + env.bounce()[i] * b;
-            out[i] = Math.min(1, Math.max(0, v));
+            double original = Math.clamp(v, 0, 1);
+            out[i] = original;
+            if (lift > 0) {
+                double side = direction == 1 ? v : v * (.94 + .03 * i);
+                double excess = Math.max(0, side - .76);
+                double soft = Math.min(.76, side) + .24 * excess / (.24 + excess);
+                out[i] = original + lift * (soft - original);
+            }
         }
         return out;
     }

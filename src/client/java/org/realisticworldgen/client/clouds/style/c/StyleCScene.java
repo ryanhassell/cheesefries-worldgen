@@ -362,6 +362,7 @@ public final class StyleCScene {
                 layers = SoftFieldPack.newLayerMap();
                 low = new float[SoftFieldPack.HALF_TEXELS * SoftFieldPack.HALF_TEXELS * 4];
                 recording = new Recording(source, lox, loz, low, terrain);
+                if (source.live()) recording.shape = new SoftDeckShape(source, lox - firstDriftX, loz - firstDriftZ, cx, cz);
                 packer = new SoftFieldPack.LayerPacker(recording, ground, lox, loz, layers,
                         terrain == null ? null : recording::groundAt);
                 packer.restrict(x0, z0, x1, z1);
@@ -434,6 +435,7 @@ public final class StyleCScene {
         private final float[] low;
         private final GroundSnapshot terrain;
         private double shiftX, shiftZ;
+        private SoftDeckShape shape;
 
         Recording(CloudSource source, double ox, double oz, float[] low, GroundSnapshot terrain) {
             super(source);
@@ -459,6 +461,8 @@ public final class StyleCScene {
                 low[at + 1] = out.lowTopY;
                 low[at + 2] = out.lowCover;
                 low[at + 3] = out.lowType;
+                // Keep the full-precision cumulus field and the storm records independent of deck relief.
+                if (shape != null) shape.apply(tx, tz, x + shiftX, z + shiftZ, out);
             }
         }
     }

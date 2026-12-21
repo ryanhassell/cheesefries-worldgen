@@ -23,11 +23,11 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /** DECO-BLOCKS 2.0. The frame every decoration placer of the program runs in: ONE call in {@code applyBiomeDecoration}
- *  after the dry and cold blocks, six placers in a FIXED order (the first writer of a cell wins; each writes only air or
+ *  after the dry and cold blocks, five placers in a FIXED order (the first writer of a cell wins; each writes only air or
  *  the cell its rule names), and the common laws they all keep.
  *
  *  <p>THE ORDER. {@link RiverRockDressing} (rock_moss, river_algae, moss carpet), {@link ShoreDeco} (sea_shells,
- *  beach_wrack, mussel_bed), {@link CaddisContent} (caddis cases in river shallows, PF-W2B), {@link PebbleDeco}, {@link BranchDeco}, {@link LichenDeco}. A later placer reads what an
+ *  beach_wrack, mussel_bed), {@link PebbleDeco}, {@link BranchDeco}, {@link LichenDeco}. A later placer reads what an
  *  earlier one wrote as ground that is no longer air, and so leaves it alone.
  *
  *  <p>THE COMMON LAWS, enforced here in {@link #lay} and {@link #supportOk} and tested once in {@code DecoFrameTests}:
@@ -65,7 +65,6 @@ final class DecoDecoration {
     static void run(DecoGround ground,DecoSite site,int minX,int minZ) {
         RiverRockDressing.place(ground,site,minX,minZ);
         ShoreDeco.place(ground,site,minX,minZ);
-        CaddisContent.place(ground,site,minX,minZ);
         PebbleDeco.place(ground,site,minX,minZ);
         BranchDeco.place(ground,site,minX,minZ);
         LichenDeco.place(ground,site,minX,minZ);

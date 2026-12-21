@@ -152,6 +152,22 @@ class DeckRetirementTests {
         assertEquals(1, store.size());
     }
 
+    @Test void liveDeckAppearsInFullOnFirstUploadEvenAfterQueueDelay() {
+        objects.live(true);
+        build(0, 1);
+        assertEquals(0, frame(0)[0]);
+        assertEquals(0, frame(15)[0]);
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 16));
+        for (int tick = 16; tick <= 90; tick++) {
+            long[] pixels = frame(tick);
+            assertEquals(-1L, pixels[0], "body at " + tick);
+            assertEquals(-1L, pixels[4], "rim at " + tick);
+            if (tick == 17) build(0, 1);
+        }
+        assertEquals(0, objects.droppedLive());
+        assertEquals(1, store.size());
+    }
+
     @Test void plainTileStillFadesFromItsEntranceLevel() {
         build(0, 1);
         store.drain(gpu, TileStore.BUDGET_LOW, 0);

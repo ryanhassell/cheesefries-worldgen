@@ -43,7 +43,7 @@ import java.util.function.Consumer;
  * <p><b>Cycles.</b> {@link #cycle} runs every {@link #CYCLE_TICKS} ticks, when the camera moved
  * {@link SkyTileGrid#RECOMPUTE_BLOCKS} blocks, or on {@link #requestCycle request} ({@link #due}). It
  * <ol>
- *   <li>withdraws the jobs still queued from the last cycle (they are planned again with fresh data);</li>
+ *   <li>reprioritises queued mesh jobs and keeps map captures that still overlap the view;</li>
  *   <li>lists the tiles of the three layer groups within the deck range (the field range when larger) around the camera
  *       in each group's cloud space, and the cells within the 26 km storm range;</li>
  *   <li>keeps those that are due: never built, or built at least their interval ago ({@link #tileInterval},
@@ -53,7 +53,8 @@ import java.util.function.Consumer;
  * </ol>
  * The rest are kept, in order, for {@link #topUp}: between cycles, once the worker has room again, the render thread
  * hands it the next ones on a small snapshot of their own. So the worker's speed, not the cycle rate, limits throughput,
- * and the next cycle replaces whatever is still deferred.
+ * and the next cycle replaces whatever is still deferred. Map and mesh jobs take turns when both are ready.
+ * A completed map can put newly mapped tiles into the current plan for the next frame's top-up.
  *
  * <p><b>Rebuild priority.</b> Tiles whose nearest point is within {@link #NEAR_RANGE} (the near ring, 2.2 km) rebuild
  * every {@link #NEAR_INTERVAL} ticks (2 s); beyond it the interval grows linearly from {@link #OUTER_MIN_INTERVAL}
@@ -234,6 +235,10 @@ public final class CloudWorker<R> implements AutoCloseable {
         boolean delivered;
         /** The tick the tile's map target was last captured (map-driven). */
         long lastMapped = NEVER;
+        // A capture remains in flight through the last band and until its MAP result is drained.
+        boolean mapping;
+        long visibleCycle;
+        double waitingDistance;
         long lastSeen;
         /** Set by {@link #invalidate}, cleared when a new job for the object is submitted. */
         boolean invalidated;
@@ -245,6 +250,8 @@ public final class CloudWorker<R> implements AutoCloseable {
     // Guarded by lock: the queue, the running job, the finished results, the outstanding keys and the pump flag.
     private final Object lock = new Object();
     private final ArrayDeque<Job> queue = new ArrayDeque<>();
+    private final ArrayDeque<Job> maps = new ArrayDeque<>();
+    private boolean mapTurn = true;
     private final ArrayDeque<Done> finished = new ArrayDeque<>();
     private final Set<Long> outstandingKeys = new HashSet<>();
     private Job running;
@@ -266,13 +273,15 @@ public final class CloudWorker<R> implements AutoCloseable {
     private boolean closed;
     /** The due objects the last cycle deferred, in priority order, for {@link #topUp}. */
     private final ArrayDeque<Job> plan = new ArrayDeque<>();
+    /** First meshes made eligible by MAP results since the cycle. Keep them ahead of ordinary rebuilds. */
+    private final ArrayDeque<Job> firstMeshes = new ArrayDeque<>();
     private List<CloudCell> lastCells = List.of();
     private long cycles, topUps, submitted, deferred, superseded, completed, stale, rejectedPumps;
     /** Map-driven: tiles whose target is due, in capture order, and the capture and MAP job statistics. */
     private final ArrayDeque<MapCandidate> mapPlan = new ArrayDeque<>();
     /** A near tile being captured in bands over several slices, and the generation it started under (CM-7). */
     private SceneSnapshot.TileColumns.Builder band;
-    private long bandGen;
+    private long bandGen, bandKey;
     private int mapOutstanding;
     private long mapSeq, mapSubmitted, mapDone, captures, captureNodes;
     private long captureNanos, captureMaxNanos;
@@ -365,16 +374,10 @@ public final class CloudWorker<R> implements AutoCloseable {
         cycleRequested = false;
         // Jobs still queued are withdrawn and planned again below with this cycle's data.
         synchronized (lock) {
-            // MAP jobs carry a capture that cost the render thread: they stay queued.
-            java.util.Iterator<Job> withdraw = queue.iterator();
-            while (withdraw.hasNext()) {
-                Job job = withdraw.next();
-                if (job.kind() != Kind.MAP) {
-                    superseded++;
-                    outstandingKeys.remove(job.key());
-                    withdraw.remove();
-                }
-            }
+            // Captured MAP jobs keep their order. Only unstarted mesh work is reprioritised.
+            superseded += queue.size();
+            for (Job job : queue) outstandingKeys.remove(job.key());
+            queue.clear();
         }
         // The snapshot sanitises the view; plan from the same numbers it will hold.
         SceneSnapshot.View v = SceneSnapshot.sanitize(view);
@@ -432,6 +435,7 @@ public final class CloudWorker<R> implements AutoCloseable {
                         candidates, visible);
             }
         }
+        if (mapDriven && cycleHasSource) discardDistantCaptures();
         candidates.sort(PRIORITY);
         int dueCount = candidates.size();
         mapPlan.clear();
@@ -444,6 +448,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         int take = jobsPerCall(live, CAPACITY - outstanding(), dueCount);
         List<Job> chosen = new ArrayList<>(take);
         plan.clear();
+        firstMeshes.clear();
         for (int i = 0; i < dueCount; i++) {
             (i < take ? chosen : plan).add(candidates.get(i).job());
         }
@@ -476,7 +481,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         if ((!mapPlan.isEmpty() || band != null) && source.sourceId() == lastSourceId && source.ready()) {
             mapStep(source, SceneSnapshot.sanitize(view), ground);
         }
-        if (plan.isEmpty()) {
+        if (planned() == 0) {
             return 0;
         }
         int free;
@@ -485,7 +490,7 @@ public final class CloudWorker<R> implements AutoCloseable {
             free = CAPACITY - outstanding();
             busy = new HashSet<>(outstandingKeys);
         }
-        if (free <= 0 || free < Math.min(TOP_UP_MIN_FREE, plan.size())) {
+        if (free <= 0 || free < Math.min(TOP_UP_MIN_FREE, planned())) {
             return 0;
         }
         if (source.sourceId() != lastSourceId || !source.ready()) {
@@ -493,8 +498,8 @@ public final class CloudWorker<R> implements AutoCloseable {
         }
         List<Job> chosen = new ArrayList<>();
         int cap = jobsPerCall(source.live(), free, Integer.MAX_VALUE);
-        while (chosen.size() < cap && !plan.isEmpty()) {
-            Job next = plan.pollFirst();
+        while (chosen.size() < cap && planned() > 0) {
+            Job next = nextPlanned();
             if (!busy.contains(next.key()) && schedule.containsKey(next.key())) {
                 chosen.add(next);
             }
@@ -505,6 +510,16 @@ public final class CloudWorker<R> implements AutoCloseable {
         topUps++;
         submit(source, SceneSnapshot.sanitize(view), ground, lastCells, chosen);
         return chosen.size();
+    }
+
+    private Job nextPlanned() {
+        Job head = plan.peekFirst();
+        Job first = firstMeshes.peekFirst();
+        if (head == null || first != null && head.kind() == Kind.TILE
+                && (!head.fresh() || first.distance() < head.distance())) {
+            return firstMeshes.removeFirst();
+        }
+        return plan.removeFirst();
     }
 
     /** Captures one snapshot for the chosen jobs' tiles and queues the jobs on it. */
@@ -553,13 +568,19 @@ public final class CloudWorker<R> implements AutoCloseable {
         visible.add(key);
         Schedule s = schedule.computeIfAbsent(key, k -> new Schedule());
         s.lastSeen = tick;
+        s.visibleCycle = cycles;
+        s.waitingDistance = -1;
         boolean mapped = mesher.tileMapped(key);
         long every = distance > NEAR_RANGE ? MAP_OUTER_INTERVAL : MAP_NEAR_INTERVAL;
-        if (s.lastMapped == NEVER || !mapped || tick < s.lastMapped || tick - s.lastMapped >= every) {
+        if (!s.mapping && (s.lastMapped == NEVER || !mapped || tick < s.lastMapped || tick - s.lastMapped >= every)) {
             double late = s.lastMapped == NEVER || tick < s.lastMapped ? 0 : (double) (tick - s.lastMapped - every) / every;
             mapCandidates.add(new MapCandidate(tile, key, distance, !mapped, late));
         }
-        if (busy.contains(key) || !mapped) {
+        if (busy.contains(key)) return;
+        if (!mapped) {
+            if (s.lastBuilt == NEVER) {
+                s.waitingDistance = distance;
+            }
             return;
         }
         boolean fresh = s.lastBuilt == NEVER;
@@ -648,6 +669,7 @@ public final class CloudWorker<R> implements AutoCloseable {
                 long every = c.distance() > NEAR_RANGE ? MAP_OUTER_INTERVAL : MAP_NEAR_INTERVAL;
                 worstLateTicks = Math.max(worstLateTicks, v.gameTick() - s.lastMapped - every);
             }
+            s.mapping = true;
             s.lastMapped = v.gameTick();
             take.add(c.tile());
             nodes += n;
@@ -674,7 +696,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         Job job = new Job(Kind.MAP, MAP_TAG | (mapSeq++ & (1L << 60) - 1), null, null, 0, false, v.gameTick(), gen, snapshot);
         mapSubmitted++;
         synchronized (lock) {
-            queue.addFirst(job);
+            maps.addLast(job);
             outstandingKeys.add(job.key());
             mapOutstanding++;
             maxOutstanding = Math.max(maxOutstanding, outstanding());
@@ -703,10 +725,12 @@ public final class CloudWorker<R> implements AutoCloseable {
                 long every = c.distance() > NEAR_RANGE ? MAP_OUTER_INTERVAL : MAP_NEAR_INTERVAL;
                 worstLateTicks = Math.max(worstLateTicks, v.gameTick() - s.lastMapped - every);
             }
+            s.mapping = true;
             s.lastMapped = v.gameTick();
             band = new SceneSnapshot.TileColumns.Builder(source, v, c.tile(), ground == null ? GroundSnapshot.EMPTY : ground,
                     new org.realisticworldgen.client.clouds.LayerStack());
             bandGen = gen;
+            bandKey = c.key();
         }
         long t0 = System.nanoTime();
         int nodes = band.advance(MAP_BAND_NODES);
@@ -729,6 +753,41 @@ public final class CloudWorker<R> implements AutoCloseable {
             queueMapJob(snapshot, v, gen);
         }
         return 1;
+    }
+
+    // A camera jump can strand a full queue at the old location. Keep overlapping captures in order.
+    private void discardDistantCaptures() {
+        if (band != null && !visibleMapTile(bandKey)) {
+            cancelCapture(bandKey);
+            band = null;
+        }
+        synchronized (lock) {
+            Iterator<Job> it = maps.iterator();
+            next: while (it.hasNext()) {
+                Job job = it.next();
+                for (SkyTileGrid.TileKey tile : job.snapshot().tiles()) {
+                    if (visibleMapTile(SkyTileGrid.id(tile))) continue next;
+                }
+                for (SkyTileGrid.TileKey tile : job.snapshot().tiles()) cancelCapture(SkyTileGrid.id(tile));
+                it.remove();
+                outstandingKeys.remove(job.key());
+                mapOutstanding--;
+                superseded++;
+            }
+        }
+    }
+
+    private boolean visibleMapTile(long key) {
+        Schedule s = schedule.get(key);
+        return s != null && s.visibleCycle == cycles;
+    }
+
+    private void cancelCapture(long key) {
+        Schedule s = schedule.get(key);
+        if (s != null) {
+            s.mapping = false;
+            s.lastMapped = NEVER;
+        }
     }
 
     /** Column nodes a tile's capture takes: 13 x 13 near, 4 x 4 far (the snapshot's spacing). */
@@ -826,6 +885,19 @@ public final class CloudWorker<R> implements AutoCloseable {
             }
             if (done.job().kind() == Kind.MAP) {
                 mapDone++;
+                for (SkyTileGrid.TileKey tile : done.job().snapshot().tiles()) {
+                    long key = SkyTileGrid.id(tile);
+                    Schedule waiting = schedule.get(key);
+                    if (waiting == null) continue;
+                    waiting.mapping = false;
+                    // Promote only first builds still visible in this cycle. No full sky replan or extra capture budget.
+                    if (!done.failed() && waiting.visibleCycle == cycles && waiting.waitingDistance >= 0
+                            && mesher.tileMapped(key)) {
+                        firstMeshes.addLast(new Job(Kind.TILE, key, tile, null, waiting.waitingDistance, true,
+                                lastCycleTick, generation, null));
+                        waiting.waitingDistance = -1;
+                    }
+                }
                 continue;
             }
             Schedule s = schedule.get(done.job().key());
@@ -863,12 +935,15 @@ public final class CloudWorker<R> implements AutoCloseable {
     public void reset() {
         synchronized (lock) {
             generation++;
-            superseded += queue.size();
+            superseded += queue.size() + maps.size();
             queue.clear();
+            maps.clear();
+            mapTurn = true;
             outstandingKeys.clear();
         }
         schedule.clear();
         plan.clear();
+        firstMeshes.clear();
         mapPlan.clear();
         band = null;
         synchronized (lock) {
@@ -906,7 +981,7 @@ public final class CloudWorker<R> implements AutoCloseable {
 
     private void kick() {
         synchronized (lock) {
-            if (pumpActive || queue.isEmpty()) {
+            if (pumpActive || queue.isEmpty() && maps.isEmpty()) {
                 return;
             }
             pumpActive = true;
@@ -930,7 +1005,15 @@ public final class CloudWorker<R> implements AutoCloseable {
     private void pump() {
         Job job;
         synchronized (lock) {
-            job = queue.pollFirst();
+            // MAP captures arrive nearest first. A continuous stream must neither reverse their order
+            // nor starve the meshes they enable before the next cycle replaces the mesh queue.
+            if (!maps.isEmpty() && (mapTurn || queue.isEmpty())) {
+                job = maps.removeFirst();
+                mapTurn = false;
+            } else {
+                job = queue.pollFirst();
+                mapTurn = true;
+            }
             if (job == null) {
                 pumpActive = false;
                 lock.notifyAll();
@@ -964,7 +1047,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         synchronized (lock) {
             running = null;
             finished.addLast(new Done(job, output, failed));
-            more = !queue.isEmpty();
+            more = !queue.isEmpty() || !maps.isEmpty();
             if (!more) {
                 pumpActive = false;
             }
@@ -1020,14 +1103,14 @@ public final class CloudWorker<R> implements AutoCloseable {
     /** Jobs queued, running or finished and not yet drained. Never more than {@link #CAPACITY}. */
     public int outstanding() {
         synchronized (lock) {
-            return queue.size() + (running == null ? 0 : 1) + finished.size();
+            return queue.size() + maps.size() + (running == null ? 0 : 1) + finished.size();
         }
     }
 
     /** Jobs queued and not yet started. */
     public int queued() {
         synchronized (lock) {
-            return queue.size();
+            return queue.size() + maps.size();
         }
     }
 
@@ -1061,9 +1144,9 @@ public final class CloudWorker<R> implements AutoCloseable {
         return topUps;
     }
 
-    /** Due objects deferred by the last cycle and not yet handed to {@link #topUp}. */
+    /** Deferred builds and newly mapped first builds awaiting {@link #topUp}. */
     public int planned() {
-        return plan.size();
+        return plan.size() + firstMeshes.size();
     }
 
     /** Jobs submitted in all. */
@@ -1113,8 +1196,8 @@ public final class CloudWorker<R> implements AutoCloseable {
 
     /**
      * A pending style must receive a successful build (possibly empty) for every planned tile and storm.
-     * A fresh map usually has to wait for the next 20-tick cycle before it can be meshed. Once the capture
-     * queue has drained, request that cycle even if the player paused in Video Settings.
+     * Newly mapped tiles normally enter the plan at drain. If a mesher makes another tile ready after its
+     * result was drained, allow one more cycle even if the player paused in Video Settings.
      */
     public boolean readyForHandover(long[] visible) {
         if (closed || !cycleHasSource || lastCycleTick == NEVER || visible == null) return false;
@@ -1122,7 +1205,7 @@ public final class CloudWorker<R> implements AutoCloseable {
             Schedule s = schedule.get(key);
             if (s == null || !s.delivered) {
                 if (s != null && s.lastBuilt == NEVER && !isStormKey(key) && mesher.tileMapped(key)
-                        && mapPlan.isEmpty() && band == null && plan.isEmpty() && outstanding() == 0) {
+                        && mapPlan.isEmpty() && band == null && planned() == 0 && outstanding() == 0) {
                     requestCycle();
                 }
                 return false;
@@ -1183,7 +1266,7 @@ public final class CloudWorker<R> implements AutoCloseable {
     boolean awaitIdle(long timeoutMillis) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMillis));
         synchronized (lock) {
-            while (pumpActive || running != null || !queue.isEmpty()) {
+            while (pumpActive || running != null || !queue.isEmpty() || !maps.isEmpty()) {
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
                     return false;

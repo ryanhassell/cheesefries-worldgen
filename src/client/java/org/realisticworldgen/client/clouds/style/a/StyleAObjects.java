@@ -224,7 +224,7 @@ public final class StyleAObjects<B> {
 
     /**
      * Called only for a hidden replacement backend. Wait for the store to upload its first meshes, then
-     * finish their invisible entrance fades before the switch. Normal joins and live replacements still fade.
+     * finish their invisible entrance fades before the switch. Live replacements still blend with their resident predecessor.
      */
     public boolean finishWarmup() {
         for (Obj obj : objects.values()) {
@@ -276,7 +276,9 @@ public final class StyleAObjects<B> {
                 obj = new Obj();
                 obj.current = new Slot(HANDLES.getAndIncrement());
                 obj.lod = part.lod();
-                obj.fadingIn = true;
+                // A newly visible live tile has no predecessor to blend with. Draw it
+                // on the first upload, including when the camera outruns the worker.
+                obj.fadingIn = !live;
                 obj.fadeTicks = CloudSmoothing.FADE_IN_TICKS;
                 obj.lastSwap = clock;
                 objects.put(key, obj);

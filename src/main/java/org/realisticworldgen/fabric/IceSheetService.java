@@ -78,9 +78,9 @@ public final class IceSheetService {
                 else if(depth>0) {
                     var weather=weather(level,generator,clock,pos,state);
                     boolean rain=IceSheetPolicy.freezingRain(weather.freezingEvent(),weather.intensity(),weather.surfaceCelsius(),weather.exposed());
-                    // SN-24a: a cold night freezes an open puddle at the instant air (SurfaceAir <= -2 C), whatever the weather.
+                    // SN-24a: a cold night freezes an open puddle at the instant air (SurfaceAir <= -2 C), while the puddle is still eligible.
                     boolean cold=!rain&&RainPuddlePolicy.freezes(SurfaceAir.celsius(level,pos,generator.model(),clock));
-                    if(ice.canOwn(packed)&&(rain||cold)) {
+                    if(weather.heavyRain()&&ice.canOwn(packed)&&(rain||cold)) {
                         int layers=cold?RainPuddlePolicy.iceLayers(depth):1;
                         // Cold-night ice does not keep growing by itself; only freezing rain re-arms the growth clock.
                         long next=cold?Long.MAX_VALUE:Math.addExact(now,IceSheetPolicy.growthTicks(weather.intensity()));
@@ -164,6 +164,14 @@ public final class IceSheetService {
             return;
         }
         if(transition.change()==IceSheetPolicy.Change.THAW_TO_PUDDLE) {
+            // Do not briefly install water on a dry thaw. Restore wrapped vegetation in one operation.
+            if(!weather.heavyRain()) {
+                if(!naturalIce(state)||level.getBlockState(pos)!=state)return;
+                boolean removed=IceSheetBlock.isIceSheet(state)?level.removeBlock(pos,false)
+                        :PuddleloggedVegetationBlock.restoreNaturalIce(level,pos,Block.UPDATE_CLIENTS);
+                if(removed) {ice.forget(entry.position());puddles.forget(entry.position());}
+                return;
+            }
             // Stage the returning puddle owner first. If the block write fails, remove the live entry again; across a
             // save-order split an early owner is harmless, while an unowned custom puddle would be retired on load.
             if(!puddles.set(entry.position(),RainPuddlePolicy.THAWED_MM,now))return;
@@ -181,12 +189,13 @@ public final class IceSheetService {
 
     private static Weather weather(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
                                    BlockPos pos,BlockState state) {
-        var sample=RegionalWeatherService.at(level,generator.model(),clock,null,pos.getX()+.5,pos.getZ()+.5);
+        var frame=RainPuddleService.rainFrame(level,clock);
+        var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
         double temperature=SurfaceMicroclimate.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,
                 clock.processedWeatherTick(),clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius();
         boolean exposed=level.canSeeSky(exposureProbe(pos,state));
         return new Weather(IceSheetPolicy.icingEvent(sample.event().kind()),sample.event().intensity(),temperature,
-                Math.hypot(sample.windXMps(),sample.windZMps()),exposed);
+                Math.hypot(sample.windXMps(),sample.windZMps()),exposed,frame.wet(sample,exposed));
     }
 
     private static void cleanupOne(ServerLevel level) {
@@ -268,5 +277,5 @@ public final class IceSheetService {
     }
     private record Material(BlockPos anchor,int layers,boolean natural) {}
     private record Weather(boolean freezingEvent,double intensity,double surfaceCelsius,double windMetresPerSecond,
-                           boolean exposed) {}
+                           boolean exposed,boolean heavyRain) {}
 }

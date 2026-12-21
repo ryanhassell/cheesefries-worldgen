@@ -24,14 +24,36 @@ class RainPuddleReloadTests {
         var owner=data.get(KEY);
         assertEquals(8,RainPuddleService.ownedDepth(owner,EXPIRY-1));
         assertFalse(RainPuddleService.removeOnLoad(true,owner,EXPIRY-1));
-        assertEquals(0,RainPuddleService.retireExpiredUnloaded(data,EXPIRY,key->true));
+        assertTrue(RainPuddleService.removeOnLoad(true,owner,8));
         // Ice checks at :09 and evaporation checks at :11 can both precede queued reload cleanup.
         assertEquals(0,RainPuddleService.ownedDepth(owner,EXPIRY));
         assertEquals(0,RainPuddleService.ownedDepth(owner,EXPIRY+2));
         assertTrue(RainPuddleService.removeOnLoad(true,owner,EXPIRY+2));
         assertEquals(owner,data.get(KEY));
-        assertEquals(1,RainPuddleService.retireExpiredUnloaded(data,EXPIRY+2,key->false));
+        assertTrue(data.forget(KEY));
         assertEquals(0,RainPuddleService.ownedDepth(data.get(KEY),EXPIRY+2));
+    }
+
+    @Test void fullReloadedLedgerCanDrainWithoutSkippingEntries() {
+        var data=new RainPuddleSavedData();
+        for(int i=-256;i<256;i++)assertTrue(data.set(i,8,9));
+        var codec=RainPuddleSavedData.CODEC;
+        var ops=net.minecraft.nbt.NbtOps.INSTANCE;
+        var saved=codec.encodeStart(ops,data).getOrThrow();
+        data=codec.parse(ops,saved).getOrThrow();
+        long cursor=157;
+        var visited=new java.util.HashSet<Long>();
+        for(int tick=0;tick<64;tick++) {
+            var batch=data.nextEntriesAfter(cursor,RainPuddleService.MAX_MAINTENANCE);
+            assertEquals(8,batch.size());
+            for(var entry:batch) {
+                cursor=entry.position();
+                assertTrue(visited.add(cursor));
+                assertTrue(data.forget(cursor));
+            }
+        }
+        assertEquals(512,visited.size());
+        assertTrue(data.isEmpty());
     }
 
     @Test void manualWaterDoesNotBelongToEitherWeatherPass() {

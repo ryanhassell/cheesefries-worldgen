@@ -63,6 +63,8 @@ public final class MapRules {
         public double topY;
         /** The scud rule of today (rain above its intensity). */
         public boolean scud;
+        /** Airborne weather layers. Solid rain decks and synthetic map probes keep their supplied shape. */
+        public boolean sculpted;
     }
 
     /** The weather field as seen by the map: a pure function of the point (and what the caller captured). */
@@ -94,7 +96,7 @@ public final class MapRules {
         return 0.65 * a + 0.35 * b;
     }
 
-    private static double octave(long seed, int group, int purpose, double x, double z, double lambda, double sideX, double sideZ) {
+    static double octave(long seed, int group, int purpose, double x, double z, double lambda, double sideX, double sideZ) {
         int px = sideX > 0 ? Math.max(1, (int) Math.round(sideX / lambda)) : 0;
         int pz = sideZ > 0 ? Math.max(1, (int) Math.round(sideZ / lambda)) : 0;
         double lx = px > 0 ? sideX / px : lambda;
@@ -299,10 +301,14 @@ public final class MapRules {
                 }
                 evaluated++;
                 boolean has = target.sample(group, level, map.centreX(level, cx), map.centreZ(level, cz), s);
-                double th = theta(map, group, level, cx, cz);
+                double th = !has ? 1 : s.sculpted
+                        ? CloudForms.threshold(map.sourceId(), group, map.centreX(level, cx), map.centreZ(level, cz),
+                                map.wrapSideX(), map.wrapSideZ())
+                        : theta(map, group, level, cx, cz);
                 boolean on = MapLevels.isOn(word);
                 boolean tOn = targetOn(has, s.cover, th, on, seeded);
                 boolean tScud = tOn && s.scud;
+                if (tOn && s.sculpted) CloudForms.shape(s, group, th);
                 int tb = MapLevels.quantise(CloudMap.toUnits(s.baseY), level);
                 int tt = MapLevels.quantise(CloudMap.toUnits(s.topY), level);
                 if (has && (CloudMap.toUnits(s.topY) > MapLevels.MAX_UNITS || CloudMap.toUnits(s.baseY) < 0)) {

@@ -502,6 +502,11 @@ public final class SoftMarchReference {
      */
     double puffDensity(float[] data, int at, double ox, double oz, double nx, double nz, double x, double y, double z,
                        double v) {
+        return puffDensity(data, at, ox, oz, nx, nz, x, y, z, v, true);
+    }
+
+    private double puffDensity(float[] data, int at, double ox, double oz, double nx, double nz, double x, double y,
+                               double z, double v, boolean fair) {
         double cx = ox + data[at];
         double cz = oz + data[at + 1];
         double radius = data[at + 2];
@@ -571,6 +576,13 @@ public final class SoftMarchReference {
         s += 1.25 * (b - 0.58) * w;
         double soft = 0.16 + 1.2 * v / radius;
         double rho = clamp01(s / soft);
+        // Match puff_density's shallow roll inside the clearance envelope. Storm flanks keep their own base.
+        if (fair && fr.game && hf < 0.14) {
+            double roll = Math.min(12.0, Math.min(0.14 * height, 0.12 * radius));
+            double rim = clamp01(1.0 - 1.25 * s);
+            double lip = 0.60 * rim * rim + 0.12 * clamp01(1.0 - b);
+            rho *= smoothstep(lip, lip + 0.28, (y - base) / roll);
+        }
         if (v > radius) {
             rho *= Math.min(1, 1.6 * radius * radius / (v * v));
         }
@@ -818,7 +830,7 @@ public final class SoftMarchReference {
         for (int k = 0; k < Math.min(SoftStormPack.FLANKS, flanks); k++) {
             int at = row + (SoftStormPack.T_FLANK + k * REC) * 4;
             if (s[at + 2] > 0) {
-                best = Math.max(best, puffDensity(s, at, cx, cz, 0, 0, x, y, z, v));
+                best = Math.max(best, puffDensity(s, at, cx, cz, 0, 0, x, y, z, v, false));
             }
         }
         return best * fade;

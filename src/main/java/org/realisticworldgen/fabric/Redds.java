@@ -8,6 +8,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverNetwork;
@@ -262,24 +263,42 @@ public final class Redds {
             {{1,0},{2,-1},{2,0},{2,1}},
             {{1,0},{1,1},{2,0}}};
 
+    /** A clean gravel patch, including the neighbouring cells the new water would touch.
+     *  Avoid block entities, tagged building materials and reads across an unloaded edge. */
+    private static boolean safeBed(LevelAccessor level,BlockPos at) {
+        if(!RunningWater.loaded(level,at)||RunningWater.wouldRun(level,at)) return false;
+        if(level instanceof ServerLevel server&&!server.getWorldBorder().isWithinBounds(at)) return false;
+        for(var direction:Direction.values()) {
+            var beside=level.getBlockState(at.relative(direction));
+            if(beside.hasBlockEntity()||beside.is(EruptionWritesLevel.PLAYER_BUILT)) return false;
+        }
+        return !level.getBlockState(at).is(EruptionWritesLevel.PLAYER_BUILT);
+    }
+
     /** Cut a redd at {@code bed}: the PIT here, and the MOUND downstream of it, which is where the eggs go. Returns
      *  the first block of the mound, or null if nothing could be cut.
      *
      *  The direction is read from the water itself -- the way to the nearest riser is downstream -- so a nest lies
      *  along its own river rather than along an axis, and two nests in the same reach are not the same stamp. */
     public static BlockPos cut(ServerLevel level,BlockPos bed) {
-        if(!canCut(level,bed)) return null;
+        return cut(level,bed,level.getGameRules());
+    }
+
+    static BlockPos cut(LevelAccessor level,BlockPos bed,GameRules rules) {
+        // A run can reach good spawning gravel even when the fish may not dig it.
+        // Read the current rule on every attempt in case it changed during the run.
+        if(!rules.get(GameRules.MOB_GRIEFING)||!canCut(level,bed)) return null;
         // A redd is a waterlogged bed block: water where the gravel was. Only where that water would stand -- the bed
         // round it and under it holding it -- or the game runs it out into the next tread down (RunningWater).
-        if(!RunningWater.loaded(level,bed)||RunningWater.wouldRun(level,bed)) return null;
+        if(!safeBed(level,bed)) return null;
         int surface=surfaceY(level,bed);
         var down=downstream(level,surface,bed.getX(),bed.getZ());
         if(down==null) return null;
         var random=level.getRandom();
-        level.setBlock(bed,WorldgenContent.REDD.defaultBlockState()
+        if(!level.setBlock(bed,WorldgenContent.REDD.defaultBlockState()
                 .setValue(ReddBlock.PART,ReddBlock.Part.PIT)
                 .setValue(ReddBlock.STAGE,ReddBlock.Stage.EMPTY)
-                .setValue(ReddBlock.WATERLOGGED,true),3);
+                .setValue(ReddBlock.WATERLOGGED,true),3)) return null;
         BlockPos first=null;
         var mound=MOUNDS[random.nextInt(MOUNDS.length)];
         int side=random.nextBoolean()?1:-1;
@@ -289,6 +308,7 @@ public final class Redds {
             var at=new BlockPos(bed.getX()+down[0]*block[0]+acrossX*block[1],bed.getY(),
                     bed.getZ()+down[1]*block[0]+acrossZ*block[1]);
             // The mound follows the bed down: one block of give, because a streambed is not a plane.
+            if(!level.hasChunkAt(at)) continue;
             if(!level.getBlockState(at).is(Blocks.GRAVEL)) {
                 var lower=at.below();
                 if(!level.getBlockState(lower).is(Blocks.GRAVEL)) continue;
@@ -297,15 +317,20 @@ public final class Redds {
             // Not every block of the shape has to land: a nest cut against a boulder is the part of the oval that
             // fitted, which is what a real one on a crowded bar looks like.
             if(surfaceY(level,at)<0) continue;
-            if(!RunningWater.loaded(level,at)||RunningWater.wouldRun(level,at)) continue;
-            level.setBlock(at,WorldgenContent.REDD.defaultBlockState()
+            if(!safeBed(level,at)) continue;
+            if(!level.setBlock(at,WorldgenContent.REDD.defaultBlockState()
                     .setValue(ReddBlock.PART,ReddBlock.Part.TAIL)
                     .setValue(ReddBlock.STAGE,ReddBlock.Stage.FRESH)
-                    .setValue(ReddBlock.WATERLOGGED,true),3);
+                    .setValue(ReddBlock.WATERLOGGED,true),3)) continue;
             if(first==null) first=at;
         }
         // A pit with no mound below it is not a redd: put the gravel back rather than leave half a nest.
-        if(first==null) {level.setBlock(bed,Blocks.GRAVEL.defaultBlockState(),3);return null;}
+        if(first==null) {
+            var here=level.getBlockState(bed);
+            if(here.is(WorldgenContent.REDD)&&here.getValue(ReddBlock.PART)==ReddBlock.Part.PIT)
+                level.setBlock(bed,Blocks.GRAVEL.defaultBlockState(),3);
+            return null;
+        }
         return first;
     }
 

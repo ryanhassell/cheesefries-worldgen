@@ -20,7 +20,7 @@ import java.util.TreeMap;
  * dropped without migration, and the orphaned blocks are removed when their chunks load.
  */
 public final class RainPuddleSavedData extends SavedData {
-    /** Maintenance visits 32 per 20 ticks, so 512 owners are each revisited about every 320 ticks. */
+    /** A full stable ledger is revisited in 64 ticks at eight entries per tick. */
     public static final int SCHEMA=2,MAX_PUDDLES=512;
     public record Entry(long position,float depthMm,long lastUpdateTick) {
         public Entry {
@@ -57,6 +57,18 @@ public final class RainPuddleSavedData extends SavedData {
         if(!entries.containsKey(position)&&entries.size()>=MAX_PUDDLES)return false;
         entries.put(position,next);setDirty();return true;
     }
+    boolean isEmpty(){return entries.isEmpty();}
+
+    /** Snapshot only the bounded slice being visited. The caller can retire entries as it goes. */
+    List<Entry> nextEntriesAfter(long cursor,int limit) {
+        if(limit<0)throw new IllegalArgumentException("invalid puddle iteration limit");
+        int wanted=Math.min(limit,entries.size());if(wanted==0)return List.of();
+        var result=new ArrayList<Entry>(wanted);
+        for(var entry:entries.tailMap(cursor,false).values()) {result.add(entry);if(result.size()==wanted)return result;}
+        for(var entry:entries.headMap(cursor,true).values()) {result.add(entry);if(result.size()==wanted)break;}
+        return result;
+    }
+
     /** The owner entry at {@code position}, or null. */
     public Entry get(long position){return entries.get(position);}
     public boolean forget(long position){if(entries.remove(position)==null)return false;setDirty();return true;}

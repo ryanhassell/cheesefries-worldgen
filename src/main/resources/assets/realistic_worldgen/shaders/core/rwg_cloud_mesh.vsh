@@ -106,6 +106,16 @@ void main() {
             ? vec2(ColorModulator.a, ColorModulator.r >= 1.0 ? 2.0 : ColorModulator.r)
             : vec2(0.0, ColorModulator.a >= 1.0 ? 2.0 : ColorModulator.a);
     float alpha = rim ? 0.62 : 1.0;
-    faceColor = vec4(min(lit, vec3(1.0)), alpha);
+    // Match FaceLightTerms.lit. Only the dry daylight palette lifts the
+    // underside relative to the top. Preserve the flash and the shaded base.
+    vec3 colour = min(lit, vec3(1.0));
+    float lift = clamp((AmbientBottom.r - AmbientTop.r) / 0.18, 0.0, 1.0);
+    if (!styleB && direction != 0 && lift > 0.0 && LightDirFlash.w == 0.0) {
+        vec3 side = direction == 1 ? lit : lit * vec3(0.94, 0.97, 1.0);
+        vec3 excess = max(vec3(0.0), side - 0.76);
+        vec3 soft = min(vec3(0.76), side) + 0.24 * excess / (0.24 + excess);
+        colour = mix(colour, soft, lift);
+    }
+    faceColor = vec4(colour, alpha);
     faceHaze = cloud_haze(worldCentre.xyz, length(worldCentre.xyz));
 }

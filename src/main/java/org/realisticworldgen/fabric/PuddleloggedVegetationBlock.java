@@ -199,9 +199,21 @@ public final class PuddleloggedVegetationBlock extends Block {
 
     /** Restores an intact plant or retires only the remaining owned half after a player edit. */
     public static boolean restore(ServerLevel level,BlockPos position,int flags) {
+        return restore(level,position,flags,false);
+    }
+
+    static boolean restoreNaturalIce(ServerLevel level,BlockPos position,int flags) {
+        return restore(level,position,flags,true);
+    }
+
+    private static boolean restorable(BlockState state,boolean thaw) {
+        return thaw?natural(state):isPuddlelogged(state)&&!isFrozen(state);
+    }
+
+    private static boolean restore(ServerLevel level,BlockPos position,int flags,boolean thaw) {
         if(!level.hasChunkAt(position)) return false;
         BlockState observed=level.getBlockState(position);
-        if(!isPuddlelogged(observed)||isFrozen(observed)) return false;
+        if(!restorable(observed,thaw)) return false;
         BlockPos lowerPos=anchor(position,observed);
         if(!level.hasChunkAt(lowerPos)) return false;
         BlockState lower=level.getBlockState(lowerPos);
@@ -210,6 +222,7 @@ public final class PuddleloggedVegetationBlock extends Block {
         if(observed.getBlock()==block&&observed.getValue(HALF)==DoubleBlockHalf.UPPER&&lower.getBlock()!=block)
             return setOne(level,position,Blocks.AIR.defaultBlockState(),flags|Block.UPDATE_KNOWN_SHAPE);
         if(lower.getBlock()!=block||lower.getValue(HALF)!=DoubleBlockHalf.LOWER) return false;
+        if(!restorable(lower,thaw)) return false;
         SnowloggedVegetationBlock.Original original=lower.getValue(ORIGINAL);
         if(!original.tall) return setOne(level,lowerPos,original.vanillaLower(),flags);
         BlockPos upperPos=lowerPos.above();

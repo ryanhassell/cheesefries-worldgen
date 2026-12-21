@@ -26,7 +26,8 @@ public final class RainPuddlePolicy {
     /** Instant air temperature at or below which a puddle freezes, and at or above which its ice thaws, Celsius. */
     public static final double FREEZE_C=-2,THAW_C=1;
 
-    public static final double MIN_RAIN=0.12;
+    /** Only a local downpour sustains standing water. Independent of leaf and camera rain. */
+    public static final double MIN_RAIN=0.80;
     public static final long MIN_DRY_TICKS=400,BASE_DRY_TICKS=2_400,MAX_DRY_TICKS=12_000;
     private RainPuddlePolicy() {}
 
@@ -78,7 +79,7 @@ public final class RainPuddlePolicy {
     public static int iceLayers(double depthMm) {return depthMm>=5?2:1;}
 
     public static boolean forms(double rain,double snow,boolean skyOpen,boolean replaceable,boolean sturdyGround) {
-        return Double.isFinite(rain)&&Double.isFinite(snow)&&rain>=MIN_RAIN&&rain>snow
+        return Double.isFinite(rain)&&Double.isFinite(snow)&&rain>=MIN_RAIN&&rain<=1&&snow>=0&&rain>snow
                 &&skyOpen&&replaceable&&sturdyGround;
     }
 

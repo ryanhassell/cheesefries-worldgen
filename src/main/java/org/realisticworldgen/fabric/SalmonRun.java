@@ -93,15 +93,29 @@ public final class SalmonRun {
         return runs==null?-1:runs.progressAt(pos.getX(),pos.getZ());
     }
 
+    /** The vanilla surface-water predicate stops at sea level. Allow its natural salmon
+     *  attempts in the actual water span of higher run reaches, including two-deep riffles.
+     *  A missing flow field, pond, tank above the river or waterlogged block never qualifies. */
+    public static boolean highRiver(LevelAccessor level,BlockPos pos) {
+        if(!(level instanceof ServerLevel)||pos.getY()<=level.getSeaLevel()
+                ||!level.hasChunkAt(pos)||!level.getBlockState(pos).is(Blocks.WATER)
+                ||!level.getBlockState(pos.below()).is(Blocks.WATER)) return false;
+        var above=level.getBlockState(pos.above());
+        if(!above.isAir()&&!above.is(Blocks.WATER)) return false;
+        var flow=RiverFlow.sample(level,pos.getX(),pos.getY(),pos.getZ());
+        return flow!=null&&pos.getY()<=flow.maxY()&&pos.getY()>flow.minY()
+                &&onRunReach(level,pos);
+    }
+
     /** Whether this block is river water a running fish belongs in: water, in the channel the model drew, above the
      *  sea. The channel test is what keeps the run out of the ponds and the flooded pits beside a river. */
     public static boolean inChannel(LevelAccessor level,BlockPos pos) {
-        if(!level.getFluidState(pos).is(FluidTags.WATER)) return false;
+        if(!level.hasChunkAt(pos)||!level.getFluidState(pos).is(FluidTags.WATER)) return false;
         var planet=MobSpawns.planet(level);
         if(planet==null) return false;
         var column=planet.column(pos.getX(),pos.getZ());
         return column.channelDistance()<CHANNEL&&Double.isFinite(column.riverWater())
-                &&pos.getY()<=column.riverWater()+1&&pos.getY()>planet.config.seaLevel()-2;
+                &&pos.getY()<=column.riverWater()+1&&pos.getY()>Math.floor(column.height());
     }
     /** How far from a channel's centre, in channel widths, still counts as being in the river. Tighter than the
      *  wader's margin ({@link MobSpawns#CHANNEL_MARGIN}) because a fish is IN the water and a heron is beside it. */
@@ -110,11 +124,11 @@ public final class SalmonRun {
     // ---------------------------------------------------------------- putting the fish in the river
 
     /** How often the spawner looks, in ticks: twice a second is far more often than it needs and still nothing, because
-     *  the first thing it asks is the day of the year. */
+     *  it only runs with supplemental spawning enabled. */
     static final int LOOK_EVERY=10;
     /** How far from a player the run is kept stocked, and the box the cap is counted in. Beyond this a river in the
      *  same season holds nothing, because nobody is there to see it -- the event is real where it is watched. */
-    static final int STOCK_RADIUS=48,COUNT_RADIUS=40;
+    static final int STOCK_RADIUS=48;
     /** The most fish in the counted box on a big river at the height of autumn, and the fewest on a small one at the
      *  quietest time of year. FEWEST IS NOT ZERO: the revised R310 asks that a small river "carries them thinly"
      *  rather than not at all, so a player who follows any run river upstream finds fish in it whenever they go. */
@@ -166,11 +180,11 @@ public final class SalmonRun {
             density=Math.max(density,runs.strengthAt(planet.grid.cellAt(at.getX()+dx,at.getZ()+dz),Seasons.localPhase(level,at.offset(dx,0,dz))));
         if(density<=0) return;
         int cap=(int)Math.round(FEWEST+(MOST-FEWEST)*density);
-        var box=new net.minecraft.world.phys.AABB(at).inflate(COUNT_RADIUS);
+        var box=new net.minecraft.world.phys.AABB(at).inflate(STOCK_RADIUS);
         int already=level.getEntities(EntityTypes.SALMON,box,fish->fish.isAlive()).size();
         if(already>=cap) return;
         var random=level.getRandom();
-        for(int put=0;put<AT_ONCE;put++) {
+        for(int put=0;put<Math.min(AT_ONCE,cap-already);put++) {
             BlockPos where=null;
             for(int t=0;t<TRIES&&where==null;t++) {
                 var candidate=at.offset(random.nextInt(STOCK_RADIUS*2)-STOCK_RADIUS,
@@ -178,7 +192,8 @@ public final class SalmonRun {
                 // Far enough off that a player does not watch one appear, and in the channel rather than in a pond.
                 if(candidate.distSqr(at)<16*16) continue;
                 if(!level.hasChunkAt(candidate.getX(),candidate.getZ())) continue;
-                if(!inChannel(level,candidate)) continue;
+                if(!runs.reachesBlock(candidate.getX(),candidate.getZ())||!inChannel(level,candidate)) continue;
+                if(!level.getBlockState(candidate).is(Blocks.WATER)) continue;
                 if(!level.getFluidState(candidate.above()).is(FluidTags.WATER)
                         &&!level.getBlockState(candidate.above()).isAir()) continue;
                 where=candidate;

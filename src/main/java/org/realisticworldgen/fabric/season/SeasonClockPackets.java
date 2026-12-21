@@ -19,7 +19,8 @@ import org.realisticworldgen.planet.season.SeasonCalendar;
  *  catching up and whether season effects are on. About 14 bytes. A client extrapolates between packets.
  *
  *  <p>Sent on join, on a dimension change, on every change, every {@value #IDLE_PERIOD} ticks, every
- *  {@value #CATCHING_UP_PERIOD} ticks while a skip is catching up, and on EVERY {@code JUMPED} observation of the weather
+ *  {@value #CATCHING_UP_PERIOD} ticks while a skip is catching up, when the last pending tick drains,
+ *  and on EVERY {@code JUMPED} observation of the weather
  *  clock (advisor edit 7: a sleep, {@code /time add}, a forward {@code /time set} and {@code /season set} all run through
  *  that observation). {@link #shouldSend} is the one rule for the periodic and event sends.</p> */
 public final class SeasonClockPackets {
@@ -45,8 +46,13 @@ public final class SeasonClockPackets {
         @Override public Type<Payload> type() {return TYPE;}
     }
 
-    /** What was last sent for a level, to tell a change from the plain passing of time. */
-    record Sent(SeasonCalendar calendar, boolean catchingUp, boolean effectsEnabled) {}
+    /** A normal night's skip can drain over several ticks without reaching the public catching-up
+     *  threshold. Track that interval locally so the client receives the final processed time once. */
+    record Sent(SeasonCalendar calendar, boolean catchingUp, boolean effectsEnabled, boolean draining) {
+        Sent(Seasons.Snapshot snapshot, boolean effectsEnabled) {
+            this(snapshot.calendar(), snapshot.catchingUp(), effectsEnabled, snapshot.pendingTicks() > 0);
+        }
+    }
 
     private static final java.util.concurrent.ConcurrentHashMap<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>, Sent> LAST =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -78,7 +84,7 @@ public final class SeasonClockPackets {
     static void tick(ServerLevel level, Seasons.Snapshot snapshot, WeatherClock.Observation observation) {
         if (!Seasons.serviceEnabled()) return;
         boolean effects = SeasonRules.effectsEnabled(level.getServer());
-        var now = new Sent(snapshot.calendar(), snapshot.catchingUp(), effects);
+        var now = new Sent(snapshot, effects);
         var before = LAST.put(level.dimension(), now);
         if (!shouldSend(observation, !now.equals(before), snapshot.catchingUp(), level.getGameTime())) return;
         var payload = payload(snapshot, effects);

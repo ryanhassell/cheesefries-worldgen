@@ -24,7 +24,7 @@ import java.util.concurrent.*;
  *  The camera lives in {@link MapCamera}; this class only turns input into camera calls, keeps the atlas view
  *  requested at the level of detail the camera needs, and uploads one fixed-size texture prepared off-thread. */
 public final class PlanetMapScreen extends Screen {
-    /** GPU budget: one RGBA texture, at most 1024 x 1024 (4 MiB), whatever the planet size. */
+    /** Terrain GPU budget (additional 576 KiB for the sky): one RGBA texture, at most 1024 x 1024 (4 MiB), whatever the planet size. */
     public static final int MAX_TEXTURE=MapRaster.MAX_TEXTURE;
     private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"planet_map");
     /** Recent complete views, bounded to 12 views and 16,384 points (a few MiB), shared across openings and cleared on disconnect. */
@@ -38,7 +38,10 @@ public final class PlanetMapScreen extends Screen {
     private int textureSize;
     private CompletableFuture<RenderedFrame> frame;
     private MapRaster.Camera shownCamera;
-    private record RenderedFrame(int[] pixels,int size,MapRaster.Camera camera) {}
+    private MapFramePolicy.Source uploaded;
+    private int revision;
+    private long lastUpload, retryAfter, lastStickMotion;
+    private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
     private AtlasPackets.View view;
     private AtmosphereMapPackets.State storms;
@@ -63,14 +66,14 @@ public final class PlanetMapScreen extends Screen {
     private final List<String> statusLines=new ArrayList<>();
     public PlanetMapScreen(Screen parent) {super(Component.translatable("gui.realistic_worldgen.map"));this.parent=parent;}
     @Override protected void init() {
+        pickedCamera=null;
         if(waypoints==null) waypoints=new ArrayList<>(WaypointFile.load(minecraft));
         mapY=40;int bottom=height-44;mapSize=Math.max(64,Math.min(bottom-mapY,width-162));mapX=Math.max(6,(width-152-mapSize)/2);
-        // The texture follows the map's physical pixel size up to the budget, so compact windows do not pay for 1024 squared.
-        int physical=minecraft.getWindow().getGuiScale()*mapSize;
-        int wanted=physical>=512?MAX_TEXTURE:physical>=256?512:256;
-        if(texture==null||textureSize!=wanted) {
-            if(texture!=null) texture.close();
-            textureSize=wanted;texture=new PlanetTexture(minecraft.getTextureManager(),TEXTURE,"Realistic Worldgen explored atlas",textureSize,textureSize);rendered=false;shownCamera=null;
+        // Allocate once per opening. Settings, GUI scale and widget rebuilds retain the last good image.
+        if(texture==null) {
+            textureSize=MapFramePolicy.resolution(minecraft.getWindow().getGuiScale()*mapSize);
+            texture=new PlanetTexture(minecraft.getTextureManager(),TEXTURE,"Realistic Worldgen explored atlas",textureSize,textureSize);
+            invalidateAccess();
         }
         int sx=width-146;
         layerButton=button(layerLabel(),sx,40,140,this::cycleLayer,"gui.realistic_worldgen.map.tooltip.layer");
@@ -83,6 +86,8 @@ public final class PlanetMapScreen extends Screen {
             final int selected=face;
             button(faces[face],sx+(face%3)*47,87+(face/3)*20,46,()->{camera.selectFace(selected,preferences.animate());dirty=true;},"gui.realistic_worldgen.map.tooltip.face").setHeight(18);
         }
+        skyButton=addRenderableWidget(Button.builder(Component.literal(skyLabel()),b->toggleAtmosphere())
+                .bounds(sx,129,140,20).tooltip(Tooltip.create(Component.literal("T   Show clouds, precipitation and moving storms"))).build());
         int bx=6;
         button(Component.translatable("gui.realistic_worldgen.map.near").getString(),bx,height-26,58,this::nearYou,"gui.realistic_worldgen.map.tooltip.near");bx+=62;
         button(Component.translatable("gui.realistic_worldgen.map.waypoint").getString(),bx,height-26,70,()->addWaypoint(camera.centerX(),camera.centerZ()),"gui.realistic_worldgen.map.tooltip.waypoint");bx+=74;
@@ -105,14 +110,20 @@ public final class PlanetMapScreen extends Screen {
         dirty=true;
     }
     private boolean openingSettings;
-    private void openSettings() {openingSettings=true;minecraft.gui.setScreen(new PlanetMapSettingsScreen(this,preferences,()->{dirty=true;}));}
+    private void openSettings() {openingSettings=true;minecraft.gui.setScreen(new PlanetMapSettingsScreen(this,preferences,this::invalidateRaster));}
+    /** Invalidate non-camera inputs while keeping the last complete texture on screen. */
+    private void invalidateRaster() {revision++;dirty=true;}
+    private void invalidateAccess() {
+        revision++;
+        rendered=false;shownCamera=null;uploaded=null;dirty=true;
+    }
     public void receive(AtlasPackets.View packet) {
         if(closed||packet.token()!=token||minecraft.level==null||!minecraft.level.dimension().identifier().toString().equals(packet.dimension())) return;
         if(packet.page()==0) {
             incoming.clear();expectedPage=0;
             // Revoke an old scientific or shared view as soon as the server announces changed access.
             if(view!=null&&(view.debug()!=packet.debug()||view.shared()!=packet.shared())) {
-                VIEWS.clear();view=null;shownKey=null;dirty=true;
+                VIEWS.clear();view=null;shownKey=null;invalidateAccess();
             }
         }
         if(packet.page()!=expectedPage||incoming.size()+packet.points().size()>AtlasStore.MAX_POINTS) return;
@@ -127,12 +138,16 @@ public final class PlanetMapScreen extends Screen {
         // Only complete atlas pages replace the last complete map. Zooming must not briefly erase its terrain.
         var complete=packet.withPage(packet.page(),true,incoming);
         if(view!=null&&(view.debug()!=complete.debug()||view.shared()!=complete.shared())) {
-            VIEWS.clear();view=null;shownKey=null;
+            VIEWS.clear();view=null;shownKey=null;invalidateAccess();
         }
         boolean first=view==null,topologyChanged=first||view.side()!=complete.side()||view.topology()!=complete.topology();
         String key=pendingKeys.get(packet.token());
+        // A late reply may populate the cache, but must not undo a newer cached selection.
+        if(!topologyChanged&&key!=null&&!key.equals(candidateKey)&&!key.equals(shownKey)) {
+            VIEWS.put(key,complete);return;
+        }
         view=complete;shownKey=key;
-        if(topologyChanged) {adoptTopology(complete);storms=null;acceptedStormToken=stormToken;lastStormRequest=0;lastStormRequestTick=Long.MIN_VALUE;}
+        if(topologyChanged) {adoptTopology(complete);storms=null;acceptedStormToken=stormToken;lastStormRequest=0;stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
         if(first) recenterNow();
@@ -181,16 +196,16 @@ public final class PlanetMapScreen extends Screen {
         if(waypoints.size()>=Waypoints.MAX) return;
         int[] colours={0xfff08bd8,0xff56b4e9,0xfff0e442,0xff009e73,0xffe69f00,0xffcc79a7};
         waypoints.add(new Waypoints.Waypoint("Waypoint "+(waypoints.size()+1),dimension(),(int)Math.floor(x),(int)Math.floor(z),colours[waypoints.size()%colours.length]));
-        WaypointFile.save(minecraft,waypoints);dirty=true;
+        WaypointFile.save(minecraft,waypoints);invalidateRaster();
     }
     private void removeWaypointNear(double x,double z) {
         int index=Waypoints.nearest(waypoints,dimension(),x,z,camera.span()*.04);
-        if(index>=0) {waypoints.remove(index);WaypointFile.save(minecraft,waypoints);dirty=true;}
+        if(index>=0) {waypoints.remove(index);WaypointFile.save(minecraft,waypoints);invalidateRaster();}
     }
     @Override public void tick() {
         long now=System.nanoTime();
         if(preferences.controller) pollGamepad(now);
-        if(ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
+        if(preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
             boolean whole=camera.mode()==MapCamera.Mode.GLOBE;
             var frame=PlanetMapCloudOverlayPolicy.frame(whole,view==null?0:view.topology(),camera.side(),
                     camera.centerX(),camera.centerZ(),camera.span());
@@ -203,16 +218,22 @@ public final class PlanetMapScreen extends Screen {
                 stormRequestX=cx;stormRequestZ=cz;stormRequestSpan=span;
             }
         }
-        if(ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)&&now-lastRequest>350_000_000L) {
+        if(ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)) {
             int level=camera.atlasLevel();boolean whole=camera.requestsWholePlanet();int side=camera.side();
             int cx=whole?0:(int)camera.centerX(),cz=whole?0:(int)camera.centerZ();
             int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level);
             String key=dimension()+"|"+side+"|"+level+"|"+origin[0]+"|"+origin[1];
             if(!key.equals(candidateKey)) {candidateKey=key;candidateSince=now;}
-            if(!key.equals(shownKey)) {var cached=VIEWS.get(key);if(cached!=null&&view!=null&&cached.debug()==view.debug()&&cached.shared()==view.shared()) {view=cached;shownKey=key;dirty=true;}}
+            boolean settled=now-candidateSince>=MapFramePolicy.SETTLE_NS;
+            if(settled&&!key.equals(shownKey)) {
+                var cached=VIEWS.get(key);
+                if(cached!=null&&view!=null&&cached.topology()==view.topology()
+                        &&cached.debug()==view.debug()&&cached.shared()==view.shared()) {
+                    view=cached;shownKey=key;dirty=true;
+                }
+            }
             boolean changed=!key.equals(requestedKey)||requestMode!=AtlasPackets.VIEW;
-            boolean settled=now-candidateSince>=300_000_000L;
-            if((changed||now-lastRequest>5_000_000_000L)
+            if(now-lastRequest>350_000_000L&&(changed||now-lastRequest>5_000_000_000L)
                     &&(requestMode!=AtlasPackets.VIEW||requestedKey==null||!changed||settled)) {
                 // A slow fully revealed view may take longer than the retry interval. Retries keep the same token so they
                 // cannot invalidate the work already producing this exact view; moving or changing mode still gets a new one.
@@ -268,6 +289,7 @@ public final class PlanetMapScreen extends Screen {
     }
     /** Controller input as GLFW's standard gamepad layout reports it; public so a runtime test can drive the same path. */
     public void applyGamepad(float[] axes,byte[] buttons,double seconds) {
+        var before=rasterCamera();
         for(var action:camera.gamepad(axes,buttons,previousButtons,seconds,preferences.sensitivity)) switch(action) {
             case RECENTER -> recenter();
             case CLOSE -> onClose();
@@ -278,7 +300,8 @@ public final class PlanetMapScreen extends Screen {
             case SETTINGS -> openSettings();
             case ADD_WAYPOINT -> addWaypoint(camera.centerX(),camera.centerZ());
         }
-        previousButtons=buttons.clone();dirty=true;
+        previousButtons=buttons.clone();
+        if(!before.equals(rasterCamera())) lastStickMotion=System.nanoTime();
     }
     private MapRaster.Camera rasterCamera() {
         int sea=view==null?63:view.seaLevel(),level=view==null?0:view.level();
@@ -291,32 +314,85 @@ public final class PlanetMapScreen extends Screen {
             if(preferences.showOthers) for(var other:snapshot.others()) markers.add(new MapRaster.Marker(other.x(),other.z(),style.others(),MapRaster.Marker.Shape.OTHER,0));
         }
         if(preferences.showWaypoints) for(var w:waypoints) if(w.dimension().equals(dimension())) markers.add(new MapRaster.Marker(w.x(),w.z(),w.color(),MapRaster.Marker.Shape.WAYPOINT,0));
-        if(preferences.showPlayer&&minecraft.player!=null)
-            markers.add(new MapRaster.Marker(minecraft.player.getX(),minecraft.player.getZ(),style.player(),MapRaster.Marker.Shape.PLAYER,minecraft.player.getYRot()));
         return new MapRaster.Scene(snapshot==null?List.of():snapshot.points(),markers);
     }
     private void scheduleFrame(long now) {
-        if(frame!=null&&frame.isDone()) {
+        if(closed||texture==null||worker.isShutdown()||frame!=null&&!frame.isDone()) return;
+        var cam=rasterCamera();
+        if(!dirty&&frame==null&&uploaded!=null&&uploaded.atlas()==view&&uploaded.revision()==revision
+                &&uploaded.camera().equals(cam)) return;
+        var wanted=new MapFramePolicy.Source(view,cam,revision);
+        long interval=MapFramePolicy.interval(cam);
+        if(frame!=null) {
             try {
-                var finished=frame.join();int[] pixels=finished.pixels();
-                if(finished.size()==textureSize&&texture!=null) {
-                    long start=System.nanoTime();var image=texture.getPixels();
-                    for(int y=0;y<textureSize;y++) for(int x=0;x<textureSize;x++) image.setPixel(x,y,pixels[y*textureSize+x]);
-                    texture.upload();long spent=System.nanoTime()-start;maxUpload=Math.max(maxUpload,spent);
+                var finished=frame.join(); // isDone above, never wait for the worker
+                lastRaster=finished.elapsed();maxRaster=Math.max(maxRaster,lastRaster);
+                boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
+                if(finished.size()==textureSize&&finished.source().usable(wanted,uploaded,moving)) {
+                    if(rendered&&now-lastUpload<interval) return;
+                    long start=System.nanoTime();
+                    uploadPixels(finished.pixels());
+                    if(finished.atmosphere()!=null&&preferences.atmosphere&&finished.atmosphere().data()==storms)
+                        sky.upload(minecraft.getTextureManager(),finished.atmosphere());
+                    maxUpload=Math.max(maxUpload,System.nanoTime()-start);
                     if(!rendered) firstFrame=System.nanoTime()-opened;
-                    rendered=true;shownCamera=finished.camera();frames++;
+                    uploaded=finished.source();shownCamera=uploaded.camera();
+                    lastUpload=now;rendered=true;frames++;
                 }
-            } catch(CompletionException e) {RealisticWorldgen.LOGGER.error("Cannot prepare planet map",e);}
+            } catch(CompletionException|CancellationException e) {
+                RealisticWorldgen.LOGGER.error("Cannot prepare planet map",e);
+                retryAfter=now+500_000_000L;
+            }
             frame=null;
         }
-        if(frame==null&&(dirty||camera.moving())&&now-lastFrame>40_000_000L&&texture!=null) {
-            var cam=rasterCamera();var scene=scene(view);int size=textureSize;
-            frame=CompletableFuture.supplyAsync(()->{
-                long start=System.nanoTime();var pixels=MapRaster.render(size,cam,scene);
-                long spent=System.nanoTime()-start;lastRaster=spent;maxRaster=Math.max(maxRaster,spent);return new RenderedFrame(pixels,size,cam);
-            },worker);
-            dirty=false;lastFrame=now;
+        // The exact final pose matters even on the update that made moving() false.
+        // Duplicate dirty events (including a drag that returns to its start) do no work.
+        if(wanted.matches(uploaded)) {dirty=false;return;}
+        if(lastFrame!=0&&now-lastFrame<interval||retryAfter!=0&&now-retryAfter<0) return;
+        dirty=false;retryAfter=0;
+        var scene=scene(view);int size=textureSize;
+        var sample=preferences.atmosphere&&!cam.regional()&&PlanetAtmosphereLayer.visible(storms,cam,lastStormReceived,now)
+                &&!sky.current(cam,storms)?storms:null;
+        long received=lastStormReceived;
+        frame=CompletableFuture.supplyAsync(()->{
+            long start=System.nanoTime();
+            var pixels=MapFramePolicy.nativePixels(MapRaster.render(size,cam,scene));
+            PlanetAtmosphereLayer.Frame weather=null;
+            if(sample!=null) {
+                try {weather=PlanetAtmosphereLayer.paint(cam,sample,received);}
+                catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
+            }
+            return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather);
+        },worker);
+        lastFrame=now;
+    }
+
+    private void uploadPixels(int[] pixels) {
+        texture.getPixels().getPixelBytes().order(java.nio.ByteOrder.nativeOrder()).asIntBuffer().put(pixels);
+        texture.upload();
+    }
+
+    private void drawTerrain(GuiGraphicsExtractor g) {
+        var bitmap=uploaded.camera();
+        var goal=rasterCamera();
+        if(bitmap.equals(goal)) {
+            shownCamera=bitmap;
+            g.blit(GuiPipeline.TEXTURED,TEXTURE,mapX,mapY,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
+            return;
         }
+        var preview=MapFramePolicy.preview(bitmap,goal);
+        if(preview!=null) shownCamera=goal;
+        else preview=MapFramePolicy.preview(bitmap,shownCamera);
+        // Both hit testing and overlays use shownCamera. Keep the last visible pose on a large jump.
+        g.enableScissor(mapX,mapY,mapX+mapSize,mapY+mapSize);
+        var pose=g.pose();pose.pushMatrix();
+        pose.translate(mapX,mapY);
+        if(preview!=null) {
+            pose.translate((float)(preview.x()*mapSize),(float)(preview.y()*mapSize));
+            pose.scale((float)preview.scale(),(float)preview.scale());
+        }
+        g.blit(GuiPipeline.TEXTURED,TEXTURE,0,0,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
+        pose.popMatrix();g.disableScissor();
     }
     /** Renders and uploads one worst-case frame for a planet of the given side, synchronously, returning raster and upload nanoseconds. For runtime budget checks. */
     public long[] benchmarkFrame(int side,int topology,List<AtlasStore.Cell> points) {
@@ -327,13 +403,12 @@ public final class PlanetMapScreen extends Screen {
             probe.setMode(mode,false);
             if(mode==MapCamera.Mode.REGION) {probe.setMode(mode,false);probe.zoom(40,1,false);}
             var cam=MapRaster.Camera.of(probe,63,MapRaster.Layer.RELIEF,preferences.style,MapCamera.levelFor(probe.requestSpan()));
-            long start=System.nanoTime();int[] pixels=MapRaster.render(textureSize,cam,new MapRaster.Scene(points,List.of()));
+            long start=System.nanoTime();int[] pixels=MapFramePolicy.nativePixels(MapRaster.render(textureSize,cam,new MapRaster.Scene(points,List.of())));
             long raster=System.nanoTime()-start;start=System.nanoTime();
-            var image=texture.getPixels();for(int y=0;y<textureSize;y++) for(int x=0;x<textureSize;x++) image.setPixel(x,y,pixels[y*textureSize+x]);
-            texture.upload();long upload=System.nanoTime()-start;
+            uploadPixels(pixels);long upload=System.nanoTime()-start;
             int i=mode==MapCamera.Mode.GLOBE?0:2;result[i]=raster;result[i+1]=upload;
         }
-        dirty=true;return result;
+        invalidateAccess();return result;
     }
     @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,preferences.style.background());}
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
@@ -342,42 +417,75 @@ public final class PlanetMapScreen extends Screen {
         cursorX=mouseX;cursorY=mouseY;
         scheduleFrame(now);
         var style=preferences.style;
-        g.fill(0,0,width,34,0xff102431);g.text(font,title,8,6,0xffa0e6d5,false);
+        g.fill(0,0,width,34,0xff102431);
+        g.fill(0,33,width,34,0xff345464);
+        g.fill(7,7,9,27,0xff76e3d0);
+        g.text(font,title,15,6,0xffe6f5f7,false);
+        g.text(font,"T   Atmosphere",width-96,13,preferences.atmosphere?0xff97e2d7:0xff8c9faa,false);
+        g.fill(width-151,35,width,height-30,0xff10212d);
         boolean region=camera.mode()==MapCamera.Mode.REGION;
-        g.text(font,Component.translatable(region?"gui.realistic_worldgen.map.region_subtitle":"gui.realistic_worldgen.map.globe_subtitle"),8,20,0xff96b1c0,false);
-        if(rendered) g.blit(GuiPipeline.TEXTURED,TEXTURE,mapX,mapY,0,0,mapSize,mapSize,textureSize,textureSize,textureSize,textureSize);
-        else g.fill(mapX,mapY,mapX+mapSize,mapY+mapSize,style.unexplored());
+        g.text(font,Component.translatable(region?"gui.realistic_worldgen.map.region_subtitle":"gui.realistic_worldgen.map.globe_subtitle"),15,19,0xff96b1c0,false);
+        g.fill(mapX,mapY,mapX+mapSize,mapY+mapSize,style.unexplored());
+        if(rendered) drawTerrain(g);
         g.outline(mapX-1,mapY-1,mapSize+2,mapSize+2,0xff29414f);
-        drawPanel(g);
+        updateSky(now);
         overlays(g,mouseX,mouseY);
+        drawPanel(g);
         super.extractRenderState(g);
     }
+    private int info(GuiGraphicsExtractor g,String text,int y,int color) {
+        float s=(float)preferences.uiScale;
+        int step=(int)Math.ceil(11*s);
+        if(y+step<=height-30) label(g,font.plainSubstrByWidth(text,(int)(136/s)),width-144,y,color);
+        return y+step;
+    }
+
     private void drawPanel(GuiGraphicsExtractor g) {
-        int sx=width-146,y=130;
+        int sx=width-146,y=155;
+        int white=0xffe4f0f5,mint=0xff97e2d7,muted=0xff9eb9c6;
+        if(preferences.atmosphere) {
+            String status=system!=null?system:conditions!=null?conditions:visibleSky!=null?"Hover to inspect sky":
+                    ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)?"Sampling atmosphere...":"Weather unavailable";
+            y=info(g,status,y,mint);
+            if(preferences.legend&&y+23<height-29) {
+                swatch(g,sx+2,y,0xffecf6ff,"Cloud");
+                swatch(g,sx+72,y,0xff0d98f0,"Rain");
+                swatch(g,sx+2,y+11,0xff5ab7f4,"Mixed");
+                swatch(g,sx+72,y+11,0xffa7d7f7,"Snow");
+                y+=26;
+                if(y+12<height-30) {
+                    swatch(g,sx+2,y,0xff25e3e9,"Light rain");
+                    swatch(g,sx+72,y,0xff362088,"Heavy rain");
+                    y+=12;
+                }
+                y=info(g,"H / L   High / low pressure",y,muted);
+                y=info(g,"Arrows show motion",y,muted);
+            }
+            y+=4;
+        }
         if(view==null) {
-            label(g,ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)?"Awaiting survey...":"No planet atlas on this server",sx,y,0xffd2dfdf);return;
+            info(g,ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)?"Awaiting survey...":"Atlas unavailable",y,muted);
+            return;
         }
-        label(g,view.shared()?"Shared exploration":"Private exploration",sx,y,0xff9ce2c7);y+=11;
+        if(y<height-41) g.fill(sx,y-3,sx+140,y-2,0xff35505e);
+        y=info(g,view.shared()?"Shared exploration":"Private exploration",y,mint);
         double percent=view.explored()*25600.0/view.side()/view.side();
-        label(g,String.format(Locale.ROOT,"%.4f%% explored",percent),sx,y,0xffc4d1d8);y+=11;
-        label(g,view.explored()+" chunks, LOD "+view.level(),sx,y,0xffa3b6c0);y+=11;
-        label(g,view.debug()?"Scientific layers: allowed":"Scientific layers: operator only",sx,y,0xff8ca3b2);y+=11;
-        if(storms!=null&&System.nanoTime()-lastStormReceived<15_000_000_000L) {
-            label(g,"Live cloud field",sx,y,0xffc7d9e2);y+=11;
-            g.fill(sx,y+1,sx+7,y+8,0x9095a6ad);label(g,"Low / high deck",sx+10,y,0xffb8c8cf);y+=10;
-            g.fill(sx,y+1,sx+7,y+8,0xff779cba);label(g,"Snow phase",sx+10,y,0xffb8c8cf);y+=10;
-            g.fill(sx,y+1,sx+7,y+8,0xff8495a5);label(g,"Rain phase",sx+10,y,0xffb8c8cf);y+=11;
-        }
-        if(minecraft.player!=null) {label(g,String.format(Locale.ROOT,"You: X %d  Z %d",minecraft.player.getBlockX(),minecraft.player.getBlockZ()),sx,y,0xffd8e6ea);y+=11;}
-        if(view.spawnKnown()) {label(g,String.format(Locale.ROOT,"Spawn: X %d  Z %d",view.spawnX(),view.spawnZ()),sx,y,0xffffd580);y+=11;}
-        if(preferences.legend&&height-y>60) {
+        y=info(g,String.format(Locale.ROOT,"%.4f%% explored",percent),y,white);
+        if(minecraft.player!=null) y=info(g,"You   "+minecraft.player.getBlockX()+"  "+minecraft.player.getBlockZ(),y,white);
+        if(view.spawnKnown()) y=info(g,"Spawn   "+view.spawnX()+"  "+view.spawnZ(),y,0xffffd580);
+        for(var line:statusLines) y=info(g,line,y,0xffffb692);
+        if(preferences.legend&&height-y>55) {
             y+=3;
             for(var entry:MapRaster.legend(layer,preferences.style)) {
-                if(y>height-44) break;
-                g.fill(sx,y+1,sx+7,y+8,entry.color());label(g,entry.label(),sx+10,y,0xffb8c8cf);y+=10;
+                if(y>height-43) break;
+                swatch(g,sx+2,y,entry.color(),entry.label());
+                y+=11;
             }
         }
-        for(var line:statusLines) {if(y>height-44) break;label(g,line,sx,y,0xffffb692);y+=10;}
+    }
+    private void swatch(GuiGraphicsExtractor g,int x,int y,int color,String name) {
+        g.fill(x,y+2,x+7,y+7,color);
+        g.text(font,name,x+10,y,0xffc9dce5,false);
     }
     private void label(GuiGraphicsExtractor g,String text,int x,int y,int color) {
         float scale=(float)preferences.uiScale;
@@ -387,7 +495,38 @@ public final class PlanetMapScreen extends Screen {
     private void overlays(GuiGraphicsExtractor g,int mouseX,int mouseY) {
         var cam=shownCamera!=null?shownCamera:rasterCamera();double toGui=mapSize/(double)textureSize;
         g.enableScissor(mapX,mapY,mapX+mapSize,mapY+mapSize);
+        int playerX=0,playerY=0;
+        double[] player=null;
+        occupied=0;
+        if(preferences.showPlayer&&minecraft.player!=null) {
+            player=MapRaster.screen(textureSize,cam,minecraft.player.getX(),minecraft.player.getZ(),cam.sea()+8);
+            if(player[3]>0) {
+                playerX=mapX+(int)Math.round(player[0]*toGui);
+                playerY=mapY+(int)Math.round(player[1]*toGui);
+                occupiedX[0]=playerX;occupiedY[0]=playerY;occupied=1;
+            }
+        }
         drawStorms(g,cam,toGui);
+        if(player!=null&&player[3]>0) {
+            double yaw=Math.toRadians(minecraft.player.getYRot());
+            double[] next=MapRaster.screen(textureSize,cam,minecraft.player.getX()-Math.sin(yaw),
+                    minecraft.player.getZ()+Math.cos(yaw),cam.sea()+8);
+            var pose=g.pose();
+            pose.pushMatrix();pose.translate(playerX,playerY);
+            pose.rotate((float)Math.atan2(next[1]-player[1],next[0]-player[0]));
+            float factor=(float)preferences.style.markerScale();
+            pose.scale(factor,factor);
+            int accent=preferences.style.player();
+            for(int dx=-3;dx<=4;dx++) {
+                int r=(4-dx)/2+1;
+                g.fill(dx-1,-r-1,dx+2,r+1,0xff0c202a);
+            }
+            for(int dx=-3;dx<=4;dx++) {
+                int r=(4-dx)/2+1;
+                g.fill(dx,-r,dx+1,r,dx>1?0xffffffff:accent);
+            }
+            pose.popMatrix();
+        }
         // Compass: north is wherever the ground a little north of the centre projects to.
         double[] c=MapRaster.screen(textureSize,cam,cam.centerX(),cam.centerZ(),cam.sea());
         double[] n=MapRaster.screen(textureSize,cam,cam.centerX(),cam.centerZ()-Math.max(1,cam.span()*.05),cam.sea());
@@ -428,7 +567,8 @@ public final class PlanetMapScreen extends Screen {
         g.disableScissor();
         if(place!=null) drawPlaceCard(g);
         if(inside(mouseX,mouseY)) {
-            var world=MapRaster.unproject(textureSize,cam,(mouseX-mapX)/toGui,(mouseY-mapY)/toGui);
+            var world=pick(mouseX,mouseY,cam,toGui);
+            conditions=skyAt(world);
             if(world!=null) {
                 String hover=String.format(Locale.ROOT,"X %d  Z %d",(int)Math.floor(world[0]),(int)Math.floor(world[1]));
                 var sample=sampleAt(world[0],world[1]);
@@ -443,68 +583,132 @@ public final class PlanetMapScreen extends Screen {
             g.text(font,font.plainSubstrByWidth(help,mapSize),mapX,mapY+mapSize+3,0xff7f99a6,false);
         }
     }
-    /** The storm layer is a live overlay, so a weather update never rebuilds the terrain texture or restarts atlas paging.
-     *  Cloud decks and precipitation come from the packet's grid; storms and pressure systems are drawn at positions
-     *  extrapolated along their own velocity from the packet's frame, so they keep moving between packets. */
-    private void drawStorms(GuiGraphicsExtractor g,MapRaster.Camera cam,double toGui) {
-        var sample=storms;
-        if(sample==null||!rendered||System.nanoTime()-lastStormReceived>15_000_000_000L)return;
-        if(!PlanetMapCloudOverlayPolicy.visible(cam.regional(),cam.centerX(),cam.centerZ(),cam.span(),sample))return;
-        int grid=sample.grid();
-        double cell=sample.span()/(double)grid;
-        int diameter=cam.regional()?Math.clamp((int)Math.ceil(cell/cam.span()*mapSize),1,40)
-                :Math.clamp((int)Math.round(mapSize/(double)grid*.72),2,14);
-        for(int z=0;z<grid;z++)for(int x=0;x<grid;x++) {
-            int low=sample.lowCloud(x,z),high=sample.highCloud(x,z),strength=sample.strength(x,z);
-            if(Math.max(Math.max(low,high),strength)<7)continue;
-            int phase=sample.phase(x,z);
-            double wx=sample.centerX()+(x+.5-grid*.5)*cell;
-            double wz=sample.centerZ()+(z+.5-grid*.5)*cell;
-            var projected=MapRaster.screen(textureSize,cam,wx,wz,cam.sea()+32);
-            if(projected[3]<=0)continue;
-            int px=mapX+(int)Math.round(projected[0]*toGui),py=mapY+(int)Math.round(projected[1]*toGui);
-            int left=px-diameter/2,top=py-diameter/2;
-            if(left>=mapX+mapSize||top>=mapY+mapSize||left+diameter<=mapX||top+diameter<=mapY)continue;
-            int deck=AtmosphereMapPackets.deckColour(low,high);if(deck!=0)
-                g.fill(left,top,left+diameter,top+diameter,deck);
-            if(strength>=7) {
-                int alpha=Math.clamp(16+(int)Math.round(Math.sqrt(strength/255.0)*140),0,180);
-                int base=phase==AtmosphereMapPackets.SNOW?0x5f819a:phase==AtmosphereMapPackets.RAIN?0x59656e:0x637580;
-                g.fill(left,top,left+diameter,top+diameter,(alpha<<24)|base);
+    private final PlanetAtmosphereLayer sky=new PlanetAtmosphereLayer();
+    private CompletableFuture<PlanetAtmosphereLayer.Frame> forecast;
+    private PlanetAtmosphereLayer.Frame visibleSky;
+    private Button skyButton;
+    private long skyRetry;
+    private String skyLabel() {return "Atmosphere   "+(preferences.atmosphere?"ON":"OFF");}
+    private void toggleAtmosphere() {
+        preferences.atmosphere=!preferences.atmosphere;
+        preferences.save();
+        skyButton.setMessage(Component.literal(skyLabel()));
+    }
+
+    // Geometry changes ride the globe render job. Packet-only work and regional sheets
+    // use this independent slot, so a weather refresh never rereads the survey.
+    private void updateSky(long now) {
+        if(closed||worker.isShutdown()) return;
+        if(forecast!=null&&forecast.isDone()) {
+            try {
+                var result=forecast.join();
+                if(rendered&&preferences.atmosphere&&result.data()==storms&&result.aligned(shownCamera)
+                        &&!sky.current(shownCamera,storms)) sky.upload(minecraft.getTextureManager(),result);
+            } catch(CompletionException|CancellationException e) {
+                RealisticWorldgen.LOGGER.error("Cannot draw atmosphere",e);
+                skyRetry=now+5_000_000_000L;
             }
-            if(strength>110&&diameter>=5)
-                g.fill(left+1,top+1,left+Math.max(3,diameter/2),top+Math.max(3,diameter/2),
-                    phase==AtmosphereMapPackets.SNOW?0x50d8f0ff:0x50e3edf0);
+            forecast=null;
         }
-        double since=(System.nanoTime()-lastStormReceived)/1e9;
-        for(int i=0;i<sample.stormCount();i++) {
-            var storm=sample.storm(i);
-            double wx=PlanetMapCloudOverlayPolicy.drift(storm.x(),storm.vx(),sample.ageTicks(),since);
-            double wz=PlanetMapCloudOverlayPolicy.drift(storm.z(),storm.vz(),sample.ageTicks(),since);
-            var projected=MapRaster.screen(textureSize,cam,wx,wz,cam.sea()+32);
-            if(projected[3]<=0)continue;
-            int px=mapX+(int)Math.round(projected[0]*toGui),py=mapY+(int)Math.round(projected[1]*toGui);
-            double reach=Math.max(storm.radius(),cell*.5);
-            int d=Math.clamp((int)Math.round(reach*2/cam.span()*mapSize),cam.regional()?4:3,cam.regional()?44:12);
-            int left=px-d/2,top=py-d/2;
-            if(left>=mapX+mapSize||top>=mapY+mapSize||left+d<=mapX||top+d<=mapY)continue;
-            boolean snow=(storm.kind()==3);
-            int alpha=Math.clamp(60+(int)Math.round(Math.sqrt(storm.strength()/255.0)*150),0,210);
-            g.fill(left,top,left+d,top+d,(alpha<<24)|(snow?0x7fa6c2:0x4c5864));
-            int core=Math.max(2,d/3);
-            g.fill(px-core/2,py-core/2,px-core/2+core,py-core/2+core,storm.flash()>0?0xf0fff2b0:snow?0xd0e6f4ff:0xc0b8c4cc);
+        if(!rendered||!preferences.atmosphere||forecast!=null||now<skyRetry||
+                !PlanetAtmosphereLayer.visible(storms,shownCamera,lastStormReceived,now)||
+                sky.current(shownCamera,storms)||(!shownCamera.regional()&&frame!=null)) return;
+        var target=shownCamera;
+        var data=storms;
+        long stamp=lastStormReceived;
+        forecast=CompletableFuture.supplyAsync(()->PlanetAtmosphereLayer.paint(target,data,stamp),worker);
+    }
+
+    private int lastMouseX,lastMouseY;
+    private MapRaster.Camera pickedCamera;
+    private double[] picked;
+    private double[] pick(int x,int y,MapRaster.Camera cam,double scale) {
+        if(x!=lastMouseX||y!=lastMouseY||!cam.equals(pickedCamera)) {
+            pickedCamera=cam;lastMouseX=x;lastMouseY=y;
+            picked=MapRaster.unproject(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale);
         }
-        for(int i=0;i<sample.pressureCount();i++) {
-            var system=sample.pressure(i);
-            double wx=PlanetMapCloudOverlayPolicy.drift(system.x(),system.vx(),sample.ageTicks(),since);
-            double wz=PlanetMapCloudOverlayPolicy.drift(system.z(),system.vz(),sample.ageTicks(),since);
-            var projected=MapRaster.screen(textureSize,cam,wx,wz,cam.sea()+32);
-            if(projected[3]<=0)continue;
-            int px=mapX+(int)Math.round(projected[0]*toGui),py=mapY+(int)Math.round(projected[1]*toGui);
-            if(px<mapX||py<mapY||px>=mapX+mapSize-6||py>=mapY+mapSize-9)continue;
-            g.text(font,system.high()?"H":"L",px,py,system.high()?0xd0e8c872:0xd09cc4ee,false);
+        return picked;
+    }
+
+    private String conditions;
+    private String system;
+    private final int[] occupiedX=new int[24],occupiedY=new int[24];
+    private int occupied;
+    private boolean reserve(int x,int y) {
+        if(occupied>=occupiedX.length||x<mapX+7||y<mapY+7||x>=mapX+mapSize-7||y>=mapY+mapSize-7
+                ||(x>mapX+mapSize-40&&y<mapY+40)) return false;
+        for(int i=0;i<occupied;i++)
+            if(Math.abs(occupiedX[i]-x)<21&&Math.abs(occupiedY[i]-y)<21) return false;
+        occupiedX[occupied]=x;occupiedY[occupied++]=y;
+        return true;
+    }
+
+    private void drawStorms(GuiGraphicsExtractor g,MapRaster.Camera cam,double toGui) {
+        conditions=null;system=null;visibleSky=null;
+        if(!rendered||!preferences.atmosphere||storms==null||!dimension().equals(storms.dimension())) return;
+        long now=System.nanoTime();
+        visibleSky=sky.draw(g,cam,mapX,mapY,mapSize,now);
+        if(visibleSky==null) return;
+        var data=visibleSky.data();
+        double since=(now-visibleSky.received())/1e9;
+        for(int i=0;i<data.stormCount()+data.pressureCount()&&occupied<occupiedX.length;i++) {
+            var storm=i<data.stormCount()?data.storm(i):null;
+            var pressure=storm==null?data.pressure(i-data.stormCount()):null;
+            double vx=storm!=null?storm.vx():pressure.vx(),vz=storm!=null?storm.vz():pressure.vz();
+            double wx=PlanetMapCloudOverlayPolicy.drift(storm!=null?storm.x():pressure.x(),vx,data.ageTicks(),since);
+            double wz=PlanetMapCloudOverlayPolicy.drift(storm!=null?storm.z():pressure.z(),vz,data.ageTicks(),since);
+            if(cam.regional()) {
+                wx=cam.centerX()+PlanetAtmosphereLayer.offset(cam,wx-cam.centerX());
+                wz=cam.centerZ()+PlanetAtmosphereLayer.offset(cam,wz-cam.centerZ());
+            }
+            var pos=MapRaster.screen(textureSize,cam,wx,wz,cam.sea());
+            if(pos[3]<=0) continue;
+            int x=mapX+(int)Math.round(pos[0]*toGui),y=mapY+(int)Math.round(pos[1]*toGui);
+            if(!reserve(x,y)) continue;
+            boolean selected=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
+            double speed=Math.hypot(vx,vz);
+            if(storm!=null) {
+                PlanetWeatherGlyphs.draw(g,x,y,storm.kind(),storm.flash()>0);
+                if(selected) system=PlanetWeatherGlyphs.name(storm.kind())+"  "+Math.round(speed)+" m/s";
+            } else {
+                g.text(font,pressure.high()?"H":"L",x-3,y-4,pressure.high()?0xffffd27a:0xff93dcff,true);
+                if(selected) system=String.format(Locale.ROOT,"%s  %+.1f hPa",pressure.high()?"High":"Low",pressure.hpa());
+            }
+            if(speed>=.5) {
+                double step=Math.max(1,cam.span()*.001)/speed;
+                var next=MapRaster.screen(textureSize,cam,wx+vx*step,wz+vz*step,cam.sea());
+                double ax=next[0]-pos[0],ay=next[1]-pos[1];
+                if(ax*ax+ay*ay<1e-8) continue;
+                // A small, outlined chevron aligned to the *projected* velocity.
+                var pose=g.pose();pose.pushMatrix();
+                pose.translate(x,y);pose.rotate((float)Math.atan2(ay,ax));
+                g.fill(7,-3,9,4,0xee0b202c);
+                g.fill(9,-2,11,3,0xee0b202c);
+                g.fill(8,-2,9,3,0xffdef6ff);
+                g.fill(9,-1,10,2,0xffdef6ff);
+                pose.popMatrix();
+            }
         }
     }
+
+    private String skyAt(double[] point) {
+        if(visibleSky==null||point==null) return null;
+        var data=visibleSky.data();
+        int n=data.grid();
+        int x=(int)Math.floor((PlanetAtmosphereLayer.offset(visibleSky.camera(),point[0]-data.centerX())/data.span()+.5)*n);
+        int z=(int)Math.floor((PlanetAtmosphereLayer.offset(visibleSky.camera(),point[1]-data.centerZ())/data.span()+.5)*n);
+        if(x<0||x>=n||z<0||z>=n) return null;
+        int pct=(int)Math.round(Math.max(data.lowCloud(x,z),data.highCloud(x,z))*100/255.);
+        int precip=data.strength(x,z);
+        if(precip<7) return pct<5?"Clear sky":(data.highCloud(x,z)>data.lowCloud(x,z)?"High cloud  ":"Low cloud  ")+pct+"%";
+        String phase=switch(data.phase(x,z)) {
+            case AtmosphereMapPackets.SNOW -> "snow";
+            case AtmosphereMapPackets.RAIN -> "rain";
+            default -> "mix";
+        };
+        return (precip>193?"Heavy ":precip<78?"Light ":"Steady ")+phase+"   "+pct+"% cloud";
+    }
+
     // ---------------------------------------------------------------- R476: what is at a place
 
     /** The place last clicked and the card drawn for it, laid out each frame and hit-tested from the last frame's layout
@@ -622,6 +826,7 @@ public final class PlanetMapScreen extends Screen {
             case InputConstants.KEY_G -> setView(MapCamera.Mode.GLOBE);
             case InputConstants.KEY_L -> cycleLayer(event.hasShiftDown()?-1:1);
             case InputConstants.KEY_O -> openSettings();
+            case InputConstants.KEY_T -> toggleAtmosphere();
             case InputConstants.KEY_P -> {var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;if(w!=null) addWaypoint(w[0],w[1]);else addWaypoint(camera.centerX(),camera.centerZ());}
             case InputConstants.KEY_DELETE,InputConstants.KEY_BACKSPACE -> {var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;if(w!=null) removeWaypointNear(w[0],w[1]);}
             case InputConstants.KEY_EQUALS,InputConstants.KEY_ADD,InputConstants.KEY_PAGEUP -> camera.zoom(1,preferences.zoomSensitivity,animate);
@@ -639,7 +844,7 @@ public final class PlanetMapScreen extends Screen {
     /** Called when replaced by another screen too; settings return here, so only a real close releases the texture. */
     @Override public void removed() {
         if(openingSettings) {openingSettings=false;return;}
-        closed=true;worker.shutdownNow();if(texture!=null) {texture.close();texture=null;}
+        closed=true;worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }
     @Override public void added() {closed=false;}

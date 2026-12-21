@@ -35,7 +35,7 @@ public final class DecoContent {
         public static final LoosePebblesBlock LOOSE_PEBBLES=new LoosePebblesBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("loose_pebbles")).mapColor(MapColor.STONE).noCollision().noOcclusion().strength(0)
                 .sound(BlockSoundSets.GRAVEL).pushReaction(PushReaction.POPPED));
-        /** Caddis cases on a river bed in shallow water: one to four tubes, wearing the look of the sand, gravel or black sand under them. */
+        /** Legacy registry entry for saved blocks and stacks. Keep its position and state layout. */
         public static final CaddisBlock CADDIS_CASE=new CaddisBlock(BlockBehaviour.Properties.of()
                 .setId(blockKey("caddis_case")).mapColor(MapColor.SAND).noCollision().noOcclusion().strength(0)
                 .sound(BlockSoundSets.GRAVEL).pushReaction(PushReaction.POPPED));
@@ -86,10 +86,10 @@ public final class DecoContent {
         var pebbles=registerBlockItem("loose_pebbles",Deco.LOOSE_PEBBLES,false);
         var branches=registerBlockItem("fallen_branches",Deco.FALLEN_BRANCHES,false);
         var pearls=registerBlockItem("cave_pearls",Deco.CAVE_PEARLS,false);
-        var caddis=registerBlockItem("caddis_case",Deco.CADDIS_CASE,false);
+        registerBlockItem("caddis_case",Deco.CADDIS_CASE,false);
         registerFlammability();
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
-            entries.accept(lichen);entries.accept(wrack);entries.accept(pebbles);entries.accept(branches);entries.accept(pearls);entries.accept(caddis);
+            entries.accept(lichen);entries.accept(wrack);entries.accept(pebbles);entries.accept(branches);entries.accept(pearls);
         });
     }
 }

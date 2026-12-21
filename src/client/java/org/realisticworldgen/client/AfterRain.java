@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.fabric.AtmosphereContent;
+import org.realisticworldgen.fabric.RainPuddlePolicy;
 import org.realisticworldgen.fabric.RockContent;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,10 +33,8 @@ import org.realisticworldgen.planet.CanopyInterception;
  *  leaf litter, soft and blunt and everywhere at once, and water off rock lands in rock, sharp and ringing and in one
  *  place. Both are synthesised here like every other sound the mod ships.
  *
- *  IT GATHERS IN HOLLOWS. Water does not stay where it lands: it runs off the shoulders and collects in the dips, so a
- *  hollow gets more of it than the flat ground beside it and keeps it {@link AirStorm#HOLLOW} times longer. That is
- *  what a player sees walking across country after a storm -- the ridge is dry and the dip is still ringing -- and it
- *  costs four heightmap reads per probe, because a hollow is a column every one of whose neighbours stands higher.
+ *  IT GATHERS IN HOLLOWS. During a visible downpour, runoff splashes in exposed dips. Only the canopy and roof
+ *  drips keep a drying history.
  *
  *  THE RAIN LANDS DIFFERENTLY. While it is falling, a drop does different things depending on what it hits: a RING
  *  spreading on water, a BOUNCE off stone, and next to nothing on sand, which takes the drop without a sound. That is
@@ -65,7 +64,8 @@ final class AfterRain implements AirEffect {
     private int gate;
     private long wetUntil;
     private long said;
-    private double dripping,landing,rising,pooling,canopyWater,canopyCover,throughfall;
+    private double dripping,landing,rising,canopyWater,canopyCover,throughfall;
+    private boolean pooling;
     /** Identity fence keeps canopy water from following a player between dimensions. */
     private net.minecraft.client.multiplayer.ClientLevel sampledLevel;
 
@@ -77,13 +77,24 @@ final class AfterRain implements AirEffect {
         if(clock.changed(s)||sampledLevel!=s.level) {
             sampledLevel=s.level;
             wetUntil=s.time;said=s.time-VOICE;
-            dripping=landing=rising=pooling=canopyWater=canopyCover=throughfall=0;
+            dripping=landing=rising=canopyWater=canopyCover=throughfall=0;
+            pooling=false;
             spots.clear();gate=0;
         }
     }
 
     static double landingRain(Air.State s) {
         return s.localWeather&&!AtmosphereView.rainVisible(s.level)?0:s.rain;
+    }
+
+    // Visible landing rain includes travel suppression. The puddle threshold uses the raw camera
+    // intensities, before the display remap. A held or pre-sleep storm cannot feed a new pool.
+    private static boolean poolRain(Air.State s,double landing) {
+        if(!(landing>0)) return false;
+        if(!s.localWeather) return RainPuddlePolicy.forms(landing,0,true,true,true);
+        var now=AtmosphereView.player();
+        return !now.holding()&&now.jumpBlend()==0&&AtmosphereView.localPrecipitation(s)
+                &&RainPuddlePolicy.forms(now.camera().rain(),now.camera().snow(),true,true,true);
     }
 
     @Override public double want(Air.State s) {
@@ -93,17 +104,15 @@ final class AfterRain implements AirEffect {
         // A half-life on how long ago the rain stopped, not a ramp to a deadline. See AirStorm.drying.
         double elapsed=WET-(wetUntil-s.time);
         dripping=s.time<wetUntil?AirStorm.drying(elapsed):0;
-        // A hollow started with the runoff off everything round it and drains last, so it is still going when the
-        // ground beside it has dried: the same curve, run slower.
-        pooling=s.time<wetUntil?AirStorm.drying(elapsed/AirStorm.HOLLOW):0;
         // Suppress direct impacts with the streaks. Stored canopy water and drying keep their own history.
         landing=landingRain(s);
+        pooling=poolRain(s,landing);
         var canopy=CanopyInterception.step(canopyWater,s.rain,canopyCover);
         canopyWater=canopy.storage();throughfall=canopy.throughfall();
         // A rise wants the last of the light or the first of it, and water that is not being beaten by weather.
         boolean hour=(s.timeOfDay>=DUSK_FROM&&s.timeOfDay<=DUSK_TO)||(s.timeOfDay>=DAWN_FROM&&s.timeOfDay<DAWN_TO);
         rising=hour&&s.rain<.15F&&s.wind<AirWind.CALM*1.8?1:0;
-        if(dripping+landing+rising+pooling+throughfall<=0&&s.rain<=.04F) {spots.clear();return 0;}
+        if(dripping+landing+rising+throughfall<=0&&s.rain<=.04F) {spots.clear();return 0;}
         if(--gate<=0) {gate=GATE;survey(s);}
         if(spots.isEmpty()) return 0;
         double want=0;
@@ -117,9 +126,8 @@ final class AfterRain implements AirEffect {
             case THROUGHFALL->2.8*throughfall;
             case LAND->3.0*landing;
             case RISE->.55*rising;
-            // Fewer than the drips and never many: a hollow is one place doing one thing, and R399's fourth fault was
-            // this lane paying for an idea twice over.
-            case POOL->1.1*Math.max(pooling,landing);
+            // A cached hollow loses its entire bid on the first tick below the downpour threshold.
+            case POOL->pooling?1.1:0;
             default->0;
         };
     }
@@ -149,14 +157,10 @@ final class AfterRain implements AirEffect {
             }
             if(landing>0&&surfaceRain&&bounces(surface))
                 spots.add(new Spot(x+.5,top+1.02,z+.5,LAND));
-            // R374. A hollow: a column every one of whose four neighbours stands higher than it. Water runs off them
-            // and into it, so it fills while the rain falls and it is the last thing in sight still wet afterwards.
-            // R399: all five reads are past the canopy, so a dip in the forest floor is a dip and a gap in the leaves
-            // over a ridge is not one.
-            if(pooling>0&&hollow(s,x,z,top)) spots.add(new Spot(x+.5,top+1.02,z+.5,POOL));
+            if(pooling&&surfaceRain&&hollow(s,x,z,top)) spots.add(new Spot(x+.5,top+1.02,z+.5,POOL));
             // A roof to drip off: something over the player with sky above it and air under it. Leaves hold the most,
             // which is why a wood goes on raining after the sky has stopped.
-            if(dripping>0||s.rain>.04F||canopyWater>0) {
+            if(dripping>0||landing>0||canopyWater>0) {
                 for(int up=1;up<12;up++) {
                     int y=py+up;
                     // R399: the canopy IS what drips, so this one read deliberately keeps the leaves in.
@@ -230,6 +234,7 @@ final class AfterRain implements AirEffect {
         if(total<=0) return;
         var random=s.random;
         for(var spot:spots) {
+            if(spot.kind==POOL&&!pooling) continue;
             int count=Air.count(s,share*weight(s,spot)/total);
             for(int i=0;i<count;i++) {
                 double x=spot.x+(random.nextDouble()-.5)*.8,z=spot.z+(random.nextDouble()-.5)*.8;

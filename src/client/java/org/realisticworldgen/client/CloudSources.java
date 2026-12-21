@@ -166,11 +166,11 @@ public final class CloudSources {
         }
     }
 
-    /** The first-data ramp 0 to 1 of the active source, 0 without one. */
+    /** Start the sky with the first usable frame. Rain and sound have separate ramps. */
     static double intro(ClientLevel l) {
         if (DebugSky.current() != null) {
             return 1;
         }
-        return source instanceof AtmosphereCloudSource ? AtmosphereView.player().introRamp() : 0;
+        return source instanceof AtmosphereCloudSource live && live.ready() ? 1 : 0;
     }
 }

@@ -185,24 +185,25 @@ public final class WeatherLoggedCoverService {
             // replay sees these entries and removes them only after the same snow-budget checks as block cover.
             return;
         }
-        // The router is the only gate: a level whose precipitation ledger is not answering has no weather to read.
-        if(!RegionalWeatherService.ledgerLevel(level,clock))return;
+        if(!RegionalWeatherService.ledgerLevel(level,clock)||(entry.kind()==Kind.PUDDLE&&!frame.coversTarget())) {
+            if(entry.kind()==Kind.PUDDLE)batch.remove(pos,Kind.PUDDLE,entry.host());
+            return;
+        }
         var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
+        boolean exposed=level.canSeeSky(pos.above());
+        // The saved deadline is not evidence of rain. Only remove the natural attachment, never its host.
+        if(entry.kind()==Kind.PUDDLE&&!frame.wet(sample,exposed)) {
+            batch.remove(pos,Kind.PUDDLE,entry.host());return;
+        }
         double temperature=SurfaceMicroclimate.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,
                 clock.processedWeatherTick(),clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius();
-        boolean exposed=level.canSeeSky(pos.above());
         if(entry.kind()==Kind.PUDDLE) {
             if(IceSheetPolicy.freezingRain(IceSheetPolicy.icingEvent(sample.event().kind()),
                     sample.event().intensity(),temperature,exposed)) {
                 long growth=IceSheetPolicy.growthTicks(sample.event().intensity());
                 batch.put(pos,entry.withKind(Kind.ICE,1)
                         .withTiming(new Timing(Math.addExact(now,growth),-1,now)));
-            } else if(exposed&&frame.raining(sample)) {
-                int cell=generator.model().grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
-                long dry=RainPuddlePolicy.dryTicks(RainPuddleService.temperature(generator,cell,clock.processedWeatherTick()),
-                        Math.hypot(sample.windXMps(),sample.windZMps()),RainPuddleService.wetness(level,cell));
-                batch.put(pos,entry.withTiming(puddleTiming(now,dry)));
-            } else if(now>=entry.timing().deadlineTick())batch.remove(pos,Kind.PUDDLE,entry.host());
+            }
             return;
         }
         if(entry.kind()!=Kind.ICE)return;
@@ -214,6 +215,7 @@ public final class WeatherLoggedCoverService {
         var transition=freezing?IceSheetPolicy.advance(prior,now,true,temperature,growth)
                 :thawTransition(generator,clock,pos,prior,now,temperature,growth,reloaded);
         if(transition.change()==IceSheetPolicy.Change.THAW_TO_PUDDLE) {
+            if(!frame.wet(sample,exposed)) {batch.remove(pos,Kind.ICE,entry.host());return;}
             int cell=generator.model().grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
             long dry=RainPuddlePolicy.dryTicks(temperature,Math.hypot(sample.windXMps(),sample.windZMps()),
                     RainPuddleService.wetness(level,cell));

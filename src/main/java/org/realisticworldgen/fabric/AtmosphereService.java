@@ -31,7 +31,7 @@ import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.AtmosStatics;
 import org.realisticworldgen.planet.atmosphere.AtmosTopology;
 import org.realisticworldgen.planet.atmosphere.AtmosphereScheduler;
-import org.realisticworldgen.planet.atmosphere.AtmosphereStepper;
+import org.realisticworldgen.planet.atmosphere.RegionalAtmosphere;
 import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.LedgerSliceStore;
@@ -62,7 +62,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import java.util.function.LongUnaryOperator;
 
 /**
  * The atmosphere's shadow run on the server (ATMOSPHERE-DESIGN 3.4 to 3.9, task T25): one evolving atmosphere per planet
@@ -86,9 +85,9 @@ import java.util.function.LongUnaryOperator;
  * until phase 6: it is skipped and calm, dry and clear). Any {@code Throwable} except a {@code VirtualMachineError} fails
  * only the level that threw, or, around the whole method, every level without a run; each such level queues the join
  * line ({@link AtmosphereJoinLine}) so that every player of it is told why. The worker builds the statics off the server thread, then either restores
- * the saved payload (3.7) or, when there is none or it is refused, spins up from climatology at {@code t0 − 8 days} with
- * 480 fast steps (3.5), one step per worker turn so that a server stop interrupts it. Until the spin-up ends the published
- * frame is climatology with no precipitation: never vanilla weather, never null. {@link WeatherClockService#observe} is first
+ * the saved payload (3.7) or initializes regional weather at the current bracket. The first two normal
+ * steps supply the live pair and the look-ahead through the same ledger and publication path as all later steps.
+ * {@link WeatherClockService#observe} is first
  * called here at {@code SERVER_STARTED}; weather time is conserved, so the player does not see a difference.
  *
  * <p><b>Recovery</b> (LW-24, {@link AtmosphereRecovery}): the worker iterates the live run map, which also admits a planet level
@@ -115,7 +114,7 @@ public final class AtmosphereService {
     public static final long STOP_JOIN_MILLIS = 30_000;
     /**
      * The atmosphere policy in the payload's source identity (3.7): a payload written under another policy is refused and
-     * the run re-spins. Change it only with a change that makes old saved atmospheres meaningless.
+     * the run restarts. Change it only with a change that makes old saved atmospheres meaningless.
      */
     public static final long ATMOS_POLICY_ID = 0x41544D4F_5031_0001L;
     /** Longest idle wait of the worker before it looks at its levels again (it is normally woken by the server tick). */
@@ -132,7 +131,7 @@ public final class AtmosphereService {
     static final long LAG_WARN_TICKS = 3 * AtmosphereScheduler.NORMAL_SPAN;
     /** Frames kept behind the committed one: the pair before the run-ahead frame, and a fast step's span. */
     static final int KEPT_FRAMES = 4;
-    /** A committed frame this far ahead of the target means the clock was reset: the run re-spins (one WARN). */
+    /** A committed frame this far ahead of the target means the clock was reset: the run restarts (one WARN). */
     static final long AHEAD_RESPIN_TICKS = AtmosphereScheduler.FAST_BACKLOG_TICKS;
     /**
      * A saved state this far behind the target is not caught up but re-spun (one WARN): the clock never accrues more than
@@ -146,7 +145,7 @@ public final class AtmosphereService {
 
     /** The run's health, also carried as the frame's health code ({@link #code}; 0 is healthy). */
     public enum Health {
-        /** Published frames are climatology while the 8-day spin-up runs (3.5). */
+        /** Initial climatology status, retained for wire compatibility. */
         SPINNING_UP(2),
         /** Normal: the pair of the current bracket is published and the worker runs ahead. */
         RUNNING(0),
@@ -218,12 +217,12 @@ public final class AtmosphereService {
 
     /**
      * What a level's atmosphere publishes (3.6): frames {@code k} and {@code k + 1} of the current bracket (or the held
-     * pair during a catch-up, the climatology frame during spin-up), the health, and the live counters the readout prints.
+     * pair during a catch-up, the climatology frame during initialization), the health, and the live counters the readout prints.
      * Immutable; replaced by one {@code volatile} swap.
      *
      * @param reason             why the run is not healthy ("" when it is)
      * @param frameAhead         the newest committed frame (step {@code k + 2} of a healthy run: the run-ahead frame the
-     *                           window packets send as soon as the worker commits it, P2-2); the held frame during spin-up
+     *                           window packets send as soon as the worker commits it, P2-2); the held frame during initialization
      * @param committedStep      the worker's newest committed step (frame tick {@code 100·k}, run-ahead included)
      * @param targetWeatherTick  the clock target the worker last saw
      * @param staleSinceGameTick game tick at which the snapshot went stale (a pause or a failure), or {@link Long#MIN_VALUE}
@@ -705,7 +704,7 @@ public final class AtmosphereService {
         var clock = WeatherClockService.observe(level);
         var data = level.getDataStorage().computeIfAbsent(AtmosphereSavedData.TYPE);
         if (!data.discarded().isEmpty()) {
-            RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere ignored ({}); spinning up", name, data.discarded());
+            RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere ignored ({}); initializing", name, data.discarded());
         }
         Input first = new Input(clock.targetWeatherTick(), level.getDefaultClockTime(), clock.observation(),
                 level.getGameTime(), clock.targetWeatherTick(),
@@ -1013,7 +1012,7 @@ public final class AtmosphereService {
      * safe from any thread.
      */
     static final class Engine {
-        enum Phase { BUILD, SPIN_UP, RUN, FAILED }
+        enum Phase { BUILD, RUN, FAILED }
 
         final String name;
         private final PlanetModel model;
@@ -1038,7 +1037,7 @@ public final class AtmosphereService {
         // Worker-owned.
         private volatile Phase phase = Phase.BUILD;
         private byte[] savedPayload;
-        private AtmosphereStepper stepper;
+        private RegionalAtmosphere stepper;
         private AtmosStatics statics;
         private AtmosGrid grid;
         private AtmosState state;
@@ -1084,7 +1083,7 @@ public final class AtmosphereService {
         private long publishedBracket = AtmosphereScheduler.NO_TICK;
         private long staleSince = Long.MIN_VALUE;
         private Health health = Health.SPINNING_UP;
-        private String reason = "spinning up";
+        private String reason = "initializing";
         private long steps, sanitised, rejected;
         private double lastClosure;
         private final double[] timing = new double[TIMING_WINDOW];
@@ -1097,12 +1096,6 @@ public final class AtmosphereService {
         private boolean lagWarned, encodeWarned;
         /** A lag below this target is a catch-up after a pause, not a slow worker. */
         private long quietUntil = Long.MIN_VALUE;
-        // Spin-up (3.5).
-        private long t0, day0;
-        private AtmosState spinState;
-        private AtmosDiagnostics spinDiag;
-        private int spinDone, spinRejected;
-        private long spinStartNanos;
 
         Engine(String name, PlanetModel model, long seed, long sourceId, byte[] payload, Input first) {
             this(name, model, seed, sourceId, payload, first, -1);
@@ -1231,7 +1224,7 @@ public final class AtmosphereService {
         /**
          * LW-24, worker. The engine that replaces this one after a failure (or an operator restart): the same level, model
          * and identity and the newest clock observation; attempt 1 ({@code SAVED_PAYLOAD}) is given the newest payload this
-         * engine encoded (else the one it was built from), later attempts none, so they spin up from climatology. Its ledger
+         * engine encoded (else the one it was built from), later attempts none, so they start from climatology. Its ledger
          * epoch is this one's plus one, and the gap starts at the last slice this engine published as closed.
          */
         Engine successor(AtmosphereRecovery.Source source) {
@@ -1427,7 +1420,7 @@ public final class AtmosphereService {
 
         // ---- worker ----
 
-        /** One action (build, one spin-up step, or one scheduler decision) plus a requested save. True if it did work. */
+        /** One action (build or one scheduler decision) plus a requested save. True if it did work. */
         boolean turn() {
             Input in = latest;
             boolean worked;
@@ -1437,7 +1430,6 @@ public final class AtmosphereService {
                 boolean drained = phase == Phase.RUN && (drainLedgerCommands() | drainCommands());
                 worked = drained | switch (phase) {
                     case BUILD -> build(in);
-                    case SPIN_UP -> spinStep();
                     case RUN -> runTurn(in);
                     case FAILED -> false;
                 };
@@ -1449,6 +1441,9 @@ public final class AtmosphereService {
             }
             if (saveRequested && phase == Phase.RUN) {
                 saveRequested = false;
+                // BUILD can now publish and save in its first turn. Capture commands queued before it.
+                drainLedgerCommands();
+                drainCommands();
                 byte[] p = encode(latest);
                 if (p != null) {
                     lastPayload = p;
@@ -1501,7 +1496,7 @@ public final class AtmosphereService {
             try {
                 AtmosGrid g = AtmosGrid.of(model.config);
                 int threads = requestedThreads > 0 ? requestedThreads : bandThreads(g);
-                stepper = AtmosphereStepper.of(model, seed, threads);
+                stepper = RegionalAtmosphere.of(model, seed, threads);
                 statics = stepper.statics();
                 publishedStatics = statics;
                 grid = statics.grid();
@@ -1516,41 +1511,41 @@ public final class AtmosphereService {
             byte[] payload = savedPayload;
             savedPayload = null;
             if (payload != null && restore(payload, in)) return true;
-            startSpinUp(in);
+            startRegional(in);
             return true;
         }
 
-        /** Restores a saved run (3.7). On any refusal: one WARN, nothing kept, and the caller spins up. */
+        /** Restores a saved run (3.7). On any refusal: one WARN, nothing kept, and the caller starts from climatology. */
         boolean restore(byte[] payload, Input in) {
             AtmosCodec.DecodeResult r = AtmosCodec.decode(payload, sourceId);
             if (!r.ok()) {
-                RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere refused ({}: {}); spinning up from climatology",
+                RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere refused ({}: {}); starting from climatology",
                         name, r.reason(), r.detail());
                 return false;
             }
             AtmosCodec.Parts p = r.parts();
             AtmosState s = p.state();
             if (s == null || s.count() != grid.count()) {
-                RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere is laid over another grid; spinning up", name);
+                RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere is laid over another grid; initializing", name);
                 return false;
             }
             long frameTick = s.step * AtmosphereScheduler.NORMAL_SPAN;
             if (frameTick - in.targetWeatherTick() > AHEAD_RESPIN_TICKS || s.step < 0) {
                 RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere at tick {} is ahead of the weather clock ({}); "
-                        + "spinning up", name, frameTick, in.targetWeatherTick());
+                        + "initializing", name, frameTick, in.targetWeatherTick());
                 return false;
             }
             if (in.targetWeatherTick() - frameTick > BEHIND_RESPIN_TICKS) {
                 // A run left off (the shadow switch, or a pause until restart) while play went on: catching up the whole
-                // gap would break the one-year bound of 3.4, so a spin-up (480 fast steps) replaces it.
+                // gap would break the one-year bound of 3.4. Start a fresh regional state.
                 RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved atmosphere at tick {} is more than a year behind the "
-                        + "weather clock ({}); spinning up", name, frameTick, in.targetWeatherTick());
+                        + "weather clock ({}); initializing", name, frameTick, in.targetWeatherTick());
                 return false;
             }
             PrecipitationLedger ledger = PrecipitationLedger.of(statics, model, frameTick);
             String why = p.restoreLedger(ledger);
             if (why != null) {
-                RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved precipitation ledger refused ({}); spinning up", name, why);
+                RealisticWorldgen.LOGGER.warn("[atmosphere] {}: saved precipitation ledger refused ({}); initializing", name, why);
                 return false;
             }
             boolean jumped = false;
@@ -1610,105 +1605,38 @@ public final class AtmosphereService {
             return fresh;
         }
 
-        private void startSpinUp(Input in) {
-            t0 = in.targetWeatherTick();
-            day0 = in.observedDayTime();
-            long kEnd = Math.floorDiv(t0, (long) AtmosState.STEP_TICKS);
-            long k = kEnd - AtmosphereStepper.SPIN_UP_TICKS / AtmosState.STEP_TICKS;
-            LongUnaryOperator sunAt = this::spinSun;
-            PrecipitationLedger earlier = stepper.ledger();
+        /** Start at a real bracket boundary. There is no synthetic eight-day precipitation history.
+         *  The worker immediately runs the scheduler again, one interruptible commit per turn. */
+        private void startRegional(Input in) {
+            long tick = AtmosphereScheduler.bracketStart(Math.max(0L, in.targetWeatherTick()));
+            long sun = sunNow(in, tick);
+            PrecipitationLedger earlier = state == null ? null : stepper.ledger();
             if (earlier != null) {
-                // A second spin-up (the clock moved back): a fresh ledger, so no slice spans the two runs. The run epoch
-                // moves, and the router turns that into a counted gap from the earlier run's last closed tick (P3-2). The
-                // consumers' registrations and the watched cells go with it, so retention keeps covering them.
-                PrecipitationLedger fresh = PrecipitationLedger.of(statics, model, k * AtmosState.STEP_TICKS);
-                for (Map.Entry<String, Long> e : earlier.store().consumersSnapshot().entrySet()) {
-                    fresh.register(e.getKey(), e.getValue());
-                }
                 priorClosedThrough = earlier.store().openStartTick();
                 runEpoch++;
-                stepper.useLedger(fresh);
             }
-            publishedA = null;
-            publishedB = null;
+            state = stepper.climatology(tick, sun);
+            beginRebuiltLedger(tick, earlier == null ? Map.of() : earlier.store().consumersSnapshot());
+            sched = AtmosphereScheduler.State.start(state.step, tick);
             publishedBracket = AtmosphereScheduler.NO_TICK;
-            controller = null;
             retryInput = null;
             savedNext = null;
-            spinState = stepper.climatology(k * AtmosState.STEP_TICKS, sunAt.applyAsLong(k * AtmosState.STEP_TICKS));
-            spinDiag = null;
-            spinDone = 0;
-            spinRejected = 0;
-            spinStartNanos = System.nanoTime();
-            phase = Phase.SPIN_UP;
-            health = Health.SPINNING_UP;
-            reason = "spinning up (8 days of weather before the first frame)";
-            status = "spinning up";
-            long tEnd = kEnd * AtmosState.STEP_TICKS;
-            AtmosState clim = stepper.climatology(tEnd, spinSun(tEnd));
-            WeatherFrame f = calmFrame(clim, tEnd, spinSun(tEnd), Health.SPINNING_UP);
-            snapshot = new AtmosphereSnapshot(Health.SPINNING_UP, reason, f, f, f, kEnd, in.targetWeatherTick(),
-                    AtmosphereScheduler.NO_TICK, Long.MIN_VALUE, steps, rejected, sanitised, 0, 0, 0, 0, 0, null, null,
-                    null);
-        }
-
-        /** The spin-up's sun: the drawn sun at {@code t0}, run backwards with the weather (3.4, 3.5). */
-        long spinSun(long tick) {
-            return AtmosphereScheduler.sunTick(day0, t0, tick, false);
-        }
-
-        /** One fast spin-up step: the same steps as {@link AtmosphereStepper#spinUp}, one per worker turn. */
-        private boolean spinStep() {
-            long tick = spinState.step * AtmosState.STEP_TICKS;
-            StepResult r = stepper.step(spinState, new StepInput(spinState.step, AtmosphereStepper.FAST_SPAN,
-                    spinSun(tick), List.of()));
-            spinDone++;
-            sanitised += r.sanitized();
-            if (r.rejected()) {
-                spinRejected++;
-                rejected++;
-                long next = spinState.step + AtmosphereStepper.FAST_SPAN / AtmosState.STEP_TICKS;
-                spinState = stepper.climatology(next * AtmosState.STEP_TICKS, spinSun(next * AtmosState.STEP_TICKS));
-                spinDiag = null;
-            } else {
-                spinState = r.next();
-                spinDiag = r.diag();
-            }
-            if (spinDone % 48 == 0) status = "spinning up (" + spinDone + " of " + AtmosphereStepper.SPIN_UP_STEPS + " steps)";
-            if (spinDone >= AtmosphereStepper.SPIN_UP_STEPS) finishSpinUp();
-            return true;
-        }
-
-        private void finishSpinUp() {
-            state = spinState;
-            long frameTick = state.step * AtmosState.STEP_TICKS;
-            sched = AtmosphereScheduler.State.start(state.step, frameTick);
             frames.clear();
-            // Spin-up physics is unchanged. Its first displayed velocities follow the server rule.
-            if (spinDiag != null) spinDiag.motionScale = latest.motionScale();
-            frames.put(state.step, spinDiag != null
-                    ? frame(state, spinDiag, Health.RUNNING)
-                    : calmFrame(state, frameTick, spinSun(frameTick), Health.SPINNING_UP));
-            spinState = null;
-            spinDiag = null;
-            // LW-24: a rebuilt run does not publish the spin-up's eight days of slices, which would re-emit ticks that
-            // consumers already took from the failed run; its ledger starts empty here, in the new epoch.
-            if (rebuiltLedgerDue) beginRebuiltLedger(frameTick, Map.of());
-            phase = Phase.RUN;
-            publishLedgerView();
+            frames.put(state.step, calmFrame(state, tick, sun, Health.CATCHING_UP));
             health = Health.CATCHING_UP;
-            reason = "";
-            status = "running";
-            RealisticWorldgen.LOGGER.info("[atmosphere] {}: spun up in {} ms ({} fast steps, {} rejected); first frame at tick {}",
-                    name, (System.nanoTime() - spinStartNanos) / 1_000_000, spinDone, spinRejected, frameTick);
+            reason = "waiting for the first regional frame";
+            status = "regional atmosphere initialized";
+            publishLedgerView();
+            publishHeld(in);
+            phase = Phase.RUN;
         }
 
         private boolean runTurn(Input in) {
             long frameTick = sched.frameTick();
             if (frameTick - in.targetWeatherTick() > AHEAD_RESPIN_TICKS) {
                 RealisticWorldgen.LOGGER.warn("[atmosphere] {}: the weather clock moved back to {} while the atmosphere is at {}; "
-                        + "spinning up again", name, in.targetWeatherTick(), frameTick);
-                startSpinUp(in);
+                        + "reinitializing", name, in.targetWeatherTick(), frameTick);
+                startRegional(in);
                 return true;
             }
             AtmosphereScheduler.Decision d = AtmosphereScheduler.decide(sched, in.scheduler());
@@ -1732,13 +1660,30 @@ public final class AtmosphereService {
             }
         }
 
+        /** Select the same span for a live decision and a saved next input. A night is shorter
+         *  than the scheduler's full-day fast threshold. Batch only complete, aligned history,
+         *  leaving a normal step into the visible bracket. Never stride over a queued command. */
+        private int spanFor(long k, Input in) {
+            long frame = k * AtmosState.STEP_TICKS;
+            long bracket = AtmosphereScheduler.bracketStart(Math.max(0L, in.targetWeatherTick()));
+            long fast = AtmosphereScheduler.FAST_SPAN;
+            if (frame % fast == 0 && bracket - frame >= fast + AtmosphereScheduler.NORMAL_SPAN) {
+                long end = k + fast / AtmosState.STEP_TICKS;
+                for (Perturbation p : journal) {
+                    if (p.applyStep > k && p.applyStep < end) return (int) AtmosphereScheduler.NORMAL_SPAN;
+                }
+                return (int) fast;
+            }
+            return (int) AtmosphereScheduler.NORMAL_SPAN;
+        }
+
         private boolean doStep(AtmosphereScheduler.Action a, Input in) {
             long k = a.step();
-            int span = (int) a.span();
+            int span = spanFor(k, in);
             StepInput input;
             if (retryInput != null && retryInput.step() == k) {
                 input = retryInput;
-            } else if (savedNext != null && savedNext.step() == k && savedNext.span() == span) {
+            } else if (savedNext != null && savedNext.step() == k && savedNext.span() <= span) {
                 input = in.restoreRules(savedNext);
             } else {
                 input = new StepInput(k, span, a.sunTick(), journalFor(k, span), in.naturalGenesis(), in.motionScale());
@@ -1936,7 +1881,7 @@ public final class AtmosphereService {
         /**
          * A frame with no diagnosed weather (3.5): the state's own temperature, humidity, objects and terrain, calm wind,
          * no cloud cover and no precipitation; the base and the equilibrium level at the dew-point LCL; the day climate
-         * {@code Tday} from the climatology. Used for the climatology frame of the spin-up and the held frame of a
+         * {@code Tday} from the climatology. Used for the first regional frame and the held frame of a
          * restored state until its first stepped frame exists.
          */
         WeatherFrame calmFrame(AtmosState s, long tick, long sunTick, Health h) {
@@ -2059,10 +2004,7 @@ public final class AtmosphereService {
             if (retryInput != null && retryInput.step() == k) return retryInput;
             if (savedNext != null && savedNext.step() == k) return in.restoreRules(savedNext);
             long frameTick = k * AtmosState.STEP_TICKS;
-            long target = Math.max(0, in.targetWeatherTick());
-            boolean fast = target - frameTick > AtmosphereScheduler.FAST_BACKLOG_TICKS
-                    && Math.floorMod(frameTick, AtmosphereScheduler.FAST_SPAN) == 0;
-            int span = (int) (fast ? AtmosphereScheduler.FAST_SPAN : AtmosphereScheduler.NORMAL_SPAN);
+            int span = spanFor(k, in);
             return new StepInput(k, span, sunNow(in, frameTick), journalFor(k, span), in.naturalGenesis(), in.motionScale());
         }
 
@@ -2087,7 +2029,7 @@ public final class AtmosphereService {
             return sched;
         }
 
-        AtmosphereStepper stepper() {
+        RegionalAtmosphere stepper() {
             return stepper;
         }
 

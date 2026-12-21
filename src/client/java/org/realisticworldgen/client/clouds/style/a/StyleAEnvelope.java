@@ -1,5 +1,6 @@
 package org.realisticworldgen.client.clouds.style.a;
 
+import org.realisticworldgen.client.clouds.CloudBase;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.DeckField;
 import org.realisticworldgen.client.clouds.RainShaft;
@@ -379,9 +380,10 @@ public abstract class StyleAEnvelope {
         }
     }
 
-    /** Fair cumulus: a flat base, a wide foot, a main dome and turrets that step inward. */
+    /** Fair cumulus: a gently curved base, a scalloped foot, a main dome and turrets that step inward. */
     static final class Cumulus extends StyleAEnvelope {
         private final Lobe[] lobes;
+        private final double cx, cz, radius;
         private final long seed;
 
         Cumulus(CumulusInstance c, double radius, double depth, int lod) {
@@ -393,19 +395,32 @@ public abstract class StyleAEnvelope {
             this.seed = c.id();
             SplittableRandom rnd = new SplittableRandom(seed);
             ArrayList<Lobe> list = new ArrayList<>();
-            double cx = c.x(), cz = c.z();
-            // Foot: a wide flat plate one to two layers deep (the flat base everyone sees from below).
-            list.add(new Lobe(cx, cz, radius * 0.86, Math.min(depth, 4 + 4 * rnd.nextDouble()), 0.15));
-            // Main dome, slightly off-centre.
-            double mx = cx + (rnd.nextDouble() - 0.5) * radius * 0.25, mz = cz + (rnd.nextDouble() - 0.5) * radius * 0.25;
-            list.add(new Lobe(mx, mz, radius * (0.68 + 0.12 * rnd.nextDouble()), depth, 0.55));
-            // Turrets: smaller domes around the main one at lower heights (the cauliflower steps).
-            int turrets = 2 + rnd.nextInt(4);
+            this.cx = c.x();
+            this.cz = c.z();
+            this.radius = radius;
+            // A chain of overlapping thermals, all sharing a condensation level.
+            // Offset the updraft and its satellites so even the view straight up
+            // has scalloped edges rather than a disk around a central dome.
+            double axis = rnd.nextDouble() * Math.PI;
+            double ux = Math.cos(axis), uz = Math.sin(axis);
+            double skew = rnd.nextDouble(-.22, .22);
+            double along = rnd.nextDouble(.36, .56);
+            for (int j = -1; j <= 1; j++) {
+                double d = j * along, cross = j == 0 ? 0 : skew + rnd.nextDouble(-.18, .18);
+                double px = cx + radius * (ux * d - uz * cross);
+                double pz = cz + radius * (uz * d + ux * cross);
+                double r = j == 0 ? .61 : rnd.nextDouble(.38, .61);
+                double crown = j == 0 ? 1 : rnd.nextDouble(.38, .82);
+                list.add(new Lobe(px, pz, radius * r, depth * crown, .48));
+            }
+            int turrets = 3 + rnd.nextInt(4);
+            double phase = rnd.nextDouble() * Math.PI * 2;
             for (int t = 0; t < turrets; t++) {
-                double a = rnd.nextDouble() * Math.PI * 2, o = radius * (0.26 + 0.36 * rnd.nextDouble());
-                double rr = radius * (0.32 + 0.22 * rnd.nextDouble());
-                double hh = depth * (0.45 + 0.42 * rnd.nextDouble());
-                list.add(new Lobe(mx + Math.cos(a) * o, mz + Math.sin(a) * o, rr, hh, 0.5));
+                double a = phase + (t + rnd.nextDouble(-.27, .27)) * Math.PI * 2 / turrets;
+                double offset = radius * rnd.nextDouble(.41, .73);
+                double r = radius * rnd.nextDouble(.23, .42);
+                double h = depth * rnd.nextDouble(.31, .83);
+                list.add(new Lobe(cx + Math.cos(a) * offset, cz + Math.sin(a) * offset, r, h, .5));
             }
             this.lobes = list.toArray(new Lobe[0]);
         }
@@ -421,7 +436,8 @@ public abstract class StyleAEnvelope {
             }
             h += (hash01(x, z, seed) - 0.5) * 0.7 * layer;
             int n = (int) Math.round(h / layer);
-            return n <= 0 ? EMPTY : new int[] {0, n};
+            int bottom = CloudBase.layers(x - cx, z - cz, radius, layer);
+            return n <= 0 ? EMPTY : new int[] {bottom, bottom + n};
         }
     }
 
@@ -590,6 +606,12 @@ public abstract class StyleAEnvelope {
             }
             if (e < 1) {
                 double thin = 0.78 * e * e;
+                // A mature updraft feeds the underside of the anvil. Keep the crown joined to it,
+                // then ease back to the thin rim outside the tower. A decaying trunk can still separate.
+                if (s.towerTopY() >= anvilBase && rb > 0 && rho < 2 * rb) {
+                    double edge = clamp01((rho - rb) / rb);
+                    thin *= edge * edge * (3 - 2 * edge);
+                }
                 int alo = (int) Math.floor((anvilBase + (flatTop - anvilBase) * thin - y0) / layer);
                 int ahi = (int) Math.round((flatTop - y0) / layer);
                 if (ahi > alo) {

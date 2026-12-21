@@ -25,7 +25,7 @@ class StyleCContinuityTests {
         float base = 200;
         Object window = new Object();
         CloudDetail detail = CloudDetail.MEDIUM;
-        boolean edge;
+        boolean edge, movingStorm;
         int reads;
 
         Sky() {
@@ -37,7 +37,10 @@ class StyleCContinuityTests {
         public Object windowIdentity() { return window; }
         public double tick() { return tick; }
         public boolean ready() { return true; }
-        public void cells(double x, double z, double radius, List<CloudCell> out) {}
+        public void cells(double x, double z, double radius, List<CloudCell> out) {
+            if (movingStorm) out.add(new CloudCell(7, CloudCell.KIND_THUNDER, 1, 300, 0, 55, 0, 1200, .5, 20, .01, 1,
+                    400, 800, 790, 650, 790, 1800, 1, 0));
+        }
         public void steeringWind(double x, double z, int group, double[] out) { out[0] = out[1] = 0; }
         public float rainIntensity(double x, double z) { return 0; }
         public void layers(double x, double z, double ground, LayerStack out) {
@@ -166,6 +169,44 @@ class StyleCContinuityTests {
             previous = weight;
         }
         assertEquals(0, previous);
+    }
+
+    @Test void pauseAndSleepKeepCoveredDeckButRejectPreJumpWorker() {
+        for (double jump : new double[]{61, 12001}) {
+            Sky sky = new Sky();
+            sky.movingStorm = true;
+            var first = sky.first().pack();
+            sky.base = 240;
+            sky.plan(1020);
+            var stale = sky.jobs.removeFirst();
+            sky.base = 320;
+            double now = 1020 + jump;
+            var held = sky.plan(now);
+            assertNotNull(held);
+            assertSame(first, held.pack());
+            assertEquals(1, held.storms().written(), "storm must not travel through the skipped night");
+            stale.run();
+            assertSame(first, sky.plan(now + 1).pack());
+            assertEquals(1, sky.backend.packs());
+            sky.jobs.removeFirst().run();
+            var next = sky.plan(now + 2);
+            assertEquals(now + 1, next.pack().tick);
+            assertEquals(2, sky.backend.packs());
+            var column = new SoftMarchReference.Column();
+            mirror(sky.plan(now + 13)).column(32, 32, column);
+            assertEquals(320, column.v[0], 1e-6);
+        }
+    }
+
+    @Test void forwardJumpCannotBridgeWorldOrCoverageChanges() {
+        Sky sky = new Sky();
+        sky.first();
+        sky.x = 65537;
+        assertNull(sky.plan(13000));
+        sky.jobs.removeFirst().run();
+        assertEquals(sky.x, sky.plan(13001).pack().cameraX);
+        sky.id++;
+        assertNull(sky.plan(25000));
     }
 
     @Test void sourceOrClockDiscontinuityCannotResurrectAnOldField() {

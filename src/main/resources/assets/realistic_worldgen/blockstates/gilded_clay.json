@@ -1,6 +1,6 @@
 {
   "variants": {
-    "dusted=0": [
+    "dusted=0,rich=false": [
       {
         "model": "realistic_worldgen:block/gilded_clay_a_0",
         "weight": 3
@@ -18,7 +18,7 @@
         "weight": 2
       }
     ],
-    "dusted=1": [
+    "dusted=1,rich=false": [
       {
         "model": "realistic_worldgen:block/gilded_clay_a_1",
         "weight": 3
@@ -36,7 +36,7 @@
         "weight": 2
       }
     ],
-    "dusted=2": [
+    "dusted=2,rich=false": [
       {
         "model": "realistic_worldgen:block/gilded_clay_a_2",
         "weight": 3
@@ -54,7 +54,7 @@
         "weight": 2
       }
     ],
-    "dusted=3": [
+    "dusted=3,rich=false": [
       {
         "model": "realistic_worldgen:block/gilded_clay_a_3",
         "weight": 3
@@ -69,6 +69,78 @@
       },
       {
         "model": "realistic_worldgen:block/gilded_clay_d_3",
+        "weight": 2
+      }
+    ],
+    "dusted=0,rich=true": [
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_a_0",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_b_0",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_c_0",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_d_0",
+        "weight": 2
+      }
+    ],
+    "dusted=1,rich=true": [
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_a_1",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_b_1",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_c_1",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_d_1",
+        "weight": 2
+      }
+    ],
+    "dusted=2,rich=true": [
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_a_2",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_b_2",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_c_2",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_d_2",
+        "weight": 2
+      }
+    ],
+    "dusted=3,rich=true": [
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_a_3",
+        "weight": 3
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_b_3",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_c_3",
+        "weight": 2
+      },
+      {
+        "model": "realistic_worldgen:block/rich_gilded_clay_d_3",
         "weight": 2
       }
     ]

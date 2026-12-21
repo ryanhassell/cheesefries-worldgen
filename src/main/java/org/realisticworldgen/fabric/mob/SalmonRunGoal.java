@@ -7,6 +7,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.gamerules.GameRules;
+import org.realisticworldgen.fabric.Redds;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.fish.AbstractFish;
@@ -48,10 +51,8 @@ import java.util.EnumSet;
  *  </ul>
  *
  *  <h2>What makes it cheap, and what makes it vanilla elsewhere</h2>
- *  {@link #canUse} asks, in this order: is it a server, is the run season open (one modulo on the day clock), and only
- *  then -- at most once every {@link #RECHECK} ticks -- whether this fish is on a river the model runs. Nothing else is
- *  asked at all. A salmon in the sea, in a vanilla dimension, in a superflat, in a player's fish tank, or in any of the
- *  other twenty-four days of the year fails at the first or second question and this class does nothing whatever.
+ *  Recheck that an adult is in a mapped run channel every five seconds. The season only
+ *  scales the density. Leave bucket and named fish to their owners.
  *
  *  The goal takes {@link Goal.Flag#MOVE} and {@link Goal.Flag#LOOK} while it runs, so vanilla's own swimming and
  *  schooling goals yield to it exactly as they yield to vanilla's panic goal, and get them straight back when the fish
@@ -73,8 +74,8 @@ public final class SalmonRunGoal extends Goal {
     public static final int HOLD_MIN=120,HOLD_MAX=420;
     /** How long a leap is airborne before the fish is judged to have made it or not. */
     public static final int LEAP_TICKS=14;
-    /** Ticks working the bed before the nest is cut. Long enough that a player who walks up to the headwaters finds
-     *  fish on the gravel rather than only the mark they left. */
+    /** Historical timeout kept for callers. A failed cut no longer kills an unspawned fish. */
+    @Deprecated
     public static final int GRAVEL_TICKS=1200;
     /** R397. Ticks standing over the finished nest before the fish is spent, how often it tries to cut while it is on
      *  the gravel, and how far it will drive another fish off its own redd.
@@ -121,7 +122,9 @@ public final class SalmonRunGoal extends Goal {
     private Stage stage=Stage.HOLD;
     /** RL-20: the policy and the vigour (the single store of effort; {@link #vigour()} reads it). */
     private final SalmonSwim.Brain brain=new SalmonSwim.Brain();
-    private int timer,recheck,leaps,onGravel,guard;
+    private int timer,leaps,onGravel,guard;
+    private long recheck;
+    private long tryGravelAfter;
     /** RL-20: the river as the fish feels it, read every 4 ticks: the free stream, the unit UPSTREAM direction, the lee. */
     private boolean flowKnown;
     private double flowSpeed,cEff,upX,upZ,lee,lastX,lastZ,lastD;
@@ -160,16 +163,20 @@ public final class SalmonRunGoal extends Goal {
         if(!fish.isInWater()) return false;
         // 2a. R397. A fish that came out of a redd an hour ago is a FRY, and a fry does not run a river: it hangs in
         //     the margin and then drops down it ({@link FryGoal}). One tag read.
-        if(FryGoal.isFry(fish)) return false;
+        if(FryGoal.isFry(fish)||fish.fromBucket()||fish.hasCustomName()) return false;
         // 3. Only now, and only every few seconds, the model question -- which answers false at once in any world
         //    this mod did not generate, and is what keeps a vanilla salmon vanilla everywhere else (R335).
-        if(--recheck<=0) {
-            recheck=RECHECK;
-            onRun=SalmonRun.onRunReach(level,fish.blockPosition());
+        if(fish.tickCount>=recheck) {
+            recheck=(long)fish.tickCount+RECHECK;
+            var at=fish.blockPosition();
+            onRun=SalmonRun.onRunReach(level,at)&&SalmonRun.inChannel(level,at);
         }
         return onRun;
     }
-    @Override public boolean canContinueToUse() {return stage!=Stage.SPENT&&canUse();}
+    @Override public boolean canContinueToUse() {
+        // The selector also checks continuation in mid-air. Let leaping() own the bounded landing.
+        return stage!=Stage.SPENT&&((stage==Stage.LEAP&&timer>0)||canUse());
+    }
     @Override public boolean requiresUpdateEveryTick() {return true;}
 
     @Override public void start() {
@@ -183,6 +190,7 @@ public final class SalmonRunGoal extends Goal {
         fish.getNavigation().stop();
         fish.setXRot(0);
         heading=null;
+        recheck=0;
         RUNNING.remove(fish);
         GUARDS.remove(fish);   // a fish that stops running guards nothing: no stale claim on its redd
     }
@@ -284,18 +292,24 @@ public final class SalmonRunGoal extends Goal {
         return fish instanceof AbstractSchoolingFish s&&s.isFollower()?((SchoolingFishLeaderAccessor)s).realisticWorldgen$leader():null;
     }
 
-    /** Whether this is where it stops travelling. R310's answer was the top of a branch and nothing else; R397 adds
-     *  the other half of it -- "they cluster on the gravel a salmon would choose" -- so a fish that is already most of
-     *  the way up and is standing on gravel a nest can actually be cut in stops there. The second question is behind
-     *  the first two, both of which are one array read. */
+    /** A headwater cell can contain an entire pool, or end against bare stone. Look for
+     *  actual spawning gravel under the fish through the whole eligible water depth. */
+    static BlockPos bedBelow(LevelReader level,BlockPos at) {
+        if(!level.hasChunkAt(at)) return null;
+        var cursor=at.mutable();
+        for(int depth=1;depth<=Redds.DEEPEST;depth++) {
+            if(!level.getBlockState(cursor).is(Blocks.WATER)) return null;
+            cursor.move(net.minecraft.core.Direction.DOWN);
+            if(level.getBlockState(cursor).is(Blocks.GRAVEL)) return cursor.immutable();
+        }
+        return null;
+    }
+
     private boolean spawningHere(ServerLevel level) {
-        var at=fish.blockPosition();
-        if(SalmonRun.atGravel(level,at)) return true;
-        // The expensive half -- how far up its run this is walks the run list, and the cut test reads blocks -- at most
-        // once a second a fish, because a pushing fish asks this every tick and a river holds dozens of them.
-        if((fish.tickCount+fish.getId())%MobBehaviour.SEARCH_EVERY!=0) return false;
-        return SalmonRun.progress(level,at)>=org.realisticworldgen.fabric.Redds.HEAD_SHARE
-                &&org.realisticworldgen.fabric.Redds.canCut(level,at.below());
+        if(fish.tickCount<tryGravelAfter||(fish.tickCount+fish.getId())%LEAP_CHECK!=0
+                ||!level.getGameRules().get(GameRules.MOB_GRIEFING)) return false;
+        var bed=bedBelow(level,fish.blockPosition());
+        return bed!=null&&Redds.canCut(level,bed);
     }
 
     /** Working up the channel. RL-20: the heading is the river's own upstream (the flow field), the speed comes from
@@ -305,9 +319,11 @@ public final class SalmonRunGoal extends Goal {
     private void pushing(ServerLevel level) {
         if(brain.vigour()<=0) {stage=Stage.HOLD;timer=HOLD_MIN+fish.getRandom().nextInt(HOLD_MAX-HOLD_MIN);return;}
         if(spawningHere(level)) {stage=Stage.GRAVEL;onGravel=0;return;}
-        var fall=fallAhead(level);
-        if(fall!=null) {beginLeap(level,fall);return;}
         readFlow(level);
+        if((fish.tickCount+fish.getId())%LEAP_CHECK==0) {
+            var fall=fallAhead(level,fish.blockPosition(),flowKnown?upX:0,flowKnown?upZ:0);
+            if(fall!=null) {beginLeap(level,fall);return;}
+        }
         double hx=upX,hz=upZ,vy=0;
         double s;
         var lead=leader();
@@ -362,13 +378,13 @@ public final class SalmonRunGoal extends Goal {
         // STEP: our water ends at this block, theirs stands one higher.
         if(headRoom) for(int d=1;d<=2;d++) {
             int x=from.getX()+ux*d,z=from.getZ()+uz*d,y=from.getY();
-            if(level.getFluidState(c.set(x,y+1,z)).is(FluidTags.WATER)&&!level.getFluidState(c.set(x,y+2,z)).is(FluidTags.WATER)) {
+            if(level.hasChunkAt(x,z)&&level.getFluidState(c.set(x,y+1,z)).is(FluidTags.WATER)&&!level.getFluidState(c.set(x,y+2,z)).is(FluidTags.WATER)) {
                 leap(level,SalmonRunHotspots.Kind.STEP,ux,uz);return true;
             }
         }
         // ROCK: solid at the fish's level, free above it, water beyond.
         int rx=from.getX()+ux,rz=from.getZ()+uz,y=from.getY();
-        if(solid(level,c.set(rx,y,rz))&&!solid(level,c.set(rx,y+1,rz))
+        if(level.hasChunkAt(rx,rz)&&level.hasChunkAt(rx+ux,rz+uz)&&solid(level,c.set(rx,y,rz))&&!solid(level,c.set(rx,y+1,rz))
                 &&(level.getFluidState(c.set(rx+ux,y,rz+uz)).is(FluidTags.WATER)||level.getFluidState(c.set(rx+ux,y+1,rz+uz)).is(FluidTags.WATER))) {
             leap(level,SalmonRunHotspots.Kind.ROCK,ux,uz);return true;
         }
@@ -437,40 +453,28 @@ public final class SalmonRunGoal extends Goal {
      *  one in five for a fresh fish and one in fifty for a spent one, most of them do. */
     private float leapOdds() {return (float)SalmonSwim.fallOdds(brain.vigour()/VIGOUR);}
 
-    /** At the gravel: working the bed, CUTTING THE NEST, and then standing over it.
-     *
-     *  R397 is the reason this stage stopped being a particle effect. It used to turn a block of gravel over for the
-     *  look of it and then let the fish die; now the turning is a real block that stays -- {@link
-     *  org.realisticworldgen.fabric.Redds#cut} lays the pit and the mound down the flow -- and until it succeeds the
-     *  fish keeps working, because a hen that cannot find gravel does not spawn where she is standing. */
+    /** Work the gravel for one cut interval. A displaced fish, failed write or rule
+     *  change leaves an unspawned fish free to keep swimming and try the next riffle. */
     private void onTheGravel(ServerLevel level) {
         fish.setXRot(20);
         readFlow(level);station();
         fish.setDeltaMovement(fish.getDeltaMovement().multiply(.5,.4,.5));
-        if(++onGravel%CUT_EVERY==0) {
-            var bed=fish.blockPosition().below();
-            // The mark, whether or not a nest comes of it: a fish beating a hollow lifts the bed. HEARD here, as the
-            // gravel's own break sound, and SEEN on the client, which is told on this tick (R378, AirActs): the block-
-            // break event this used to raise threw sixty-four particles into the inside of a gravel block that was
-            // still standing, outside any budget, where nobody could see one of them.
-            var gravel=level.getBlockState(bed);
-            if(gravel.is(Blocks.GRAVEL)) {
-                var sound=gravel.getSounds(level);
-                sound.breakSound().ifPresent(event -> level.playSound(null,bed,event.value(),SoundSource.BLOCKS,
-                        (sound.volume()+1)/2F,sound.pitch()*.8F));
-                org.realisticworldgen.fabric.AirActs.say(fish,org.realisticworldgen.fabric.AirActs.CUT);
-            }
-            var cut=org.realisticworldgen.fabric.Redds.cut(level,bed);
-            if(cut!=null) {
-                redd=cut;guard=0;stage=Stage.GUARD;
-                GUARDS.put(fish,cut);
-                MaterialSounds.get(level,BlockSoundSets.GRAVEL).placeSound().ifPresent(sound->
-                        level.playSound(null,bed,sound,SoundSource.NEUTRAL,.5F,1.3F));
-                return;
-            }
+        if(++onGravel<CUT_EVERY) return;
+        var bed=bedBelow(level,fish.blockPosition());
+        var cut=bed==null?null:Redds.cut(level,bed);
+        if(cut==null) {
+            tryGravelAfter=(long)fish.tickCount+CUT_EVERY;
+            stage=Stage.PUSH;
+            return;
         }
-        if(onGravel<GRAVEL_TICKS) return;
-        spend(level);
+        redd=cut;guard=0;stage=Stage.GUARD;
+        GUARDS.put(fish,cut);
+        org.realisticworldgen.fabric.AirActs.say(fish,org.realisticworldgen.fabric.AirActs.CUT);
+        var gravel=Blocks.GRAVEL.defaultBlockState().getSounds(level);
+        gravel.breakSound().ifPresent(event -> level.playSound(null,bed,event.value(),SoundSource.BLOCKS,
+                (gravel.volume()+1)/2F,gravel.pitch()*.8F));
+        MaterialSounds.get(level,BlockSoundSets.GRAVEL).placeSound().ifPresent(sound->
+                level.playSound(null,bed,sound,SoundSource.NEUTRAL,.5F,1.3F));
     }
 
     /** R397. Standing over the finished nest and driving off what comes at it.
@@ -545,18 +549,20 @@ public final class SalmonRunGoal extends Goal {
 
     /** A wall of falling water in front of the fish, or null. The mod's own falls are columns of water standing above
      *  the river's surface, so this asks the blocks rather than the model: a fish leaps at the water it can see. */
-    private BlockPos fallAhead(ServerLevel level) {
-        var from=fish.blockPosition();
+    static BlockPos fallAhead(LevelReader level,BlockPos from,double upstreamX,double upstreamZ) {
+        // Looking from the bottom of a deep, flat river used to find a "fall" in every direction.
+        if(!level.hasChunkAt(from)||!level.getBlockState(from.above()).isAir()) return null;
         var cursor=new BlockPos.MutableBlockPos();
         for(int dx=-FALL_LOOK;dx<=FALL_LOOK;dx++) for(int dz=-FALL_LOOK;dz<=FALL_LOOK;dz++) {
-            if(dx*dx+dz*dz>FALL_LOOK*FALL_LOOK) continue;
-            cursor.set(from.getX()+dx,from.getY()+2,from.getZ()+dz);
-            if(!level.getFluidState(cursor).is(FluidTags.WATER)) continue;
+            if(dx*dx+dz*dz>FALL_LOOK*FALL_LOOK||dx==0&&dz==0
+                    ||dx*upstreamX+dz*upstreamZ<0||!level.hasChunkAt(from.getX()+dx,from.getZ()+dz)) continue;
+            cursor.set(from.getX()+dx,from.getY()+1,from.getZ()+dz);
+            if(!level.getBlockState(cursor).is(Blocks.WATER)) continue;
             // Water standing two blocks or more above the fish's own level, with more above it: a sheet, not a ripple.
             int height=0;
             for(int up=0;up<FALL_HEIGHT;up++) {
                 cursor.set(from.getX()+dx,from.getY()+2+up,from.getZ()+dz);
-                if(!level.getFluidState(cursor).is(FluidTags.WATER)) break;
+                if(!level.getBlockState(cursor).is(Blocks.WATER)) break;
                 height++;
             }
             if(height>=2) return new BlockPos(from.getX()+dx,from.getY()+2+height,from.getZ()+dz);

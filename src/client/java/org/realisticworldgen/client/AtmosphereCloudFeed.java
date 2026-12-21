@@ -70,6 +70,11 @@ final class AtmosphereCloudFeed implements AtmosphereCloudSource.Feed {
     }
 
     @Override
+    public double farHealth() {
+        return AtmosphereView.healthFade();
+    }
+
+    @Override
     public boolean farAt(double x, double z, double[] out) {
         WeatherFrame geometry = AtmosphereView.newest();
         return geometry != null && FarWindowGather.gather(AtmosphereView.far(partial()), geometry, x, z, out);

@@ -42,6 +42,9 @@ public final class AtmosphereCloudSource implements CloudSource {
          */
         boolean farAt(double x, double z, double[] out);
 
+        /** Health already included in near samples, but absent from the raw far window. */
+        default double farHealth() { return 1; }
+
         /** Adds to {@code out} the convective cells within {@code radius} blocks of (x, z) at {@link #tick()}. */
         void cells(double x, double z, double radius, List<CellView> out);
 
@@ -347,6 +350,7 @@ public final class AtmosphereCloudSource implements CloudSource {
     /** The far slabs of design 6 from {@link #far}: low from {@code hMeanY + CloudGeometry.baseDepth(lcl)} (at least CLEARANCE over the ground), mid 120 to 160 above it, cirrus at 400 to 430. */
     private void fillFar(double groundY, LayerStack out) {
         out.clear(groundY);
+        double health = unit(feed.farHealth());
         double low = unit(far[0]);
         double high = unit(far[1]);
         double mid = unit(far[2]);
@@ -358,17 +362,17 @@ public final class AtmosphereCloudSource implements CloudSource {
             out.lowType = low >= FAR_DECK_COVER ? LayerStack.STRATOCUMULUS : LayerStack.CUMULUS;
             out.lowBaseY = (float) base;
             out.lowTopY = (float) (base + FAR_LOW_TOP_BASE + FAR_LOW_TOP_PER_COVER * low);
-            out.lowCover = (float) low;
+            out.lowCover = (float) low * (float) health;
         }
         if (mid > 0) {
             out.midBaseY = (float) (base + FAR_MID_BASE);
             out.midTopY = (float) (base + FAR_MID_TOP);
-            out.midCover = (float) mid;
+            out.midCover = (float) mid * (float) health;
         }
         if (high > 0) {
             out.highBaseY = (float) (hMean + FAR_HIGH_BASE);
             out.highTopY = (float) (hMean + FAR_HIGH_TOP);
-            out.highCover = (float) high;
+            out.highCover = (float) high * (float) health;
         }
     }
 
@@ -582,7 +586,8 @@ public final class AtmosphereCloudSource implements CloudSource {
             }
         }
         if (t < 1) {
-            rain += (1 - t) * (1 - Math.exp(-Math.max(0, finiteOr(far[3], 0)) / CloudGeometry.P0));
+            // Scale intensity after the nonlinear conversion, just as for a near WeatherSample.
+            rain += (1 - t) * unit(feed.farHealth()) * (1 - Math.exp(-Math.max(0, finiteOr(far[3], 0)) / CloudGeometry.P0));
         }
         return (float) unit(rain);
     }

@@ -116,6 +116,7 @@ public final class RealisticWorldgen implements ModInitializer {
         // its PLAYER_EDIT tombstone has crossed the SavedData codec barrier.
         SurfaceFloodPlayerRemovalService.register();
         SurfaceWetnessLiveService.register();
+        RetiredCases.register();
         RainPuddleService.register(WorldgenContent.RAIN_PUDDLE);
         IceSheetService.register(WorldgenContent.ICE_SHEET);
         WeatherLoggedCoverService.register();

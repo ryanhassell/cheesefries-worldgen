@@ -78,6 +78,10 @@ final class HandLensItem extends Item {
             }
             return Component.translatable(KEY+"float",block.getName());
         }
+        if(block instanceof GildedBlock) {
+            boolean dense=state.hasProperty(GildedBlock.RICH)&&state.getValue(GildedBlock.RICH);
+            return Component.translatable(KEY+(dense?"dense_gold":"gold_flecks"));
+        }
         if(state.is(VolcanoContent.OXIDE_ROCK)) {
             learn.accept("rust");
             return Component.translatable(KEY+state.getValue(OxideRockBlock.BOXWORK).getSerializedName());

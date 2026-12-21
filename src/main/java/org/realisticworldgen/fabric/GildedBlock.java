@@ -15,6 +15,8 @@ import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrushableBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /** A river sediment with gold in it (RIVER-GOLD 3.1): a vanilla {@link BrushableBlock} that turns into its plain host when brushed.
@@ -24,6 +26,21 @@ import net.minecraft.world.level.storage.loot.LootTable;
  *  player, set by a command, or made lazily by the game) starts with its default table, so a gilded block never brushes to nothing. */
 public class GildedBlock extends BrushableBlock {
     private static final Direction[] GLINT_ORDER={Direction.UP,Direction.NORTH,Direction.SOUTH,Direction.EAST,Direction.WEST,Direction.DOWN};
+
+    // Only the seven river hosts have a dense look. Marmot gravel keeps its original four states.
+    static final BooleanProperty RICH=BooleanProperty.create("rich");
+
+    static final class River extends GildedBlock {
+        River(Block host,SoundEvent brush,SoundEvent done,boolean settled,ResourceKey<LootTable> table,Properties properties) {
+            super(host,brush,done,settled,table,properties);
+            registerDefaultState(defaultBlockState().setValue(RICH,false));
+        }
+
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {
+            super.createBlockStateDefinition(builder);
+            builder.add(RICH);
+        }
+    }
 
     private final boolean settled;
     private final ResourceKey<LootTable> defaultTable;

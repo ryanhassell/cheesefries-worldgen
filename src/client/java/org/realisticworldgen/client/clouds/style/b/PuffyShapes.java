@@ -1,5 +1,6 @@
 package org.realisticworldgen.client.clouds.style.b;
 
+import org.realisticworldgen.client.clouds.CloudBase;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.DeckField;
 import org.realisticworldgen.client.clouds.StormVolume;
@@ -290,7 +291,9 @@ public final class PuffyShapes {
             }
             List<Ball> bs = aBalls != null ? aBalls : balls;
             List<Pillar> ps = aPillars != null ? aPillars : pillars;
-            // Skirt: flattened ellipsoid on the base, gives the broad flat bottom.
+            // Use the same shallow bowl for the lower clipping surface as the block mesh.
+            double above = y - baseY - CloudBase.rise(x - cx, z - cz, radius);
+            if (above < 0) return above;
             double ex = (x - cx) / skirtR, ey = (y - baseY) / skirtH, ez = (z - cz) / skirtR;
             double s = (1 - Math.sqrt(ex * ex + ey * ey + ez * ez)) * Math.min(skirtR, skirtH);
             for (Pillar p : ps) {
@@ -303,7 +306,7 @@ public final class PuffyShapes {
             double n = 0.8 * Noise.value(seed, x / 4.3, y / 4.3, z / 4.3)
                     + 2.2 * Noise.value(seed + 7, x / 13.0, y / 9.0, z / 13.0);
             // Fading life erodes the cloud from the edges (dissipation) and grows it in (growth).
-            return s + n - (1 - life) * 6;
+            return Math.min(above, s + n - (1 - life) * 6);
         }
     }
 

@@ -52,8 +52,8 @@ public final class CumulusField {
     public static final double RADIUS_MIN = 24.0;
     public static final double RADIUS_MAX = 140.0;
     /** Depth range in blocks, before the cap of the slab top. */
-    public static final double DEPTH_MIN = 20.0;
-    public static final double DEPTH_MAX = 60.0;
+    public static final double DEPTH_MIN = 38.0;
+    public static final double DEPTH_MAX = 96.0;
     /** Cluster noise lattice spacing in blocks (1.4 km) and its output range. */
     public static final double CLUSTER_CELL = 1400.0;
     public static final double CLUSTER_MIN = 0.2;
@@ -257,7 +257,7 @@ public final class CumulusField {
                     continue;
                 }
                 double radius = RADIUS_MIN + (RADIUS_MAX - RADIUS_MIN) * AtmosMath.unit(key, S_RADIUS, 0, 0);
-                out.add(new CumulusInstance(key, wx, wz, radius, depth, column.lowBaseY, g, f));
+                out.add(new CumulusInstance(key, wx, wz, radius, Math.min(depth, radius * 1.42), column.lowBaseY, g, f));
             }
         }
     }

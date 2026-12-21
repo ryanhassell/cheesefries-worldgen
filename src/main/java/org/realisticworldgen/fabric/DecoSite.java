@@ -45,9 +45,6 @@ interface DecoSite {
     boolean adelieCoast(int x,int z);
     /** +1 where the equatorward direction is +z (the northern hemisphere), -1 where it is -z, 0 when the planet has no latitude. Constant over the chunk. */
     int latitudeSign();
-    /** PF-W2B: the model half of the caddis column rule ({@link CaddisContent#bed}): the river's own water, a reach not slacker than
-     *  {@code RiverMargins.SLACK_GRADE}, no boulder cover. Reads no gold. False by default, so a site that does not say lays none. */
-    default boolean caddisBed(int x,int z) {return false;}
 
     /** The game's answers, read off the planet model. {@code biomes} is the chunk's own biome lookup. */
     final class OfPlanet implements DecoSite {
@@ -98,7 +95,6 @@ interface DecoSite {
             return kelp;
         }
         @Override public boolean adelieCoast(int x,int z) {return org.realisticworldgen.fabric.mob.MobSpawns.adelieCoastColumn(model,x,z);}
-        @Override public boolean caddisBed(int x,int z) {return CaddisContent.bed(model,x,z);}
         @Override public int latitudeSign() {
             if(latitude==null) {
                 int sign=0;

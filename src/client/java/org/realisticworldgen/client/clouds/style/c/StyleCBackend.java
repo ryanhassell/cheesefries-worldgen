@@ -127,6 +127,7 @@ public final class StyleCBackend implements CloudBackend {
     private long capStartTick;
     private long lastFrameNanos = Long.MIN_VALUE, frameEmaNanos = 16_000_000L, lastCaptureNanos = DEFAULT_CAPTURE_NANOS;
     private double lastSourceTick = Double.NaN;
+    private double heldStormTick = Double.NaN;
     private double captureTicksMax, packAgeLast = Double.NaN, packAgeMax, skewMaxBlocks, budgetMaxNanos;
     private double packCamX, packCamZ;
     private GroundSnapshot ground = GroundSnapshot.EMPTY;
@@ -208,10 +209,16 @@ public final class StyleCBackend implements CloudBackend {
         long id = source.sourceId();
         double sourceTick = source.tick();
         double step = sourceTick - lastSourceTick;
-        if (haveSource && (id != sourceId || step < -1
-                || step > org.realisticworldgen.client.AtmosphereCloudDrift.MAX_STEP_TICKS)) {
-            // A new world, dimension or atmosphere source: nothing of the last one may show.
+        if (haveSource && (id != sourceId || step < -1)) {
             forget();
+        } else if (haveSource && step > org.realisticworldgen.client.AtmosphereCloudDrift.MAX_STEP_TICKS) {
+            // A pause or skipped night invalidates pending captures. Keep the displayed
+            // field if it still fits, without advancing its storms through the gap.
+            if (pack == null) forget();
+            else {
+                if (Double.isNaN(heldStormTick)) heldStormTick = lastSourceTick;
+                invalidateCapture();
+            }
         }
         haveSource = true;
         sourceId = id;
@@ -227,6 +234,7 @@ public final class StyleCBackend implements CloudBackend {
         // High detail casts crepuscular rays out to 14 km, even on a miss. Retain the whole window in that tier.
         double distance = values == null || budget.tier().airLight() ? 0 : values.fadeEnd;
         SceneSnapshot.Drift low = environment.drift(CloudSource.GROUP_LOW);
+        if (!Double.isNaN(heldStormTick) && !covers(pack, activeRadius, camX, camZ, low)) forget();
         double visible = values == null ? 0 : Math.max(0, values.fadeEnd);
         // On a teleport, abandon a stale partial read immediately. A round trip may still have a perfectly
         // usable displayed sky, in which case only the pending capture needs replacing.
@@ -278,7 +286,8 @@ public final class StyleCBackend implements CloudBackend {
             return null;
         }
         float partial = frame.partialTicks();
-        double tick = Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial;
+        double tick = Double.isFinite(heldStormTick) ? heldStormTick
+                : Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial;
         double offX = StyleCScene.frameOffset(camX);
         double offZ = StyleCScene.frameOffset(camZ);
         GroundSnapshot g = ground;
@@ -336,6 +345,7 @@ public final class StyleCBackend implements CloudBackend {
     }
 
     private void handover(Completed result, double renderTick, double sourceTick) {
+        heldStormTick = Double.NaN;
         activeRadius = captureRadius(captureEnd);
         handoverTick = renderTick;
         upload = result.upload();
@@ -533,12 +543,17 @@ public final class StyleCBackend implements CloudBackend {
         pack = null;
         previous = uploaded = null;
         deckData = null;
+        heldStormTick = lastSourceTick = Double.NaN;
+        packUploaded = false;
+        invalidateCapture();
+    }
+
+    private void invalidateCapture() {
         captureWindow = null;
         restartedWindow = false;
-        lastSourceTick = Double.NaN;
+        // A job already in flight retains its old generation and cannot be adopted.
         recordTiers = new StyleCTiers();
         stormTiers = new StyleCTiers();
-        packUploaded = false;
         finished.set(null);
         captures.clear();
         packTick = Long.MIN_VALUE;

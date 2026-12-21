@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "realistic_worldgen:block/rich_gilded_sand_b_0"
+  }
+}

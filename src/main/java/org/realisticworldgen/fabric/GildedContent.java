@@ -51,7 +51,7 @@ public final class GildedContent {
     public static final GildedBlock CLAY=block("clay",Blocks.CLAY,MapColor.CLAY,NoteBlockInstrument.FLUTE,.35F,
             Blocks.CLAY.defaultBlockState().getSounds().orElseThrow(),false,true,PlacerLoot.LEAN);
     /** Cobblestone parity: hard, needs a pickaxe to drop, gravel-sounding brush, never falls. */
-    public static final GildedBlock COBBLESTONE=new GildedBlock(Blocks.COBBLESTONE,SoundEvents.BRUSH_GRAVEL,SoundEvents.BRUSH_GRAVEL_COMPLETED,
+    public static final GildedBlock COBBLESTONE=new GildedBlock.River(Blocks.COBBLESTONE,SoundEvents.BRUSH_GRAVEL,SoundEvents.BRUSH_GRAVEL_COMPLETED,
             true,PlacerLoot.PAYSTREAK,BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gilded_cobblestone")))
                     .mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE).strength(1.0F)
                     .requiresCorrectToolForDrops().pushReaction(PushReaction.POPPED));
@@ -73,8 +73,10 @@ public final class GildedContent {
         var properties=BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("gilded_"+host)))
                 .mapColor(color).sound(sound).strength(strength).pushReaction(PushReaction.POPPED);
         if(instrument!=null) properties.instrument(instrument);
-        return new GildedBlock(hostBlock,gravelBrush?SoundEvents.BRUSH_GRAVEL:SoundEvents.BRUSH_SAND,
-                gravelBrush?SoundEvents.BRUSH_GRAVEL_COMPLETED:SoundEvents.BRUSH_SAND_COMPLETED,settled,table,properties);
+        var brush=gravelBrush?SoundEvents.BRUSH_GRAVEL:SoundEvents.BRUSH_SAND;
+        var done=gravelBrush?SoundEvents.BRUSH_GRAVEL_COMPLETED:SoundEvents.BRUSH_SAND_COMPLETED;
+        if(host.equals("gravel_lean")) return new GildedBlock(hostBlock,brush,done,settled,table,properties);
+        return new GildedBlock.River(hostBlock,brush,done,settled,table,properties);
     }
 
     /** The gilded block for a bed block, or null when the host has none (the bed stays plain). Every family gravel maps to the

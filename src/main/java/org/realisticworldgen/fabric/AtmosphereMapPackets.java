@@ -160,7 +160,8 @@ public final class AtmosphereMapPackets {
             ByteBuffer b = ByteBuffer.wrap(cells, i * CELL_BYTES, CELL_BYTES);
             int qx = b.getShort(), qz = b.getShort(), r = b.getShort() & 0xFFFF, vx = b.get(), vz = b.get();
             int kindStage = b.get() & 0xFF, core = b.get() & 0xFF, age = b.get() & 0xFF, flash = b.get() & 0xFF;
-            return new Storm(centerX + qx * span / OFFSET_UNITS, centerZ + qz * span / OFFSET_UNITS,
+            double scale = span / OFFSET_UNITS;
+            return new Storm(centerX + qx * scale, centerZ + qz * scale,
                     vx * CELL_VELOCITY_STEP, vz * CELL_VELOCITY_STEP, r, kindStage & 7, (kindStage >> 3) & 3, core, age, flash);
         }
 
@@ -169,7 +170,8 @@ public final class AtmosphereMapPackets {
             ByteBuffer b = ByteBuffer.wrap(systems, i * SYSTEM_BYTES, SYSTEM_BYTES);
             int qx = b.getShort(), qz = b.getShort(), r = b.getShort() & 0xFFFF, vx = b.get(), vz = b.get(), dp = b.get(),
                     sign = b.get() & 0xFF;
-            return new Pressure(centerX + qx * span / OFFSET_UNITS, centerZ + qz * span / OFFSET_UNITS,
+            double scale = span / OFFSET_UNITS;
+            return new Pressure(centerX + qx * scale, centerZ + qz * scale,
                     vx * SYSTEM_VELOCITY_STEP, vz * SYSTEM_VELOCITY_STEP, r, dp * 0.125, sign == 1);
         }
 
@@ -212,17 +214,36 @@ public final class AtmosphereMapPackets {
     static State build(Request request, String dimension, long targetWeatherTick, WeatherFrame frame) {
         if (frame == null || frame.topology() == PlanetConfig.Topology.CUBE) return null;
         double side = frame.globalCellsX() * frame.cellWidth();
-        int maxSpan = (int) Math.min(MAX_SPAN, Math.max(64, Math.floor(side)));
-        int span = Math.clamp(request.span(), 64, maxSpan);
+        int maxSpan = (int) Math.min(MAX_SPAN, Math.max(64, Math.round(side)));
+        int view = Math.clamp(request.span(), 64, maxSpan);
+        // Cover the view with a margin for snapping and filtering. Keep the same block lattice
+        // while zooming through adjacent widths. Only subdivide native cells for close views.
+        int target = Math.min(maxSpan, view + Math.ceilDiv(view, 8));
+        int span = 64;
+        while (span < target) span += Integer.highestOneBit(span) / 2; // 64, 96, 128, 192, ...
+        span = Math.min(span, maxSpan);
+        // Pick spacing from the tier, never from the unrounded request. 16 or 24 close-up
+        // samples, doubling towards the native grid while keeping a power-of-two block stride.
+        int grid = span / Integer.highestOneBit(span / MIN_GRID);
+        while (grid * 2 <= MAX_GRID && grid * frame.cellWidth() < span) grid *= 2;
+        if (span == maxSpan) grid = Math.clamp(frame.globalCellsX(), MIN_GRID, MAX_GRID);
+        int margin = (span - view) / 2;
         boolean wrapped = frame.topology() == PlanetConfig.Topology.WRAPPED;
-        int half = (int) (side / 2);
-        int cx = wrapped ? (int) wrap(request.centerX(), side) : Math.clamp(request.centerX(), -half, Math.max(-half, half - 1));
-        int cz = wrapped ? (int) wrap(request.centerZ(), side) : Math.clamp(request.centerZ(), -half, Math.max(-half, half - 1));
-        int grid = Math.clamp((int) Math.ceil(span / frame.cellWidth()), MIN_GRID, MAX_GRID);
+        int cx = centre(request.centerX(), maxSpan, wrapped, span / (double) grid, margin);
+        int cz = centre(request.centerZ(), maxSpan, wrapped, span / (double) grid, margin);
         int age = (int) Math.clamp(targetWeatherTick - frame.tick(), 0L, 0xFFFFL);
         return new State(request.token(), dimension, Math.max(0L, targetWeatherTick), age, cx, cz, span, grid,
                 layers(frame, cx, cz, span, grid), cells(frame.cells(), cx, cz, span, side, wrapped),
                 systems(frame.systems(), cx, cz, span, side, wrapped));
+    }
+
+    private static int centre(int requested, int side, boolean wrapped, double pitch, int margin) {
+        int half = side / 2;
+        int at = wrapped ? (int) wrap(requested, side) : Math.clamp(requested, -half, half - 1);
+        long snapped = Math.round(Math.round(at / pitch) * pitch);
+        // Near a full-world view the cap can consume the margin. Never crop the requested square
+        // or teleport an east-edge camera to the opposite edge of a wrapped map.
+        return Math.clamp(snapped, Math.max(-half, at - margin), Math.min(half - 1, at + margin));
     }
 
     /** {@code grid * grid} map cells of three bytes: low (and middle) cloud, high cloud, strength and phase. */
@@ -244,12 +265,48 @@ public final class AtmosphereMapPackets {
                 if (gx < 0 || gz < 0 || gx >= f.cellsX() || gz >= f.cellsZ()) continue;
                 int cell = f.index(gx, gz);
                 int o = (z * grid + x) * LAYERS;
+                if (step < f.cellWidth()) {
+                    interpolate(f, wx, wz, halfSide, wrapped, out, o);
+                    continue;
+                }
                 out[o] = quantize(Math.max(f.value(cell, WeatherFrame.Field.CLOUD_LOW), f.value(cell, WeatherFrame.Field.CLOUD_MID)));
                 out[o + 1] = quantize(f.value(cell, WeatherFrame.Field.CLOUD_HIGH));
                 out[o + 2] = precipByte(f.value(cell, WeatherFrame.Field.PRECIP), f.value(cell, WeatherFrame.Field.RAIN_FRAC));
             }
         }
         return out;
+    }
+
+    /** Close zoom only. Interpolate column-centred rates before quantization and weight phase by
+     * actual water, so a dry neighbour cannot turn rain into snow. No extra weather queries. */
+    private static void interpolate(WeatherFrame f, double x, double z, double half, boolean wrapped, byte[] out, int o) {
+        double u = (x + half) / f.cellWidth() - .5, v = (z + half) / f.cellWidth() - .5;
+        int ix = (int) Math.floor(u), iz = (int) Math.floor(v);
+        double fx = u - ix, fz = v - iz;
+        double low = 0, mid = 0, high = 0, rate = 0, liquid = 0;
+        for (int dz = 0; dz < 2; dz++) {
+            int gz = neighbour(iz + dz, f.globalCellsZ(), wrapped) - f.originZ();
+            if (gz < 0 || gz >= f.cellsZ()) continue;
+            for (int dx = 0; dx < 2; dx++) {
+                int gx = neighbour(ix + dx, f.globalCellsX(), wrapped) - f.originX();
+                if (gx < 0 || gx >= f.cellsX()) continue;
+                int i = f.index(gx, gz);
+                double weight = (dx == 0 ? 1 - fx : fx) * (dz == 0 ? 1 - fz : fz);
+                low += weight * f.value(i, WeatherFrame.Field.CLOUD_LOW);
+                mid += weight * f.value(i, WeatherFrame.Field.CLOUD_MID);
+                high += weight * f.value(i, WeatherFrame.Field.CLOUD_HIGH);
+                double wet = weight * f.value(i, WeatherFrame.Field.PRECIP);
+                rate += wet;
+                liquid += wet * f.value(i, WeatherFrame.Field.RAIN_FRAC);
+            }
+        }
+        out[o] = quantize(Math.max(low, mid));
+        out[o + 1] = quantize(high);
+        out[o + 2] = precipByte(rate, rate > 0 ? liquid / rate : 0);
+    }
+
+    private static int neighbour(int index, int count, boolean wrapped) {
+        return wrapped ? Math.floorMod(index, count) : Math.clamp(index, 0, count - 1);
     }
 
     /** The cells of kind THUNDER and above near the centre, nearest first, at most {@link #MAX_CELLS}, 12 bytes each. */

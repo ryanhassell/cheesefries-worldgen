@@ -23,44 +23,43 @@ class RainPuddleRainTests {
                 0,0,0,0,0,0,0,0,0,0,0,0,null,null,null);
     }
 
-    @Test void hiddenDrizzleCannotSeedOrRefillPatches() {
-        var live=snapshot(Health.RUNNING);
-        for(double rain:new double[]{0,.10,.12,.13,.149,.15}) {
-            var trace=weather(rain,0,0,0);
-            assertFalse(RainPuddleService.forms(trace,true,true,true));
-            assertFalse(RainPuddleService.liveRain(trace,live));
+    @Test void onlyHeavyLocalLiquidRainFormsOrSustainsWater() {
+        var frame=new RainPuddleService.RainFrame(published(Health.RUNNING,null),250);
+        for(double rain:new double[]{0,.08,.13,.16,.4,.56,.7,Math.nextDown(.8),1.01}) {
+            for(var sample:new RegionalWeatherService.Sample[]{weather(rain,0,0,0),weather(rain,0,.5,0),weather(rain,0,0,.7)}) {
+                assertFalse(RainPuddleService.forms(sample,true,true,true));
+                assertFalse(frame.wet(sample,true));
+            }
         }
-        var shower=weather(.16,0,0,0);
-        assertTrue(RainPuddleService.liveRain(shower,live));
-        assertFalse(RainPuddleService.forms(shower,false,true,true));
-        assertFalse(RainPuddleService.forms(shower,true,false,true));
-        assertFalse(RainPuddleService.forms(shower,true,true,false));
-        assertFalse(RainPuddleService.liveRain(weather(.13,0,Float.MIN_VALUE,0),live));
-        assertTrue(RainPuddleService.liveRain(weather(.13,0,.2,0),live));
+        assertFalse(frame.wet(null,true));
+        for(double rain:new double[]{.8,.99,1}) {
+            var storm=weather(rain,0,0,0);
+            assertTrue(frame.wet(storm,true));
+            assertTrue(frame.wet(weather(rain,0,.5,.7),true));
+            assertFalse(frame.wet(storm,false));
+            assertFalse(frame.wet(weather(rain,rain,0,0),true));
+            assertFalse(frame.wet(weather(rain,1,0,.7),true));
+            assertFalse(RainPuddleService.forms(storm,false,true,true));
+            assertFalse(RainPuddleService.forms(storm,true,false,true));
+            assertFalse(RainPuddleService.forms(storm,true,true,false));
+        }
+        for(double bad:new double[]{Double.NaN,Double.POSITIVE_INFINITY,-.1})
+            assertFalse(RainPuddlePolicy.forms(.9,bad,true,true,true));
     }
 
-    @Test void freezingRainNeedsVisibleLiquidAndCannotWinOverSnow() {
-        var live=snapshot(Health.RUNNING);
-        assertFalse(RainPuddleService.liveRain(weather(.045,0,0,.7),live));
-        assertFalse(RainPuddleService.liveRain(weather(.05,0,0,.7),live));
-        assertTrue(RainPuddleService.liveRain(weather(.08,0,0,.7),live));
-        assertFalse(RainPuddleService.liveRain(weather(.25,.5,0,.7),live));
-        assertFalse(RainPuddleService.liveRain(weather(.25,.5,0,0),live));
-    }
-
-    @Test void clearAndStaleReadingsLeaveExistingWaterToEvaporate() {
-        var shower=weather(.4,0,0,0);
-        assertFalse(RainPuddleService.liveRain(shower,null));
-        for(var health:new Health[]{Health.FAILED,Health.PAUSED,Health.PAUSED_UNTIL_RESTART})
-            assertFalse(RainPuddleService.liveRain(shower,snapshot(health)));
-        var live=snapshot(Health.RUNNING);
-        assertTrue(RainPuddleService.liveRain(shower,live));
-        var trace=weather(.13,0,0,0);
-        double refill=RainPuddleService.liveRain(trace,live)?trace.rain():0;
-        double depth=RainPuddlePolicy.advance(RainPuddlePolicy.FORM_MM,20,0,.5,.5,refill,320);
-        assertEquals(.888,depth,1e-9);
-        assertTrue(RainPuddlePolicy.advance(depth,20,0,.5,.5,0,3200)<RainPuddlePolicy.GONE_MM);
-        assertTrue(RainPuddlePolicy.advance(depth,20,0,.5,.5,shower.rain(),320)>depth);
+    @Test void oldWaterLosesEligibilityEvenBeforeItsDryDeadline() {
+        var heavy=weather(.9,0,0,0);
+        var owner=new RainPuddleSavedData.Entry(7,8,9);
+        for(var status:Health.values()) {
+            var frame=new RainPuddleService.RainFrame(published(status,null),250);
+            assertEquals(status==Health.RUNNING?8:0,frame.retainedDepth(owner,329,heavy,true));
+            assertEquals(0,frame.retainedDepth(owner,329,heavy,false));
+            assertEquals(0,frame.retainedDepth(owner,329,weather(0,0,0,0),true));
+            assertEquals(0,frame.retainedDepth(owner,329,weather(.79,0,.5,0),true));
+            assertEquals(0,frame.retainedDepth(owner,9+RainPuddlePolicy.STALE_TICKS,heavy,true));
+        }
+        var mixed=new AtmosphereWeatherAdapter.FramePair(frame(2,847),frame(3,848),250,false);
+        assertFalse(new RainPuddleService.RainFrame(published(Health.RUNNING,null),mixed).wet(heavy,true));
     }
 
     private static WeatherFrame frame(int step,long source) {
@@ -75,7 +74,7 @@ class RainPuddleRainTests {
     }
 
     @Test void skippedRainCannotFormOrRefillPuddlesDuringCatchUp() {
-        var rain=weather(.56,0,0,0);
+        var rain=weather(.96,0,0,0);
         for (var status:new Health[]{Health.RUNNING,Health.CATCHING_UP}) {
             var s=published(status,frame(4,847));
             // The level clock can jump before the worker sees its next target.
@@ -83,17 +82,15 @@ class RainPuddleRainTests {
             assertTrue(skip.pair().held());
             assertFalse(skip.raining(rain));
             assertFalse(skip.raining(weather(.13,0,.4,0)));
-            double refill=skip.raining(rain)?rain.rain():0;
-            assertEquals(.888,RainPuddlePolicy.advance(1,20,0,.5,.5,refill,320),1e-9);
             for(int tick:new int[]{200,250,300,350,400})
-                assertTrue(new RainPuddleService.RainFrame(s,tick).raining(rain));
+                assertEquals(status==Health.RUNNING,new RainPuddleService.RainFrame(s,tick).raining(rain));
             for(int tick:new int[]{199,401})
                 assertFalse(new RainPuddleService.RainFrame(s,tick).raining(rain));
         }
     }
 
     @Test void onlyTheSelectedPairMaySupplyWater() {
-        var rain=weather(.7,0,0,0);
+        var rain=weather(.9,0,0,0);
         assertFalse(new RainPuddleService.RainFrame(null,250).raining(rain));
         assertFalse(new RainPuddleService.RainFrame(snapshot(Health.RUNNING),250).raining(rain));
         for(var ahead:new WeatherFrame[]{null,frame(4,848),frame(3,847)}) {

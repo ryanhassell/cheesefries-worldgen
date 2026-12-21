@@ -343,7 +343,12 @@ public final class PlanetBiomeSource extends BiomeSource {
     public boolean has(Named biome) {return named.containsKey(biome);}
     public void bind(PlanetModel model) {
         if(habitatCache!=null&&this.model!=model) Arrays.fill(habitatCache,null);
-        if(this.model!=model) Arrays.fill(volcanoCache,null);
+        if(this.model!=model) {
+            Arrays.fill(volcanoCache,null);
+            // A quart key contains only coordinates. A different planet can have a
+            // different water class or geothermal flag at the very same reach.
+            Arrays.fill(reachCache,null);
+        }
         this.model=model;
     }
     public MultiNoiseBiomeSource baseClimateBiomes() { return delegate; }
@@ -765,9 +770,14 @@ public final class PlanetBiomeSource extends BiomeSource {
             var field=towerKarstBiome(p,x,y,z);
             if(field!=null) return field;
         }
+        // Stronghold searches ask at Y=0. These five claims use the quart centre and
+        // require land above sea level. Allow a full 16 blocks below sea for their
+        // lower bounds: up to seven blocks of thaw-basin relief plus eight for the
+        // claim. Do not infer the centre's surface from the quart corner.
+        boolean landBand=y*4+2>=p.config.seaLevel()-16;
         // R208. A stone forest's quart, read at its centre block as the blue hole and cave river claims are. The engine's zoom
         // then blends it with its neighbours; the build lays pinnacles by the rule, never by the zoomed biome.
-        if(stoneForests.isPresent()&&StoneForests.of(p).claims(x*4+2,y*4+2,z*4+2)) return stoneForests.get();
+        if(landBand&&stoneForests.isPresent()&&StoneForests.of(p).claims(x*4+2,y*4+2,z*4+2)) return stoneForests.get();
         // R218. A rainbow mountain province's surface, read at the quart's centre block as the stone forest is, for the same reasons
         // in the same place: after the caves, before the shore and zoning. Disjoint from the stone forest by rock (a clastic column
         // against a carbonate one), from the basins and the shore by its own rule (dry, off channels and wetlands, raised, never an
@@ -794,7 +804,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // R220. An obsidian flow's quart, read at its centre block as the stone forest is, from a little under the ground the lava
         // ran over to the air over its top. After the caves, so a passage under a flow keeps its cave biome; before the shore and
         // zoning, whose band it lies in. Dry volcanic upland off every channel, lake and shore, so no claim above can reach it.
-        if(obsidianFlows.isPresent()&&ObsidianFlows.of(p).claims(x*4+2,y*4+2,z*4+2)) return obsidianFlows.get();
+        if(landBand&&obsidianFlows.isPresent()&&ObsidianFlows.of(p).claims(x*4+2,y*4+2,z*4+2)) return obsidianFlows.get();
         // R440. A volcano's bare edifice, a caldera's ring wall and floor, read at the quart's
         // CENTRE column as the tepui is and remembered per quart for its reason, from a little under that column's ground to
         // the air over a summit. STRAIGHT AFTER the obsidian flows, which are the volcano's sub-biome: a flow's tongue lies on
@@ -860,9 +870,9 @@ public final class PlanetBiomeSource extends BiomeSource {
         // column can satisfy both -- the order of these two lines is therefore documentation rather than arbitration.
         // Its own rule bounds it to dry, flat, ice-rich, wooded lowland off channels, lakes and wetlands, so no claim
         // above can reach it either.
-        if(thermokarst.isPresent()&&Thermokarst.of(p).claims(x*4+2,y*4+2,z*4+2)) return thermokarst.get();
+        if(landBand&&thermokarst.isPresent()&&Thermokarst.of(p).claims(x*4+2,y*4+2,z*4+2)) return thermokarst.get();
         // R224. Mud volcanoes occupy mudstone basins in compressional belts.
-        if(mudVolcanoes.isPresent()&&MudVolcanoes.of(p).claims(x*4+2,y*4+2,z*4+2)) return mudVolcanoes.get();
+        if(landBand&&mudVolcanoes.isPresent()&&MudVolcanoes.of(p).claims(x*4+2,y*4+2,z*4+2)) return mudVolcanoes.get();
         // R232. A peat bog's quart, read at its centre block as the stone forest is, from a little under the ground the
         // peat grew on to the air over its surface. After the caves, so a passage under a bog keeps its cave biome;
         // before the shore and the zoning, whose band it lies in. Its own rule puts it on dry land well clear of the
@@ -870,7 +880,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // mangrove (PeatBogs.ground), so no claim above can reach it and it can never take a marsh's ground: that
         // disjointness is the requirement and not a detail, because a bog and a swamp are opposite places -- one is fed
         // by rain and stands above the water table, the other sits in it.
-        if(peatBogs.isPresent()&&PeatBogs.of(p).claims(x*4+2,y*4+2,z*4+2)) return peatBogs.get();
+        if(landBand&&peatBogs.isPresent()&&PeatBogs.of(p).claims(x*4+2,y*4+2,z*4+2)) return peatBogs.get();
         // R391. A pothole plain's quart, read at its centre block as the stone forest is, and straight AFTER the peat
         // bogs, because the bog is the one biome that could be confused with it and the answer is stated in both
         // rules rather than left to this order: a bog needs more regional rainfall than the ground can shed and a

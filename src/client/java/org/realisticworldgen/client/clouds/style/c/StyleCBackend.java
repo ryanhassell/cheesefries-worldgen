@@ -231,7 +231,7 @@ public final class StyleCBackend implements CloudBackend {
         // On a teleport, abandon a stale partial read immediately. A round trip may still have a perfectly
         // usable displayed sky, in which case only the pending capture needs replacing.
         if (packTick != Long.MIN_VALUE && Math.hypot(camX - packCamX, camZ - packCamZ) > captureRadius(captureEnd)) {
-            if (!covers(pack, activeRadius, camX, camZ, low, 0)) {
+            if (!covers(pack, activeRadius, camX, camZ, low)) {
                 forget();
             } else if (captures.busy()) {
                 captures.clear();
@@ -246,18 +246,19 @@ public final class StyleCBackend implements CloudBackend {
             restartedWindow = true;
         }
         // A movement-triggered refresh may finish before the current transition. Keep both pages until it settles.
-        if (!covers(previous, previousRadius, camX, camZ, low, visible)) previous = null;
+        advanceBlend(camX, camZ, low, visible, renderTick);
         boolean transitioning = previous != null && renderTick >= handoverTick
                 && renderTick - handoverTick < StyleCDeckBlend.BLEND_TICKS
                 && Math.hypot(camX - pack.cameraX, camZ - pack.cameraZ) < activeRadius - REPACK_BLOCKS;
         Completed result = transitioning ? null : finished.getAndSet(null);
         if (result != null && result.generation() == recordTiers && result.pack().sourceId == sourceId) {
-            if (!covers(result.pack(), captureRadius(captureEnd), camX, camZ, low, 0)) {
+            if (!covers(result.pack(), captureRadius(captureEnd), camX, camZ, low)) {
                 packTick = Long.MIN_VALUE;
             } else {
-                previous = result.upload().deck() && covers(pack, activeRadius, camX, camZ, low, visible) ? pack : null;
+                previous = result.upload().deck() ? pack : null;
                 previousRadius = activeRadius;
                 handover(result, renderTick, sourceTick);
+                advanceBlend(camX, camZ, low, visible, renderTick);
             }
         }
         lastSourceTick = sourceTick;
@@ -308,10 +309,30 @@ public final class StyleCBackend implements CloudBackend {
         return new Plan(pack, fr, cam, march, field, tier, st);
     }
 
-    private static boolean covers(StyleCScene.Pack p, double radius, double x, double z, SceneSnapshot.Drift low,
-                                  double visible) {
-        return p != null && Math.max(Math.abs(x - p.cameraX - (low.x() - p.driftX)),
-                Math.abs(z - p.cameraZ - (low.z() - p.driftZ))) + visible <= radius;
+    private static boolean covers(StyleCScene.Pack p, double radius, double x, double z, SceneSnapshot.Drift low) {
+        return p != null && offset(p, x, z, low) <= radius;
+    }
+
+    private static double offset(StyleCScene.Pack p, double x, double z, SceneSnapshot.Drift low) {
+        return Math.max(Math.abs(x - p.cameraX - (low.x() - p.driftX)),
+                Math.abs(z - p.cameraZ - (low.z() - p.driftZ)));
+    }
+
+    // A restricted capture rounds its bounds outwards. Of the one texel reserved by
+    // captureRadius, half suffices for linear filtering. Use the remaining half to
+    // finish the existing smoothstep before any uncaptured column enters the view.
+    // A full atlas can be offset by a whole texel, so keep that margin as well.
+    private void advanceBlend(double x, double z, SceneSnapshot.Drift low, double visible, double now) {
+        if (previous == null || now < handoverTick) return;
+        double band = SoftFieldPack.BLOCKS_PER_TEXEL * .5;
+        double end = Math.min(previousRadius + band, SoftMarchScene.WINDOW_HALF_BLOCKS - 3 * band);
+        double left = end - (offset(previous, x, z, low) + visible);
+        if (!(left > 0)) {
+            previous = null;
+        } else if (left < band) {
+            // Moving back into range must not reverse a partially completed blend.
+            handoverTick = Math.min(handoverTick, now - (1 - left / band) * StyleCDeckBlend.BLEND_TICKS);
+        }
     }
 
     private void handover(Completed result, double renderTick, double sourceTick) {

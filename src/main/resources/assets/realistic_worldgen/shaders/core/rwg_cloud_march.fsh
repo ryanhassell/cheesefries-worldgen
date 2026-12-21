@@ -1712,6 +1712,8 @@ void main() {
     int cap = min(int(CameraPos.w), MARCH_LOOP_LIMIT);
     vec3 acc = vec3(0.0);
     float hit = 0.0;
+    // Accumulate only visible cloud coverage, excluding rain and the far fade.
+    float cloudAlpha = 0.0, opaqueDepth = 0.0;
     bool game = game_mode();
     bool rain = effect_on(1);
     // Game mode: where along the ray storms and rain can be; elsewhere neither is evaluated.
@@ -1772,6 +1774,8 @@ void main() {
             if (a > 0.0) {
                 float visible = a * fadeAt;
                 faded += T * (a - visible);
+                cloudAlpha += T * visible;
+                if (cloudAlpha >= 0.985) opaqueDepth = min(tExit, t1);
                 acc += T * visible * c;
                 if (hit == 0.0 && visible >= 0.99) {
                     hit = t;
@@ -1813,5 +1817,8 @@ void main() {
         acc += air_light(dir, hit > 0.0 ? hit : AIR_RANGE) * LightColorRim.rgb;
     }
     outColor = vec4(cloud_encode(acc), max(0.0, 1.0 - T - faded));
+    // The walk can reach its 1.5% transmission cutoff without one opaque voxel.
+    // In that case sort at the cutoff instead of the far plane.
+    if (game && hit == 0.0) hit = opaqueDepth;
     outHit = vec4(hit, 0.0, 0.0, 1.0);
 }

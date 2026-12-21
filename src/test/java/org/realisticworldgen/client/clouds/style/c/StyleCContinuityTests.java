@@ -364,4 +364,113 @@ class StyleCContinuityTests {
         page = StyleCDeckBlend.encode(plan.pack().layers);
         for (int i = 0; i < 4; i++) assertEquals(0, page[at + i]);
     }
+
+    @Test void movingAcrossOldViewLimitDoesNotJumpOverhead() {
+        Sky sky = new Sky();
+        sky.values.lightY = 1;
+        sky.first();
+        // Recenter while a fresh deck is higher than the previous capture. The
+        // eye stays in both fields. Only the far end of the view leaves the old one.
+        sky.x = 1471;
+        sky.base = 296;
+        sky.plan(1001);
+        sky.jobs.removeFirst().run();
+        sky.plan(1002);
+        double last = 200, previousHit = 0, maxStep = 0, maxDepth = 0;
+        int missing = 0;
+        for (int i = 0; i <= 40; i++) {
+            sky.x = 1471 + i * .25;
+            var plan = sky.plan(1002 + i * .25);
+            var ref = mirror(plan);
+            var column = new SoftMarchReference.Column();
+            ref.column(plan.camera().x, plan.camera().z, column);
+            var hit = new double[1];
+            double opacity = 1 - ref.march(0, 1, 0, new double[3], hit);
+            assertEquals(1, column.v[2], 1e-6);
+            assertEquals(1, opacity, .02);
+            assertEquals(plan.frame().deckWeight, plan.field().v[CloudMarchFieldUniform.OFFSET_DECK_PULL / 4 + 2], 1e-6);
+            assertTrue(column.v[0] >= last);
+            maxStep = Math.max(maxStep, column.v[0] - last);
+            if (hit[0] == 0) missing++;
+            if (hit[0] > 0 && previousHit > 0) maxDepth = Math.max(maxDepth, Math.abs(hit[0] - previousHit));
+            previousHit = hit[0];
+            last = column.v[0];
+        }
+        System.out.printf("Overhead max base step %.4f, valid hit step %.2f, missing hits %d%n", maxStep, maxDepth, missing);
+        assertEquals(0, missing);
+        assertEquals(296, last, 1e-6);
+        assertTrue(maxStep <= 4 && maxDepth <= 6);
+    }
+
+    @Test void outgoingPageFadesBeforeAnUncapturedColumnCanEnterView() {
+        Sky sky = new Sky();
+        sky.values.lightY = 1;
+        sky.first();
+        sky.x = -1472;
+        sky.cover = 0;
+        sky.plan(1001);
+        sky.jobs.removeFirst().run();
+        double previous = 1, drop = 0;
+        for (int i = 0; i <= 36; i++) {
+            sky.x = -1472 - i;
+            var plan = sky.plan(1002 + i * .125);
+            var ref = mirror(plan);
+            var column = new SoftMarchReference.Column();
+            ref.column(plan.camera().x, plan.camera().z, column);
+            double cover = column.v[2];
+            assertTrue(cover <= previous + 1e-6);
+            drop = Math.max(drop, previous - cover);
+            previous = cover;
+            if (i == 16) {
+                // Reverse, then return in the same game tick. Do not unwind the blend.
+                sky.x += 12;
+                assertEquals(1 - cover, sky.plan(1004).frame().deckWeight, 1e-6);
+            }
+            if (i >= 32) assertNull(plan.frame().previousLayers);
+        }
+        System.out.printf("Exiting page max cover drop %.6f%n", drop);
+        assertEquals(0, previous);
+        assertTrue(drop < .07);
+    }
+
+    @Test void denseDeckHasDepthEvenWhenNoSingleVoxelIsOpaque() {
+        for (float cover : new float[]{0, .5f, .95f, 1}) {
+            Sky sky = new Sky();
+            sky.values.lightY = 1;
+            sky.x = 1481;
+            sky.base = 296;
+            sky.cover = cover;
+            var ref = mirror(sky.first());
+            var hit = new double[1];
+            double alpha = 1 - ref.march(0, 1, 0, new double[3], hit);
+            System.out.printf("Stationary cover %.2f alpha %.6f depth %.2f%n", cover, alpha, hit[0]);
+            assertEquals(cover, alpha, .016);
+            if (cover == 1) assertTrue(hit[0] >= 190 && hit[0] <= 220);
+            else assertEquals(0, hit[0]);
+        }
+    }
+
+    @Test void rainAloneDoesNotWriteCloudDepth() {
+        Sky sky = new Sky();
+        sky.cover = 0;
+        sky.values.fadeEnd = 4096;
+        var p = sky.first();
+        var bubbles = SoftFieldPack.newBubbleTexture();
+        var storms = SoftStormPack.newStormTexture();
+        var cell = new CloudCell(7, CloudCell.KIND_THUNDER, 1, 2000, 0, 0, 0, 1200, .5, 20, .01, 1,
+                400, 800, 790, 650, 790, 1800, 1, 0);
+        StyleCScene.packStorms(List.of(cell), 0, 0, 0, 90, 0, 0, 0, 63, null, bubbles, storms, null);
+        SoftStormPack.packShaft(storms, 0, 2000, 0, 2200, 1, 63, 400, 0, 7);
+        var fields = new SoftMarchReference.Fields(p.pack().layers, p.pack().records, bubbles, storms, null);
+        var fr = p.frame();
+        fr.slabLowest = fr.fieldYMin = 63;
+        fr.fieldYMax = 840;
+        fr.stepCap = 1000;
+        var ref = new SoftMarchReference(fields, fr, p.camera(), 1, 1);
+        double[] hit = new double[1];
+        double alpha = 1 - ref.march(1, 0, 0, new double[3], hit);
+        System.out.printf("Rain shaft alpha %.6f depth %.2f%n", alpha, hit[0]);
+        assertTrue(alpha > .97);
+        assertEquals(0, hit[0]);
+    }
 }

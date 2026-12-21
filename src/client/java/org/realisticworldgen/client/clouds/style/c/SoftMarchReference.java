@@ -1316,6 +1316,10 @@ public final class SoftMarchReference {
         double tr = 1;
         // The part faded to sky must not become available for deeper cloud voxels to paint again.
         double faded = 0;
+        // The walk stops at 1.5% transmission. Several translucent voxels can
+        // reach that limit without a single opaque hit. Track cloud light only,
+        // excluding rain and the share lost to the distance fade.
+        double cloudAlpha = 0, opaqueDepth = 0;
         double t = t0;
         int axis = Math.abs(dy) > 1e-6 ? 1 : 0;
         double[] last = new double[4];  // the previous step's voxel (ix, iy, iz) and its width; [3] 0 means none yet
@@ -1377,6 +1381,8 @@ public final class SoftMarchReference {
                     double a = subAlpha(s[3], v, sample.width) * share;
                     double visible = a * fadeAt;
                     faded += tr * (a - visible);
+                    cloudAlpha += tr * visible;
+                    if (cloudAlpha >= .985) opaqueDepth = Math.min(tExit, t1);
                     acc[0] += tr * visible * s[0];
                     acc[1] += tr * visible * s[1];
                     acc[2] += tr * visible * s[2];
@@ -1426,6 +1432,8 @@ public final class SoftMarchReference {
             acc[1] += air * fr.lightColour[1];
             acc[2] += air * fr.lightColour[2];
         }
+        // Depth for the composite only. Preserve the air-light ray and direct hits.
+        if (fr.game && hit[0] == 0) hit[0] = opaqueDepth;
         return Math.min(1, tr + faded);
     }
 

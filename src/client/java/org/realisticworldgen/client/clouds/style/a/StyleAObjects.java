@@ -229,6 +229,7 @@ public final class StyleAObjects<B> {
     private double clock;
 
     static final class Blend<B> {
+        static final int HANDOVER_HEIGHT = 448;
         final long key;
         final float fraction;
         final boolean handover;
@@ -292,7 +293,7 @@ public final class StyleAObjects<B> {
         }
 
         Crop crop(int screenWidth, int screenHeight) {
-            int w = Math.min(screenWidth, 1280), h = Math.min(screenHeight, handover ? 448 : 896);
+            int w = Math.min(screenWidth, 1280), h = Math.min(screenHeight, handover ? HANDOVER_HEIGHT : 896);
             int left = pixel(minX, screenWidth, -6), right = pixel(maxX, screenWidth, 6);
             int bottom = pixel(minY < lowerLimit ? -1 : minY, screenHeight, -6);
             int top = pixel(maxY > upperLimit ? 1 : maxY, screenHeight, 6);

@@ -10,10 +10,12 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.gamerules.GameRules;
 import org.realisticworldgen.fabric.Redds;
+import org.realisticworldgen.fabric.ReddBlock;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.fish.AbstractFish;
 import net.minecraft.world.entity.animal.fish.AbstractSchoolingFish;
+import net.minecraft.world.entity.animal.fish.Salmon;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.RiverFlow;
@@ -142,6 +144,7 @@ public final class SalmonRunGoal extends Goal {
     private boolean onRun;
     /** R397. The nest this fish cut, once it has cut one. */
     private BlockPos redd;
+    private SalmonReddWarning warning;
     /** Where it is heading this push, and the height of the water there, so it does not re-derive upstream every tick. */
     private BlockPos heading;
     private int headingAge;
@@ -204,6 +207,7 @@ public final class SalmonRunGoal extends Goal {
         recheck=0;
         crest=null;
         hop=null;
+        warning=null;
         RUNNING.remove(fish);
         GUARDS.remove(fish);   // a fish that stops running guards nothing: no stale claim on its redd
     }
@@ -567,10 +571,11 @@ public final class SalmonRunGoal extends Goal {
      *  first), and when she dies it is. So the whole of "the fish that dug it defends it, and something eats the eggs
      *  if it is left unguarded" is this timer and one query, with no new predator anywhere.
      *
-     *  What she actually DOES is what a fish can do: she holds station on the mound, and she shoves any other adult
+     *  She holds station on the mound and turns to drive a nearby rival salmon
      *  off it, because the thing that most often destroys a redd in a real river is the next hen cutting over it. */
     private void guardingTheRedd(ServerLevel level) {
         if(redd==null) {spend(level);return;}
+        float yaw=fish.getYRot();
         fish.setXRot(8);
         double dx=redd.getX()+.5-fish.getX(),dy=redd.getY()+1.4-fish.getY(),dz=redd.getZ()+.5-fish.getZ();
         if(dx*dx+dz*dz>4) {
@@ -580,27 +585,53 @@ public final class SalmonRunGoal extends Goal {
             readFlow(level);station();
             fish.setDeltaMovement(fish.getDeltaMovement().multiply(.45,.5,.45).add(0,dy*.02,0));
         }
-        if(++guard%20==0) shove(level);
+        ++guard;
+        if(dx*dx+dz*dz>4) warning=null;
+        else if(warning!=null||guard%20==0&&guard+SalmonReddWarning.LAST<GUARD_TICKS)
+            defend(level,yaw);
         if(guard<GUARD_TICKS) return;
         spend(level);
     }
-    /** Any other adult salmon over the nest is pushed off it. Once a second, over two blocks, and never at a fry --
-     *  the fry in that margin are hers. */
-    private void shove(ServerLevel level) {
-        var box=new net.minecraft.world.phys.AABB(redd).inflate(SHOVE);
-        for(var other:level.getEntitiesOfClass(AbstractFish.class,box)) {
-            if(other==fish||!other.isAlive()||FryGoal.isFry(other)) continue;
-            var away=other.position().subtract(fish.position());
-            if(away.lengthSqr()<1e-4) continue;
-            away=away.normalize().scale(.22);
-            other.setDeltaMovement(other.getDeltaMovement().add(away.x,.04,away.z));
-        }
+    private boolean eligibleRival(Salmon other) {
+        return other!=fish&&other.isAlive()&&other.isInWater()&&!other.isNoAi()&&!other.fromBucket()
+                &&!other.hasCustomName()&&!other.isPersistenceRequired()&&!FryGoal.isFry(other)
+                &&!other.isPassenger()&&!other.isVehicle()&&!other.mayBeLeashed()&&other.hurtTime==0
+                &&!GUARDS.containsKey(other)&&SalmonReddWarning.near(fish.position(),other.position())
+                &&other.getDeltaMovement().lengthSqr()<.25*.25;
+    }
+
+    /** Use the original once-a-second opportunity. The hen has to be here, and a
+     * second adult has to be in open water with her when she finishes her dash. */
+    private void defend(ServerLevel level,float yaw) {
+        if(!freeToHop()||fish.horizontalCollision||!fish.isInWater()||!level.hasChunkAt(redd)
+                ||!ReddBlock.holdsEggs(level.getBlockState(redd))) {warning=null;return;}
+        long now=level.getGameTime();
+        // Never deliver a delayed shove if the warning was interrupted.
+        if(warning!=null&&now-warning.start()!=guard%20) {warning=null;return;}
+        Salmon rival=null;
+        if(warning==null) {
+            var box=new net.minecraft.world.phys.AABB(redd).inflate(SHOVE);
+            for(var other:level.getEntitiesOfClass(Salmon.class,box,this::eligibleRival))
+                if(rival==null||fish.distanceToSqr(other)<fish.distanceToSqr(rival))rival=other;
+            if(rival==null)return;
+            warning=new SalmonReddWarning(rival.getId(),fish.position(),yaw,now);
+        } else if(now-warning.start()<=SalmonReddWarning.DRIVE
+                &&level.getEntity(warning.rivalId()) instanceof Salmon other&&eligibleRival(other))rival=other;
+        var step=warning.step(level,fish.getBoundingBox(),rival==null?null:rival.getBoundingBox(),yaw,now);
+        if(step==null) {warning=null;return;}
+        fish.setYRot(step.yaw());
+        fish.yBodyRot=step.yaw();
+        fish.setYHeadRot(step.yaw());
+        fish.setDeltaMovement(step.motion().x,fish.getDeltaMovement().y,step.motion().z);
+        if(rival!=null&&step.shove().lengthSqr()>0)rival.setDeltaMovement(rival.getDeltaMovement().add(step.shove()));
+        if(now-warning.start()>=SalmonReddWarning.LAST)warning=null;
     }
 
     /** Release the redd before the normal fish death and loot handling. */
     public void spend(ServerLevel level) {
         if(stage==Stage.SPENT||!fish.isAlive()) return;
         stage=Stage.SPENT;
+        warning=null;
         GUARDS.remove(fish);
         SalmonRun.finish(level,fish);
         fish.kill(level);

@@ -465,7 +465,7 @@ class StormGrowthTests {
         for (int frame = 0; frame < 192; frame++) {
             int h = 800 + (frame < 96 ? frame : 191 - frame);
             var original = new StyleAObjects.Crop(126, 0, 1600, h, 1280, h);
-            var crop = StyleABackend.fitAtlas(target, original, 4096);
+            var crop = StyleABackend.fitAtlas(target, original, 4096, false);
             assertEquals(2560, target.width);
             assertEquals(crop.targetHeight(), target.height);
             assertTrue(target.height >= h && target.height <= Math.min(896, h + 64));
@@ -476,14 +476,14 @@ class StormGrowthTests {
         }
         assertTrue(target.allocations <= 5);
         var wide = new StyleAObjects.Crop(0, 0, 2560, 1369, 1280, 896);
-        assertNull(StyleABackend.fitAtlas(target, wide, 2048));
+        assertNull(StyleABackend.fitAtlas(target, wide, 2048, false));
         var narrow = new StyleAObjects.Crop(0, 0, 1024, 840, 1024, 840);
-        assertNotNull(StyleABackend.fitAtlas(target, narrow, 2048));
+        assertNotNull(StyleABackend.fitAtlas(target, narrow, 2048, false));
         assertEquals(2048, target.width);
         int allocations = target.allocations;
         for (int i = 0; i < 96; i++) {
-            assertNull(StyleABackend.fitAtlas(target, wide, 2048));
-            assertNotNull(StyleABackend.fitAtlas(target, narrow, 2048));
+            assertNull(StyleABackend.fitAtlas(target, wide, 2048, false));
+            assertNotNull(StyleABackend.fitAtlas(target, narrow, 2048, false));
         }
         assertEquals(allocations, target.allocations);
     }

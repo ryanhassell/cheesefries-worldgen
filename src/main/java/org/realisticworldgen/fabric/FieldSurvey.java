@@ -1,0 +1,286 @@
+package org.realisticworldgen.fabric;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import org.realisticworldgen.planet.Deposit;
+import org.realisticworldgen.planet.Deposits;
+import org.realisticworldgen.planet.Deposits.Ore;
+import org.realisticworldgen.planet.Geology;
+import org.realisticworldgen.planet.PanYield;
+import org.realisticworldgen.planet.PlacerGold;
+
+/** A single field comparison travels with the lens. Only the final exposed specimen consults geology. */
+final class FieldSurvey {
+    private FieldSurvey() {}
+    static final String KEY="message."+RealisticWorldgen.ID+".field_survey.";
+    static final String TAG=RealisticWorldgen.ID+":field_survey";
+    enum Kind {PAN,FLOAT,RUST,FLOWER,STAIN,VEIN,FLECKS}
+    enum Clue {
+        PAN_SILVER(Kind.PAN,Ore.SILVER),PAN_GOLD(Kind.PAN,Ore.GOLD),PAN_TIN(Kind.PAN,Ore.TIN),
+        SILVER(Kind.FLOAT,Ore.SILVER),GOLD(Kind.FLOAT,Ore.GOLD),TIN(Kind.FLOAT,Ore.TIN),IRON(Kind.FLOAT,Ore.IRON),
+        COPPER(Kind.FLOAT,Ore.COPPER),LEAD(Kind.FLOAT,Ore.LEAD),ZINC(Kind.FLOAT,Ore.ZINC),
+        WIRY(Kind.RUST,Ore.SILVER),FLAKY(Kind.RUST,Ore.GOLD),PRISMATIC(Kind.RUST,Ore.TIN),
+        BANDED(Kind.RUST,Ore.IRON),CUBIC(Kind.RUST,Ore.LEAD),SPONGY(Kind.RUST,Ore.ZINC),
+        VIOLET(Kind.FLOWER,Ore.LEAD,Ore.ZINC),FLOWER(Kind.FLOWER,Ore.COPPER),STAIN(Kind.STAIN,Ore.COPPER),
+        CALCITE(Kind.VEIN,Ore.GOLD,Ore.SILVER),GREISEN(Kind.VEIN,Ore.TIN),FLECKS(Kind.FLECKS,Ore.GOLD);
+
+        final Kind kind;
+        final Ore ore,other;
+        Clue(Kind kind,Ore ore) {this(kind,ore,null);}
+        Clue(Kind kind,Ore ore,Ore other) {this.kind=kind;this.ore=ore;this.other=other;}
+        boolean supports(Ore target) {return target!=null&&(target==ore||target==other);}
+        String id() {return name().toLowerCase(Locale.ROOT);}
+        static Clue parse(String id) {
+            for(var c:ALL) if(c.id().equals(id)) return c;
+            return null;
+        }
+        private static final Clue[] ALL=values();
+        static Clue of(BlockState state) {
+            var b=state.getBlock();
+            if(b instanceof OreFloatBlock) {
+                for(var c:ALL) if(c.kind==Kind.FLOAT&&b==OreFloatBlock.of(c.ore)) return c;
+            } else if(b==VolcanoContent.OXIDE_ROCK) {
+                var texture=state.getValue(OxideRockBlock.BOXWORK);
+                for(var c:ALL) if(c.kind==Kind.RUST&&texture==OxideRockBlock.Boxwork.of(c.ore)) return c;
+            } else if(b==GossanContent.GREEN||b==GossanContent.BLUE) return STAIN;
+            else if(b==Blocks.CALCITE) return CALCITE;
+            else if(b==GreisenContent.GREISEN) return GREISEN;
+            else if(b instanceof GildedBlock) return FLECKS;
+            else {
+                var species=IndicatorFlowers.species(b);
+                if(species==SurfaceProspecting.Flower.COPPER) return FLOWER;
+                if(species==SurfaceProspecting.Flower.VIOLET) return VIOLET;
+            }
+            return null;
+        }
+    }
+
+    enum Grain {
+        NONE,FLOUR,FINE,COARSE;
+        static Grain of(PlacerGold.Fining fining) {
+            return switch(fining) {case DISTAL->FLOUR;case MEDIAL->FINE;case PROXIMAL->COARSE;};
+        }
+    }
+
+    record Sample(Clue clue,int x,int z,Grain grain) {
+        Sample(Clue clue,int x,int z) {this(clue,x,z,Grain.NONE);}
+        Sample(Clue clue,BlockPos pos) {this(clue,pos.getX(),pos.getZ());}
+        Component label() {
+            if(grain!=Grain.NONE) return text("grain."+grain.name().toLowerCase(Locale.ROOT));
+            return text("kind."+clue.kind.name().toLowerCase(Locale.ROOT));
+        }
+        boolean within(int bx,int bz,int radius) {
+            long dx=(long)x-bx,dz=(long)z-bz;
+            return Math.abs(dx)<=radius&&Math.abs(dz)<=radius&&dx*dx+dz*dz<=radius*radius;
+        }
+        CompoundTag save() {
+            var t=new CompoundTag();
+            t.putString("clue",clue.id());t.putInt("x",x);t.putInt("z",z);
+            if(grain!=Grain.NONE) t.putString("grain",grain.name());
+            return t;
+        }
+        static Sample load(CompoundTag t) {
+            var clue=Clue.parse(t.getStringOr("clue",""));
+            var x=t.getInt("x");var z=t.getInt("z");
+            if(clue==null||x.isEmpty()||z.isEmpty()) return null;
+            var kind=t.getStringOr("grain","NONE");
+            for(var g:Grain.values()) if(g.name().equals(kind)) {
+                if(g!=Grain.NONE&&clue!=Clue.PAN_GOLD&&(clue!=Clue.PAN_TIN||g==Grain.FLOUR)) return null;
+                return new Sample(clue,x.get(),z.get(),g);
+            }
+            return null;
+        }
+    }
+
+    record Notes(Sample first,Sample second) {
+        Ore target() {
+            if(second==null) return null;
+            return second.clue.supports(first.clue.ore)?first.clue.ore:first.clue.other;
+        }
+        boolean river() {
+            return second!=null&&first.clue.kind==Kind.PAN&&second.clue.kind==Kind.PAN;
+        }
+        int sorting() {
+            if(!river()||first.grain==Grain.NONE||second.grain==Grain.NONE) return 0;
+            return second.grain.compareTo(first.grain);
+        }
+        Sample anchor() {
+            if(river()) return sorting()<0?first:second;
+            return second.clue.kind==Kind.PAN?first:second;
+        }
+        boolean local(BlockPos pos) {
+            if(second==null) return false;
+            // Prefer the on-land observation irrespective of which clue came first.
+            return anchor().within(pos.getX(),pos.getZ(),river()?96:48);
+        }
+        Component status() {
+            if(sorting()!=0) return text((sorting()<0?"earlier.":"later.")+target().id());
+            if(river()) return text("river."+target().id());
+            if(second!=null) return text("seek."+target().id());
+            if(first.clue==Clue.VIOLET) return text("start.violet");
+            return text("start."+first.clue.ore.id());
+        }
+    }
+
+    // Independent kinds of evidence, or two agreeing pans from separate patches of bed.
+    static String conflict(Sample first,Sample next) {
+        var a=first.clue;var b=next.clue;
+        boolean pans=a.kind==Kind.PAN&&b.kind==Kind.PAN;
+        if(!a.supports(b.ore)&&!a.supports(b.other)) return "different";
+        if(a.kind==b.kind&&!pans) return "repeat";
+        if(!first.within(next.x,next.z,a.kind==Kind.PAN||b.kind==Kind.PAN?192:80)) return "apart";
+        int dx=first.x-next.x,dz=first.z-next.z;
+        if(dx*dx+dz*dz<(pans?64:1)) return "repeat";
+        return null;
+    }
+
+    static Notes read(ItemStack lens) {
+        var data=lens.get(DataComponents.CUSTOM_DATA);
+        if(data==null) return null;
+        var t=data.copyTag().getCompoundOrEmpty(TAG);
+        var first=Sample.load(t.getCompoundOrEmpty("first"));
+        if(first==null||first.clue.kind==Kind.VEIN) return null;
+        var second=Sample.load(t.getCompoundOrEmpty("second"));
+        if(t.contains("second")&&second==null) return null;
+        if(second!=null&&conflict(first,second)!=null) return null;
+        return new Notes(first,second);
+    }
+    static void clear(ItemStack lens) {
+        CustomData.update(DataComponents.CUSTOM_DATA,lens,t->t.remove(TAG));
+    }
+    static Component record(ItemStack lens,Sample sample) {
+        var previous=read(lens);
+        if(previous==null&&sample.clue.kind==Kind.VEIN) return text("host");
+        if(previous!=null) {
+            if(previous.second!=null) {
+                if(!previous.river()) return previous.status();
+                // Compare the last two pans, or follow the coarser sample onto land.
+                previous=new Notes(sample.clue.kind==Kind.PAN?previous.second:previous.anchor(),null);
+            }
+            var conflict=conflict(previous.first,sample);
+            if(conflict!=null) return text(conflict);
+        }
+        var notes=previous==null?new Notes(sample,null):new Notes(previous.first,sample);
+        var tag=new CompoundTag();
+        tag.put("first",notes.first.save());
+        if(notes.second!=null) tag.put("second",notes.second.save());
+        CustomData.update(DataComponents.CUSTOM_DATA,lens,t->t.put(TAG,tag));
+        return notes.status();
+    }
+
+    static Component text(String key) {return Component.translatable(KEY+key);}
+    static void tooltip(ItemStack lens,List<Component> lines) {
+        var notes=read(lens);
+        if(notes==null) return;
+        var one=notes.first.label();
+        var signs=notes.second==null?one:Component.translatable(KEY+"pair",one,notes.second.label());
+        lines.add(4,Component.translatable(KEY+"notes",signs).withStyle(ChatFormatting.YELLOW));
+        lines.add(5,notes.status().copy().withStyle(ChatFormatting.AQUA));
+        lines.add(6,Component.translatable(KEY+"erase").withStyle(ChatFormatting.GRAY));
+    }
+
+    static Clue panClue(PanYield.Pan pan,boolean silver,boolean gold,boolean tin) {
+        if(pan.pannedOut()) return null;
+        if(tin&&!pan.find()) return Clue.PAN_TIN;
+        if(!pan.find()||!gold) return null;
+        return silver?Clue.PAN_SILVER:Clue.PAN_GOLD;
+    }
+    static Sample gold(BlockPos pos,PanYield.Pan pan,PlacerGold.Reading reading,ItemStack payout,boolean silver) {
+        var clue=panClue(pan,silver,!payout.isEmpty()&&GoldPanning.gold(payout.getItem()),false);
+        // A lens can also see gold residue in an otherwise empty pan. Never borrow gold's grade for silver.
+        if(!pan.find()&&!pan.pannedOut()&&reading!=null&&pan.colour()!=PanYield.Colour.NONE) clue=Clue.PAN_GOLD;
+        if(clue==null) return null;
+        var grain=clue==Clue.PAN_GOLD&&reading!=null?Grain.of(reading.fining()):Grain.NONE;
+        return new Sample(clue,pos.getX(),pos.getZ(),grain);
+    }
+    static Sample tin(BlockPos pos,StreamTin.Draw draw,ItemStack payout) {
+        if(!draw.showsTin()||draw.spent()||draw.recovered()&&!payout.is(NewOreItems.TIN_NUGGET)) return null;
+        var clue=panClue(draw.gold(),false,false,true);
+        return clue==null?null:new Sample(clue,pos.getX(),pos.getZ(),draw.tin().coarse()?Grain.COARSE:Grain.FINE);
+    }
+    static Component pan(ServerPlayer player,Sample sample,Component ordinary) {
+        if(!player.isShiftKeyDown()||player.level().dimension()!=Level.OVERWORLD) return ordinary;
+        return logPan(player.getOffhandItem(),sample,ordinary);
+    }
+    static Component logPan(ItemStack lens,Sample sample,Component ordinary) {
+        if(sample==null||!lens.is(GoldPanContent.HAND_LENS)) return ordinary;
+        var notes=read(lens);
+        if(notes!=null&&notes.second!=null&&!notes.river()) return ordinary;
+        if(notes!=null&&conflict(notes.river()?notes.second:notes.first,sample)!=null) return ordinary;
+        record(lens,sample);
+        return Component.translatable(KEY+"logged",ordinary);
+    }
+
+    static boolean matches(Deposit body,Geology.Province province,BlockPos pos,BlockState state,Ore target) {
+        if(!body.promoted&&!body.type.hosts.contains(province)) return false;
+        if(HostOreContent.oreOf(state.getBlock())!=target||
+                !MineralSurvey.matches(body,pos.getX(),pos.getY(),pos.getZ(),target)) return false;
+        return DepositBlocks.matchesHost(body,target,state.getBlock());
+    }
+
+    static Component inspect(ServerPlayer player,ItemStack lens,BlockPos pos,BlockState state,Component ordinary) {
+        if(!player.isShiftKeyDown()) return ordinary;
+        var level=player.level();
+        if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
+            return text("unsupported");
+        return inspect(lens,pos,state,ordinary,ore->verify(generator,pos,state,ore),ore->grant(player,ore));
+    }
+
+    static Component inspect(ItemStack lens,BlockPos pos,BlockState state,Component ordinary,
+                             Function<Ore,Boolean> verify,Function<Ore,Boolean> grant) {
+        var clue=Clue.of(state);
+        if(clue!=null) return record(lens,new Sample(clue,pos));
+        var ore=HostOreContent.oreOf(state.getBlock());
+        if(ore==null||read(lens)==null) return ordinary;
+        return finish(lens,pos,ore,()->verify.apply(ore),()->grant.apply(ore));
+    }
+
+    // Do no geology work on an incomplete, contradictory or distant survey.
+    static Component finish(ItemStack lens,BlockPos pos,Ore ore,Supplier<Boolean> verify,Supplier<Boolean> grant) {
+        var notes=read(lens);
+        if(notes==null) return text("host");
+        if(notes.second==null) return notes.status();
+        if(ore!=notes.target()) return text("different");
+        if(!notes.local(pos)) return text("apart");
+        Boolean witness=verify.get();
+        if(witness==null) return text("unready");
+        if(!witness) return text("unconfirmed");
+        Boolean first=grant.get();
+        if(first==null) return text("unready");
+        clear(lens);
+        return Component.translatable(KEY+(first?"verified":"known"),ProspectingMap.mineral(ore));
+    }
+
+    private static Boolean verify(PlanetChunkGenerator generator,BlockPos pos,BlockState state,Ore ore) {
+        var model=generator.model();
+        var deposits=model.derived(Deposits.class);
+        if(deposits==null) return null;
+        int x=pos.getX(),z=pos.getZ();
+        var province=model.geology.at(x+.5,z+.5);
+        for(var body:deposits.near(x,z,x,z)) if(matches(body,province,pos,state,ore)) return true;
+        return false;
+    }
+
+    private static Boolean grant(ServerPlayer player,Ore ore) {
+        var id=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"prospecting/survey_"+ore.id());
+        var entry=player.level().getServer().getAdvancements().get(id);
+        var criterion=entry==null?null:entry.value().criteria().get("verified");
+        if(criterion==null||criterion.trigger()!=CriteriaTriggers.IMPOSSIBLE) return null;
+        return player.getAdvancements().award(entry,"verified");
+    }
+}

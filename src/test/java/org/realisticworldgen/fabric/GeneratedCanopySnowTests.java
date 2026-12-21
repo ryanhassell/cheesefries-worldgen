@@ -1,0 +1,87 @@
+package org.realisticworldgen.fabric;
+
+import com.mojang.serialization.Lifecycle;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.RegistrationInfo;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.biome.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class GeneratedCanopySnowTests {
+    private static PalettedContainerFactory factory;
+
+    @BeforeAll static void setup() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var registry = new MappedRegistry<>(Registries.BIOME, Lifecycle.stable());
+        registry.register(Biomes.PLAINS, new Biome.BiomeBuilder().temperature(-.5f).downfall(.6f)
+                .specialEffects(new BiomeSpecialEffects.Builder().waterColor(0).build())
+                .generationSettings(BiomeGenerationSettings.EMPTY).mobSpawnSettings(MobSpawnSettings.EMPTY).build(),
+                RegistrationInfo.BUILT_IN);
+        registry.freeze();
+        factory = PalettedContainerFactory.create(registry);
+    }
+
+    private static class Plot extends ProtoChunk {
+        final Map<BlockPos, Integer> writes = new LinkedHashMap<>();
+        Plot() {
+            super(new ChunkPos(-1, 0), UpgradeData.EMPTY, LevelHeightAccessor.create(128, 32), factory, null);
+        }
+        // Capture ownership writes without loading the mod's block registry.
+        @Override public BlockState setBlockState(BlockPos pos, BlockState state) {
+            assertTrue(state.is(Blocks.SNOW));
+            assertNull(writes.put(pos.immutable(), state.getValue(SnowLayerBlock.LAYERS)));
+            return getBlockState(pos);
+        }
+    }
+
+    @Test void snowOnLateLeavesAndBelowThemIsFoundWithoutTaggingCaveSnow() {
+        var chunk = new Plot();
+        var ground = new BlockPos(-1, 144, 0);
+        chunk.setPersistedStatus(ChunkStatus.BIOMES);
+        chunk.setBlockState(ground, Blocks.DIRT.defaultBlockState(), 0);
+        chunk.setBlockState(ground.below(6), Blocks.SNOW.defaultBlockState(), 0);
+        Heightmap.primeHeightmaps(chunk, ChunkStatus.FINAL_HEIGHTMAPS);
+        Heightmap.copyHeightmap(chunk, Heightmap.Types.WORLD_SURFACE, Heightmap.Types.WORLD_SURFACE_WG);
+        chunk.setPersistedStatus(ChunkStatus.TERRAIN);
+        chunk.setBlockState(ground.above(), Blocks.SNOW.defaultBlockState(), 0);
+        chunk.setBlockState(ground.above(6), Blocks.SPRUCE_LEAVES.defaultBlockState(), 0);
+        chunk.setBlockState(ground.above(7), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3), 0);
+        assertEquals(144, Heights.top(chunk, Heightmap.Types.WORLD_SURFACE_WG, 15, 0));
+        // The standalone registry lacks motion tags. Use the known floor of this flat plot.
+        Heightmap.copyHeightmap(chunk, Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
+        assertEquals(151, Heights.top(chunk, Heightmap.Types.WORLD_SURFACE, 15, 0));
+        PlanetChunkGenerator.ownGeneratedSurfaceSnow(chunk, Blocks.SNOW.defaultBlockState());
+        assertEquals(Map.of(ground.above(), 1, ground.above(7), 3), chunk.writes);
+    }
+
+    @Test void openGroundIsTaggedOnlyOnceAndSnowBlocksStayPermanent() {
+        var chunk = new Plot();
+        chunk.setPersistedStatus(ChunkStatus.TERRAIN);
+        var ground = new BlockPos(-16, 144, 0);
+        chunk.setBlockState(ground, Blocks.STONE.defaultBlockState(), 0);
+        chunk.setBlockState(ground.above(), Blocks.SNOW.defaultBlockState(), 0);
+        chunk.setBlockState(ground.east(), Blocks.SNOW_BLOCK.defaultBlockState(), 0);
+        PlanetChunkGenerator.ownGeneratedSurfaceSnow(chunk, Blocks.SNOW.defaultBlockState());
+        assertEquals(Map.of(ground.above(), 1), chunk.writes);
+    }
+}

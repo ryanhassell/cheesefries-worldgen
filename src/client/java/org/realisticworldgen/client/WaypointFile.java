@@ -6,32 +6,195 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.realisticworldgen.atlas.Waypoints;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
-/** Per-world waypoint files under {@code config/realistic-worldgen/waypoints}. A singleplayer save and a server
- *  address are hashed into the file name, so the config folder never records where a player connects. */
+/** Keep the write target with the screen that loaded the pins. Never look up
+ *  the current save again when editing a previously opened map. */
 final class WaypointFile {
-    private WaypointFile() {}
-    static Path path(Minecraft client) {
-        String identity;
-        var local=client.getSingleplayerServer();
-        if(local!=null) identity="singleplayer:"+local.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
-        else if(client.getCurrentServer()!=null) identity="server:"+client.getCurrentServer().ip;
-        else identity="unknown";
-        return FabricLoader.getInstance().getConfigDir().resolve("realistic-worldgen").resolve("waypoints").resolve(Waypoints.worldKey(identity)+".txt");
+    enum Notice {
+        READ("Waypoints read-only","Cannot read file"),
+        FORMAT("Waypoints read-only","Unsupported format"),
+        DAMAGED("Waypoints read-only","Invalid or excess pins"),
+        LINK("Waypoints read-only","Check legacy link"),
+        CLAIM("Waypoints read-only","Check space or access"),
+        BUSY("Waypoints read-only","File busy, reopen map"),
+        RETRY("Pin change not saved","File busy, try again"),
+        CONFLICT("Pin change not saved","File changed, reopen map"),
+        WRITE("Pin change not saved","Check space or access");
+
+        final String title,detail;
+        Notice(String title,String detail) {this.title=title;this.detail=detail;}
     }
-    static List<Waypoints.Waypoint> load(Minecraft client) {
-        Path file=path(client);if(!Files.exists(file)) return List.of();
-        try {return Waypoints.parse(Files.readAllLines(file),message->RealisticWorldgen.LOGGER.warn("Waypoints {}: {}",file.getFileName(),message));}
-        catch(IOException e) {RealisticWorldgen.LOGGER.warn("Cannot read waypoints; starting with none",e);return List.of();}
+    private final Path target;
+    private final List<Waypoints.Waypoint> points;
+    private List<Waypoints.Waypoint> committed;
+    private String expected;
+    private WaypointFile legacy;
+    private Path owner;
+    private Notice notice;
+
+    private WaypointFile(Path target,List<Waypoints.Waypoint> points,String expected,Notice notice) {
+        this.target=target;
+        this.points=new ArrayList<>(points);
+        committed=List.copyOf(points);
+        this.expected=expected;
+        this.notice=notice;
     }
-    static void save(Minecraft client,List<Waypoints.Waypoint> waypoints) {
-        Path file=path(client);
+    private static WaypointFile blocked(Notice notice) {return new WaypointFile(null,List.of(),null,notice);}
+    Path target() {return target;}
+    List<Waypoints.Waypoint> points() {return points;}
+    Notice notice() {return notice;}
+    boolean writable() {return target!=null&&notice!=Notice.CONFLICT;}
+
+    static WaypointFile open(Minecraft client) {
+        Path dir=FabricLoader.getInstance().getConfigDir().resolve("realistic-worldgen").resolve("waypoints");
+        Consumer<String> warn=message->RealisticWorldgen.LOGGER.warn("Waypoints: {}",message);
         try {
-            Files.createDirectories(file.getParent());Path temporary=file.resolveSibling(file.getFileName()+".tmp");
-            Files.write(temporary,Waypoints.format(waypoints));
-            Files.move(temporary,file,StandardCopyOption.REPLACE_EXISTING);
-        } catch(IOException e) {RealisticWorldgen.LOGGER.warn("Cannot save waypoints",e);}
+            var local=client.getSingleplayerServer();
+            if(local!=null) return local(dir,local.getWorldPath(LevelResource.ROOT),local.getWorldGenSettings().options().seed(),warn);
+            String identity=client.getCurrentServer()==null?"unknown":"server:"+client.getCurrentServer().ip;
+            return read(dir.resolve(Waypoints.worldKey(identity)+".txt"),warn);
+        } catch(IOException|SecurityException e) {
+            RealisticWorldgen.LOGGER.warn("Cannot read waypoints; protecting existing file",e);
+            return blocked(Notice.READ);
+        }
+    }
+
+    static WaypointFile local(Path dir,Path save,long seed,Consumer<String> warn) throws IOException {
+        return local(dir,save,seed,warn,Files::writeString);
+    }
+
+    static WaypointFile local(Path dir,Path save,long seed,Consumer<String> warn,Writer writer) throws IOException {
+        String identity="singleplayer:"+save.toAbsolutePath().normalize();
+        String key=Waypoints.worldKey(identity+"\n"+seed);
+        Path target=dir.resolve(key+".txt");
+        if(!Files.notExists(target)) return read(target,warn);
+
+        // A legacy path-only file has no seed. Bind it once to the first save
+        // that opens it, without editing or moving the original. Later saves
+        // at that path cannot inherit the pins. Only the hash is stored.
+        String old=Waypoints.worldKey(identity);
+        Path legacy=dir.resolve(old+".txt");
+        if(Files.notExists(legacy)) return read(target,warn);
+        Path owner=dir.resolve(old+".owner");
+        if(!Files.notExists(owner)) return linked(target,key,legacy,owner,warn);
+        try(var channel=lockChannel(dir);var lock=channel.tryLock()) {
+            if(lock==null) return blocked(Notice.BUSY);
+            if(!Files.notExists(target)) return read(target,warn);
+            if(!Files.notExists(owner)) return linked(target,key,legacy,owner,warn);
+            var imported=read(legacy,warn);
+            if(!imported.writable()) return imported;
+            if(imported.expected==null) return blocked(Notice.LINK);
+            replace(owner,key,writer);
+            return seeded(target,imported,owner);
+        } catch(OverlappingFileLockException busy) {
+            return blocked(Notice.BUSY);
+        } catch(IOException|SecurityException failed) {
+            warn.accept("Cannot link legacy waypoints: "+failed);
+            return blocked(Notice.CLAIM);
+        }
+    }
+
+    private static WaypointFile linked(Path target,String key,Path legacy,Path owner,Consumer<String> warn) throws IOException {
+        String claimed=Files.readString(owner);
+        if(!claimed.matches("[a-f0-9]{24}")) return blocked(Notice.LINK);
+        if(!claimed.equals(key)||!Files.notExists(target)) return read(target,warn);
+        var imported=read(legacy,warn);
+        if(!imported.writable()) return imported;
+        return imported.expected==null?blocked(Notice.LINK):seeded(target,imported,owner);
+    }
+
+    private static WaypointFile seeded(Path target,WaypointFile imported,Path owner) {
+        var result=new WaypointFile(target,imported.points,null,null);
+        result.legacy=imported;
+        result.owner=owner;
+        return result;
+    }
+
+    static WaypointFile read(Path file,Consumer<String> warn) throws IOException {
+        if(Files.notExists(file)) return new WaypointFile(file,List.of(),null,null);
+        String data=Files.readString(file);
+        var lines=data.lines().toList();
+        var warnings=new ArrayList<String>();
+        var points=Waypoints.parse(lines,warnings::add);
+        warnings.forEach(warn);
+        if(!warnings.isEmpty()) {
+            for(String raw:lines) {
+                String line=raw.strip();
+                if(!line.startsWith("format=")) continue;
+                try {if(Integer.parseInt(line.substring(7).strip())==Waypoints.FORMAT) continue;}
+                catch(NumberFormatException ignored) {}
+                return new WaypointFile(null,points,null,Notice.FORMAT);
+            }
+            // Headerless legacy files remain importable if every record was understood.
+            long records=lines.stream().map(String::strip)
+                    .filter(l->!l.isEmpty()&&!l.startsWith("#")&&!l.startsWith("format=")).count();
+            if(records!=points.size()) return new WaypointFile(null,points,null,Notice.DAMAGED);
+        }
+        return new WaypointFile(file,points,data,null);
+    }
+
+    // Keep the lock on a stable inode, independent of the file being replaced.
+    private static FileChannel lockChannel(Path dir) throws IOException {
+        return FileChannel.open(dir.resolve(".waypoints.lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE);
+    }
+
+    private boolean unchanged() throws IOException {
+        if(expected!=null) return Files.exists(target)&&expected.equals(Files.readString(target));
+        if(!Files.notExists(target)) return false;
+        return legacy==null||(legacy.unchanged()&&target.getFileName().toString().equals(Files.readString(owner)+".txt"));
+    }
+
+    boolean save() {return save(Files::writeString);}
+
+    boolean save(Writer writer) {
+        if(!writable()) return rollback(notice);
+        boolean published=false;
+        try {
+            Files.createDirectories(target.getParent());
+            try(var channel=lockChannel(target.getParent());var lock=channel.tryLock()) {
+                if(lock==null) return rollback(Notice.RETRY);
+                if(!unchanged()) return rollback(Notice.CONFLICT);
+                String data=String.join("\n",Waypoints.format(points))+"\n";
+                replace(target,data,writer);
+                published=true;
+                expected=data;
+                legacy=null;
+                committed=List.copyOf(points);
+                notice=null;
+                return true;
+            }
+        } catch(OverlappingFileLockException busy) {
+            return rollback(Notice.RETRY);
+        } catch(IOException|SecurityException failed) {
+            // A lock release error after the rename cannot undo a committed edit.
+            return published||rollback(Notice.WRITE);
+        }
+    }
+
+    private boolean rollback(Notice reason) {
+        points.clear();
+        points.addAll(committed);
+        notice=reason;
+        return false;
+    }
+
+    @FunctionalInterface interface Writer {void write(Path temp,String data) throws IOException;}
+
+    private static void replace(Path target,String data,Writer writer) throws IOException {
+        Path temp=Files.createTempFile(target.getParent(),".waypoints-",".tmp");
+        try {
+            writer.write(temp,data);
+            try(var file=FileChannel.open(temp,StandardOpenOption.WRITE)) {file.force(true);}
+            Files.move(temp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        } catch(IOException|SecurityException failure) {
+            try {Files.deleteIfExists(temp);} catch(IOException|SecurityException cleanup) {failure.addSuppressed(cleanup);}
+            throw failure;
+        }
     }
 }

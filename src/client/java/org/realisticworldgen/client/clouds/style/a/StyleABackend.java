@@ -308,13 +308,16 @@ public final class StyleABackend implements CloudBackend {
         return Math.min(limit, (needed + 31) & ~31);
     }
 
-    static StyleAObjects.Crop fitAtlas(RenderTarget target, StyleAObjects.Crop crop, int maxSize) {
+    static StyleAObjects.Crop fitAtlas(RenderTarget target, StyleAObjects.Crop crop, int maxSize, boolean handover) {
         int w = crop.targetWidth(), h = crop.targetHeight();
         if (w > maxSize / 2 || h > maxSize) return null;
         int tw = capacity(w, target.width / 2, maxSize / 2);
         // Padding changes the pixel pitch of a scaled crop. In particular a
         // previous 480-high growth target must not stretch a 448-high handover.
         int th = crop.height() == h ? capacity(h, target.height, maxSize) : h;
+        // The resize margin can otherwise retain up to 512 rows from growth
+        // for a native-height handover, clearing and drawing beyond its budget.
+        if (handover) th = Math.min(th, StyleAObjects.Blend.HANDOVER_HEIGHT);
         if (target.width != tw * 2 || target.height != th) target.resize(tw * 2, th);
         if (tw == w && th == h) return crop;
         return new StyleAObjects.Crop(crop.x(), crop.y(), crop.width() + tw - w, crop.height() + th - h, tw, th);
@@ -349,7 +352,7 @@ public final class StyleABackend implements CloudBackend {
             // later texture or view fails, closeAtlas can release the partial set.
             if (atlas == null) atlas = new RenderTarget("Storm growth", GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT) {};
             var crop = fitAtlas(atlas, request,
-                    RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSize());
+                    RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSize(), blend.handover);
             if (crop == null) {
                 idleAtlas();
                 return; // Unsupported size only. A smaller window can recover.

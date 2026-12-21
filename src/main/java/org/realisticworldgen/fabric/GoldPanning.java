@@ -187,7 +187,7 @@ public final class GoldPanning {
         if(draw.showsTin()) {
             var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
             deliver(level,player,at,tin);
-            player.sendOverlayMessage(draw.line());
+            player.sendOverlayMessage(FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),draw.line()));
             return new Result(Kind.PLAIN,tin,pan);
         }
         var find=ItemStack.EMPTY;
@@ -203,8 +203,9 @@ public final class GoldPanning {
         }
         deliver(level,player,at,find);
         if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
-        player.sendOverlayMessage(silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
-                :panLine(pan,reading,player.getOffhandItem().is(GoldPanContent.HAND_LENS)));
+        var line=silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
+                :panLine(pan,reading,player.getOffhandItem().is(GoldPanContent.HAND_LENS));
+        player.sendOverlayMessage(FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line));
         return new Result(Kind.PLAIN,find,pan);
     }
 

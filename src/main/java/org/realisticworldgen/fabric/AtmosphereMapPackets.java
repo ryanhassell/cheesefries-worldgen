@@ -215,7 +215,7 @@ public final class AtmosphereMapPackets {
             var snapshot = AtmosphereService.snapshot(level);
             if (!served(planet, AtmospherePackets.atmosphereAuthority(level), snapshot)) return;
             long target = WeatherClockService.observe(level).targetWeatherTick();
-            var state = answer(request, level.dimension().identifier().toString(), target, snapshot);
+            var state = answer(request, level.dimension().identifier().toString(), target, snapshot, game);
             if (state != null) ServerPlayNetworking.send(player, state);
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> LAST_REQUEST.remove(handler.player.getUUID()));
@@ -229,19 +229,26 @@ public final class AtmosphereMapPackets {
     /** Use the same live bracket as point weather. Keep the target for packet ordering, even
      * when the simulation is catching up after sleep and the markers have to hold still. */
     static State answer(Request request, String dimension, long target, AtmosphereService.AtmosphereSnapshot snapshot) {
+        return answer(request, dimension, target, snapshot, 0L);
+    }
+
+    /** Pause age is measured in game ticks, independent of season changes and sleep jumps. */
+    static State answer(Request request, String dimension, long target, AtmosphereService.AtmosphereSnapshot snapshot,
+                        long game) {
         var pair = AtmosphereWeatherAdapter.framesAt(snapshot, target);
         if (pair == null) return null;
         WeatherFrame frame = pair.tick() >= pair.b().tick() ? pair.b() : pair.a();
-        return build(request, dimension, target, frame, pair);
+        double fade = AtmosphereWeatherAdapter.staleFade(AtmospherePackets.staleTicks(snapshot, game));
+        return build(request, dimension, target, frame, pair, fade);
     }
 
     /** The answer to one request from the frame (null for a frame this map cannot show: a cube). */
     static State build(Request request, String dimension, long targetWeatherTick, WeatherFrame frame) {
-        return build(request, dimension, targetWeatherTick, frame, null);
+        return build(request, dimension, targetWeatherTick, frame, null, 1);
     }
 
     private static State build(Request request, String dimension, long targetWeatherTick, WeatherFrame frame,
-                               AtmosphereWeatherAdapter.FramePair pair) {
+                               AtmosphereWeatherAdapter.FramePair pair, double fade) {
         if (frame == null || frame.topology() == PlanetConfig.Topology.CUBE) return null;
         double side = frame.globalCellsX() * frame.cellWidth();
         int maxSpan = (int) Math.min(MAX_SPAN, Math.max(64, Math.round(side)));
@@ -286,6 +293,15 @@ public final class AtmosphereMapPackets {
         boolean whole = wrapped && span == maxSpan;
         int gridX = whole ? 0 : cx, gridZ = whole ? 0 : cz;
         byte[] sky = layers(frame, gridX, gridZ, span, grid);
+        // A paused worker still serves new map requests. Fade the six strength bits
+        // with the point weather, retaining the phase, cloud deck and held markers.
+        if (fade < 1) {
+            for (int i = 2; i < sky.length; i += LAYERS) {
+                int packed = Byte.toUnsignedInt(sky[i]);
+                int strength = (int) Math.round((packed >>> 2) * fade);
+                sky[i] = (byte) ((strength << 2) | (packed & 3));
+            }
+        }
         byte[] marks = cells(storms, cx, cz, span, side, wrapped, hold, gridX, gridZ);
         if (cyclone) {
             // The sampler already supplies the active eyewall and spiral-arm towers.

@@ -18,6 +18,31 @@ final class PlanetMapCloudOverlayPolicy {
         return !closed&&packet!=null&&dimension!=null&&dimension.equals(packet.dimension())
                 &&packet.token()>acceptedToken&&packet.token()<=requestedToken&&packet.weatherTick()>=acceptedWeather;
     }
+    // A settings detour reuses the screen. Never reopen the range of tokens it just closed.
+    static final class Replies {
+        private int issued,accepted;
+        private String dimension;
+
+        Replies(int seed) {issued=accepted=seed;}
+        boolean pending() {return issued!=accepted;}
+        int next() {return ++issued;}
+        void retire() {accepted=issued;}
+
+        boolean enter(String level) {
+            if(java.util.Objects.equals(level,dimension)) return false;
+            dimension=level;
+            retire();
+            return true;
+        }
+
+        boolean take(boolean closed,String level,AtmosphereMapPackets.State latest,AtmosphereMapPackets.State packet) {
+            if(dimension==null||!dimension.equals(level)||!accept(closed,level,accepted,issued,
+                    latest==null?Long.MIN_VALUE:latest.weatherTick(),packet)) return false;
+            accepted=packet.token();
+            return true;
+        }
+    }
+
     static boolean overlaps(double centerX,double centerZ,double span,AtmosphereMapPackets.State packet) {
         // Zoom does not change the world footprint. Keep drawing the part actually sampled.
         // A delayed response remains valid where its world coordinates overlap, but disappears after a pan entirely

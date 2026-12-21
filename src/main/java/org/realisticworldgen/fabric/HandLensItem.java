@@ -8,9 +8,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -24,6 +26,21 @@ final class HandLensItem extends Item {
 
     HandLensItem(Properties properties) {super(properties);}
 
+    // A missed use after clicking an unrecognized block must never erase a survey.
+    @Override public InteractionResult use(Level level,Player player,InteractionHand hand) {
+        var lens=player.getItemInHand(hand);
+        if(hand!=InteractionHand.MAIN_HAND||!player.isShiftKeyDown()||player.isUsingItem()
+                ||player.getXRot()>-30f||FieldSurvey.read(lens)==null||player.getCooldowns().isOnCooldown(lens)
+                ||player.pick(player.blockInteractionRange(),1f,false).getType()!=HitResult.Type.MISS)
+            return InteractionResult.PASS;
+        if(player instanceof ServerPlayer server) {
+            FieldSurvey.clear(lens);
+            server.sendOverlayMessage(FieldSurvey.text("cleared"));
+            server.getCooldowns().addCooldown(lens,12);
+        }
+        return InteractionResult.SUCCESS;
+    }
+
     @Override public InteractionResult useOn(UseOnContext context) {
         var player=context.getPlayer();
         if(player==null||player.isUsingItem()) return InteractionResult.PASS;
@@ -32,8 +49,12 @@ final class HandLensItem extends Item {
         if(player instanceof ServerPlayer server) {
             // Confirm the first visible hit before reading a block or recording any observation.
             if(!sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return InteractionResult.PASS;
-            var line=observe(server.level().getBlockState(pos),map,page->note(server,page));
+            if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
+            var state=server.level().getBlockState(pos);
+            var line=observe(state,map,page->note(server,page));
             if(line==null) return InteractionResult.PASS;
+            if(context.getHand()==InteractionHand.MAIN_HAND)
+                line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
             server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
         } else if(observe(context.getLevel().getBlockState(pos),map,page->{})==null) return InteractionResult.PASS;

@@ -55,6 +55,7 @@ public final class OreTooltips {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.hand_lens.use").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.hand_lens.pan").withStyle(ChatFormatting.GRAY));
             lines.add(3,Component.translatable("tooltip.realistic_worldgen.hand_lens.map").withStyle(ChatFormatting.GRAY));
+            FieldSurvey.tooltip(stack,lines);
             return;
         }
         if(item==GoldPanContent.GOLD_PAN) {

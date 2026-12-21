@@ -2913,23 +2913,25 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // Final underground mutation, after vanilla features and every authored cave settle. Its complete chunk slice is
         // preflighted against the blocks now present, so no later repair can puncture an enclosed mercury basin.
         if(planetBiomes.hasMercuryCaves()) carveMercuryCaves(chunk);
-        ownGeneratedSurfaceSnow(chunk);
+        ownGeneratedSurfaceSnow(chunk,WorldgenContent.SURFACE_SNOW.defaultBlockState());
         }
     }
     /** Tag exposed natural snow only while the chunk is being generated. Player-placed vanilla snow keeps its own
      *  block identity, so a later weather catch-up can thaw the natural cover without touching a player's construction.
      *  Cave snow and permanent snow/ice masses remain their feature's blocks. */
-    private static void ownGeneratedSurfaceSnow(ChunkAccess chunk) {
+    static void ownGeneratedSurfaceSnow(ChunkAccess chunk,BlockState ownedSnow) {
         var pos=new BlockPos.MutableBlockPos();int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         for(int z=0;z<16;z++)for(int x=0;x<16;x++) {
-            int exposed=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x,z);
+            // TERRAIN snapshots WORLD_SURFACE_WG before trees and the vanilla snow pass.
+            // Only WORLD_SURFACE tracks their writes during decoration.
+            int exposed=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,x,z);
             int floor=Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
             for(int n=0;n<3;n++) {
                 int y=n==0?exposed:n==1?floor:floor+1;
                 if(n>0&&y==exposed)continue;
                 pos.set(minX+x,y,minZ+z);
                 var state=chunk.getBlockState(pos);
-                if(state.is(Blocks.SNOW))chunk.setBlockState(pos,WorldgenContent.SURFACE_SNOW.defaultBlockState()
+                if(state.is(Blocks.SNOW))chunk.setBlockState(pos,ownedSnow
                         .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,
                                 state.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS)));
             }

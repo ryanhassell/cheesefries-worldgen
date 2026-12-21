@@ -264,13 +264,37 @@ class StormRetentionTests {
             }
         }
         var target = new Target();
-        StyleABackend.fitAtlas(target, new StyleAObjects.Crop(0, 0, 1280, 480, 1280, 480), 4096);
+        StyleABackend.fitAtlas(target, new StyleAObjects.Crop(0, 0, 1280, 480, 1280, 480), 4096, false);
         var scaled = new StyleAObjects.Crop(0, 464, 1920, 616, 1280, 448);
         for (int i = 0; i < 60; ++i) {
-            assertNull(StyleABackend.fitAtlas(target, scaled, 2048));
-            assertEquals(scaled, StyleABackend.fitAtlas(target, scaled, 4096));
+            assertNull(StyleABackend.fitAtlas(target, scaled, 2048, true));
+            assertEquals(scaled, StyleABackend.fitAtlas(target, scaled, 4096, true));
         }
         assertEquals(2, target.allocations);
         assertEquals(448, target.height);
+    }
+
+    @Test void nativeHandoverDropsOversizedGrowthPaddingOnceEvenAcrossPartialWindows() {
+        class Target extends com.mojang.blaze3d.pipeline.RenderTarget {
+            int allocations;
+            Target() { super("Native handover", null, null); }
+            @Override public void resize(int w, int h) {
+                width = w;
+                height = h;
+                allocations++;
+            }
+        }
+        for (int previous : new int[]{449, 480, 512, 513, 896}) {
+            var target = new Target();
+            var growth = new StyleAObjects.Crop(0, 0, 1440, previous, 1280, previous);
+            assertSame(growth, StyleABackend.fitAtlas(target, growth, 4096, false));
+            for (int frame = 0; frame < 120; frame++) {
+                int height = 448 + (frame % 5) * 56;
+                var crop = new StyleAObjects.Crop(0, 840 - height, 1440, height, 1280, 448);
+                assertSame(crop, StyleABackend.fitAtlas(target, crop, 4096, true));
+                assertEquals(448, target.height);
+                assertEquals(2, target.allocations);
+            }
+        }
     }
 }

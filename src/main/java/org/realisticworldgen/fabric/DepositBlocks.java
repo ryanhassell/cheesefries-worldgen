@@ -109,6 +109,14 @@ final class DepositBlocks {
      *  gangue but its ore is in the granite or limestone round it (NEW-ORES 4.1: "gangue calcite, ore country"), so it differs from {@link #veinRock}. */
     private static Block oreRock(Deposit d) {return d.type==Deposits.Type.FLUORITE_VEIN?null:veinRock(d);}
 
+    /** A visible sample must use the same fixed host as the deposit. A country-rock ore
+     *  already identifies its own host, but we cannot recover the block it replaced. */
+    static boolean matchesHost(Deposit body,Deposits.Ore ore,Block visible) {
+        init();
+        var host=oreRock(body);
+        return host==null||HostOreContent.of(ore,host)==visible;
+    }
+
     /** The ORE block of a body over the rock {@code block}: a vein type's ore is its vein rock's ore ({@link HostOreContent#of}), a
      *  country type's the ore of the rock it replaces. A pair the table does not lay ({@code null}) lays nothing: the rock stays.
      *  A PROMOTED body (the guarantee, sited where its type's host rock is absent) still lays every ore it has: a null pair there

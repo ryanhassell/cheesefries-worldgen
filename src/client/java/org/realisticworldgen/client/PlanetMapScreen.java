@@ -64,8 +64,9 @@ public final class PlanetMapScreen extends Screen {
     private long lastRequest,candidateSince,lastFrame,lastUpdate=System.nanoTime();
     private int stormRequestX=Integer.MIN_VALUE,stormRequestZ=Integer.MIN_VALUE,stormRequestSpan=-1;
     // A reopened screen must not accept late pages or weather packets from the previous screen's token sequence.
+    private final PlanetMapCloudOverlayPolicy.Replies stormReplies=
+            new PlanetMapCloudOverlayPolicy.Replies(ThreadLocalRandom.current().nextInt(1,1_000_000_000));
     private int token=ThreadLocalRandom.current().nextInt(1,1_000_000_000),
-            stormToken=ThreadLocalRandom.current().nextInt(1,1_000_000_000),acceptedStormToken=stormToken,
             mapX,mapY,mapSize,frames;
     private long firstFrame,maxRaster,maxUpload,lastRaster;
     private final PlanetMapClimate climate = PlanetMapClimate.live();
@@ -73,12 +74,16 @@ public final class PlanetMapScreen extends Screen {
     private double cursorX=-1,cursorY=-1;
     private byte[] previousButtons;
     private Button layerButton,globeButton,mapButton;
+    private WaypointFile waypointFile;
     private List<Waypoints.Waypoint> waypoints;
     private final List<String> statusLines=new ArrayList<>();
     public PlanetMapScreen(Screen parent) {super(Component.translatable("gui.realistic_worldgen.map"));this.parent=parent;}
     @Override protected void init() {
         pickedCamera=null;
-        if(waypoints==null) waypoints=new ArrayList<>(WaypointFile.load(minecraft));
+        if(waypoints==null) {
+            waypointFile=WaypointFile.open(minecraft);
+            waypoints=waypointFile.points();
+        }
         mapY=40;int bottom=height-44;mapSize=Math.max(64,Math.min(bottom-mapY,width-162));mapX=Math.max(6,(width-152-mapSize)/2);
         // Allocate once per opening. Settings, GUI scale and widget rebuilds retain the last good image.
         if(texture==null) {
@@ -165,16 +170,14 @@ public final class PlanetMapScreen extends Screen {
             VIEWS.put(key,complete);return;
         }
         showView(complete,key);
-        if(topologyChanged) {adoptTopology(complete);sky.reset();acceptedStormToken=stormToken;stormRequestSpan=-1;}
+        if(topologyChanged) {adoptTopology(complete);sky.reset();stormReplies.retire();stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
         if(first) recenterNow();
     }
     public void receiveStorms(AtmosphereMapPackets.State packet) {
-        var storms=sky.latest();
-        if(minecraft.level==null||!PlanetMapCloudOverlayPolicy.accept(closed,dimension(),acceptedStormToken,stormToken,
-                storms==null?Long.MIN_VALUE:storms.weatherTick(),packet))return;
-        sky.receive(packet,camera.surface(),System.nanoTime());acceptedStormToken=packet.token();
+        if(minecraft.level==null||!stormReplies.take(closed,dimension(),sky.latest(),packet))return;
+        sky.receive(packet,camera.surface(),System.nanoTime());
     }
     private void adoptTopology(AtlasPackets.View packet) {
         MapProjection.Surface surface=packet.topology()==1?MapProjection.wrapped(packet.side()):MapProjection.bounded(packet.side());
@@ -215,24 +218,26 @@ public final class PlanetMapScreen extends Screen {
         addWaypoint(point.x(),point.z());
     }
     private void addWaypoint(double x,double z) {
-        if(waypoints.size()>=Waypoints.MAX) return;
+        if(!waypointFile.writable()||waypoints.size()>=Waypoints.MAX) return;
         int[] colours={0xfff08bd8,0xff56b4e9,0xfff0e442,0xff009e73,0xffe69f00,0xffcc79a7};
         waypoints.add(new Waypoints.Waypoint("Waypoint "+(waypoints.size()+1),dimension(),(int)Math.floor(x),(int)Math.floor(z),colours[waypoints.size()%colours.length]));
-        WaypointFile.save(minecraft,waypoints);invalidateRaster();
+        if(waypointFile.save()) invalidateRaster();
     }
     private void removeWaypointNear(double screenX,double screenY) {
         // A repeated Delete must not erase the next pin under a stale banner.
-        if(!preferences.showWaypoints||drawnCamera==null||drawnRevision!=revision) return;
+        if(!waypointFile.writable()||!preferences.showWaypoints||drawnCamera==null||drawnRevision!=revision) return;
         double scale=textureSize/(double)mapSize;
         int index=WrappedMap.nearestAt(waypoints,dimension(),drawnCamera,textureSize,
                 (screenX-mapX)*scale,(screenY-mapY)*scale);
-        if(index>=0) {waypoints.remove(index);WaypointFile.save(minecraft,waypoints);invalidateRaster();}
+        if(index>=0) {waypoints.remove(index);if(waypointFile.save()) invalidateRaster();}
     }
     @Override public void tick() {
         long now=System.nanoTime();
         if(closed) return;
         if(preferences.controller) pollGamepad(now);
         if(closed) return; // Controller actions can replace this screen inside pollGamepad.
+        // A second level may have the same topology but a much earlier weather clock.
+        if(stormReplies.enter(minecraft.level==null?null:dimension())) {sky.reset();stormRequestSpan=-1;}
         if(preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
             boolean whole=camera.mode()==MapCamera.Mode.GLOBE;
             var frame=PlanetMapCloudOverlayPolicy.frame(whole,view==null?0:view.topology(),camera.side(),
@@ -241,8 +246,8 @@ public final class PlanetMapScreen extends Screen {
             long gameTick=minecraft.level==null?Long.MIN_VALUE:minecraft.level.getGameTime();
             boolean changed=cx!=stormRequestX||cz!=stormRequestZ||span!=stormRequestSpan;
             var connection=minecraft.getConnection();
-            if(STORM_REQUESTS.due(connection,gameTick,changed,stormToken!=acceptedStormToken)) {
-                ClientPlayNetworking.send(new AtmosphereMapPackets.Request(++stormToken,cx,cz,span));
+            if(STORM_REQUESTS.due(connection,gameTick,changed,stormReplies.pending())) {
+                ClientPlayNetworking.send(new AtmosphereMapPackets.Request(stormReplies.next(),cx,cz,span));
                 STORM_REQUESTS.sent(connection,gameTick,changed);
                 stormRequestX=cx;stormRequestZ=cz;stormRequestSpan=span;
             }
@@ -493,6 +498,14 @@ public final class PlanetMapScreen extends Screen {
         overlays(g,mouseX,mouseY);
         drawPanel(g);
         super.extractRenderState(g);
+        var notice=waypointFile.notice();
+        if(notice!=null) {
+            int x=mapX+4,y=mapY+4;
+            int w=Math.max(font.width(notice.title),font.width(notice.detail));
+            g.fill(x-2,y-2,x+w+2,y+20,0xf0181c25);
+            g.text(font,notice.title,x,y,0xffffcb75,false);
+            g.text(font,notice.detail,x,y+10,0xfff5f7fa,false);
+        }
     }
     private int info(GuiGraphicsExtractor g,String text,int y,int color) {
         float s=(float)preferences.uiScale;
@@ -1023,7 +1036,12 @@ public final class PlanetMapScreen extends Screen {
                 ClientPlayNetworking.send(new AtlasPackets.Cancel(token));
             token++;requestedKey=null;
         }
-        if(openingSettings) {openingSettings=false;return;}
+        if(openingSettings) {
+            openingSettings=false;
+            // Replies can be dropped while hidden. Retry at the existing per-connection gate.
+            if(stormReplies.pending()) {stormReplies.retire();stormRequestSpan=-1;}
+            return;
+        }
         worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }

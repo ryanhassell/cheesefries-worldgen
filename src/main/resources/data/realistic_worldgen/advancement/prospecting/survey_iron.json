@@ -1,0 +1,24 @@
+{
+  "parent": "realistic_worldgen:prospecting/lens",
+  "display": {
+    "icon": {
+      "id": "minecraft:raw_iron"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.survey_iron.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.survey_iron.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "verified": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "rewards": {
+    "experience": 25
+  }
+}

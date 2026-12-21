@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pools.LegacySinglePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.material.Fluids;
 import org.realisticworldgen.planet.*;
 import java.util.List;
@@ -63,6 +65,37 @@ final class SubBiomeDecoration {
             };
         }
 
+        // desert_farm_2 is T-shaped. Its empty back corners trapped two 2x3 turf rectangles
+        // on the salt pan. Check the actual template once per intersecting chunk, never per column.
+        static boolean farm(StructurePoolElement element) {
+            if(!(element instanceof LegacySinglePoolElement single)
+                    ||single.getProjection()!=StructureTemplatePool.Projection.RIGID) return false;
+            var id=single.getTemplateLocation();
+            return id!=null&&id.getNamespace().equals("minecraft")
+                    &&id.getPath().equals("village/desert/houses/desert_farm_2");
+        }
+
+        static boolean protectFarm(List<BoundingBox> pieces,StructureTemplate template,BlockPos origin,
+                                   Rotation rotation,BoundingBox box) {
+            var size=template.getSize();
+            if(size.getX()!=7||size.getY()!=7||size.getZ()!=10
+                    ||!box.equals(template.getBoundingBox(origin,rotation,BlockPos.ZERO,Mirror.NONE))) return false;
+            // Keep the original full box for overrides that use either corner, even above the soil.
+            var data=template.save(new CompoundTag());
+            var blocks=data.getListOrEmpty("blocks");
+            if(blocks.size()!=90||!data.getListOrEmpty("entities").isEmpty()||data.contains("palettes")) return false;
+            for(int i=0;i<blocks.size();i++) {
+                var pos=blocks.getCompoundOrEmpty(i).getListOrEmpty("pos");
+                int x=pos.getIntOr(0,-1),z=pos.getIntOr(2,-1);
+                if(x<0||x>6||z<0||z>9||z>=7&&(x<2||x>4)) return false;
+            }
+            pieces.add(BoundingBox.fromCorners(origin,origin.offset(new BlockPos(6,6,6).rotate(rotation))));
+            pieces.add(BoundingBox.fromCorners(origin.offset(new BlockPos(2,0,7).rotate(rotation)),
+                    origin.offset(new BlockPos(4,6,9).rotate(rotation))));
+            return true;
+        }
+
+
         // Even a single tuft used to leave a square of turf in an otherwise sandy village gap.
         // Only clear short grass once the flat's skin was accepted. Leave other cover alone.
         static void skin(WorldGenLevel level,BlockPos base,BlockState top) {
@@ -81,7 +114,7 @@ final class SubBiomeDecoration {
         }
     }
 
-    private static VillageMargin villageMargin(WorldGenLevel level,List<StructureStart> starts) {
+    private static VillageMargin villageMargin(WorldGenLevel level,ChunkAccess chunk,List<StructureStart> starts) {
         if(starts.isEmpty()) return null;
         var registry=level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
         var desert=registry.get(BuiltinStructures.VILLAGE_DESERT);
@@ -91,7 +124,17 @@ final class SubBiomeDecoration {
         for(var start:starts) {
             if(start.getStructure()==desert.get().value()) {
                 for(var piece:start.getPieces()) {
-                    if(piece instanceof PoolElementStructurePiece pool&&VillageMargin.street(pool.getElement())) continue;
+                    if(piece instanceof PoolElementStructurePiece pool) {
+                        if(VillageMargin.street(pool.getElement())) continue;
+                        if(VillageMargin.farm(pool.getElement())&&piece.getBoundingBox().intersects(
+                                chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ(),
+                                chunk.getPos().getMaxBlockX(),chunk.getPos().getMaxBlockZ())) {
+                            var id=((LegacySinglePoolElement)pool.getElement()).getTemplateLocation();
+                            var template=level.getLevel().getStructureTemplateManager().get(id);
+                            if(template.isPresent()&&VillageMargin.protectFarm(pieces,template.get(),
+                                    pool.getPosition(),pool.getRotation(),piece.getBoundingBox())) continue;
+                        }
+                    }
                     pieces.add(piece.getBoundingBox());
                 }
             } else others.add(start.getBoundingBox());
@@ -104,7 +147,7 @@ final class SubBiomeDecoration {
         var starts=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
                 .filter(start->!start.getPieces().isEmpty()).toList();
         var protectedBoxes=starts.stream().map(StructureStart::getBoundingBox).toList();
-        var village=villageMargin(level,starts);
+        var village=villageMargin(level,chunk,starts);
         int sea=model.config.seaLevel();
         var terraces=TravertineTerraces.of(model);
         var springs=HotSprings.of(model);

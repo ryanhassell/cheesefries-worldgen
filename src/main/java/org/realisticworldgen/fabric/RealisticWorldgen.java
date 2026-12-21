@@ -1,5 +1,6 @@
 package org.realisticworldgen.fabric;
 
+import java.util.function.Predicate;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.registry.FabricRegistry;
 import org.slf4j.Logger;
@@ -27,22 +28,31 @@ public final class RealisticWorldgen implements ModInitializer {
         return landforms.thenRunAsync(classify,java.util.concurrent.ForkJoinPool.commonPool());
     }
 
-    // Both the placed block and the Silk Touch item used our namespace before vanilla added icicles.
-    static void registerLegacyAliases(FabricRegistry blocks, FabricRegistry items) {
-        legacyAlias(blocks, items, "blackstone_copper_ore", "deepslate_copper_ore");
-        legacyAlias(blocks, items, "icicle", "icicle");
+    /** Called once after mod registration, while aliases can still be added. */
+    public static void registerLegacyAliases(FabricRegistry blocks, FabricRegistry items) {
+        legacyAliasesFor(blocks, BuiltInRegistries.BLOCK::containsKey);
+        legacyItemAliases(items, BuiltInRegistries.ITEM::containsKey);
     }
 
-    private static void legacyAlias(FabricRegistry blocks, FabricRegistry items, String oldPath, String vanillaPath) {
+    static void legacyAliasesFor(FabricRegistry aliases, Predicate<Identifier> present) {
+        legacyAlias(aliases, present, "blackstone_copper_ore", "minecraft:deepslate_copper_ore");
+        legacyAlias(aliases, present, "icicle", "minecraft:icicle");
+    }
+
+    static void legacyItemAliases(FabricRegistry items, Predicate<Identifier> present) {
+        legacyAliasesFor(items, present);
+        // Weather frost has no item. Preserve retired stacks as vanilla snow layers.
+        legacyAlias(items, present, "hoar_frost", "minecraft:snow");
+    }
+
+    private static void legacyAlias(FabricRegistry aliases, Predicate<Identifier> present, String oldPath, String target) {
         var oldId = Identifier.fromNamespaceAndPath(ID, oldPath);
-        var target = Identifier.withDefaultNamespace(vanillaPath);
-        blocks.addAlias(oldId, target);
-        items.addAlias(oldId, target);
+        var replacement = Identifier.parse(target);
+        if (!present.test(oldId) && present.test(replacement)) aliases.addAlias(oldId, replacement);
     }
 
     @Override public void onInitialize() {
         WorldgenContent.register();
-        registerLegacyAliases((FabricRegistry) BuiltInRegistries.BLOCK, (FabricRegistry) BuiltInRegistries.ITEM);
         // MU-1. Vanilla's stage and wax maps are opened by Fabric's mixin, so the ladders' transitions are the initializer's, never WorldgenContent's.
         org.realisticworldgen.fabric.ageing.AgeingRegistry.registerTransitions();
         // NO-19: the five-slot blast furnace menu, opened by BlastFurnaceBlockEntityMixin. Here and not in WorldgenContent.register(),

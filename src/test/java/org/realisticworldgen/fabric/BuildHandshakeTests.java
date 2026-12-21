@@ -27,8 +27,9 @@ final class BuildHandshakeTests {
         assertNotNull(message);assertTrue(message.contains("protocol"),message);
     }
 
-    @Test void preLandspoutClientsAreRefused() {
-        assertEquals(4, BuildHandshake.PROTOCOL);
+    @Test void olderStateLayoutsAreRefused() {
+        assertEquals(5, BuildHandshake.PROTOCOL);
+        assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 4)));
         assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 2)));
     }
 

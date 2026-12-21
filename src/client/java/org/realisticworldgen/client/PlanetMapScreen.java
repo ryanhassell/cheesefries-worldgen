@@ -56,7 +56,8 @@ public final class PlanetMapScreen extends Screen {
     private MapRaster.Layer layer=MapRaster.Layer.RELIEF;
     private boolean dirty=true,closed,rendered,dragging;
     private int requestMode=AtlasPackets.VIEW;
-    private long lastRequest,lastStormRequest,lastStormRequestTick=Long.MIN_VALUE,candidateSince,lastFrame,lastUpdate=System.nanoTime();
+    private static final PlanetMapCloudOverlayPolicy.RequestGate STORM_REQUESTS=new PlanetMapCloudOverlayPolicy.RequestGate();
+    private long lastRequest,candidateSince,lastFrame,lastUpdate=System.nanoTime();
     private int stormRequestX=Integer.MIN_VALUE,stormRequestZ=Integer.MIN_VALUE,stormRequestSpan=-1;
     // A reopened screen must not accept late pages or weather packets from the previous screen's token sequence.
     private int token=ThreadLocalRandom.current().nextInt(1,1_000_000_000),
@@ -155,7 +156,7 @@ public final class PlanetMapScreen extends Screen {
             VIEWS.put(key,complete);return;
         }
         view=complete;shownKey=key;
-        if(topologyChanged) {adoptTopology(complete);sky.reset();acceptedStormToken=stormToken;lastStormRequest=0;stormRequestSpan=-1;}
+        if(topologyChanged) {adoptTopology(complete);sky.reset();acceptedStormToken=stormToken;stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
         if(first) recenterNow();
@@ -226,9 +227,10 @@ public final class PlanetMapScreen extends Screen {
             int span=frame.span(),cx=frame.centerX(),cz=frame.centerZ();
             long gameTick=minecraft.level==null?Long.MIN_VALUE:minecraft.level.getGameTime();
             boolean changed=cx!=stormRequestX||cz!=stormRequestZ||span!=stormRequestSpan;
-            if(gameTick!=Long.MIN_VALUE&&PlanetMapCloudOverlayPolicy.requestDue(gameTick,lastStormRequestTick,changed)) {
+            var connection=minecraft.getConnection();
+            if(STORM_REQUESTS.due(connection,gameTick,changed,stormToken!=acceptedStormToken)) {
                 ClientPlayNetworking.send(new AtmosphereMapPackets.Request(++stormToken,cx,cz,span));
-                lastStormRequest=now;lastStormRequestTick=gameTick;
+                STORM_REQUESTS.sent(connection,gameTick,changed);
                 stormRequestX=cx;stormRequestZ=cz;stormRequestSpan=span;
             }
         }
@@ -375,13 +377,16 @@ public final class PlanetMapScreen extends Screen {
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
         // Capture GUI-owned state now. The packet may change during the terrain pass.
-        String skyDimension=preferences.atmosphere&&!cam.regional()?dimension():null;
+        // A first regional frame replaces a globe-specific sheet. Project
+        // them together before committing either to avoid a bare terrain flash.
+        var prior=shownCamera;
+        String skyDimension=preferences.atmosphere&&(!cam.regional()||now>=skyRetry)?dimension():null;
         var displayed=skyDimension==null?null:sky.displayedAt(cam);
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
             var pixels=MapFramePolicy.nativePixels(WrappedMap.render(size,cam,scene));
             PlanetAtmosphereLayer.Frame weather=null;
-            var sample=skyDimension==null?null:sky.globeReading(cam,skyDimension,displayed,System.nanoTime());
+            var sample=skyDimension==null?null:sky.terrainReading(cam,prior,skyDimension,displayed,System.nanoTime());
             if(sample!=null) {
                 try {weather=PlanetAtmosphereLayer.paint(cam,sample.data(),sample.received());}
                 catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
@@ -675,7 +680,7 @@ public final class PlanetMapScreen extends Screen {
         skyButton.setMessage(Component.literal(skyLabel()));
     }
 
-    // Geometry changes ride the globe render job. Packet-only work and regional sheets
+    // Globe turns and the switch into detail ride the terrain job. Subsequent regional sheets
     // use this independent slot, so a weather refresh never rereads the survey.
     private void updateSky(long now) {
         if(closed||worker.isShutdown()) return;

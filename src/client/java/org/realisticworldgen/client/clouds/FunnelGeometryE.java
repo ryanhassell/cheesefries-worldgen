@@ -610,6 +610,14 @@ public final class FunnelGeometryE {
         return out;
     }
 
+    // A common slope keeps each shared column edge straight, even where a
+    // neighbouring terrace cuts across the middle of the edge.
+    private static void wallPoint(FunnelGeometry.Scene s, double cx, double cz, double anchor, double slope,
+                                  double x, double y, double z, int colour) {
+        double out = slope * (y - anchor);
+        s.put(FunnelGeometry.WALL, x + (x - cx) * out, y, z + (z - cz) * out, .5, .5, colour);
+    }
+
     /**
      * The wall cloud: a rotating grid of storm-sized prisms hanging from the base. A domed, terraced volume (the columns step down in
      * whole terraces toward the axis, never a one-layer plate), a ragged rim that is a full terrace deep, and, near the camera, a sparse
@@ -623,6 +631,7 @@ public final class FunnelGeometryE {
         int step = Math.max(1, Math.round(lmax / 5f));
         int umax = Math.max(1, (int) Math.round(0.45 * lmax));
         boolean shelf = tier == 0;
+        boolean shoulder = tier < 3 && p.kind == FunnelGeometry.KIND_TORNADO;
         centre(p, 1.0, 0);
         double cx = RX[0], cz = RZ[0];
         double rot = FunnelDeck.rotation(p);
@@ -654,7 +663,16 @@ public final class FunnelGeometryE {
                     L = (int) Math.round(lmax * f + (hv - 0.5) * 1.6);
                     if (u < 0.92) {
                         L = Math.max(1, step * Math.max(1, Math.round(L / (float) step)));
-                        if (u < 0.6) up = (int) Math.round(umax * (1 - u / 0.6) + (hash(seed, a + 100, b + 100, 9) < 0.3 ? 1 : 0));
+                        if (shoulder) {
+                            // Carry the same folded shoulders into the parent deck. A narrow
+                            // second cone here left the lowering balanced on a point.
+                            double r = u / .92;
+                            int terrace = (int) Math.round(3 * (1 - r * r));
+                            up = (terrace * umax + 1) / 3;
+                        } else if (u < 0.6) {
+                            up = (int) Math.round(umax * (1 - u / 0.6)
+                                    + (hash(seed, a + 100, b + 100, 9) < 0.3 ? 1 : 0));
+                        }
                     } else if (hash(seed, a + 100, b + 100, 17) >= (u - 0.92) / 0.13) {
                         L = step;
                     } else {
@@ -668,6 +686,8 @@ public final class FunnelGeometryE {
             }
         }
         // Scale after choosing terraces so the rotating folds keep their identity.
+        double anchor = yTop - .55 * drop * neckGrowth;
+        double slope = shoulder ? .42 / drop : 0;
         q *= growth;
         lh *= neckGrowth;
         for (int a = -half; a <= half; a++) {
@@ -687,14 +707,14 @@ public final class FunnelGeometryE {
                 double fill = FunnelDeck.ambientFill(yTop - yb, drop);
                 int cu = argb(scud ? 0.5 * fade : fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_DOWN) * (1 - 0.3 * deep), fill));
                 for (int i = 0; i < 4; i++) {
-                    s.put(FunnelGeometry.WALL, wx + (EX[i] * cr - EZ[i] * sr) * h2, yb, wz + (EX[i] * sr + EZ[i] * cr) * h2, 0.5, 0.5, cu);
+                    wallPoint(s, cx, cz, anchor, slope, wx + (EX[i] * cr - EZ[i] * sr) * h2, yb, wz + (EX[i] * sr + EZ[i] * cr) * h2, cu);
                 }
                 s.close(FunnelGeometry.WALL);
                 if (scud) continue;
                 if (p.camY > yt && s.open(FunnelGeometry.WALL)) {
                     int c = argb(fade, baseShade(p, CloudPalette.faceFactor(CloudPalette.FACE_UP), 0));
                     for (int i = 0; i < 4; i++) {
-                        s.put(FunnelGeometry.WALL, wx + (EX[i] * cr - EZ[i] * sr) * h2, yt, wz + (EX[i] * sr + EZ[i] * cr) * h2, 0.5, 0.5, c);
+                        wallPoint(s, cx, cz, anchor, slope, wx + (EX[i] * cr - EZ[i] * sr) * h2, yt, wz + (EX[i] * sr + EZ[i] * cr) * h2, c);
                     }
                     s.close(FunnelGeometry.WALL);
                 }
@@ -705,7 +725,9 @@ public final class FunnelGeometryE {
                     double nlx = da[e], nlz = db[e];
                     double nxx = nlx * cr - nlz * sr, nzz = nlx * sr + nlz * cr;
                     double fx = wx + nxx * h2, fz = wz + nzz * h2;
-                    if (nxx * (p.camX - fx) + nzz * (p.camZ - fz) <= 0) continue;
+                    // Cull against the tilted side plane, including views from below.
+                    double tilt = slope * (nlx * lx + nlz * lz + h2);
+                    if (nxx * (p.camX - fx) + nzz * (p.camZ - fz) <= tilt * (p.camY - anchor)) continue;
                     int i0 = e == 0 ? 1 : e == 1 ? 2 : e == 2 ? 3 : 0, i1 = e == 0 ? 2 : e == 1 ? 3 : e == 2 ? 0 : 1;
                     double p0x = wx + (EX[i0] * cr - EZ[i0] * sr) * h2, p0z = wz + (EX[i0] * sr + EZ[i0] * cr) * h2;
                     double p1x = wx + (EX[i1] * cr - EZ[i1] * sr) * h2, p1z = wz + (EX[i1] * sr + EZ[i1] * cr) * h2;
@@ -720,10 +742,10 @@ public final class FunnelGeometryE {
                         int upper = argb(fade, baseShade(p, k, FunnelDeck.ambientFill(yTop - y1, drop)));
                         // Both ends of an upper strip are inside the deck.
                         int lower = strip == 0 ? argb(fade, baseShade(p, k, fill)) : upper;
-                        s.put(FunnelGeometry.WALL, p0x, y0, p0z, 0.5, 0.5, lower);
-                        s.put(FunnelGeometry.WALL, p1x, y0, p1z, 0.5, 0.5, lower);
-                        s.put(FunnelGeometry.WALL, p1x, y1, p1z, 0.5, 0.5, upper);
-                        s.put(FunnelGeometry.WALL, p0x, y1, p0z, 0.5, 0.5, upper);
+                        wallPoint(s, cx, cz, anchor, slope, p0x, y0, p0z, lower);
+                        wallPoint(s, cx, cz, anchor, slope, p1x, y0, p1z, lower);
+                        wallPoint(s, cx, cz, anchor, slope, p1x, y1, p1z, upper);
+                        wallPoint(s, cx, cz, anchor, slope, p0x, y1, p0z, upper);
                         s.close(FunnelGeometry.WALL);
                     }
                 }

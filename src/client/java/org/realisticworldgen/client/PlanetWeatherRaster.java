@@ -266,26 +266,34 @@ public final class PlanetWeatherRaster {
             // The visible body comes from the simulated sheet. Its shoulder
             // carries high ice across the gaps between individual rain cores.
             // Fine turbulence changes relief, never cuts holes through the deck.
-            x += (wholeGlobe ? .25 : .62) * curl;
-            z -= (wholeGlobe ? .23 : .57) * flow;
-            float billow = noise(2*x + z - .84*w, 2*z - x + 2.05*w, frequency);
-            float detail = fine > 0 ? fine * noise(5*x - 2*z + 3*w, 5*z + 2*x - 4.5*w, frequency) : 0;
-            float grain = micro > 0 ? micro * noise(11*x + 4*z + 7*w, 11*z - 4*x + 9*w, frequency) : 0;
-            float streak = fine > 0 ? fine * noise(x + z - w, 5*z - 4*x - 3*w, frequency) : 0;
-            float texture = .12f * flow + .13f * billow + .09f * detail + .045f * grain;
+            // Bending all octaves by the same large offset stretched fine
+            // detail into parallel lines. Only bend the broad shapes here.
+            double bx = x + .12 * curl, bz = z - .11 * flow;
+            float billow = noise(3*bx + bz - .84*w, 3*bz - bx + 2.05*w, frequency);
+            // On a globe any single plane flattens to stripes when viewed
+            // edge-on. Spend the two detail/ice samples on adjacent slices
+            // of a continuous field and share the coarse billow with ice.
+            float detail = fine > 0 ? fine * (wholeGlobe
+                    ? 1.4f * volume(8*x + 3*z, 8*z - 3*x, 8*w)
+                    : noise(6*bx - 2*bz + 5*w, 6*bz + 2*bx - 4*w, frequency)) : 0;
+            float grain = micro > 0 ? micro * noise(10*x + 4*z - 7*w, 10*z - 4*x + 9*w, frequency) : 0;
+            float ice = wholeGlobe ? billow
+                    : fine > 0 ? fine * noise(3*x + 5*z - 6*w, 5*z - 3*x - 4*w, frequency) : 0;
+            float texture = .08f * flow + .14f * billow + .12f * detail + .11f * grain;
             float column = unit(low + .24f * high);
-            float body = smooth((column - .09f) * 1.4f);
-            float rim = smooth((column + texture - .125f) * 1.7f);
-            float depth = (.53f * body + .47f * rim) * smooth(low * 6);
-            float veil = (.64f * smooth((high - .07f) * 2.25f)
-                    + .36f * smooth((high + .14f * streak + .10f * billow - .11f) * 2.15f)) * smooth(high * 6);
-            float height = depth * (.83f + .12f * billow + .11f * detail + .07f * grain) + .36f * veil;
-            // Difference along the light direction gives a bright NW rim and
-            // shadow on the SE flank of the same cloud, including on the globe.
+            float body = smooth((column - .06f) * 1.75f);
+            float rim = smooth((column + texture - .10f) * 2.05f);
+            float depth = (.39f * body + .61f * rim) * smooth(low * 6);
+            float veil = (.46f * smooth((high - .06f) * 2.25f)
+                    + .54f * smooth((high + .08f * ice + .08f * detail + .11f * grain - .10f) * 2.45f)) * smooth(high * 6);
+            float height = depth * (.83f + .15f * billow + .16f * detail + .11f * grain) + .62f * veil;
             if (Float.isNaN(nw)) nw = height;
-            float light = unit(.71f + .18f * depth + 1.6f * (height - nw) + .09f * grain + .06f * detail);
-            int color = lerp(0x344f71, 0xfcffff, light);
-            float alpha = .78f * depth + .32f * veil * (1 - depth);
+            // Cool the shaded flank and leave the sunlit rim nearly neutral.
+            // Both decks use the same previous-row tap, even over snow.
+            float slope = height - nw;
+            float light = unit(.70f + .14f * depth + 2.05f * slope + .15f * grain + .095f * detail);
+            int color = lerp(0x1a3255, 0xfffffb, light);
+            float alpha = .82f * depth + .32f * veil * (1 - depth);
             int out = over(0, color, alpha);
             if (rate > .012f) {
                 float snow = unit(read(cell + 3, fx, fz) / rate);
@@ -298,7 +306,7 @@ public final class PlanetWeatherRaster {
                 float wet = coverage * (.39f + .52f * smooth(r * 1.68f));
                 if (snow > 0) {
                     // Ice follows the same folds as the cloud above it.
-                    float fleck = smooth((.46f * streak + .28f * detail + .42f * billow + .10f) * 1.9f);
+                    float fleck = smooth((.46f * ice + .28f * detail + .42f * billow + .10f) * 1.9f);
                     radar = lerp(radar, lerp(0x78bef3, 0xf4ffff, unit(.19f + .36f * r + fleck)), snow);
                     wet = unit(wet + coverage * snow * .28f * fleck);
                 }
@@ -347,12 +355,27 @@ public final class PlanetWeatherRaster {
         // Subtracting floor already bounds both fractions in [0,1], including
         // negative coordinates and a possible round up to 1 when cast to float.
         float tx = fade((float) (x - ix)), tz = fade((float) (z - iz));
+        return plane(ix, iz, tx, tz, mask);
+    }
+
+    private static float plane(int ix, int iz, float tx, float tz, int mask) {
         int left = ix & mask, right = (ix + 1) & mask;
         int top = (iz & mask) * MAX_FREQUENCY, bottom = ((iz + 1) & mask) * MAX_FREQUENCY;
         float a = NOISE[top + left], b = NOISE[bottom + left];
         a += tx * (NOISE[top + right] - a);
         b += tx * (NOISE[bottom + right] - b);
         return a + tz * (b - a);
+    }
+
+    // Reuse the 4 KiB lattice. Slice k+1 here is slice k at the start
+    // of the next interval, so rotating past an integer depth is smooth.
+    private static float volume(double x, double y, double z) {
+        int i = (int) Math.floor(x), j = (int) Math.floor(y), k = (int) Math.floor(z);
+        float tx = fade((float) (x - i)), ty = fade((float) (y - j)), tz = fade((float) (z - k));
+        i += k * 7;
+        j += k * 13;
+        float a = plane(i, j, tx, ty, MAX_FREQUENCY - 1);
+        return a + tz * (plane(i + 7, j + 13, tx, ty, MAX_FREQUENCY - 1) - a);
     }
 
     private static int lerp(int a, int b, float t) {

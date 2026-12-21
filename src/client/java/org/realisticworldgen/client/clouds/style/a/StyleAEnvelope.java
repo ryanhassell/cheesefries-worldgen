@@ -751,6 +751,19 @@ public abstract class StyleAEnvelope {
             int n = 0;
             if (h > 0) {
                 int lo = (int) Math.floor((floor - y0) / layer), hi = (int) Math.round((baseY + h - y0) / layer);
+                // Dry air curls the thin flanks up between thermals. Work in the moving
+                // storm frame, leaving the central feeder and all lowered voxels intact.
+                if (profile != null && layer <= 16 && hi > lo && floor >= drawnBaseY() && rho > .55 * rb) {
+                    double exposure = clamp01((rho / rb - .55) / .65);
+                    double depth = s.towerHeight();
+                    double edge = 1 - clamp01(h / depth);
+                    double lift = Math.min(14, .36 * depth) * exposure * edge - 2 * (baseY - floor);
+                    // Fold the thin ends up with the base, thickening the join first.
+                    if (lift >= .18 * layer && depth >= 1.5 * layer) {
+                        hi = Math.max(hi, lo + 2);
+                        if (lift >= .5 * layer) lo++;
+                    }
+                }
                 if (hi > lo) {
                     out[n++] = lo;
                     out[n++] = hi;

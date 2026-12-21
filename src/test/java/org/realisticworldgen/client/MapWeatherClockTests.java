@@ -23,12 +23,12 @@ class MapWeatherClockTests {
     @Test void regionalReplyAfterSleepRetiresOldGlobeEvenIfTheNewAnswerIsHeld() {
         var night = packet(1, 13000, 0, true);
         sky.receive(night, camera.surface(), 0);
-        var painting = sky.globeReading(pose(), "test", null, 1);
+        var painting = sky.terrainReading(pose(),null, "test", null, 1);
         assertSame(night, painting.data());
         var morning = packet(2, 24000, 10800, false);
         sky.receive(morning, camera.surface(), 2_000_000_000L);
         assertNull(sky.select(pose(), 2_000_000_001L));
-        assertNull(sky.globeReading(pose(), "test", null, 2_000_000_001L));
+        assertNull(sky.terrainReading(pose(),null, "test", null, 2_000_000_001L));
         camera.setMode(MapCamera.Mode.REGION, false);
         camera.zoomTo(512, false);
         camera.lookAt(8190, 0, false);

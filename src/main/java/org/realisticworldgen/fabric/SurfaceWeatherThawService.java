@@ -96,7 +96,7 @@ final class SurfaceWeatherThawService {
 
     static boolean containsWeatherCover(net.minecraft.world.level.chunk.LevelChunkSection[] sections) {
         for(var section:sections)if(section.maybeHas(state->state.is(WorldgenContent.SURFACE_SNOW)
-                ||state.is(WorldgenContent.SURFACE_FROST)||state.is(WorldgenContent.SEASONAL_ICE)
+                ||SurfaceFrostBlock.weatherOwned(state)||state.is(WorldgenContent.SEASONAL_ICE)
                 ||PowderSnowLayerBlock.isLayer(state)||SnowloggedVegetationBlock.isSnowlogged(state)))return true;
         return false;
     }
@@ -126,7 +126,7 @@ final class SurfaceWeatherThawService {
                     var state=level.getBlockState(cover.pos());
                     if(state.is(WorldgenContent.SEASONAL_ICE))
                         WorldgenContent.SEASONAL_ICE.meltSeasonally(level,cover.pos());
-                    else if(state.is(WorldgenContent.SURFACE_FROST))
+                    else if(SurfaceFrostBlock.weatherOwned(state))
                         level.removeBlock(cover.pos(),false);
                 }
                 continue;
@@ -318,7 +318,7 @@ final class SurfaceWeatherThawService {
                 if(state.is(WorldgenContent.SURFACE_SNOW)||SnowloggedVegetationBlock.isSnowlogged(state)
                         &&SnowloggedVegetationBlock.kind(state)==SnowloggedVegetationBlock.Kind.SNOW)
                     found.put(key,new Cover(pos,cell,true));
-                else if(state.is(WorldgenContent.SURFACE_FROST))found.put(key,new Cover(pos,cell,false));
+                else if(SurfaceFrostBlock.weatherOwned(state))found.put(key,new Cover(pos,cell,false));
                 else if(state.is(WorldgenContent.SEASONAL_ICE))found.put(key,new Cover(pos,cell,false));
             }
         }

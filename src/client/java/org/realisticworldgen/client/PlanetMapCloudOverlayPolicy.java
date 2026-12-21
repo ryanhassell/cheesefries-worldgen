@@ -1,5 +1,7 @@
 package org.realisticworldgen.client;
 
+import java.lang.ref.WeakReference;
+
 import org.realisticworldgen.fabric.AtmosphereMapPackets;
 import org.realisticworldgen.planet.PlanetConfig;
 
@@ -41,6 +43,27 @@ final class PlanetMapCloudOverlayPolicy {
         long since=nowTick-lastRequestTick;
         return since>=SERVER_RATE_LIMIT_TICKS&&(viewChanged||since>=REGULAR_REQUEST_TICKS);
     }
+    // The server cooldown belongs to the player, not the screen. Remember
+    // just the last send on this connection, never a world or a forecast.
+    static final class RequestGate {
+        private WeakReference<Object> connection=new WeakReference<>(null);
+        private long lastTick=Long.MIN_VALUE;
+        private boolean retry;
+
+        boolean due(Object session,long tick,boolean changed,boolean pending) {
+            if(session==null||tick==Long.MIN_VALUE) return false;
+            return !connection.refersTo(session)||requestDue(tick,lastTick,changed||(retry&&pending));
+        }
+
+        void sent(Object session,long tick,boolean changed) {
+            if(!connection.refersTo(session)) connection=new WeakReference<>(session);
+            lastTick=tick;
+            // Jitter can compress a pair of sends into one server cooldown.
+            // Retry an unanswered view change once, then resume the normal cadence.
+            retry=changed;
+        }
+    }
+
     /** A storm or system position {@code ageTicks} after the packet's frame plus {@code sinceReceiptSeconds} of wall time. */
     static double drift(double position,double velocityMetresPerSecond,int ageTicks,double sinceReceiptSeconds) {
         double seconds=Math.clamp(ageTicks/20.0+Math.max(0,sinceReceiptSeconds),0,MAX_EXTRAPOLATION_SECONDS);

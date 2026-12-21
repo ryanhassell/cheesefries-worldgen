@@ -147,8 +147,11 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
 
     // Select at paint time, including the first reply or a replacement during terrain work.
     // The upload still checks packet identity, expiry and the exact displayed pose.
-    Reading globeReading(MapRaster.Camera view,String dimension,AtmosphereMapPackets.State displayed,long now) {
-        if(view.regional()) return null;
+    Reading terrainReading(MapRaster.Camera view,MapRaster.Camera prior,String dimension,
+                           AtmosphereMapPackets.State displayed,long now) {
+        // Once in detail, zoom and pan reuse the world-space sheet. Leave
+        // ordinary packet refreshes there to the independent forecast slot.
+        if(view.regional()&&(prior==null||prior.regional())) return null;
         var reading=select(view,now);
         return reading!=null&&reading.data!=displayed&&dimension.equals(reading.data.dimension())?reading:null;
     }

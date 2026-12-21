@@ -142,12 +142,6 @@ public final class WorldgenContent {
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     public static final net.minecraft.world.level.block.entity.BlockEntityType<TermiteNestBlockEntity> TERMITE_NEST_ENTITY=
             new net.minecraft.world.level.block.entity.BlockEntityType<>(TermiteNestBlockEntity::new,java.util.Set.of(TERMITE_NEST));
-    /** R274, R321, R225. The deep dark soil of a mound's apron and a beaver's pond floor: see
-     *  {@link RichEarthBlock}. ONE block for every maker, because it is one soil made by one process. */
-    public static final RichEarthBlock RICH_EARTH=new RichEarthBlock(BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK,id("rich_earth")))
-            .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.ROOTED_DIRT).strength(.55F).randomTicks()
-            .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R274, R318, R302. The termites themselves, out of a broken comb: the one thing a mound actually contains that
      *  is worth carrying away, and the food a mound-breaker is after. Chickens take them: the item is in vanilla's
      *  chicken_food tag (data/minecraft/tags/item/chicken_food.json, TM-2), which is what makes a mound field worth finding
@@ -567,12 +561,6 @@ public final class WorldgenContent {
             .setId(ResourceKey.create(Registries.BLOCK,id("wood_chips")))
             .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(BlockSoundSets.WOOD)
             .pushReaction(PushReaction.POPPED));
-    /** R363, R225. The ploughed sea bed ({@link SeabedFurrowsBlock}). Sand's own sound and colour, instant to
-     *  break, no collision: it is a mark in the ground and not a thing in the way. */
-    public static final SeabedFurrowsBlock SEABED_FURROWS=new SeabedFurrowsBlock(BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK,id("seabed_furrows")))
-            .mapColor(MapColor.SAND).instabreak().noOcclusion().noCollision().sound(BlockSoundSets.SAND)
-            .pushReaction(PushReaction.POPPED));
 
     private static Identifier id(String path) {return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,path);}
     private static BlockBehaviour.Properties properties(String name) {
@@ -632,11 +620,9 @@ public final class WorldgenContent {
         var termiteNest=registerBlockItem("termite_nest",TERMITE_NEST);
         Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,id("termite_nest"),TERMITE_NEST_ENTITY);
         TermiteNestBlockEntity.register();
-        var richEarth=registerBlockItem("rich_earth",RICH_EARTH);
         Registry.register(BuiltInRegistries.ITEM,id("termites"),TERMITES);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
             entries.accept(termiteMound);entries.accept(termiteComb);entries.accept(termiteScar);entries.accept(termiteNest);
-            entries.accept(richEarth);
         });
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(TERMITES));
         Registry.register(BuiltInRegistries.PARTICLE_TYPE,id("spring_steam"),SPRING_STEAM);
@@ -672,15 +658,13 @@ public final class WorldgenContent {
         WhaleFallBlocks.register();
         RiverLifeContent.register();
         var chips=registerBlockItem("wood_chips",WOOD_CHIPS);
-        var furrows=registerBlockItem("seabed_furrows",SEABED_FURROWS);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
             entries.accept(chips);
-            entries.accept(furrows);
         });
         // R336. The shared bird framework's own block: the nest every bird in this mod builds into.
         org.realisticworldgen.fabric.bird.BirdContent.register();
         // R303, R306, R307. The living wood's blocks -- the hollow, the chips and the midden an animal's work leaves, the
-        // squirrel's buried nut -- and the acorns, cones and chips a player takes out of them.
+        // squirrel's buried nut -- and the oak saplings, cones and chips a player takes out of them.
         org.realisticworldgen.fabric.wood.WoodlandContent.register();
         // DECO-BLOCKS DB-2. The five decoration blocks (rock lichen, beach wrack, loose pebbles, fallen branches, cave pearls).
         DecoContent.register();
@@ -729,7 +713,7 @@ public final class WorldgenContent {
         GeyserContent.register();
         SeaOtterContent.register();
         TiankengContent.register();
-        // R381. The tepui's quartzite, its black crust and its two summit plants, registered here with the rest so the
+        // R381. The tepui's quartzite, its black crust and the sun pitcher, registered here with the rest so the
         // test bootstrap, which reopens the frozen registries for exactly this call, gets them too.
         TepuiContent.register();
         // R254. The páramo's two blocks, the frailejón's trunk of its own dead leaves and the felted rosette on it,

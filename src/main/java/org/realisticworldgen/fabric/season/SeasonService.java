@@ -374,16 +374,23 @@ public final class SeasonService {
     }
 
     private static FrameSeasonForcing.FrameSource frameSource(Run run) {
-        var snapshot = AtmosphereService.snapshot(run.level);
-        AtmosStatics statics = AtmosphereService.staticsOf(run.level);
-        long game = run.gameTick;
+        return frameSource(AtmosphereService.snapshot(run.level), AtmosphereService.staticsOf(run.level),
+                run.landCells, run.gameTick);
+    }
+
+    static FrameSeasonForcing.FrameSource frameSource(AtmosphereService.AtmosphereSnapshot snapshot, AtmosStatics statics,
+                                                     int[] landCells, long game) {
         return new FrameSeasonForcing.FrameSource() {
             @Override public boolean available() {
                 return snapshot != null && statics != null;
             }
 
             @Override public FrameSeasonForcing.Sample sample(int cell, long weatherTick) {
-                var r = SeasonFrameSampler.sample(snapshot, statics, run.landCells[cell], weatherTick, game);
+                // After sleep the published bracket may start at dawn. Clamping older
+                // slice ends to that first frame would apply its storm to the whole night.
+                // A missing sample lets FrameSeasonForcing use the slice's climatology.
+                if (snapshot == null || snapshot.frameA() == null || weatherTick < snapshot.frameA().tick()) return null;
+                var r = SeasonFrameSampler.sample(snapshot, statics, landCells[cell], weatherTick, game);
                 return r == SeasonFrameSampler.Reading.NONE ? null
                         : new FrameSeasonForcing.Sample(r.anomalyC(), r.precipMmPerTick(), r.lowCloud(), Math.hypot(r.windX(), r.windZ()));
             }

@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -423,23 +425,26 @@ public final class Redds {
      *  the predator side of the feature is one method that two existing goals call at the moment they already have --
      *  the moment they looked for a fish and there was not one. */
     public static BlockPos rob(ServerLevel level,BlockPos from,double reach) {
-        // A nest can only be on a river the run reaches, and that is one cell lookup: a heron fishing a pond or a bear at
-        // a waterfall off every run costs this and nothing else, rather than a few hundred block reads a look.
-        if(!SalmonRun.onRunReach(level,from)) return null;
+        return rob(level.getGameRules(),from,reach,()->SalmonRun.onRunReach(level,from),
+                level::isLoaded,pos->ReddBlock.holdsEggs(level.getBlockState(pos)),
+                pos->!guarded(level,pos)&&ReddBlock.tryTurnOver(level,pos));
+    }
+
+    // Read the live rule before the reach lookup, even for nests laid before a rule change.
+    // Only a successful change to the nearest mound counts as a meal.
+    static BlockPos rob(GameRules rules,BlockPos from,double reach,BooleanSupplier onRun,
+                        Predicate<BlockPos> loaded,Predicate<BlockPos> eggs,Predicate<BlockPos> take) {
+        if(!rules.get(GameRules.MOB_GRIEFING)||!onRun.getAsBoolean()) return null;
         int r=(int)Math.ceil(reach);
         BlockPos best=null;double closest=reach*reach;
         var cursor=new BlockPos.MutableBlockPos();
         for(int dx=-r;dx<=r;dx++) for(int dz=-r;dz<=r;dz++) for(int dy=-2;dy<=1;dy++) {
             cursor.set(from.getX()+dx,from.getY()+dy,from.getZ()+dz);
-            var state=level.getBlockState(cursor);
-            if(!state.is(WorldgenContent.REDD)||!ReddBlock.holdsEggs(state)) continue;
             double d=cursor.distSqr(from);
-            if(d>=closest) continue;
+            if(d>=closest||!loaded.test(cursor)||!eggs.test(cursor)) continue;
             closest=d;best=cursor.immutable();
         }
-        if(best==null||guarded(level,best)) return null;
-        ReddBlock.turnOver(level,best);
-        return best;
+        return best!=null&&take.test(best)?best:null;
     }
 
     /** Whether a fish is standing over this nest. The hen that cut it holds station on it and drives off what comes
@@ -483,7 +488,7 @@ public final class Redds {
             }
             for(var direction:Direction.Plane.HORIZONTAL) for(int dy=-1;dy<=1;dy++) {
                 var next=here.offset(direction.getStepX(),dy,direction.getStepZ());
-                if(seen.contains(next)||!level.getBlockState(next).is(WorldgenContent.REDD)) continue;
+                if(seen.contains(next)||!level.isLoaded(next)||!level.getBlockState(next).is(WorldgenContent.REDD)) continue;
                 seen.add(next);open.add(next);
             }
         }

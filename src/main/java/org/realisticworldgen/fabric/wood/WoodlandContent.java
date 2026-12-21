@@ -1,6 +1,5 @@
 package org.realisticworldgen.fabric.wood;
 
-import org.realisticworldgen.fabric.FoodRules;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
@@ -27,8 +26,8 @@ import org.realisticworldgen.fabric.mob.CanopyLife;
  *
  *  <h2>What each is worth (R302)</h2>
  *  <ul>
- *  <li>ACORNS and SPRUCE CONES come out of a squirrel's store in a hollow and out of its caches in the ground. Pushed into
- *      earth they are an oak and a spruce; an acorn is a mouthful of food besides, and a cone is good tinder.</li>
+ *  <li>Oak saplings and spruce cones come from hollows and buried stores. Both plant trees.
+ *      A spruce cone also serves as tinder.</li>
  *  <li>WOOD CHIPS come out of an old woodpecker nest and lie under a woodpecker's tree. They are the beaver's chips
  *      (R301, {@link org.realisticworldgen.fabric.WoodChipsBlock}) -- the same pale fresh wood from a bill as from teeth,
  *      so it is one block, written once -- and they burn.</li>
@@ -59,9 +58,6 @@ public final class WoodlandContent {
             .setId(blockKey("sap_well")).mapColor(MapColor.WOOD).strength(.4F).noOcclusion().noCollision()
             .sound(BlockSoundSets.WOOD).randomTicks().pushReaction(PushReaction.POPPED));
 
-    /** An acorn: a mouthful, and an oak. Bitter raw, which is why it is so little. */
-    public static final NutItem ACORN=new NutItem(Wood.Nut.ACORN,new Item.Properties().setId(itemKey("acorn"))
-            .food(FoodRules.plain(1, .1F)));
     /** A spruce cone: a spruce, and tinder. A cone burns about as long as two sticks. */
     public static final NutItem SPRUCE_CONE=new NutItem(Wood.Nut.CONE,new Item.Properties().setId(itemKey("spruce_cone"))
             .component(DataComponents.COOKING_FUEL,new CookingFuel(new ResolvableInt.Constant(200),new ResolvableFloat.Constant(1F))));
@@ -74,12 +70,10 @@ public final class WoodlandContent {
         var hollow=blockItem("tree_hollow",TREE_HOLLOW,new Item.Properties());
         var well=blockItem("sap_well",SAP_WELL,new Item.Properties());
         var midden=blockItem("cone_midden",CONE_MIDDEN,new Item.Properties());
-        Registry.register(BuiltInRegistries.ITEM,id("acorn"),ACORN);
         Registry.register(BuiltInRegistries.ITEM,id("spruce_cone"),SPRUCE_CONE);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
             entries.accept(hollow);entries.accept(well);entries.accept(midden);
         });
-        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FOOD_AND_DRINKS).register(entries->entries.accept(ACORN));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(SPRUCE_CONE));
         wireCanopy();
     }

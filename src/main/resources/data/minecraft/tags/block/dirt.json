@@ -1,7 +1,6 @@
 {
   "replace": false,
   "values": [
-    "realistic_worldgen:churned_earth",
-    "realistic_worldgen:rich_earth"
+    "realistic_worldgen:churned_earth"
   ]
 }

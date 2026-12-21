@@ -83,24 +83,15 @@
     "realistic_worldgen:crusted_quartzite",
     "realistic_worldgen:desert_pavement",
     {
-      "id": "realistic_worldgen:drowned_wood",
-      "required": false
-    },
-    {
       "id": "realistic_worldgen:gnawed_stump",
       "required": false
     },
     "realistic_worldgen:guano",
     "realistic_worldgen:gypsum_sand",
-    {
-      "id": "realistic_worldgen:mud_chute",
-      "required": false
-    },
     "realistic_worldgen:mussel_bed",
     "realistic_worldgen:quartzite",
     "realistic_worldgen:redd",
     "realistic_worldgen:spring_vent",
-    "realistic_worldgen:rich_earth",
     "realistic_worldgen:termite_comb",
     "realistic_worldgen:termite_mound",
     "realistic_worldgen:termite_nest",

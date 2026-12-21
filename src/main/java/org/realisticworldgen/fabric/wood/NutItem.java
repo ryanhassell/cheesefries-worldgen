@@ -9,11 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.gameevent.GameEvent;
 
-/** R306. An acorn or a cone: what a squirrel caches, what a player robs from it, and -- pushed into earth by hand -- the
- *  tree it would have grown into if the squirrel had forgotten it.
- *
- *  Planting is the use, and it is the same use the squirrel's forgotten caches have. A player who has robbed a hoard holds
- *  a sack of oaks, and the acorn is also a little food (R302: "the ones worth gathering should be gatherable"). */
+/** A spruce cone plants the same tree as a forgotten spruce cache. */
 public final class NutItem extends Item {
     private final Wood.Nut nut;
     public NutItem(Wood.Nut nut,Properties properties) {super(properties);this.nut=nut;}

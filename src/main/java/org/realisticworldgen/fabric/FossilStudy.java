@@ -26,11 +26,19 @@ final class FossilStudy {
     static final String KEY="message."+RealisticWorldgen.ID+".fossil.";
     static final Identifier PAGE=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"prospecting/fossil_study");
     enum Group {
-        HEAD,SPINE,FRAME,SHELL;
+        HEAD("top"),SPINE("shaft"),FRAME("base"),SHELL("cross");
+        final String alternative;
+        Group(String feature) {this.alternative="nether_"+feature;}
+        boolean done(AdvancementProgress progress) {
+            var original=progress.getCriterion(id());
+            var other=progress.getCriterion(alternative);
+            return original!=null&&original.isDone()||other!=null&&other.isDone();
+        }
         String id() {return name().toLowerCase(Locale.ROOT);}
     }
     static final List<Group> GROUPS=List.of(Group.values());
     record Find(Group group,String animal,String part) {
+        String credit() {return animal.equals("nether")?group.alternative:group.id();}
         Component label() {return text("label",text("animal."+animal),text("part."+part));}
     }
 
@@ -66,11 +74,16 @@ final class FossilStudy {
         int count=0;
         Group next=null;
         for(var group:GROUPS) {
-            var seen=progress.getCriterion(group.id());
-            if(seen!=null&&seen.isDone()) count++;
+            if(group.done(progress)) count++;
             else if(next==null) next=group;
         }
         return text("report",find.label(),count,next==null?text("complete"):text("seek."+next.id()));
+    }
+
+    // One observed feature, one objective. Do not record an ammonite for a crosswise bone.
+    static String pending(Find find,AdvancementProgress progress) {
+        String key=find.credit();
+        return find.group.done(progress)||progress.getCriterion(key)==null?null:key;
     }
 
     static Component record(ServerPlayer player,Find find) {
@@ -82,15 +95,24 @@ final class FossilStudy {
         }
         var book=player.getAdvancements();
         var progress=book.getOrStartProgress(entry);
-        var seen=progress.getCriterion(find.group.id());
-        if(seen!=null&&!seen.isDone()) book.award(entry,find.group.id());
+        String key=pending(find,progress);
+        if(key!=null) {
+            var criterion=entry.value().criteria().get(key);
+            if(criterion==null||criterion.trigger()!=CriteriaTriggers.IMPOSSIBLE) return find.label();
+            book.award(entry,key);
+        }
         return report(find,progress);
     }
 
     // HandLensItem checked the server's first visible hit and cooldown. Never initialize a missing cache.
     static Component inspect(ServerPlayer player,BlockPos pos,BlockState state,Component ordinary) {
         var level=player.level();
-        if(player.isSpectator()||level.dimension()!=Level.OVERWORLD
+        if(player.isSpectator()) return ordinary;
+        if(level.dimension()==Level.NETHER&&state.is(Blocks.BONE_BLOCK)) {
+            var find=NetherBones.inspect(level,pos,state);
+            return find==null?text("nether_miss"):record(player,find);
+        }
+        if(level.dimension()!=Level.OVERWORLD
                 ||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator gen)) return ordinary;
         var model=gen.model();
         var deposits=model.derived(Deposits.class);

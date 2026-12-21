@@ -54,7 +54,9 @@ final class HandLensItem extends Item {
             if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
             var line=observe(state,map,page->note(server,page));
-            if(!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state))
+            var rock=line==null?outcrop(context,server,state):null;
+            if(rock!=null) line=FieldSurvey.compareRock(server,context.getItemInHand(),pos,rock);
+            else if(!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state))
                 line=PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite"));
             else if(line==null) {
                 if(!JadeTrail.eligible(context,server,state)) return InteractionResult.PASS;
@@ -70,9 +72,15 @@ final class HandLensItem extends Item {
         } else {
             var state=context.getLevel().getBlockState(pos);
             if(!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state)) return InteractionResult.SUCCESS;
-            if(observe(state,map,page->{})==null&&!JadeTrail.eligible(context,player,state)) return InteractionResult.PASS;
+            if(observe(state,map,page->{})==null&&outcrop(context,player,state)==null
+                    &&!JadeTrail.eligible(context,player,state)) return InteractionResult.PASS;
         }
         return InteractionResult.SUCCESS;
+    }
+
+    private static FieldSurvey.Clue outcrop(UseOnContext context,Player player,BlockState state) {
+        if(context.getHand()!=InteractionHand.MAIN_HAND||!player.isShiftKeyDown()||player.isSpectator()) return null;
+        return FieldSurvey.outcrop(context.getItemInHand(),player.getOffhandItem(),state);
     }
 
     private static void note(ServerPlayer player,String page) {
@@ -100,6 +108,8 @@ final class HandLensItem extends Item {
 
     static Component observe(BlockState state,ItemStack map,Consumer<String> learn) {
         var block=state.getBlock();
+        var drip=FieldSurvey.Clue.drip(block);
+        if(drip!=null) return Component.translatable(KEY+drip.id());
         var flower=IndicatorFlowers.species(block);
         if(flower!=null) {
             learn.accept(flower.path);
@@ -117,6 +127,8 @@ final class HandLensItem extends Item {
                 learn.accept("jade_float");
                 return Component.translatable(KEY+"jade_float");
             }
+            if(block==OreFloatBlock.of(Ore.LAPIS)) return Component.translatable(KEY+"lapis_float");
+            if(block==OreFloatBlock.of(Ore.GARNET)) return Component.translatable(KEY+"garnet_float");
             return Component.translatable(KEY+"float",block.getName());
         }
         if(block instanceof GildedBlock) {

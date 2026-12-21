@@ -65,7 +65,7 @@ final class TermiteMoundBlocks {
         var wall=WorldgenContent.TERMITE_MOUND.defaultBlockState();
         var comb=WorldgenContent.TERMITE_COMB.defaultBlockState();
         var scar=WorldgenContent.TERMITE_SCAR.defaultBlockState();
-        var rich=WorldgenContent.RICH_EARTH.defaultBlockState();
+        var soil=Blocks.DIRT.defaultBlockState();
         int[] surfaces=new int[256];
         boolean[] built=new boolean[256];
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) surfaces[z*16+x]=ground.applyAsInt(minX+x,minZ+z);
@@ -167,9 +167,9 @@ final class TermiteMoundBlocks {
             if(apron<RICH_BAR) continue;
             var face=store.get(bx,surface,bz);
             if(!dressable(face)) continue;
-            store.set(bx,surface,bz,rich);
+            store.set(bx,surface,bz,soil);
             // One block deeper where the apron is strongest, so a player who digs finds soil and not a skin of it.
-            if(apron>.62&&dressable(store.get(bx,surface-1,bz))) store.set(bx,surface-1,bz,rich);
+            if(apron>.62&&dressable(store.get(bx,surface-1,bz))) store.set(bx,surface-1,bz,soil);
             var over=store.get(bx,surface+1,bz);
             if(!over.isAir()&&!over.canBeReplaced()) continue;
             if(worn) continue;

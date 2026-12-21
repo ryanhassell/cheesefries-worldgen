@@ -22,13 +22,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *  of what a player walks through. One class, two registrations, because the two differ in exactly two things -- what
  *  they look like, which is their models, and what a fire leaves of them, which is {@link #sprouter}.
  *
- *  {@link #AGE} IS THE FIRE CYCLE, WRITTEN INTO THE WORLD. R392 asks for young, mature and overgrown stages a player
- *  can tell apart, and asks for them to be readable from the block world rather than from a counter somewhere: so they
- *  ARE the block world. Age 0 is a plant two or three years out of a burn, 1 is the closed stand of the next decade, 2
- *  is the overgrown thicket after that, and each is a different model, a different height and a different colour. The
- *  plant advances its own age on a random tick ({@link FynbosCycle#GROW_ODDS}), so young ground grows through all three
- *  states on its own with nothing keeping track of it. Break the plants and the record is gone, which
- *  is correct: the record was the plants.
+ *  {@link #AGE} records the fire cycle independently of the model. Random ticks advance
+ *  young plants through maturity to an overgrown stand ({@link FynbosCycle#GROW_ODDS}).
  *
  *  A grown plant also thickens the stand beside it, onto ground the rule says is fynbos only, and an overgrown one lays
  *  leaf litter -- the fuel an unburnt fynbos piles up. All of that is {@link FynbosCycle#plant}, which an in-memory test

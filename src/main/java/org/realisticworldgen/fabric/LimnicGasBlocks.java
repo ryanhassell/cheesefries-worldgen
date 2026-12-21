@@ -1,8 +1,10 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.realisticworldgen.planet.LimnicLakes;
 
 /** R269. The dead ground under a limnic lake's gas: {@link LimnicLakes#dressing}'s answer turned into blocks.
@@ -48,7 +50,6 @@ final class LimnicGasBlocks {
      *  landform's {@code ground} has. */
     static void build(LimnicLakes gas,int minX,int minZ,java.util.function.IntBinaryOperator ground,Store store) {
         if(!gas.touches(minX,minZ)) return;
-        var air=Blocks.AIR.defaultBlockState();
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z;
             var dressing=gas.dressing(bx,bz);
@@ -59,31 +60,52 @@ final class LimnicGasBlocks {
             // given the level's answer, so every column was dressed a block DOWN: the dirt under the grass was turned to
             // coarse dirt or gravel, the grass block stayed green on top of it, and the flower standing on the grass
             // was never reached -- so the dead ground that is R269's whole warning never showed on the surface at all.
-            int top=ground.applyAsInt(bx,bz);
-            var surface=store.get(bx,top,bz);
-            // The surface pass may have left the top block as a plant of its own; step down onto the soil under it.
-            if(cover(surface)) {store.set(bx,top,bz,air);top--;surface=store.get(bx,top,bz);}
-            if(!soil(surface)) continue;
-            var over=store.get(bx,top+1,bz);
-            if(cover(over)) {
-                // A tall plant is two blocks; take its head off as well, or it floats.
-                if(store.get(bx,top+2,bz).getBlock() instanceof DoublePlantBlock) store.set(bx,top+2,bz,air);
-                store.set(bx,top+1,bz,air);
-                over=air;
-            }
-            switch(dressing.floor()) {
-                case COARSE->store.set(bx,top,bz,Blocks.COARSE_DIRT.defaultBlockState());
-                case DIRT->store.set(bx,top,bz,Blocks.DIRT.defaultBlockState());
-                case GRAVEL->store.set(bx,top,bz,Blocks.GRAVEL.defaultBlockState());
-                case KEEP->{}
-            }
-            if(!over.isAir()) continue;
-            switch(dressing.plant()) {
-                case DRY_GRASS->store.set(bx,top+1,bz,Blocks.SHORT_DRY_GRASS.defaultBlockState());
-                case TALL_DRY_GRASS->store.set(bx,top+1,bz,Blocks.TALL_DRY_GRASS.defaultBlockState());
-                case DEAD_BUSH->store.set(bx,top+1,bz,Blocks.DEAD_BUSH.defaultBlockState());
-                case NONE->{}
-            }
+            dress(store,bx,ground.applyAsInt(bx,bz),bz,dressing);
         }
+    }
+
+    static void dress(Store store,int x,int top,int z,LimnicLakes.Dressing dressing) {
+        var surface=store.get(x,top,z);
+        // This heightmap also counts fluids. A submerged double plant carries water in both halves.
+        if(!surface.getFluidState().isEmpty()) return;
+        if(cover(surface)) {
+            clear(store,x,top,z,surface);
+            surface=store.get(x,--top,z);
+        }
+        if(!soil(surface)) return;
+        var over=store.get(x,top+1,z);
+        if(!over.getFluidState().isEmpty()) return;
+        if(cover(over)) {
+            clear(store,x,top+1,z,over);
+            over=Blocks.AIR.defaultBlockState();
+        }
+        var floor=switch(dressing.floor()) {
+            case COARSE->Blocks.COARSE_DIRT.defaultBlockState();
+            case DIRT->Blocks.DIRT.defaultBlockState();
+            case GRAVEL->Blocks.GRAVEL.defaultBlockState();
+            case KEEP->surface;
+        };
+        if(dressing.floor()!=LimnicLakes.Floor.KEEP) store.set(x,top,z,floor);
+        // The gas model rolls the floor and remaining tufts independently. Gravel normally supports none.
+        if(!over.isAir()||dressing.plant()==LimnicLakes.Plant.NONE||!floor.is(BlockTags.SUPPORTS_DRY_VEGETATION)) return;
+        switch(dressing.plant()) {
+            case DRY_GRASS->store.set(x,top+1,z,Blocks.SHORT_DRY_GRASS.defaultBlockState());
+            case TALL_DRY_GRASS->store.set(x,top+1,z,Blocks.TALL_DRY_GRASS.defaultBlockState());
+            case DEAD_BUSH->store.set(x,top+1,z,Blocks.DEAD_BUSH.defaultBlockState());
+            case NONE->{}
+        }
+    }
+
+    // Raw chunk writes do not break unsupported stems. Follow only this plant up its own column.
+    private static void clear(Store store,int x,int y,int z,BlockState base) {
+        var air=Blocks.AIR.defaultBlockState();
+        if(base.is(Blocks.SUGAR_CANE)) {
+            for(int h=y+1;store.get(x,h,z).is(Blocks.SUGAR_CANE);h++) store.set(x,h,z,air);
+        } else if(base.getBlock() instanceof DoublePlantBlock&&base.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.LOWER) {
+            var head=store.get(x,y+1,z);
+            if(head.is(base.getBlock())&&head.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.UPPER&&head.getFluidState().isEmpty())
+                store.set(x,y+1,z,air);
+        }
+        store.set(x,y,z,air);
     }
 }

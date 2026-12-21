@@ -111,7 +111,7 @@ public final class TreeHollowBlock extends Block {
         NEST_EGGS_3_CRACKED("nest_eggs_3_cracked",Kind.CLUTCH,null,null,3,1,true),NEST_EGGS_4_CRACKED("nest_eggs_4_cracked",Kind.CLUTCH,null,null,4,1,true),
         NEST_EGGS_1_HATCHING("nest_eggs_1_hatching",Kind.CLUTCH,null,null,1,2,true),NEST_EGGS_2_HATCHING("nest_eggs_2_hatching",Kind.CLUTCH,null,null,2,2,true),
         NEST_EGGS_3_HATCHING("nest_eggs_3_hatching",Kind.CLUTCH,null,null,3,2,true),NEST_EGGS_4_HATCHING("nest_eggs_4_hatching",Kind.CLUTCH,null,null,4,2,true),
-        NUTS("nuts",Kind.STORE,"realistic_worldgen:acorn",null),CONES("cones",Kind.STORE,"realistic_worldgen:spruce_cone",null),
+        NUTS("nuts",Kind.STORE,"minecraft:oak_sapling",null),CONES("cones",Kind.STORE,"realistic_worldgen:spruce_cone",null),
         BERRIES("berries",Kind.STORE,"minecraft:sweet_berries",null),
         CATKINS("catkins",Kind.LITTER,null,null),MOSS("moss",Kind.LITTER,"minecraft:moss_carpet",null),
         FUNGUS("fungus",Kind.LITTER,"minecraft:brown_mushroom",null),PETALS("petals",Kind.LITTER,"minecraft:pink_petals",null),
@@ -378,7 +378,7 @@ public final class TreeHollowBlock extends Block {
         }
         return InteractionResult.SUCCESS;
     }
-    /** A player's own store: acorns, cones or berries pushed into a hollow with room in it, one at a time -- or the
+    /** A player can store oak saplings, cones or berries in a hollow one at a time, or put the
      *  tree's own litter put back. A squirrel that finds a store will treat it as any other, which is the point of hiding
      *  food in a tree. */
     @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,

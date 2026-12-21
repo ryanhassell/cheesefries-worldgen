@@ -73,7 +73,6 @@ public final class TepuiBlocks {
                     case FILL -> {if(!old.is(TepuiContent.QUARTZITE)) store.set(bx,y,bz,TepuiContent.QUARTZITE.defaultBlockState());}
                     // Beside a plunge pool, at its levels: only a void -- air, a cave's, loose plants, any fluid -- is filled.
                     case SEAL -> {if(old.isAir()||!old.getFluidState().isEmpty()||old.canBeReplaced()) store.set(bx,y,bz,TepuiContent.QUARTZITE.defaultBlockState());}
-                    case ROSETTE -> plant(store,bx,y,bz,TepuiContent.TEPUI_ROSETTE.defaultBlockState());
                     case PITCHER -> plant(store,bx,y,bz,TepuiContent.SUN_PITCHER.defaultBlockState());
                     case MOSS_CARPET -> plant(store,bx,y,bz,Blocks.MOSS_CARPET.defaultBlockState());
                     case FERN -> plant(store,bx,y,bz,Blocks.FERN.defaultBlockState());

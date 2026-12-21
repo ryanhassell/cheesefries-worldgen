@@ -7,7 +7,7 @@
       "model": "realistic_worldgen:block/heather_flowering"
     },
     "stage=old": {
-      "model": "realistic_worldgen:block/heather_old"
+      "model": "realistic_worldgen:block/heather_flowering"
     }
   }
 }

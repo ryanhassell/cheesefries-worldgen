@@ -761,8 +761,7 @@ public final class MobSpawns {
      *  is something that lives IN the bottom, so the bottom has to be something a whisker can be pushed into -- sand,
      *  silt or clay -- and a walrus rooting a gravel bar or a bare volcanic shelf would be the scattering R202
      *  forbids. {@link org.realisticworldgen.planet.Sediment} is the model's own answer for what the floor is made
-     *  of, and it is what the chunk generator lays the floor from, so the furrows end up in the ground a player
-     *  actually finds there. */
+     *  of, and it is what the chunk generator lays the floor from. */
     public static boolean clamBedColumn(PlanetModel planet,int blockX,int blockZ) {
         if(!frozenSeaColumn(planet,blockX,blockZ)) return false;
         var column=planet.column(blockX,blockZ);
@@ -2314,7 +2313,6 @@ public final class MobSpawns {
     }
     public static boolean inTepuiSummit(LevelAccessor level,BlockPos pos) {
         if(planet(level)==null||!biomeIs(level,pos,org.realisticworldgen.fabric.fauna.FaunaBiomes.TEPUI_SUMMIT)) return false;
-        if(level.getBlockState(pos).getBlock() instanceof org.realisticworldgen.fabric.TepuiRosetteBlock) return true;
         if(!freeCell(level,pos)) return false;
         var under=level.getBlockState(pos.below());
         return under.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)||under.is(org.realisticworldgen.fabric.TepuiContent.QUARTZITE)

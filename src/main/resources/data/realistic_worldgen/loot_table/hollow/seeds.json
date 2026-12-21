@@ -86,7 +86,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "realistic_worldgen:acorn",
+          "name": "minecraft:oak_sapling",
           "modifier": {
             "type": "minecraft:set_count",
             "count": {

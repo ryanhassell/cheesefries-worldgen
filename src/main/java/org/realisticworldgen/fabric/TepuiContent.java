@@ -28,9 +28,7 @@ import net.minecraft.world.level.material.PushReaction;
  *  which is the whole reason a tepui reads black from the forest at its foot and pale only where a slab has lately come
  *  away. One block each, because a player who breaks the black surface should find the white rock under it.
  *
- *  THE PLANTS. Both grow nowhere below, which is the requirement: the stiff rosette in mats on the open crust and the sun
- *  pitcher in the wet seams and round the pools. Neither has anything vanilla to stand in for it -- vanilla has no
- *  carnivorous plant at all, and every vanilla ground plant needs soil, which a summit does not have.
+ *  The sun pitcher grows in wet seams and around the pools on the summit.
  *
  *  THE WALL'S MOSS AND THE CLOUD. Beards of green moss hang under the ledges of the wall, and a slow drift of mist moves
  *  through the air of all three bands. The moss is vanilla's own {@link HangingMossBlock} behaviour with a wet mountain's
@@ -53,10 +51,6 @@ public final class TepuiContent {
     public static final Block CRUSTED_QUARTZITE=new Block(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("crusted_quartzite"))).mapColor(MapColor.COLOR_BLACK)
             .instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.STONE).strength(2.0F,7).requiresCorrectToolForDrops());
-    /** The summit's own rosette. */
-    public static final TepuiRosetteBlock TEPUI_ROSETTE=new TepuiRosetteBlock(BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK,id("tepui_rosette"))).mapColor(MapColor.PLANT).replaceable()
-            .noCollision().instabreak().sound(BlockSoundSets.GRASS).ignitedByLava().pushReaction(PushReaction.POPPED));
     /** The summit's carnivore. */
     public static final SunPitcherBlock SUN_PITCHER=new SunPitcherBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("sun_pitcher"))).mapColor(MapColor.PLANT).replaceable()
@@ -76,10 +70,9 @@ public final class TepuiContent {
         var moss=block("hanging_moss",HANGING_MOSS);
         var quartzite=block("quartzite",QUARTZITE);
         var crusted=block("crusted_quartzite",CRUSTED_QUARTZITE);
-        var rosette=block("tepui_rosette",TEPUI_ROSETTE);
         var pitcher=block("sun_pitcher",SUN_PITCHER);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
-            entries.accept(quartzite);entries.accept(crusted);entries.accept(rosette);entries.accept(pitcher);entries.accept(moss);
+            entries.accept(quartzite);entries.accept(crusted);entries.accept(pitcher);entries.accept(moss);
         });
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(entries->{
             entries.accept(quartzite);entries.accept(crusted);

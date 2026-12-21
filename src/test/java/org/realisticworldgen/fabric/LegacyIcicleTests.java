@@ -43,6 +43,9 @@ class LegacyIcicleTests {
         RealisticWorldgen.registerLegacyAliases(blocks, items);
         assertSame(Blocks.ICICLE, BuiltInRegistries.BLOCK.getValue(blocks.aliases.get(OLD)));
         assertSame(Items.ICICLE, BuiltInRegistries.ITEM.getValue(items.aliases.get(OLD)));
+        var oldPlant = Identifier.parse("realistic_worldgen:tepui_rosette");
+        assertSame(Blocks.MOSS_CARPET, BuiltInRegistries.BLOCK.getValue(blocks.aliases.get(oldPlant)));
+        assertSame(Items.MOSS_CARPET, BuiltInRegistries.ITEM.getValue(items.aliases.get(oldPlant)));
         var copper = Identifier.parse("realistic_worldgen:blackstone_copper_ore");
         assertSame(Blocks.DEEPSLATE_COPPER_ORE, BuiltInRegistries.BLOCK.getValue(blocks.aliases.get(copper)));
         assertSame(Items.DEEPSLATE_COPPER_ORE, BuiltInRegistries.ITEM.getValue(items.aliases.get(copper)));

@@ -27,7 +27,7 @@ import java.util.function.Predicate;
  *  the blocks themselves as they are cut, filled, placed and broken.
  *
  *  <h2>Finding them when a chunk loads</h2>
- *  A chunk is asked section by section whether its palette could hold wood or retired river cases ({@code maybeHas}), which
+ *  A chunk is asked section by section whether its palette could hold wood ({@code maybeHas}), which
  *  for almost every section is a no that costs a palette read; only a section that says yes is walked. The hollows a
  *  wood generates with and the ones cut since the chunk was last loaded are found alike, because both are simply
  *  blocks in the chunk.

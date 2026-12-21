@@ -1,8 +1,0 @@
-{
-  "parent": "realistic_worldgen:prospecting/root",
-  "criteria": {
-    "sample": {
-      "trigger": "minecraft:impossible"
-    }
-  }
-}

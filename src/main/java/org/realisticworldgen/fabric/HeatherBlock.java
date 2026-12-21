@@ -17,7 +17,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class HeatherBlock extends VegetationBlock {
-    /** Green before the bloom, flowering (purple) in season, old and brown after. */
+    /** Green has its own model. Old shrubs keep their growth stage and share the flowering model. */
     public enum Stage implements StringRepresentable {
         GREEN("green"),FLOWERING("flowering"),OLD("old");
         private final String key;

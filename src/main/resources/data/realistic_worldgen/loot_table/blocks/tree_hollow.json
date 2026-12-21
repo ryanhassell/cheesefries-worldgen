@@ -284,7 +284,7 @@
             },
             {
               "type": "minecraft:item",
-              "name": "realistic_worldgen:acorn",
+              "name": "minecraft:oak_sapling",
               "condition": {
                 "type": "minecraft:match_block",
                 "blocks": "realistic_worldgen:tree_hollow",

@@ -5,7 +5,7 @@ import org.realisticworldgen.planet.*;
 /** LB-4. Block-stage exclusions shared by land boulder placement and the locator.
  *  Both install this table before asking the model for a site.
  *
- *  Not listed, on purpose: walrus furrows (laid on the frozen sea floor, a body is refused at the sea), tiankeng rims (a biome claim,
+ *  Not listed, on purpose: tiankeng rims (a biome claim,
  *  {@code LandBoulders.claimed}), and the river-head seeps (their plans are bound to a generator instance and sit on channel ground, which the
  *  host rule refuses within 2.5 blocks of the channel). Landmark columns and every feature below are pure reads of the planet model. */
 final class LandBoulderRefusals {

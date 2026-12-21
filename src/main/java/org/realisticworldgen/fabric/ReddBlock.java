@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.PathComputationType;
@@ -222,13 +223,18 @@ public final class ReddBlock extends Block implements SimpleWaterloggedBlock {
     /** A bear or a heron has turned it over. The eggs are gone and the nest is finished -- the pit above it collapses
      *  too, because a redd a predator has worked is not half a redd. */
     public static void turnOver(ServerLevel level,BlockPos pos) {
+        tryTurnOver(level,pos);
+    }
+
+    static boolean tryTurnOver(ServerLevel level,BlockPos pos) {
+        if(!level.getGameRules().get(GameRules.MOB_GRIEFING)||!level.isLoaded(pos)) return false;
         var state=level.getBlockState(pos);
-        if(!state.is(WorldgenContent.REDD)) return;
-        level.setBlock(pos,state.setValue(STAGE,Stage.EMPTY),3);
+        if(!holdsEggs(state)||!level.setBlock(pos,state.setValue(STAGE,Stage.EMPTY),3)) return false;
         Redds.collapse(level,pos);
         level.levelEvent(2001,pos,Block.getId(Blocks.GRAVEL.defaultBlockState()));
         MaterialSounds.get(level,BlockSoundSets.GRAVEL).breakSound().ifPresent(sound->
                 level.playSound(null,pos,sound,SoundSource.BLOCKS,.5F,.9F));
+        return true;
     }
 
     /** Read the gravel without disturbing it. Leave both item interactions (including an offhand bucket) alone. */

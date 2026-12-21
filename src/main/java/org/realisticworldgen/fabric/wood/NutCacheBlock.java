@@ -45,7 +45,7 @@ import org.realisticworldgen.fabric.bird.BirdSeason;
  *      squirrels chose, which is exactly where real oaks come from.</li>
  *  </ol>
  *
- *  "Its caches are findable and can be robbed": breaking it or reaching in with an empty hand gives the nut, and any
+ *  Breaking a cache or reaching in with an empty hand gives one oak sapling or spruce cone. Any
  *  squirrel that comes across one that is not its own digs it up and eats it.
  *
  *  The growing is a RANDOM TICK, asked of the season once, and nothing else: no squirrel has to be alive, loaded or even
@@ -111,7 +111,7 @@ public final class NutCacheBlock extends Block {
         return InteractionResult.SUCCESS;
     }
     public static net.minecraft.world.item.Item item(Wood.Nut nut) {
-        return nut==Wood.Nut.ACORN?WoodlandContent.ACORN:WoodlandContent.SPRUCE_CONE;
+        return nut==Wood.Nut.ACORN?net.minecraft.world.item.Items.OAK_SAPLING:WoodlandContent.SPRUCE_CONE;
     }
     /** Push a nut into the ground at a place, if the place will take one. What a caching squirrel does. */
     public static boolean bury(ServerLevel level,BlockPos pos,Wood.Nut nut) {

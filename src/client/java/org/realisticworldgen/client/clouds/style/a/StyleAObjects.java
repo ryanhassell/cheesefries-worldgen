@@ -989,7 +989,21 @@ public final class StyleAObjects<B> {
                 }
             }
             int kind = entry.getKey().kind();
-            if (kind == StyleAPart.STORM || kind == StyleAPart.STORM_FOOT) stormDraws += out.size() - first;
+            if (kind == StyleAPart.STORM || kind == StyleAPart.STORM_FOOT) {
+                // Preserve the complete-pair decision even when a direct draw cannot contribute.
+                stormDraws += out.size() - first;
+                if (planes != null && rimOut == null && growth == null
+                        && (handover == null || handover.key != entry.getKey().key())) {
+                    for (int i = out.size() - 1; i >= first; i--) {
+                        Draw<B> d = out.get(i);
+                        Slot slot = d.handle() == obj.current.handle ? obj.current : obj.old;
+                        if (d.band() && outsideStormBand(planes, view.camY(), slot.placedBox, d)) {
+                            out.remove(i);
+                            culled++;
+                        }
+                    }
+                }
+            }
         }
         // Growth always wins. Keep the direct list intact for a missing pipeline
         // or atlas. Never resolve a partial pair or mix two storm depths.
@@ -1016,6 +1030,25 @@ public final class StyleAObjects<B> {
             }
         }
         return bytes;
+    }
+
+    // The full anvil box can intersect the screen only beyond the horizontal fade.
+    // Test the vertical slab inside that radius against each eye plane. A fragment
+    // inside the fade has all three vertices within one more cell diagonal, even
+    // with radial depth compression. Keep offset planes and grazing cells.
+    private static boolean outsideStormBand(double[] planes, double eye, double[] box, Draw<?> draw) {
+        double low = box[1] - eye, high = box[4] - eye;
+        if (low <= 0 && high >= 0 || !(draw.edgeEnd() > 1)) return false;
+        Matrix4f m = draw.model();
+        double radius = draw.edgeEnd() + Math.sqrt((double) m.m00() * m.m00() + (double) m.m22() * m.m22()) + 1;
+        for (int i = 0; i < planes.length; i += 4) {
+            if (planes[i + 3] != 0) continue;
+            double a = planes[i], b = planes[i + 1], c = planes[i + 2];
+            double y = b >= 0 ? high + 1 : low - 1;
+            double best = b * y;
+            if (best < 0 && best * best > (a * a + c * c) * radius * radius) return true;
+        }
+        return false;
     }
 
     private static boolean near(Draw<?> draw) {

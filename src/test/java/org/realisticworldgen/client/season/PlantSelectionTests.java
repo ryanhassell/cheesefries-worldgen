@@ -28,7 +28,8 @@ class PlantSelectionTests {
     }
 
     @Test void onlyLeafOverridesRemain() {
-        assertNotNull(getClass().getResource(ROOT + "models/block/season/leaf_dead_poplar.json"));
+        for (var name : new String[]{"leaf_poplar_yellow", "leaf_birch_lit"})
+            assertNotNull(getClass().getResource(ROOT + "models/block/season/" + name + ".json"));
         for (var name : new String[]{"poppy_bud", "allium_seed", "sunflower_dormant_top", "pink_petals_dormant_1"})
             assertNull(getClass().getResource(ROOT + "models/block/season/" + name + ".json"));
         assertNull(getClass().getResource(ROOT + "textures/block/water_lily_bud_pink.png"));

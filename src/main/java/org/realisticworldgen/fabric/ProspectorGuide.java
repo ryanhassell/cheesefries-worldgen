@@ -86,7 +86,8 @@ final class ProspectorGuide {
         if(item==Items.BRICK) return StreakTesting.sample(stack);
         if(item==Items.REDSTONE) return Entry.REDSTONE; // Dust is also a placeable wire BlockItem.
         if(item instanceof BlockItem block) {
-            var ore=HostOreContent.oreOf(block.getBlock());
+            var drip=FieldSurvey.Clue.drip(block.getBlock());
+            var ore=drip==null?HostOreContent.oreOf(block.getBlock()):drip.ore;
             if(ore!=null) for(var e:ALL) if(e.ore==ore) return e;
             return null;
         }

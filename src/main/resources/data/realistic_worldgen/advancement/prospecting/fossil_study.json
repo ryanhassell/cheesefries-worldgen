@@ -25,20 +25,36 @@
     },
     "shell": {
       "trigger": "minecraft:impossible"
+    },
+    "nether_top": {
+      "trigger": "minecraft:impossible"
+    },
+    "nether_shaft": {
+      "trigger": "minecraft:impossible"
+    },
+    "nether_base": {
+      "trigger": "minecraft:impossible"
+    },
+    "nether_cross": {
+      "trigger": "minecraft:impossible"
     }
   },
   "requirements": [
     [
-      "head"
+      "head",
+      "nether_top"
     ],
     [
-      "spine"
+      "spine",
+      "nether_shaft"
     ],
     [
-      "frame"
+      "frame",
+      "nether_base"
     ],
     [
-      "shell"
+      "shell",
+      "nether_cross"
     ]
   ]
 }

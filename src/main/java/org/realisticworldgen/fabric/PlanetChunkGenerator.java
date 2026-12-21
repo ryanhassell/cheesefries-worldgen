@@ -1283,8 +1283,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
     /** R395. Lays an ice shelf after the surface pass and after the glaciers whose seaward end it is
      *  ({@link IceShelfBlocks#build}): the plain from its keel or the sea bed to its firn, the tidal cracks and the lakes
-     *  cut into it, the apron up the coast behind it, and the grounded bergs off its front. After the walrus grounds,
-     *  whose furrows it buries where it grounds; before the carvers (masked under every column it lays) and the
+     *  cut into it, the apron up the coast behind it, and the grounded bergs off its front. Before the carvers (masked under every column it lays) and the
      *  features. A chunk no shelf reaches costs one bin lookup. */
     private void buildIceShelves(ChunkAccess chunk,Runtime r) {
         var pos=new BlockPos.MutableBlockPos();
@@ -1938,7 +1937,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         if(planetBiomes.hasPeatBogs()) buildPeatBogs(chunk,r);
         AnimalHabitats.current().buildBeaverColonies(chunk,r.model,this);
         AnimalHabitats.current().buildOtterHolts(chunk,r.model,this);
-        buildWalrusFurrows(chunk,r);
         if(planetBiomes.hasIceShelves()) buildIceShelves(chunk,r);
         if(planetBiomes.hasTepui()) buildTepuis(chunk,r);
         if(planetBiomes.hasTowerKarst()) buildTowerKarst(chunk,r);
@@ -2174,16 +2172,6 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             @Override public void brushable(int x,int y,int z,long seed,net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> table) {
                 Brushables.seed(chunk,new BlockPos(x,y,z),table,seed);
             }
-        });
-    }
-    /** R363. The walrus grounds the world starts with ({@link WalrusFurrows}): the furrows the herd has ploughed in the
-     *  clam bed off its haul-out, laid into the sea's own water on the floor. After the terrain has its sea, before the
-     *  features. A chunk no frozen coast is near costs a remembered tile lookup. */
-    private void buildWalrusFurrows(ChunkAccess chunk,Runtime r) {
-        var pos=new BlockPos.MutableBlockPos();
-        WalrusFurrows.build(r.model,chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ(),getMinY()+6,new WalrusFurrows.Store() {
-            @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
-            @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
         });
     }
     /** R216. Builds the hydrothermal vent fields ({@link VentBlocks#build}): fresh basalt, sulfide rubble and bacterial mat over

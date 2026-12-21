@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:potted_copper_flower",
+    "realistic_worldgen:potted_zinc_violet",
+    "realistic_worldgen:potted_serpentine_alyssum",
+    "realistic_worldgen:potted_milkvetch",
+    "realistic_worldgen:potted_fireweed",
+    "realistic_worldgen:potted_heather",
+    "realistic_worldgen:potted_erica",
+    "realistic_worldgen:potted_protea",
+    "realistic_worldgen:potted_flowering_lily_pad"
+  ]
+}

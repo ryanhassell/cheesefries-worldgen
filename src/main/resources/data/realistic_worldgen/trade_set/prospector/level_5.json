@@ -1,0 +1,9 @@
+{
+  "amount": 2,
+  "allow_duplicates": false,
+  "random_sequence": "realistic_worldgen:trade_set/prospector/level_5",
+  "trades": [
+    "realistic_worldgen:prospector/raw_silver",
+    "realistic_worldgen:prospector/gems"
+  ]
+}

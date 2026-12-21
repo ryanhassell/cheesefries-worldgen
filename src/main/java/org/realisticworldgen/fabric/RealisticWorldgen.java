@@ -47,6 +47,7 @@ public final class RealisticWorldgen implements ModInitializer {
         MercuryContent.register();
         GildedContent.register();
         GoldPanContent.register();
+        ProspectorContent.register();
         SeasonalCanopyAttachment.register();
         WeatherLoggedCoverAccess.register();
         WeatherSurfaceCoatingAccess.register();

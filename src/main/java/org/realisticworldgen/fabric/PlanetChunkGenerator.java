@@ -884,6 +884,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private void buildPatternedGround(ChunkAccess chunk,Runtime r) {
         var pos=new BlockPos.MutableBlockPos();
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
+        if(!PatternedReach.possible(r.model,minX,minZ)) return;
         PatternedGroundBlocks.build(PatternedGround.of(r.model),r.model.seed,minX,minZ,getMinY()+6,topY(),
                 (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),new PatternedGroundBlocks.Store() {
                     @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
@@ -2294,7 +2295,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             // R220. The obsidian flows reaching this chunk, or null.
             var glass=planetBiomes.hasObsidianFlows()&&ObsidianFlows.of(r.model).touches(chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())?ObsidianFlows.of(r.model):null;
             // R223. Every pingo reaching this chunk: a carver through a mound guts the bed it lifted and drops its ice lens.
-            if(planetBiomes.hasPatternedGround()) {
+            if(planetBiomes.hasPatternedGround()&&PatternedReach.possible(r.model,chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())) {
                 int cx0=chunk.getPos().getMinBlockX(),cz0=chunk.getPos().getMinBlockZ();
                 for(var mound:PatternedGround.of(r.model).near(cx0,cz0,cx0+15,cz0+15))
                     for(int z=Math.max(0,mound.minZ()-cz0);z<=Math.min(15,mound.maxZ()-cz0);z++) for(int x=Math.max(0,mound.minX()-cx0);x<=Math.min(15,mound.maxX()-cx0);x++)
@@ -3285,7 +3286,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             // R208. A stone forest's blades are its own rock columns; a hoodoo stacked on a pinnacle's needle is two landforms in one.
             if(planetBiomes.hasStoneForests()&&StoneForests.of(model).column(bx,bz)!=null) continue;
             // R223. A rock column standing on frost-sorted tundra is a second landform on ground the frost has already ruled.
-            if(planetBiomes.hasPatternedGround()&&PatternedGround.of(model).field(bx,bz)!=null) continue;
+            if(planetBiomes.hasPatternedGround()&&PatternedReach.possible(model,bx,bz)&&PatternedGround.of(model).field(bx,bz)!=null) continue;
             // R274. A rock landmark standing in a termite mound field is a second landform on ground a colony has ruled,
             // and a hoodoo the size of a house beside a metre of clay reads as neither.
             if(TermiteMounds.of(model).at(bx+.5,bz+.5)!=null) continue;

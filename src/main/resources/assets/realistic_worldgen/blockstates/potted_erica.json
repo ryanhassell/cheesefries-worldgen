@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/potted_erica"
+      },
+      {
+        "model": "realistic_worldgen:block/potted_erica_red"
+      },
+      {
+        "model": "realistic_worldgen:block/potted_erica_white"
+      },
+      {
+        "model": "realistic_worldgen:block/potted_erica_yellow"
+      }
+    ]
+  }
+}

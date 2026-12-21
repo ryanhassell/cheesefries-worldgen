@@ -882,7 +882,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // Core takes dry ground above sea + ABOVE_SEA, floors its height and extends six blocks down.
         // Use the centre Y only. The corner sample can be lower than the ground under the centre.
         if(patternedGround.isPresent()&&y*4+2>=p.config.seaLevel()+(int)PatternedGround.ABOVE_SEA-6
-                &&PatternedGround.of(p).claims(x*4+2,y*4+2,z*4+2)) return patternedGround.get();
+                &&PatternedReach.possible(p,x*4+2,z*4+2)&&PatternedGround.of(p).claims(x*4+2,y*4+2,z*4+2)) return patternedGround.get();
         // R394. The thermokarst's quart, read at its centre block as the patterned ground's is and IMMEDIATELY after
         // it, because the two are one country read at the two ends of one number and nothing may come between them.
         // R223 takes every column whose thermal coordinate is at or under PatternedGround.FROZEN_GONE and this takes

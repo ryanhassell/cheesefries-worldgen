@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": "minecraft:paper",
+    "F": "minecraft:flint",
+    "W": "#minecraft:planks"
+  },
+  "pattern": [
+    "PF",
+    "WW",
+    "WW"
+  ],
+  "result": {
+    "id": "realistic_worldgen:prospecting_table"
+  }
+}

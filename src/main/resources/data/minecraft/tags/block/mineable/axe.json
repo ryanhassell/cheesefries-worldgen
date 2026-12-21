@@ -28,6 +28,7 @@
       "id": "realistic_worldgen:beaver_lodge_entrance",
       "required": false
     },
+    "realistic_worldgen:prospecting_table",
     "realistic_worldgen:rock_lichen"
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "amount": 3,
+  "allow_duplicates": false,
+  "random_sequence": "realistic_worldgen:trade_set/prospector/level_3",
+  "trades": [
+    "realistic_worldgen:prospector/raw_copper",
+    "realistic_worldgen:prospector/lanterns",
+    "realistic_worldgen:prospector/base_metals"
+  ]
+}

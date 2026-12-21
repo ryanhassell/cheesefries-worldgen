@@ -1,0 +1,12 @@
+{
+  "wants": {
+    "id": "minecraft:flint",
+    "count": 16
+  },
+  "gives": {
+    "id": "minecraft:emerald"
+  },
+  "xp": 10,
+  "max_uses": 12,
+  "reputation_discount": 0.05
+}

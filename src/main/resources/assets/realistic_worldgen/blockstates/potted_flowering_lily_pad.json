@@ -1,0 +1,19 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "minecraft:block/flower_pot"
+      }
+    },
+    {
+      "apply": [
+        {
+          "model": "realistic_worldgen:block/potted_flowering_lily_pad"
+        },
+        {
+          "model": "realistic_worldgen:block/potted_flowering_lily_pad_pink"
+        }
+      ]
+    }
+  ]
+}

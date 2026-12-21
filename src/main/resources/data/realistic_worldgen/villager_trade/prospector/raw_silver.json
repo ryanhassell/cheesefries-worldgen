@@ -1,0 +1,12 @@
+{
+  "wants": {
+    "id": "realistic_worldgen:raw_silver",
+    "count": 2
+  },
+  "gives": {
+    "id": "minecraft:emerald"
+  },
+  "xp": 30,
+  "max_uses": 12,
+  "reputation_discount": 0.05
+}

@@ -1,0 +1,19 @@
+{
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 20
+  },
+  "gives": {
+    "id": "minecraft:filled_map"
+  },
+  "xp": 20,
+  "max_uses": 3,
+  "reputation_discount": 0.05,
+  "additional_wants": {
+    "id": "minecraft:compass"
+  },
+  "given_item_modifier": {
+    "type": "realistic_worldgen:prospecting_map",
+    "level": 4
+  }
+}

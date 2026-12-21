@@ -34,8 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       {@value #FIRE_BUILD_RADIUS} blocks.</li>
  * </ul>
  *
- * <p>The per-chunk {@code builtMask} (one bit per 4x4x4 cell that holds a player-built block) is built once per chunk on first
- * query and only ever gains bits from the block-change hook; a stale bit just makes the exact scan run, so it is never unsafe.
+ * <p>The per-chunk {@code builtMask} (one bit per 4x4x4 cell that holds a player-built block) is built on first query and
+ * discarded on chunk unload or tag reload. Block changes add bits. A stale set bit only triggers an exact scan.
  * A probe reads a handful of bits and scans exact blocks only inside cells whose bit is set, so the 13x9x13 box of the design is
  * never walked block by block near open ground.
  */
@@ -458,6 +458,18 @@ public final class EruptionWrites {
             }
         }
         return Found.NONE;
+    }
+
+    /** The next incarnation of this chunk may have a different palette. A same-tick
+     * neighbour check must also see that the old chunk disappeared. */
+    void chunkUnloaded(int cx, int cz) {
+        masks.remove(chunkKey(cx, cz));
+        inhabitedDeny.clear();
+    }
+
+    /** A reload can add protected blocks without a single block-change notification. */
+    void builtTagsChanged() {
+        masks.clear();
     }
 
     // ---------------------------------------------------------------- the block-change hook

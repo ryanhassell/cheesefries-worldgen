@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 
+import java.io.IOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.instruction.InvokeInstruction;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
 
@@ -199,5 +202,32 @@ class PrecipitationPassTests {
         assertEquals(0, extract(10, 70, x -> 64));
         assertEquals(0, tick(70, 64, false, false));
         assertEquals(449, site.loadedChecks);
+    }
+
+    @Test void frozenPrecipitationChecksTheSameStreamingCacheAsRain() throws IOException {
+        // The guard must run before both the particle and impact heightmap reads.
+        for (var emitter : List.of(LocalSnow.class, LocalHail.class)) {
+            try (var in = emitter.getResourceAsStream(emitter.getSimpleName() + ".class")) {
+                assertNotNull(in);
+                int guarded = 0;
+                for (var method : ClassFile.of().parse(in.readAllBytes()).methods()) {
+                    if (method.code().isEmpty()) continue;
+                    boolean checked = false;
+                    for (var op : method.code().get()) {
+                        if (!(op instanceof InvokeInstruction call)) continue;
+                        String owner = call.owner().asInternalName();
+                        if (owner.equals("net/minecraft/client/multiplayer/ClientLevel"))
+                            assertFalse(call.name().equalsString("hasChunk"), "ClientLevel also accepts missing chunks");
+                        if (owner.equals("org/realisticworldgen/client/PrecipitationPass")
+                                && call.name().equalsString("loadedColumn")) checked = true;
+                        if (owner.equals("org/realisticworldgen/fabric/Heights") && call.name().equalsString("free")) {
+                            assertTrue(checked, emitter.getSimpleName() + "." + method.methodName());
+                            guarded++;
+                        }
+                    }
+                }
+                assertEquals(emitter == LocalHail.class ? 3 : 1, guarded);
+            }
+        }
     }
 }

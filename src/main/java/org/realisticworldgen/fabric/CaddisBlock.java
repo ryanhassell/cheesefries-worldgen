@@ -1,9 +1,11 @@
 package org.realisticworldgen.fabric;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
@@ -14,6 +16,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** PF-W2B. One to four caddis cases lying on a river bed, in the {@link CountedLitterBlock} frame (the loose pebbles form): a flat
@@ -24,8 +27,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *  holds: a case is not a probe (design/prospecting-fauna/caddis_cases.md, rule zero).
  *
  *  <p>{@link #PLACED} is false for the world's own cases and true for one a player laid. A placed case does not regrow and
- *  gives back the item that was placed; the page's flecked item (PF-W2G) will pick its drop from this flag, and today there is
- *  only the plain item, so every case drops the plain item.
+ *  remembers how many of the placed items had flecks. Natural cases always store zero. Only a player's harvest of a
+ *  natural case can reveal gold in the recovered tubes ({@link CaddisGold}).
  *
  *  <p>Regrow: a natural case on a random tick may lay one more in an empty column within {@value #REACH} blocks, only where
  *  {@link CaddisContent#belongs} (the worldgen column hash) names the column and the local blocks say water, host bed and sky
@@ -34,6 +37,7 @@ public final class CaddisBlock extends CountedLitterBlock {
     public static final IntegerProperty TUBES=IntegerProperty.create("tubes",1,MAX);
     public static final EnumProperty<CaddisContent.Bed> BED=EnumProperty.create("bed",CaddisContent.Bed.class);
     public static final BooleanProperty PLACED=BooleanProperty.create("placed");
+    static final IntegerProperty STORED_FLECKS=IntegerProperty.create("stored_flecks",0,MAX);
     /** How far from a living case a new one may be laid, in blocks. */
     static final int REACH=2;
     /** A random tick regrows with this chance in {@value}: about a case in a living neighbourhood every ten minutes of play. */
@@ -43,13 +47,13 @@ public final class CaddisBlock extends CountedLitterBlock {
     public CaddisBlock(Properties properties) {
         super(properties,SHAPES);
         // A boolean property's first value is true: the world's case is natural, so the default must say so.
-        registerDefaultState(defaultBlockState().setValue(PLACED,false));
+        registerDefaultState(defaultBlockState().setValue(PLACED,false).setValue(STORED_FLECKS,0));
     }
     @Override IntegerProperty count() {return TUBES;}
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(BED,PLACED);
+        builder.add(BED,PLACED,STORED_FLECKS);
     }
 
     /** A placed case wears the look of the ground it is laid on and is marked placed; one laid onto a cell of cases deepens it. */
@@ -57,14 +61,23 @@ public final class CaddisBlock extends CountedLitterBlock {
         var state=super.getStateForPlacement(context);
         if(state==null) return null;
         var level=context.getLevel();
-        return placed(state,level.getBlockState(context.getClickedPos()),level.getBlockState(context.getClickedPos().below()));
+        return placed(state,level.getBlockState(context.getClickedPos()),level.getBlockState(context.getClickedPos().below()),
+                CaddisGold.marked(context.getItemInHand()));
     }
 
     /** The state a player's case takes: {@code laid} (count and water from {@link CountedLitterBlock}), the bed look of the cell it deepens
      *  or of the ground {@code below}, and {@link #PLACED} true. Ground that is no host bed gives the sand look. */
-    static BlockState placed(BlockState laid,BlockState existing,BlockState below) {
+    static BlockState placed(BlockState laid,BlockState existing,BlockState below,boolean flecked) {
         var bed=existing.getBlock() instanceof CaddisBlock?existing.getValue(BED):CaddisContent.bedOf(below);
-        return laid.setValue(BED,bed==null?CaddisContent.Bed.SAND:bed).setValue(PLACED,true);
+        // Adding a tube retires the whole cell from regrowth. The untouched natural tubes stay plain.
+        int stored=existing.getBlock() instanceof CaddisBlock&&existing.getValue(PLACED)
+                ?Math.min(existing.getValue(TUBES),existing.getValue(STORED_FLECKS)):0;
+        return laid.setValue(BED,bed==null?CaddisContent.Bed.SAND:bed).setValue(PLACED,true)
+                .setValue(STORED_FLECKS,Math.min(laid.getValue(TUBES),stored+(flecked?1:0)));
+    }
+
+    @Override protected List<ItemStack> getDrops(BlockState state,LootParams.Builder params) {
+        return CaddisGold.drops(state,super.getDrops(state,params),()->CaddisGold.collect(state,params));
     }
 
     /** A natural case that has lost its water (a bucket, a sponge) pops: it is a thing of the bed of a stream. */

@@ -24,7 +24,16 @@
           }
         ]
       }
+    },
+    "observed_with_lens": {
+      "trigger": "minecraft:impossible"
     }
   },
-  "parent": "realistic_worldgen:prospecting/root"
+  "parent": "realistic_worldgen:prospecting/root",
+  "requirements": [
+    [
+      "sample",
+      "observed_with_lens"
+    ]
+  ]
 }

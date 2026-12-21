@@ -81,7 +81,10 @@ public final class AtmosphereSky {
             return;
         }
         var eye = player.getEyePosition();
-        AtmosphereView.sampleAt(eye.x, eye.y, eye.z, 0, SCRATCH);
+        // Use the same local clearance as the camera probe. The regional
+        // mean can put a dry ridge inside a deck that is overhead.
+        double ground = AtmosphereView.groundAt(level, eye.x, eye.z);
+        AtmosphereView.sampleAt(eye.x, eye.y, eye.z, ground, 0, SCRATCH);
         var c = now.camera();
         boolean flash = AtmosphereSkyMapping.flashNearby(now.cells(), eye.x, eye.z);
         var deck = CloudStyleRouter.lowDeck(LowDeck.merged(SCRATCH.cloudMid, SCRATCH.midBaseY, SCRATCH.lowBaseY));

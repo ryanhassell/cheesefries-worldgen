@@ -86,14 +86,15 @@ public final class RiverFlowField {
             engine.enqueue(this,cx,cz,false);
         }
 
-        /** A chunk unloaded: its entry goes to the LRU. */
+        /** Cancel waiting work on unload. Finished and in-flight results still go to the LRU. */
         void onUnload(int cx,int cz) {
             long key=pack(cx,cz);
             synchronized(this) {
-                loaded.remove(key);dropped.remove(key);
+                loaded.remove(key);
                 RiverFlowChunk chunk=chunks.remove(key);
                 if(chunk!=null)synchronized(lru) {lru.put(key,chunk);}
             }
+            engine.cancel(this,key);
         }
 
         /** O(1), lock free: the prepared chunk, or null (no river yet). Re-enqueues a chunk whose job was dropped. */
@@ -171,11 +172,20 @@ public final class RiverFlowField {
 
         boolean contains(Field field,int cx,int cz) {synchronized(lock) {return queue.containsKey(new Key(field,pack(cx,cz)));}}
 
+        void cancel(Field field,long chunk) {
+            synchronized(lock) {
+                if(field.loaded.contains(chunk))return; // Already reloaded.
+                queue.remove(new Key(field,chunk));
+                // Eviction publishes retry markers under the same lock.
+                field.dropped.remove(chunk);
+            }
+        }
+
         /** Queues a job; a job already queued only gains the front flag. Over {@link RiverFlowField#QUEUE_CAP} the farthest job is dropped. */
         void enqueue(Field field,int cx,int cz,boolean front) {
-            if(field.closed)return;
             long chunk=pack(cx,cz);
             synchronized(lock) {
+                if(field.closed||!field.loaded.contains(chunk))return;
                 Key key=new Key(field,chunk);
                 Job existing=queue.get(key);
                 if(existing!=null) {if(front)existing.front=true;return;}

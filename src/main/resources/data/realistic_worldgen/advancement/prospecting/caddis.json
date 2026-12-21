@@ -1,0 +1,28 @@
+{
+  "parent": "realistic_worldgen:prospecting/root",
+  "display": {
+    "icon": {
+      "id": "realistic_worldgen:caddis_case"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.prospecting.caddis.title"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.prospecting.caddis.description"
+    },
+    "announce_to_chat": false,
+    "show_toast": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:caddis_case"
+          }
+        ]
+      }
+    }
+  }
+}

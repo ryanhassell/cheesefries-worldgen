@@ -24,7 +24,16 @@
           }
         ]
       }
+    },
+    "observed_with_lens": {
+      "trigger": "minecraft:impossible"
     }
   },
-  "parent": "realistic_worldgen:prospecting/copper"
+  "parent": "realistic_worldgen:prospecting/copper",
+  "requirements": [
+    [
+      "sample",
+      "observed_with_lens"
+    ]
+  ]
 }

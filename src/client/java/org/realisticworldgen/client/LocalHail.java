@@ -61,7 +61,7 @@ final class LocalHail implements AirEffect {
             Pellet pellet=sample(s.time,i,s.x,s.y,s.z,s.windX,s.windZ,shower.diameterMm(),
                 shower.minMm(),shower.maxMm());
             int blockX=Mth.floor(pellet.x),blockZ=Mth.floor(pellet.z);
-            boolean loaded=s.level.hasChunk(blockX>>4,blockZ>>4);
+            boolean loaded=PrecipitationPass.loadedColumn(s.level,blockX,blockZ);
             int openY=loaded?org.realisticworldgen.fabric.Heights.free(
                 s.level,Heightmap.Types.MOTION_BLOCKING,blockX,blockZ):Integer.MAX_VALUE;
             if(!candidateVisible(loaded,openY,pellet.y)||!Air.inSight(s,pellet.x,pellet.y,pellet.z))continue;
@@ -88,7 +88,7 @@ final class LocalHail implements AirEffect {
         for(int i=0;i<count;i++) {
             int bx=Mth.floor(s.x+(s.random.nextDouble()*2-1)*SOUND_REACH);
             int bz=Mth.floor(s.z+(s.random.nextDouble()*2-1)*SOUND_REACH);
-            if(!s.level.hasChunk(bx>>4,bz>>4))continue;
+            if(!PrecipitationPass.loadedColumn(s.level,bx,bz))continue;
             // R399. The first blocking surface from above is what the stone meets, leaves and water included: the
             // canopy is what the hail strikes, so this read keeps the leaves in on purpose.
             int free=org.realisticworldgen.fabric.Heights.free(s.level,Heightmap.Types.MOTION_BLOCKING,bx,bz);
@@ -102,7 +102,7 @@ final class LocalHail implements AirEffect {
      *  the surface far above it is silent, and a house roof a few blocks up is heard. */
     private void roofHits(Air.State s) {
         int bx=s.player.getBlockX(),bz=s.player.getBlockZ(),feetY=s.player.getBlockY();
-        if(!s.level.hasChunk(bx>>4,bz>>4))return;
+        if(!PrecipitationPass.loadedColumn(s.level,bx,bz))return;
         // R399. A roof is whatever blocks the stones, leaves included: a player under a canopy is under a roof, so this
         // read keeps the leaves in on purpose.
         int roofY=org.realisticworldgen.fabric.Heights.free(s.level,Heightmap.Types.MOTION_BLOCKING,bx,bz)-1;

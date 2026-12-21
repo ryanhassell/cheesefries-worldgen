@@ -4,11 +4,19 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.server.level.ParticleStatus;
 import org.realisticworldgen.client.clouds.ShadowMask;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.PlanetConfig.Topology;
+import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
+import org.realisticworldgen.planet.atmosphere.AtmosGrid;
+import org.realisticworldgen.planet.atmosphere.AtmosMicrophysics;
+import org.realisticworldgen.planet.atmosphere.AtmosState;
+import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -126,6 +134,43 @@ class LiteSkyTests {
                 }
             }
             assertTrue(cache);
+        }
+    }
+
+    @Test void skyFogUsesLocalClearanceEvenWhenCloudDrawingIsOff() throws IOException {
+        // An overcast Y88 region with a dry Y188 ridge. At eye height,
+        // the mean-surface sample is inside the deck that the local probe lifts.
+        var grid = new AtmosGrid(1, 8, 512, 1, 4096, Topology.BOUNDED);
+        var state = new AtmosState(1, 100, grid.count());
+        var d = new AtmosDiagnostics(grid.count());
+        Arrays.fill(d.hMeanY, 88);
+        Arrays.fill(d.lcl, 16);
+        Arrays.fill(d.cloudLow, .96f);
+        Arrays.fill(d.lowType, AtmosMicrophysics.LowType.STRATUS);
+        Arrays.fill(state.c, .5f);
+        var frame = FrameQuantizer.build(state, d, grid, 42, 0, .5f, 0);
+        var regional = WeatherSampler.sample(frame, frame, 0, 189.62, 0, Double.NaN, 100, null);
+        var local = WeatherSampler.sample(frame, frame, 0, 189.62, 0, 188, 100, null);
+        assertEquals(1, regional.inCloud);
+        assertEquals(0, local.inCloud);
+        assertTrue(local.visibilityBlocks >= 192);
+        assertEquals(1, WeatherSampler.sample(frame, frame, 0, local.lowBaseY + 4, 0, 188, 100, null).inCloud);
+
+        // This per-tick call also runs on Lite, where no cloud mesh is available.
+        try (var in = AtmosphereSky.class.getResourceAsStream("AtmosphereSky.class")) {
+            assertNotNull(in);
+            boolean grounded = false;
+            for (var method : ClassFile.of().parse(in.readAllBytes()).methods()) {
+                if (!method.methodName().equalsString("tick")) continue;
+                for (var op : method.code().orElseThrow()) {
+                    if (op instanceof InvokeInstruction call && call.name().equalsString("sampleAt")
+                            && call.owner().asInternalName().equals("org/realisticworldgen/client/AtmosphereView")) {
+                        assertEquals(6, call.typeSymbol().parameterCount(), "camera sample must include ground Y");
+                        grounded = true;
+                    }
+                }
+            }
+            assertTrue(grounded);
         }
     }
 }

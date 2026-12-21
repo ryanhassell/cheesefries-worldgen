@@ -25,7 +25,7 @@ import java.util.Map;
 final class IndicatorFlowers {
     private IndicatorFlowers() {}
     private static final Map<SurfaceProspecting.Flower,Block> PLANTS=new EnumMap<>(SurfaceProspecting.Flower.class);
-    private static final Map<Block,String> HINTS=new IdentityHashMap<>();
+    private static final Map<Block,SurfaceProspecting.Flower> SPECIES=new IdentityHashMap<>();
 
     static void register() {
         for(var species:SurfaceProspecting.Flower.values()) {
@@ -40,11 +40,15 @@ final class IndicatorFlowers {
             Registry.register(BuiltInRegistries.ITEM,id,item);
             item.registerBlocks(Item.BY_BLOCK,item);
             PLANTS.put(species,block);
-            HINTS.put(block,"tooltip."+RealisticWorldgen.ID+".prospect."+species.path);
+            SPECIES.put(block,species);
             CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(item));
         }
     }
 
     static Block block(SurfaceProspecting.Flower species) {return PLANTS.get(species);}
-    static String hint(Block block) {return HINTS.get(block);}
+    static SurfaceProspecting.Flower species(Block block) {return SPECIES.get(block);}
+    static String hint(Block block) {
+        var flower=species(block);
+        return flower==null?null:"tooltip."+RealisticWorldgen.ID+".prospect."+flower.path;
+    }
 }

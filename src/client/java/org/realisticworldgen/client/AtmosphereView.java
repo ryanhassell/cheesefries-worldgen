@@ -181,7 +181,7 @@ public final class AtmosphereView {
     }
 
     /** The client heightmap's ground height at a column, or NaN (the frame's mean surface) where no chunk is loaded. */
-    private static double groundAt(ClientLevel level, double x, double z) {
+    static double groundAt(ClientLevel level, double x, double z) {
         int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
         if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) return Double.NaN;
         return Heights.free(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);

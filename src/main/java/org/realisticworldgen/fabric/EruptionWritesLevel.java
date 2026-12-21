@@ -1,5 +1,7 @@
 package org.realisticworldgen.fabric;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
 import net.minecraft.core.BlockPos;
@@ -54,11 +56,30 @@ public final class EruptionWritesLevel {
     private static final Map<ServerLevel, EruptionWrites> POLICIES = new WeakHashMap<>();
 
     /**
-     * Registers the hook that drops every policy when a server stops. The map is weak in its key, but each policy holds its level
-     * strongly through its {@link LiveWorld}, so an entry is never collected by itself: without this, every world closed in a
-     * singleplayer session would leak its ServerLevel and chunk map.
+     * Invalidate cached protection on chunk unload or tag reload. A policy retains its level through
+     * {@link LiveWorld}, so it must also be removed explicitly when the level closes.
      */
     public static void register() {
+        ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
+            synchronized (POLICIES) {
+                EruptionWrites policy = POLICIES.get(level);
+                if (policy != null) policy.chunkUnloaded(chunk.getPos().x(), chunk.getPos().z());
+            }
+        });
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
+            if (!success) return;
+            synchronized (POLICIES) {
+                for (ServerLevel level : server.getAllLevels()) {
+                    EruptionWrites policy = POLICIES.get(level);
+                    if (policy != null) policy.builtTagsChanged();
+                }
+            }
+        });
+        ServerLevelEvents.UNLOAD.register((server, level) -> {
+            synchronized (POLICIES) {
+                POLICIES.remove(level);
+            }
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> forgetAll());
     }
 

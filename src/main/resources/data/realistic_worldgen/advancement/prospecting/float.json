@@ -16,6 +16,15 @@
   "criteria": {
     "collected_float": {
       "trigger": "minecraft:impossible"
+    },
+    "observed_with_lens": {
+      "trigger": "minecraft:impossible"
     }
-  }
+  },
+  "requirements": [
+    [
+      "collected_float",
+      "observed_with_lens"
+    ]
+  ]
 }

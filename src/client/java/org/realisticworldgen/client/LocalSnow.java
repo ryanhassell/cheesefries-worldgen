@@ -54,7 +54,7 @@ final class LocalSnow implements AirEffect {
         for(int i=0;i<count;i++) {
             Spawn flake=sample(s.time,i,s.x,s.y,s.z,s.windX,s.windZ,blizzard);
             int blockX=Mth.floor(flake.x),blockZ=Mth.floor(flake.z);
-            boolean loaded=s.level.hasChunk(blockX>>4,blockZ>>4);
+            boolean loaded=PrecipitationPass.loadedColumn(s.level,blockX,blockZ);
             int openY=loaded?org.realisticworldgen.fabric.Heights.free(s.level,Heightmap.Types.MOTION_BLOCKING,blockX,blockZ):Integer.MAX_VALUE;
             if(!candidateVisible(loaded,openY,flake.y)||!belowCloudBase(s,flake.y))continue;
             // Upwind flakes can start behind the camera and cross its view a moment later. Keep those incoming

@@ -27,7 +27,7 @@ import java.util.Set;
  *  surface under open sky. About one column in {@value #ODDS} on such a bed, by a pure hash of the seed and the column
  *  ({@link #belongs}), so a chunk lays the same cases in any order of chunks.
  *
- *  <p>Nothing here reads the pan: the flecked item and its gold rule are PF-W2G, which waits on PS-2. */
+ *  <p>Only collecting a natural case can reveal flecks ({@link CaddisGold}). */
 final class CaddisContent {
     private CaddisContent() {}
 

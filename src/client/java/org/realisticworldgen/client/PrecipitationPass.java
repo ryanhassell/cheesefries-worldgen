@@ -27,7 +27,7 @@ public final class PrecipitationPass {
     public PrecipitationPass() { this(LIVE); }
     PrecipitationPass(Reads reads) { this.reads = reads; }
 
-    /** ClientLevel.hasChunk always succeeds in 26.3. Use the same cache check as ClientLevel.getPrecipitationAt. */
+    /** ClientLevel.hasChunk always succeeds in 26.4.1. Check the client cache before reading a surface or emitting precipitation. */
     static boolean loadedColumn(ClientLevel level, int x, int z) {
         return level.getChunkSource().hasChunk(x >> 4, z >> 4);
     }

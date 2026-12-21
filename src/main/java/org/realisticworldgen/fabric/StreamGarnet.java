@@ -20,13 +20,21 @@ final class StreamGarnet {
      *  The other heavy minerals need a trap under the river's own water. */
     record Bed(PlacerGold.Reading gold,PlacerTraps.Site site,double trap) {
         Bed(PlacerGold.Reading gold) {this(gold,null,0);}
+
+        double heavyGrade(IntToDoubleFunction supply) {
+            if(site==null||site.bend()>=.5) return 0;
+            double source=supply.applyAsDouble(site.reach());
+            if(!(source>0&&source<=1)) return 0;
+            double sorted=trap*PlacerGold.competence(site.gradient())*PlacerGold.lag(site.grain());
+            return Math.min(1,source*sorted);
+        }
     }
 
     static Bed bed(PlacerGold.Inputs in,int x,int y,int z,PlacerHost host) {
         var column=GoldPanning.bed(in,x,y,z);
         if(column==null) return new Bed(null);
         var gold=PlacerGold.evaluate(in,x,z,column);
-        if(host!=PlacerHost.COARSE&&host!=PlacerHost.SAND) return new Bed(gold);
+        if(host!=PlacerHost.COARSE&&host!=PlacerHost.SAND&&host!=PlacerHost.BLACK_SAND) return new Bed(gold);
         if(!Double.isFinite(column.water())||Math.floor(column.water())<=Math.floor(column.height()))
             return new Bed(gold);
         var site=gold!=null?gold.site():in.traps(x,z,column);
@@ -42,12 +50,7 @@ final class StreamGarnet {
      *  cached garnet field after gravel, water, depth, cover and local sorting pass.
      *  No direct diamond check here. The red grains travel beyond the diamond reach. */
     static double grade(Bed bed,PlacerHost host,IntToDoubleFunction supply) {
-        var site=bed.site();
-        if(host!=PlacerHost.COARSE||site==null||site.bend()>=.5) return 0;
-        double source=supply.applyAsDouble(site.reach());
-        if(!(source>0&&source<=1)) return 0;
-        double sorted=bed.trap()*PlacerGold.competence(site.gradient())*PlacerGold.lag(site.grain());
-        return Math.min(1,source*sorted);
+        return host==PlacerHost.COARSE?bed.heavyGrade(supply):0;
     }
 
     enum Sign {
@@ -71,8 +74,8 @@ final class StreamGarnet {
     }
 
     static Draw draw(PanStock stock,PlacerGold.Reading reading,PlacerHost host,double grade,
-                     boolean tin,int x,int z,long now,double u,double pocket) {
-        double seen=reading==null&&grade==0&&!tin?1:stock.pan(x,z,now);
+                     boolean otherMineral,int x,int z,long now,double u,double pocket) {
+        double seen=reading==null&&grade==0&&!otherMineral?1:stock.pan(x,z,now);
         var gold=PanYield.pan(reading,host,seen,u,pocket);
         return new Draw(gold,sign(gold,grade,seen,pocket),seen);
     }

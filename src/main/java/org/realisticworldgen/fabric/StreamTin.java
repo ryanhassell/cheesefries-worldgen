@@ -43,7 +43,7 @@ final class StreamTin {
                          IntToDoubleFunction supply,IntUnaryOperator reach) {
         var gold=bed.gold();
         var site=bed.site();
-        if(site==null) return new Sample(gold,null);
+        if(site==null||host==PlacerHost.BLACK_SAND) return new Sample(gold,null);
         double source=supply.applyAsDouble(site.reach());
         if(!(source>0&&source<=1)) return new Sample(gold,null);
         var trap=PlacerGold.read(in.seed(),x,z,source,reach.applyAsInt(site.reach()),site,0);

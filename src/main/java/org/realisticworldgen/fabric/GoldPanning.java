@@ -126,12 +126,15 @@ public final class GoldPanning {
         var host=hostOf(state);
         var bed=StreamGarnet.bed(inputs,pos.getX(),pos.getY(),pos.getZ(),host);
         var reading=bed.gold();
-        double grade=DepositBlocks.gravel(state)
+        boolean isGravel=DepositBlocks.gravel(state);
+        double platinum=StreamPlatinum.grade(bed,host,isGravel,
+                cell->Deposits.of(model).placer(Deposits.Ore.PLATINUM,cell));
+        double grade=isGravel
                 ?StreamGarnet.grade(bed,host,cell->Deposits.of(model).placer(Deposits.Ore.GARNET,cell)):0;
         var tinSample=StreamTin.sample(inputs,pos.getX(),pos.getZ(),host,bed,
                 cell->Deposits.of(model).placer(Deposits.Ore.TIN,cell),
                 cell->Deposits.of(model).placerReach(Deposits.Ore.TIN,cell));
-        if(reading==null&&grade==0&&tinSample.tin()==null) {
+        if(reading==null&&grade==0&&platinum==0&&tinSample.tin()==null) {
             var empty=PanYield.pan(null,host,1,0,0);
             deliver(level,player,at,ItemStack.EMPTY);
             player.sendOverlayMessage(colourLine(empty));
@@ -142,7 +145,7 @@ public final class GoldPanning {
         data.touch(now);
         var random=level.getRandom();
         double u=random.nextDouble(),pocket=random.nextDouble();
-        var gravel=StreamGarnet.draw(data.stock(),reading,host,grade,tinSample.tin()!=null,
+        var gravel=StreamGarnet.draw(data.stock(),reading,host,grade,platinum>0||tinSample.tin()!=null,
                 pos.getX(),pos.getZ(),now,u,pocket);
         data.setDirty();
         var pan=gravel.gold();
@@ -154,6 +157,19 @@ public final class GoldPanning {
             return new Result(Kind.PLAIN,gem,pan);
         }
         var draw=StreamTin.resolve(pan,tinSample.tin(),gravel.seen(),pocket);
+        var grey=StreamPlatinum.sign(draw,platinum,gravel.seen(),pocket);
+        if(grey!=StreamPlatinum.Sign.NONE) {
+            var grain=grey==StreamPlatinum.Sign.NUGGET
+                    ?first(PlacerLoot.roll(level,pos,player,tool,StreamPlatinum.TABLE,random.nextLong())):ItemStack.EMPTY;
+            deliver(level,player,at,grain);
+            boolean recovered=grain.is(NewOreItems.PLATINUM_NUGGET);
+            if(recovered) StreamPlatinum.note(level,player);
+            if(grey!=StreamPlatinum.Sign.NUGGET||recovered) {
+                boolean lens=player.getOffhandItem().is(GoldPanContent.HAND_LENS);
+                player.sendOverlayMessage(Component.translatable(grey.key(lens)));
+            }
+            return new Result(Kind.PLAIN,grain,pan);
+        }
         if(draw.showsTin()) {
             var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
             deliver(level,player,at,tin);

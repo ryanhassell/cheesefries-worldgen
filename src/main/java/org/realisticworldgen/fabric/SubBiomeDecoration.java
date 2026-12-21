@@ -9,6 +9,8 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.PotentSulfurState;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -374,7 +376,7 @@ final class SubBiomeDecoration {
         }
         var above=new BlockPos(x,Math.max(top,ground)+1,z);
         var cover=level.getBlockState(above);
-        if(!cover.getFluidState().isEmpty()||!cover.isAir()&&!springMaterial(cover)) return;
+        if(!cover.getFluidState().isEmpty()||!cover.isAir()&&!springMaterial(cover)&&!SurfacePlants.flower(cover)) return;
         clearPlants(level,above,cover);
         if(level.getBlockState(above).is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
         // R231, R222. THE RARE GEYSER: in about one cluster in fourteen, one column of the dry deposit carries a small
@@ -586,10 +588,7 @@ final class SubBiomeDecoration {
             if(!soil(state)) break;
             set(level,below,Blocks.CALCITE.defaultBlockState());
         }
-        if(!cover.isAir()&&cover.canBeReplaced()) {
-            set(level,above,Blocks.AIR.defaultBlockState());
-            if(level.getBlockState(above.above()).is(cover.getBlock())) set(level,above.above(),Blocks.AIR.defaultBlockState());
-        }
+        SurfacePlants.clear(level,above,cover);
         if(!rule||field==null) return;
         if(vent!=null&&vent.kind()==SulfurDressing.Kind.TERRACE) {terrace(level,base,model,vent,x,z);return;}
         if(vent!=null) {chimney(level,base,vent,x,z);return;}
@@ -935,10 +934,26 @@ final class SubBiomeDecoration {
     }
     /** Clears a plant standing on the ground, both halves of a tall one, and leaves a dead bush. */
     private static void clearPlants(WorldGenLevel level,BlockPos above,BlockState cover) {
-        if(cover.isAir()||!cover.canBeReplaced()||cover.is(Blocks.DEAD_BUSH)||!cover.getFluidState().isEmpty()) return;
-        set(level,above,Blocks.AIR.defaultBlockState());
-        var upper=level.getBlockState(above.above());
-        if(upper.is(cover.getBlock())) set(level,above.above(),Blocks.AIR.defaultBlockState());
+        if(!cover.is(Blocks.DEAD_BUSH)) SurfacePlants.clear(level,above,cover);
+    }
+
+    /** A wild indicator is an ordinary, non-replaceable FlowerBlock. Recheck it on the
+     *  finished ground, including mud that still supports it. Restrict the survival
+     *  callback to that exact vanilla class so it only reads this column. */
+    static final class SurfacePlants {
+        static boolean flower(BlockState state) {return state.getBlock().getClass()==FlowerBlock.class;}
+
+        static void clear(WorldGenLevel level,BlockPos above,BlockState cover) {
+            if(cover.isAir()||cover.hasBlockEntity()||!cover.getFluidState().isEmpty()||cover.is(EruptionWritesLevel.PLAYER_BUILT)) return;
+            if(!cover.canBeReplaced()&&(!flower(cover)||cover.canSurvive(level,above))) return;
+            if(level.getBlockState(above)!=cover||!level.setBlock(above,Blocks.AIR.defaultBlockState(),2)) return;
+            var half=BlockStateProperties.DOUBLE_BLOCK_HALF;
+            if(!cover.hasProperty(half)||cover.getValue(half)!=DoubleBlockHalf.LOWER) return;
+            var upper=level.getBlockState(above.above());
+            if(upper.is(cover.getBlock())&&upper.getValue(half)==DoubleBlockHalf.UPPER
+                    &&upper.getFluidState().isEmpty()&&!upper.hasBlockEntity())
+                level.setBlock(above.above(),Blocks.AIR.defaultBlockState(),2);
+        }
     }
     /** R230. A salt drift of {@code layers} ({@link SodaDressing#drift}) laid on the bed at {@code base} as waterlogged salt
      *  piles: one pile of up to eight layers, and the rest of the drift in a second pile on a full one. Only into still lake
@@ -970,7 +985,7 @@ final class SubBiomeDecoration {
             if(!soil(state)) break;
             set(level,below,Blocks.CALCITE.defaultBlockState());
         }
-        if(!cover.isAir()&&cover.canBeReplaced()) set(level,above,Blocks.AIR.defaultBlockState());
+        SurfacePlants.clear(level,above,cover);
     }
     private static BlockState sabkhaSkin(Sabkhas.Ground ground,BlockState sand) {
         var feature=ground.feature();
@@ -1002,8 +1017,11 @@ final class SubBiomeDecoration {
             // On the dried flat the dried layer and the wet mud under it are laid whole even where the flat is a thin skin
             // over the country's rock (a coast planed down to its mudstone), so a crack always splits dried mud and a crack
             // two deep reaches mud; deeper, and under every other band, only soil is turned to mud.
-            boolean skin=dried&&d<=Sabkhas.DRIED_DEPTH&&state.getFluidState().isEmpty()&&!state.hasBlockEntity()
-                    &&WorldgenContent.blocksMotion(state);
+            // Ore is already laid here, sometimes directly under its indicator flower.
+            // Only extend the skin into natural rock, never through a vein or a build.
+            if(state.hasBlockEntity()||state.is(EruptionWritesLevel.PLAYER_BUILT)||!state.getFluidState().isEmpty()) break;
+            boolean skin=dried&&d<=Sabkhas.DRIED_DEPTH&&WorldgenContent.blocksMotion(state)
+                    &&(natural(state)||state.is(Blocks.SANDSTONE)||state.is(Blocks.RED_SANDSTONE));
             if(!soil(state)&&!skin) break;
             set(level,below,(dried&&d<Sabkhas.DRIED_DEPTH?WorldgenContent.DRIED_MUD:Blocks.MUD).defaultBlockState());
         }

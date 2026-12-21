@@ -342,12 +342,20 @@ public final class PlanetBiomeSource extends BiomeSource {
     public Optional<Holder<Biome>> named(Named biome) {return Optional.ofNullable(named.get(biome));}
     public boolean has(Named biome) {return named.containsKey(biome);}
     public void bind(PlanetModel model) {
-        if(habitatCache!=null&&this.model!=model) Arrays.fill(habitatCache,null);
         if(this.model!=model) {
+            // Quart keys contain coordinates only. Drop every terrain-derived answer
+            // before publishing a different planet. The declared holders, climate
+            // rules and delegate lookups belong to the saved source and stay fixed.
+            if(habitatCache!=null) Arrays.fill(habitatCache,null);
+            Arrays.fill(fynbosCache,null);
+            Arrays.fill(paramoCache,null);
+            Arrays.fill(tepuiCache,null);
+            Arrays.fill(karstCache,null);
             Arrays.fill(volcanoCache,null);
-            // A quart key contains only coordinates. A different planet can have a
-            // different water class or geothermal flag at the very same reach.
+            Arrays.fill(sabkhaCache,null);
             Arrays.fill(reachCache,null);
+            Arrays.fill(zoneCache,null);
+            Arrays.fill(shoreCache,null);
         }
         this.model=model;
     }

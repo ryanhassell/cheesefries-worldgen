@@ -584,7 +584,7 @@ public final class AtlasService implements AutoCloseable {
         cancelView(id);
         int token=request.token();var task=new ViewTask(token);activeRequests.put(id,task);
         boolean everyone=revealAll;
-        var terrain=revealed.computeIfAbsent(dimension,d->new RevealedTerrain(generator,d));
+        var terrain=revealed.compute(dimension,(d,old)->old!=null&&old.generator()==generator?old:new RevealedTerrain(generator,d));
         maxRequestNanos.accumulateAndGet(System.nanoTime()-now,Math::max);requests.incrementAndGet();
         boolean accepted=submit(()->{
             try {
@@ -610,7 +610,7 @@ public final class AtlasService implements AutoCloseable {
                 Runnable finish=()->{
                     var cells=task.window(recorded,grant,sideChunks,lod,request.centerX(),request.centerZ(),wrapped,terrain::sample);
                     if(cells==null) return;
-                    var points=cells.stream().map(cell->new AtlasStore.Cell(debug?cell.sample():cell.sample().publicView(),cell.explored())).toList();
+                    var points=cells.stream().map(cell->terrain.waterfalls.forView(cell,lod,debug)).toList();
                     var packet=new AtlasPackets.View(token,dimension,config.side(),config.topology().ordinal(),config.seaLevel(),lod,debug,sharedView,
                             explored,px,pz,spawnKnown?spawn.getX():0,spawnKnown?spawn.getZ():0,spawnKnown,others,0,true,points);
                     server.execute(()->{

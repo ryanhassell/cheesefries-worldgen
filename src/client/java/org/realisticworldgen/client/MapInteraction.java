@@ -91,14 +91,23 @@ final class MapInteraction {
         return camera.gamepad(axes, buttons, previous, seconds, sensitivity);
     }
 
-    // MapCamera.drag takes angular steps on the globe, but a fraction of the viewport on a flat map.
+    // MapCamera.drag interprets one unit at sensitivity 1 as .012 radians on the globe.
+    static void turn(MapCamera camera, double yaw, double pitch) {
+        camera.drag(yaw, pitch, 1, 1 / .012);
+    }
+
     // Match pointer motion at the centre of a front-facing globe, independent of texture resolution.
+    static double radiansPerPixel(MapCamera camera, int guiSize, double sensitivity) {
+        return sensitivity / (guiSize * MapCamera.GLOBE_SCALE * camera.globeZoom());
+    }
+
     static void drag(MapCamera camera, double dx, double dy, int guiSize, double sensitivity) {
         if (camera.mode() == MapCamera.Mode.GLOBE) {
-            double pixelsPerRadian = guiSize * MapCamera.GLOBE_SCALE * camera.globeZoom();
-            sensitivity /= .012 * pixelsPerRadian;
+            double radians = radiansPerPixel(camera, guiSize, sensitivity);
+            turn(camera, horizontal(camera, dx) * radians, dy * radians);
+        } else {
+            camera.drag(dx, dy, guiSize, sensitivity);
         }
-        camera.drag(horizontal(camera, dx), dy, guiSize, sensitivity);
     }
 
     // AtlasStore.view and AtlasReveal.window emit one representative per LOD cell in row-major

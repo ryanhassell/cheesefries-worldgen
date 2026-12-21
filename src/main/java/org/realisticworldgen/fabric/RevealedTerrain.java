@@ -18,10 +18,15 @@ import org.realisticworldgen.planet.Sediment;
 final class RevealedTerrain {
     private final PlanetChunkGenerator generator;
     private final String dimension;
+    final AtlasWaterfalls waterfalls;
     /** Samples are a pure function of the planet and the chunk, so one cache serves every revealed viewer of a dimension. */
     private final BoundedCache<Long,AtlasSample> cache=new BoundedCache<>(1<<16,1<<16,sample->1);
     RevealedTerrain(PlanetChunkGenerator generator,String dimension) {
         this.generator=generator;this.dimension=dimension;
+        // Constructed by the server on first request. The IO and reveal workers
+        // can then annotate already recorded chunks without consulting the model.
+        var model=generator.model();
+        waterfalls=new AtlasWaterfalls(model.grid,model.rivers.waterfalls());
     }
     String dimension() {return dimension;}
     PlanetChunkGenerator generator() {return generator;}

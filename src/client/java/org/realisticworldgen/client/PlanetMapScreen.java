@@ -46,6 +46,7 @@ public final class PlanetMapScreen extends Screen {
     private MapFramePolicy.Source uploaded;
     private int revision;
     private final MapFramePolicy.RotationPace rotationPace=new MapFramePolicy.RotationPace();
+    private final GlobeSpin spin=new GlobeSpin();
     private final MapFramePolicy.StepMotion instantMotion=new MapFramePolicy.StepMotion();
     private final MapFramePolicy.StepMotion snappedMotion=new MapFramePolicy.StepMotion();
     private final MapFramePolicy.PendingPreview pendingPreview=new MapFramePolicy.PendingPreview();
@@ -98,6 +99,7 @@ public final class PlanetMapScreen extends Screen {
         this.pocket=pocket;
     }
     @Override protected void init() {
+        cancelGlobeGesture();
         pickedCamera=null;
         if(lettering!=null) {lettering.cancel();lettering.clear();}
         if(waypoints==null) {
@@ -170,6 +172,7 @@ public final class PlanetMapScreen extends Screen {
     /** Invalidate non-camera inputs while keeping the last complete texture on screen. */
     private void invalidateRaster() {revision++;dirty=true;}
     private void invalidateAccess() {
+        cancelGlobeGesture();
         revision++;
         rendered=false;shownCamera=null;drawnCamera=null;uploaded=null;dirty=true;
         place=null;placeCard=null;
@@ -243,7 +246,7 @@ public final class PlanetMapScreen extends Screen {
     public List<Waypoints.Waypoint> waypoints() {return List.copyOf(waypoints);}
     public int textureSize() {return textureSize;}
     /** Puts the view on a place at a given width of ground, immediately; used by runtime tests to frame evidence. */
-    public void focus(double x,double z,double span) {camera.setMode(MapCamera.Mode.REGION,false);camera.lookAt(x,z,false);camera.zoomTo(span,false);dirty=true;}
+    public void focus(double x,double z,double span) {cancelGlobeGesture();camera.setMode(MapCamera.Mode.REGION,false);camera.lookAt(x,z,false);camera.zoomTo(span,false);dirty=true;}
     /** Map area in GUI coordinates: x, y, size. */
     public int[] mapBounds() {return new int[]{mapX,mapY,mapSize};}
     public static int cachedViews() {return VIEWS.size();}
@@ -290,6 +293,7 @@ public final class PlanetMapScreen extends Screen {
     @Override public void tick() {
         long now=System.nanoTime();
         if(closed) return;
+        if(!minecraft.isWindowActive()) cancelGlobeGesture();
         if(preferences.controller&&!editingLabel()) pollGamepad(now);
         if(closed) return; // Controller actions can replace this screen inside pollGamepad.
         if(pocket&&preferences.showPlayer&&minecraft.player!=null&&rendered&&frame==null) {
@@ -387,7 +391,9 @@ public final class PlanetMapScreen extends Screen {
     /** Controller input as GLFW's standard gamepad layout reports it; public so a runtime test can drive the same path. */
     public void applyGamepad(float[] axes,byte[] buttons,double seconds) {
         var before=rasterCamera();
-        for(var action:MapInteraction.gamepad(camera,axes,buttons,previousButtons,seconds,preferences.sensitivity)) {
+        var actions=MapInteraction.gamepad(camera,axes,buttons,previousButtons,seconds,preferences.sensitivity);
+        if(!actions.isEmpty()||((spin.spinning()||spin.held())&&!before.equals(rasterCamera()))) cancelGlobeGesture();
+        for(var action:actions) {
             if(pocket&&action!=MapCamera.Action.ADD_WAYPOINT&&action!=MapCamera.Action.RECENTER&&action!=MapCamera.Action.CLOSE) continue;
             switch(action) {
                 case RECENTER -> recenter();
@@ -423,7 +429,7 @@ public final class PlanetMapScreen extends Screen {
                 &&uploaded.camera().equals(cam)) return;
         var wanted=new MapFramePolicy.Source(terrain,cam,revision);
         long interval=MapFramePolicy.interval(cam);
-        boolean moving=camera.moving()||dragging||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
+        boolean moving=camera.moving()||dragging||spin.spinning()||lastStickMotion!=0&&now-lastStickMotion<75_000_000L;
         boolean inMotion=moving||instantMotion.active(cam,now);
         boolean rotating=rotationPace.active(wanted,uploaded,inMotion,now);
         // Tiny wheel steps may settle in one update even with easing on.
@@ -556,7 +562,10 @@ public final class PlanetMapScreen extends Screen {
     }
     @Override public void extractBackground(GuiGraphicsExtractor g) {g.fill(0,0,width,height,pocket?0xaa170e0b:preferences.style.background());}
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
-        long now=System.nanoTime();camera.update((now-lastUpdate)/1e9,preferences.animate());lastUpdate=now;
+        long now=System.nanoTime();
+        boolean animate=preferences.animate();
+        spin.advance(camera,now,animate);
+        camera.update((now-lastUpdate)/1e9,animate);lastUpdate=now;
         if(snappedMotion.settled(camera)) snappedMotion.note(rasterCamera(),now);
         int mouseX=g.mouseX(),mouseY=g.mouseY();
         cursorX=mouseX;cursorY=mouseY;
@@ -1170,7 +1179,16 @@ public final class PlanetMapScreen extends Screen {
         var shown=drawnCamera!=null?drawnCamera:rasterCamera();
         return MapInteraction.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture);
     }
+    private void cancelGlobeGesture() {
+        if(spin.held()) {
+            dragging=false;
+            setDragging(false);
+        }
+        spin.cancel();
+    }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        if(event.button()!=1||doubleClick||!inside(event.x(),event.y())||overCard(event.x(),event.y()))
+            cancelGlobeGesture();
         if(editingLabel()) {
             if(lettering.input.isMouseOver(event.x(),event.y())) lettering.input.mouseClicked(event,doubleClick);
             else lettering.cancel();
@@ -1203,7 +1221,10 @@ public final class PlanetMapScreen extends Screen {
         }
         if(inside(event.x(),event.y())) {
             if(event.button()==1&&doubleClick) {var w=worldAt(event.x(),event.y());if(w!=null) {camera.lookAt(w[0],w[1],preferences.animate());dirty=true;}return true;}
-            if(event.button()==1) {dragging=true;setDragging(true);pressX=event.x();pressY=event.y();pressDragged=false;return true;}
+            if(event.button()==1) {
+                if(!pocket&&!region()) spin.grab(camera,drawnCamera,System.nanoTime());
+                dragging=true;setDragging(true);pressX=event.x();pressY=event.y();pressDragged=false;return true;
+            }
             if(event.button()==3) {
                 if(pocket&&book.underCompass((int)event.x(),(int)event.y())) return true;
                 if(event.hasShiftDown()) removeWaypointNear(event.x(),event.y());
@@ -1219,6 +1240,7 @@ public final class PlanetMapScreen extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if(event.button()==1&&dragging) {
             if(pressDragged&&frame!=null&&region()) pendingPreview.release(rasterCamera(),camera.targetSpan());
+            if(spin.held()) spin.release(System.nanoTime(),pressDragged&&preferences.animate());
             dragging=false;
             setDragging(false);
             if(!pocket&&!pressDragged&&inside(event.x(),event.y())) describeAt(event.x(),event.y());
@@ -1236,13 +1258,15 @@ public final class PlanetMapScreen extends Screen {
                 pressDragged=true;
                 place=null;placeCard=null;
             }
-            MapInteraction.drag(camera,dx,dy,mapSize,preferences.sensitivity);
+            if(spin.held()) spin.drag(camera,dx,dy,mapSize,preferences.sensitivity,System.nanoTime());
+            else MapInteraction.drag(camera,dx,dy,mapSize,preferences.sensitivity);
             dirty=true;
             return true;
         }
         return super.mouseDragged(event,dx,dy);
     }
     private void navigate(double dx,double dz,double zoom,double fx,double fy,boolean animate) {
+        cancelGlobeGesture();
         if(zoom!=0) MapInteraction.zoomAt(camera,zoom,preferences.zoomSensitivity,fx,fy,animate);
         if(dx!=0||dz!=0) camera.nudge(MapInteraction.horizontal(camera,dx),dz,preferences.sensitivity,animate);
         zoomFinish.input(camera,animate&&zoom!=0&&dx==0&&dz==0,System.nanoTime());
@@ -1260,6 +1284,7 @@ public final class PlanetMapScreen extends Screen {
         return super.mouseScrolled(x,y,scrollX,scrollY);
     }
     @Override public boolean keyPressed(KeyEvent event) {
+        cancelGlobeGesture();
         if(editingLabel()) {
             if(event.isEscape()) lettering.cancel();
             else if(event.key()==InputConstants.KEY_RETURN||event.key()==InputConstants.KEY_NUMPADENTER) lettering.save();
@@ -1309,6 +1334,7 @@ public final class PlanetMapScreen extends Screen {
     @Override public void onClose() {minecraft.gui.setScreen(parent);}
     /** Called when replaced by another screen too; settings return here, so only a real close releases the texture. */
     @Override public void removed() {
+        cancelGlobeGesture();
         closed=true;
         // The receiver only accepts pages while this screen is visible. Stop
         // the unfinished stream and request a fresh first page on settings return.

@@ -81,6 +81,23 @@ final class MineralSurvey {
         return new Pass(origin,district,chunks,false).search(bodies);
     }
 
+    // Merchant surveys and explicit table checks use the same cover, column and ore rules.
+    static boolean safeSurface(Ground ground,int x,int top,int z,BlockState cover) {
+        return cover.isSolidRender()&&!cover.is(BlockTags.LOGS)&&!cover.is(BlockTags.LEAVES)
+                &&!cover.is(Blocks.MAGMA_BLOCK)&&surveyable(cover)
+                &&ground.state(x,top+1,z).is(Blocks.AIR)&&ground.state(x,top+2,z).is(Blocks.AIR);
+    }
+
+    static boolean surveyable(BlockState state) {
+        return state.getFluidState().isEmpty()&&!state.is(Blocks.BEDROCK)&&!state.is(Blocks.VOID_AIR);
+    }
+
+    static boolean matches(Deposit body,int x,int y,int z,Ore ore) {
+        var part=body.part(x,y,z);
+        return (part==Deposits.Part.ORE&&ore==body.type.ore)
+                ||(part==Deposits.Part.SECOND&&ore==body.type.second);
+    }
+
     private record Area(Deposit body,int left,int right,int near,int far,int mx,int mz,int rings) {}
     private record Probe(Area area,Ground ground,int cx,int cz) {}
 
@@ -151,19 +168,15 @@ final class MineralSurvey {
                 if(lo>hi) continue;
                 if((reads+=3)>MAX_READS) return null;
                 var cover=ground.state(x,top,z);
-                if(!cover.isSolidRender()||cover.is(BlockTags.LOGS)||cover.is(BlockTags.LEAVES)
-                        ||cover.is(Blocks.MAGMA_BLOCK)||cover.is(Blocks.BEDROCK)||!cover.getFluidState().isEmpty()
-                        ||!ground.state(x,top+1,z).is(Blocks.AIR)||!ground.state(x,top+2,z).is(Blocks.AIR)) continue;
+                if(!safeSurface(ground,x,top,z,cover)) continue;
                 for(int y=top;y>=lo;y--) {
                     if(++reads>MAX_READS) return null;
                     var state=ground.state(x,y,z);
-                    if(!state.getFluidState().isEmpty()||state.is(Blocks.BEDROCK)||state.is(Blocks.VOID_AIR)) break;
+                    if(!surveyable(state)) break;
                     if(y>hi) continue;
                     var ore=ground.ore(state);
                     if(ore==null||District.forOre(ore)!=district) continue;
-                    var part=body.part(x,y,z);
-                    if((part==Deposits.Part.ORE&&ore==body.type.ore)
-                            ||(part==Deposits.Part.SECOND&&ore==body.type.second))
+                    if(matches(body,x,y,z,ore))
                         return new Find(ore,new BlockPos(x,top,z),top-y);
                 }
             }

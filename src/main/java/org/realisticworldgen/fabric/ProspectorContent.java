@@ -14,6 +14,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.TradeSet;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -39,6 +41,17 @@ final class ProspectorContent {
     static final ResourceKey<PoiType> SITE=ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE,TABLE_ID);
     static final Block TABLE=new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.CARTOGRAPHY_TABLE)
             .setId(ResourceKey.create(Registries.BLOCK,TABLE_ID))) {
+        @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,
+                                                         Player player,InteractionHand hand,BlockHitResult hit) {
+            var lead=SurveyTable.lead(stack);
+            if(lead==null) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+            if(player instanceof ServerPlayer server&&!server.getCooldowns().isOnCooldown(stack)) {
+                server.getCooldowns().addCooldown(stack,SurveyTable.COOLDOWN);
+                server.sendOverlayMessage(SurveyTable.check(server.level(),pos,stack,lead));
+            }
+            return InteractionResult.SUCCESS;
+        }
+
         @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit) {
             if(player instanceof ServerPlayer server)
                 server.sendOverlayMessage(Component.translatable("message."+RealisticWorldgen.ID+".prospecting_table"

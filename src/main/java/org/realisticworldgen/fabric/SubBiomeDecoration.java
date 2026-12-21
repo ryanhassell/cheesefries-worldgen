@@ -484,8 +484,8 @@ final class SubBiomeDecoration {
 
     /** R206. Travertine terraces over this chunk's share of an apron. Every block is decided by {@link TravertineTerraces}
      *  from the model, so the column across a chunk seam is built to the same plan whichever chunk decorates first. A
-     *  column is built from the model's ground up to its tread, whatever stood there (grass, soil, plants, a tree's foot),
-     *  except inside a structure or over a hole a carver opened, and a pool is laid only where each neighbour will hold it:
+     *  column is skipped inside a structure, over a carver's hole or where its deposit would replace protected blocks.
+     *  A pool is laid only where each neighbour will hold it:
      *  a neighbour the rule raises must be one its own chunk can build (no structure in this chunk or the eight round it,
      *  ground under it), and one it does not raise must already be solid at the water's height in the world. */
     static void travertine(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures,List<BoundingBox> protectedBoxes) {
@@ -511,12 +511,15 @@ final class SubBiomeDecoration {
     static void terraceColumn(WorldGenLevel level,TravertineTerraces terraces,TravertineTerraces.Field f,int x,int z,List<BoundingBox> boxes) {
         int ground=terraces.ground(x,z),top=terraces.top(f,x,z);
         if(ground<=level.getMinY()+6||top>=level.getMaxY()-3||!buildable(level,boxes,x,ground,top,z)) return;
-        boolean pool=terraces.pool(f,x,z)&&held(level,terraces,f,boxes,x,top,z,1);
-        boolean deep=pool&&terraces.deep(f,x,z)&&held(level,terraces,f,boxes,x,top,z,2);
+        int depth=terraces.pool(f,x,z)?(terraces.deep(f,x,z)?2:1):0;
+        if(!TerraceBlocks.open(level,x,z,ground,top,depth)) return;
+        boolean pool=depth>0&&held(level,terraces,f,boxes,x,top,z,1);
+        boolean deep=pool&&depth==2&&held(level,terraces,f,boxes,x,top,z,2);
         var travertine=WorldgenContent.TRAVERTINE.defaultBlockState();
         for(int d=1;d<=4;d++) {
             var below=new BlockPos(x,ground-d,z);
-            if(!soil(level.getBlockState(below))) break;
+            var state=level.getBlockState(below);
+            if(!soil(state)||TerraceBlocks.protectedAt(level,below,state)) break;
             set(level,below,travertine);
         }
         int bed=pool?top-(deep?2:1):top;
@@ -528,6 +531,26 @@ final class SubBiomeDecoration {
         var cover=level.getBlockState(above);
         if(cover.is(Blocks.SNOW)) set(level,above,Blocks.AIR.defaultBlockState());
     }
+    static final class TerraceBlocks {
+        // Check the deepest planned bed even when a missing bank might later reduce
+        // the water depth. A neighbour must be able to predict this decision.
+        static boolean open(WorldGenLevel level,int x,int z,int ground,int top,int depth) {
+            var pos=new BlockPos.MutableBlockPos();
+            for(int y=Math.min(ground,top-depth);y<=top;y++) {
+                pos.set(x,y,z);
+                if(protectedAt(level,pos,level.getBlockState(pos))) return false;
+            }
+            return true;
+        }
+
+        static boolean protectedAt(WorldGenLevel level,BlockPos pos,BlockState state) {
+            if(state.isAir()||state.is(Blocks.WATER)) return false;
+            return state.hasBlockEntity()||state.is(EruptionWritesLevel.PLAYER_BUILT)
+                    ||state.is(Blocks.STRUCTURE_VOID)||!state.getFluidState().isEmpty()
+                    ||state.getDestroySpeed(level,pos)<0;
+        }
+    }
+
     /** Whether a column can be built: outside every structure near by, over ground a carver has not opened. */
     static boolean buildable(WorldGenLevel level,List<BoundingBox> boxes,int x,int ground,int top,int z) {
         for(var box:boxes) if(box.intersects(new BoundingBox(x,ground-4,z,x,top+4,z))) return false;
@@ -543,7 +566,11 @@ final class SubBiomeDecoration {
             int ground=terraces.ground(nx,nz),raised=terraces.top(f,nx,nz);
             if(raised<top) return false;
             if(raised>ground) {
-                if(!buildable(level,boxes,nx,ground,raised,nz)) return false;
+                // Only a two-deep pool raised one block can cut below this bank's ground.
+                int cut=raised==ground+1&&terraces.deep(f,nx,nz)?2:0;
+                if(ground<=level.getMinY()+6||raised>=level.getMaxY()-3
+                        ||!buildable(level,boxes,nx,ground,raised,nz)
+                        ||!TerraceBlocks.open(level,nx,nz,ground,raised,cut)) return false;
                 continue;
             }
             for(int d=0;d<depth;d++) {
@@ -575,7 +602,7 @@ final class SubBiomeDecoration {
      *  cleared, so no grass is ever left on the flat. Nothing is written under standing water. */
     static void sulfur(WorldGenLevel level,BlockPos base,PlanetModel model,SulfurFlats.Field field,double t,boolean rule,int x,int z) {
         var above=base.above();var cover=level.getBlockState(above);
-        if(!cover.getFluidState().isEmpty()) return;
+        if(!cover.getFluidState().isEmpty()||!SulfurPools.ground(level.getBlockState(base))) return;
         long seed=field==null?model.seed:field.seed();
         int depth=rule&&field!=null?SulfurDressing.pool(seed,t,x,z):0;
         var vent=rule&&field!=null?SulfurDressing.vent(field,x,z):null;
@@ -585,7 +612,7 @@ final class SubBiomeDecoration {
         set(level,base,top);
         for(int d=1;d<=4;d++) {
             var below=base.below(d);var state=level.getBlockState(below);
-            if(!soil(state)) break;
+            if(!soil(state)||!SulfurPools.ground(state)) break;
             set(level,below,Blocks.CALCITE.defaultBlockState());
         }
         SurfacePlants.clear(level,above,cover);
@@ -616,11 +643,36 @@ final class SubBiomeDecoration {
             held++;
         }
         if(held==0) return;
-        for(int d=0;d<held;d++) set(level,base.below(d),Blocks.WATER.defaultBlockState());
-        var bed=base.below(held);
-        set(level,bed,SulfurDressing.bubbling(seed,x,z)
+        var floor=SulfurDressing.bubbling(seed,x,z)
                 ?Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,PotentSulfurState.WET)
-                :WorldgenContent.GYPSUM.defaultBlockState());
+                :WorldgenContent.GYPSUM.defaultBlockState();
+        SulfurPools.fill(level,base,held,floor);
+    }
+
+    static final class SulfurPools {
+        static boolean ground(BlockState state) {
+            return !state.isAir()&&!state.hasBlockEntity()&&state.getFluidState().isEmpty()
+                    &&!state.is(EruptionWritesLevel.PLAYER_BUILT)
+                    &&(state.is(Blocks.SANDSTONE)||state.is(Blocks.RED_SANDSTONE)||natural(state));
+        }
+
+        static boolean seal(BlockState state) {
+            return state.isSolidRender()&&ground(state);
+        }
+
+        // A sound bank says nothing about buried containers. Validate the whole
+        // cut first, then work upwards so a refused bed never leaves a source.
+        static boolean fill(WorldGenLevel level,BlockPos top,int depth,BlockState floor) {
+            for(int d=0;d<=depth;d++) if(!ground(level.getBlockState(top.below(d)))) return false;
+            for(int d=depth;d>=0;d--) {
+                var pos=top.below(d);
+                var next=d==depth?floor:Blocks.WATER.defaultBlockState();
+                var current=level.getBlockState(pos);
+                if(current==next) continue;
+                if(!ground(current)||!level.setBlock(pos,next,2)||!level.getBlockState(pos).is(next.getBlock())) return false;
+            }
+            return true;
+        }
     }
     /** Whether water at {@code pos} is held on all four sides: by ground, or by standing water at the same level. */
     static boolean holds(WorldGenLevel level,BlockPos pos) {
@@ -657,22 +709,23 @@ final class SubBiomeDecoration {
             var column=model.column(n.getX(),n.getZ());
             if(!SulfurFlats.of(model).claims(column,n.getX(),n.getZ())) return;
         }
-        set(level,at,Blocks.WATER.defaultBlockState());
-        var bed=at.below();
-        if(SulfurDressing.spring(vent,x,z)) {
-            boolean lava=vent.geyser()&&sealed(level,bed.below());
-            if(lava) set(level,bed.below(),Blocks.LAVA.defaultBlockState());
-            set(level,bed,Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,lava?PotentSulfurState.DORMANT:PotentSulfurState.WET));
-        } else set(level,bed,crust(SulfurDressing.treadBed(vent,x,z)));
+        var heat=at.below(2);
+        boolean spring=SulfurDressing.spring(vent,x,z);
+        boolean lava=spring&&vent.geyser()&&SulfurPools.ground(level.getBlockState(heat))&&sealed(level,heat);
+        var floor=spring?Blocks.POTENT_SULFUR.defaultBlockState().setValue(PotentSulfurBlock.STATE,
+                lava?PotentSulfurState.DORMANT:PotentSulfurState.WET):crust(SulfurDressing.treadBed(vent,x,z));
+        if(!SulfurPools.fill(level,at,1,floor)) return;
+        if(lava&&level.getBlockState(at.below())==floor&&SulfurPools.ground(level.getBlockState(heat)))
+            set(level,heat,Blocks.LAVA.defaultBlockState());
     }
     /** Solid on four sides and below: lava put there stays sealed under the spring. */
     private static boolean sealed(WorldGenLevel level,BlockPos pos) {
-        if(!WorldgenContent.blocksMotion(level.getBlockState(pos.below()))) return false;
+        if(!SulfurPools.seal(level.getBlockState(pos.below()))) return false;
         for(var side:Direction.Plane.HORIZONTAL) {
             var beside=pos.relative(side);
             if(!sideAvailable(level,pos,beside)) return false;
             var state=level.getBlockState(beside);
-            if(!WorldgenContent.blocksMotion(state)||!state.getFluidState().isEmpty()) return false;
+            if(!SulfurPools.seal(state)) return false;
         }
         return true;
     }
@@ -943,6 +996,15 @@ final class SubBiomeDecoration {
     static final class SurfacePlants {
         static boolean flower(BlockState state) {return state.getBlock().getClass()==FlowerBlock.class;}
 
+        // Vanilla vegetation precedes the sabkha skin. Preserve a bush only on a
+        // surviving substrate, and leave valid dry grass on an undisturbed flat.
+        static void sabkha(WorldGenLevel level,BlockPos above,BlockState cover,Sabkhas.Feature feature) {
+            boolean grass=cover.is(Blocks.SHORT_DRY_GRASS)||cover.is(Blocks.TALL_DRY_GRASS);
+            if((cover.is(Blocks.DEAD_BUSH)||grass&&feature==Sabkhas.Feature.NONE)
+                    &&cover.canSurvive(level,above)) return;
+            clear(level,above,cover);
+        }
+
         static void clear(WorldGenLevel level,BlockPos above,BlockState cover) {
             if(cover.isAir()||cover.hasBlockEntity()||!cover.getFluidState().isEmpty()||cover.is(EruptionWritesLevel.PLAYER_BUILT)) return;
             if(!cover.canBeReplaced()&&(!flower(cover)||cover.canSurvive(level,above))) return;
@@ -1001,7 +1063,7 @@ final class SubBiomeDecoration {
      *  where a stranded shell line crosses; every one over mud, because a sabkha's surface is a skin over the wet mud the sea
      *  keeps soaked from below. The dried flat is this mod's cracked dried mud, {@link Sabkhas#DRIED_DEPTH} blocks of
      *  it, over that wet mud. Soil and sand the surface rules laid by climate are replaced down to the first thing that is
-     *  neither, and a plant on top is cleared. Then what the floor carries: a desiccation crack cut into it (see
+     *  neither. Dry cover is checked on the finished skin. Then what the floor carries: a desiccation crack cut into it (see
      *  {@link #crack}), or sand heaped into a ripple or a dune. Under water the bed is mud whatever the grade says, since
      *  that ground IS the flooded edge or a creek. No salt: see {@link Sabkhas.Floor}. */
     static void sabkha(WorldGenLevel level,BlockPos base,Sabkhas.Ground ground,BlockState sand,long seed,int x,int z) {
@@ -1026,7 +1088,7 @@ final class SubBiomeDecoration {
             set(level,below,(dried&&d<Sabkhas.DRIED_DEPTH?WorldgenContent.DRIED_MUD:Blocks.MUD).defaultBlockState());
         }
         if(flooded) return;
-        clearPlants(level,above,cover);
+        SurfacePlants.sabkha(level,above,cover,feature);
         if(!level.getBlockState(above).isAir()) return;
         switch(feature) {
             case CRACK -> crack(level,base,ground.layers());

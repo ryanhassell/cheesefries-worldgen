@@ -75,14 +75,14 @@ class DiamondGravelTests {
         var hints=new HashSet<String>();
         for(String tier:List.of("lean","rich")) {
             String hint=lang.get("message.realistic_worldgen.diamond_gravel."+tier).getAsString();
-            assertTrue(hint.contains("Brush"));
+            assertTrue(hint.contains("Brush")&&hint.contains("pan "));
             hints.add(hint);
         }
         assertEquals(2,hints.size());
         assertTrue(lang.get("tooltip.realistic_worldgen.garnet.gravel").getAsString().contains("gravel"));
         for(String key:List.of("guide.realistic_worldgen.field.diamond","advancements.realistic_worldgen.prospecting.pyrope.description")) {
             var line=lang.get(key).getAsString();
-            assertTrue(line.contains("garnet")&&line.contains("Brush"));
+            assertTrue(line.contains("garnet")&&line.contains("Brush")&&line.contains("pan "));
         }
     }
 }

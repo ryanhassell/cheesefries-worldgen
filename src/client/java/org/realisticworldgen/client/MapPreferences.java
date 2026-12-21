@@ -15,7 +15,7 @@ final class MapPreferences {
     private final Path path;
     MapStyle style=MapStyle.defaults();
     double sensitivity=1,zoomSensitivity=1,uiScale=1;
-    boolean atlasLabels=true,atmosphere=true,labels=true,legend=true,animations=true,followAccessibility=true,showPlayer=true,showSpawn=true,showWaypoints=true,showOthers=true,controller=true;
+    boolean atlasLabels=true,atmosphere=true,glow=true,labels=true,legend=true,animations=true,followAccessibility=true,showPlayer=true,showSpawn=true,showWaypoints=true,showOthers=true,controller=true;
     MapPreferences() {this(FabricLoader.getInstance().getConfigDir().resolve("realistic-worldgen-map.properties"));}
     MapPreferences(Path path) {
         this.path=path;
@@ -26,6 +26,7 @@ final class MapPreferences {
             sensitivity=number(p,"rotation_sensitivity",1,.1,3);zoomSensitivity=number(p,"zoom_sensitivity",1,.25,3);uiScale=number(p,"ui_scale",1,.5,2);
             atlasLabels=bool(p,"atlas_labels",true);
             atmosphere=bool(p,"atmosphere",true);
+            glow=bool(p,"glow",true);
             labels=bool(p,"labels",true);legend=bool(p,"legend",true);animations=bool(p,"animations",true);followAccessibility=bool(p,"follow_accessibility",true);
             showPlayer=bool(p,"show_player",true);showSpawn=bool(p,"show_spawn",true);showWaypoints=bool(p,"show_waypoints",true);
             showOthers=bool(p,"show_other_players",true);controller=bool(p,"controller",true);
@@ -49,6 +50,7 @@ final class MapPreferences {
         p.setProperty("rotation_sensitivity",Double.toString(sensitivity));p.setProperty("zoom_sensitivity",Double.toString(zoomSensitivity));p.setProperty("ui_scale",Double.toString(uiScale));
         p.setProperty("atlas_labels",Boolean.toString(atlasLabels));
         p.setProperty("atmosphere",Boolean.toString(atmosphere));
+        p.setProperty("glow",Boolean.toString(glow));
         p.setProperty("labels",Boolean.toString(labels));p.setProperty("legend",Boolean.toString(legend));p.setProperty("animations",Boolean.toString(animations));
         p.setProperty("follow_accessibility",Boolean.toString(followAccessibility));p.setProperty("show_player",Boolean.toString(showPlayer));
         p.setProperty("show_spawn",Boolean.toString(showSpawn));p.setProperty("show_waypoints",Boolean.toString(showWaypoints));

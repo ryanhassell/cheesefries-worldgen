@@ -3,8 +3,11 @@ package org.realisticworldgen.client;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.atlas.MapProjection;
+import org.realisticworldgen.fabric.AtlasPackets;
 import org.realisticworldgen.planet.season.SeasonLocal;
 import org.realisticworldgen.planet.season.SeasonWindow;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,13 +32,98 @@ class MapOpeningTests {
         }
     }
 
+    @Test void heldDragAndCoastSurviveFirstSurveyWithoutRegrabbing() {
+        for(boolean released:new boolean[]{false,true}) {
+            var pages=new MapAtlasPages();
+            var camera=initial();
+            String dimension="minecraft:overworld";
+            assertTrue(pages.focusGlobeOnce(camera,dimension,0,0));
+            pages.begin(null);
+            var spin=new GlobeSpin();
+            spin.grab(camera,null,0);
+            spin.drag(camera,54,0,400,1,50_000_000L);
+            if(released) spin.release(50_000_000L,true);
+
+            var reply=pages.finish(null,new AtlasPackets.View(12,dimension,16384,0,63,4,false,false,
+                    0,0,0,0,0,false,List.of(),0,true,List.of()));
+            var confirmed=MapAtlasPages.adopt(camera,MapProjection.bounded(reply.side()));
+            // Model the cancellation performed by rebuildWidgets -> init, without a Minecraft screen.
+            MapAtlasPages.refreshGlobeControls(camera,confirmed,false,reply.topology(),spin::cancel);
+            assertFalse(pages.focusGlobeOnce(confirmed,reply.dimension(),0,0));
+            assertEquals(.5,confirmed.yaw(),1e-9);
+            if(!released) {
+                assertTrue(spin.held());
+                spin.drag(confirmed,54,0,400,1,100_000_000L);
+                assertEquals(1,confirmed.yaw(),1e-9);
+                spin.release(100_000_000L,true);
+            }
+            assertTrue(spin.spinning());
+            double yaw=confirmed.yaw();
+            spin.advance(confirmed,125_000_000L,true);
+            assertTrue(confirmed.yaw()>yaw);
+        }
+    }
+
+    @Test void rebuildOnlyForChangedGeometryOrDisplayedFaceLabels() {
+        var camera=initial();
+        var wrapped=MapAtlasPages.adopt(camera,MapProjection.wrapped(16384));
+        int[] calls={0};
+        Runnable rebuild=()->calls[0]++;
+        MapAtlasPages.refreshGlobeControls(camera,camera,true,2,rebuild);
+        MapAtlasPages.refreshGlobeControls(wrapped,wrapped,false,1,rebuild);
+        assertEquals(0,calls[0]);
+        MapAtlasPages.refreshGlobeControls(camera,camera,false,2,rebuild);
+        MapAtlasPages.refreshGlobeControls(camera,camera,true,0,rebuild);
+        MapAtlasPages.refreshGlobeControls(camera,wrapped,false,1,rebuild);
+        assertEquals(3,calls[0]);
+    }
+
+    @Test void matchingFirstSurveyLeavesTheTurnAndUnfinishedZoomAlone() {
+        var pages=new MapAtlasPages();
+        var camera=MapAtlasPages.openingCamera(initial(),field(16384,false));
+        pages.focusGlobeOnce(camera,"minecraft:overworld",0,0);
+        MapInteraction.drag(camera,108,0,400,1);
+        camera.zoom(2,1,true);
+        camera.update(.02,true);
+        double x=camera.centerX(),yaw=camera.yaw(),span=camera.span(),target=camera.targetSpan();
+        assertEquals(-2608,Math.floor(x));
+        assertTrue(target<span);
+
+        var confirmed=MapAtlasPages.adopt(camera,MapProjection.bounded(16384));
+        pages.focusGlobeOnce(confirmed,"minecraft:overworld",0,0);
+        assertEquals(yaw,confirmed.yaw());
+        assertEquals(x,confirmed.centerX());
+        assertEquals(span,confirmed.span());
+        assertEquals(target,confirmed.targetSpan());
+        confirmed.update(.02,true);
+        assertTrue(confirmed.span()<span&&confirmed.span()>target);
+    }
+
+    @Test void openingAndCorrectedOrChangedWorldsFocusButRefreshLeavesExplicitRecenterAlone() {
+        var pages=new MapAtlasPages();
+        var camera=initial();
+        pages.focusGlobeOnce(camera,"first",512,-1024);
+        assertEquals(512,camera.centerX(),1e-6);
+        assertEquals(-1024,camera.centerZ(),1e-6);
+        camera.lookAt(-400,500,false);
+        pages.focusGlobeOnce(camera,"first",512,-1024);
+        assertEquals(-400,camera.centerX(),1e-6);
+        assertTrue(pages.focusGlobeOnce(camera,"second",1200,600));
+        assertEquals(1200,camera.centerX(),1e-6);
+        var corrected=MapAtlasPages.adopt(camera,MapProjection.wrapped(65536));
+        pages.focusGlobeOnce(corrected,"second",20382,-17039);
+        assertEquals(20382,corrected.centerX(),1e-6);
+        assertEquals(-17039,corrected.centerZ(),1e-6);
+    }
+
     @Test void wheelInputDuringDeliverySurvivesFirstPlayerCentering() {
         var camera=MapAtlasPages.openingCamera(initial(),field(65536,true));
         camera.zoom(2,1,true);
         double target=camera.targetSpan();
         assertTrue(target<camera.span());
         var confirmed=MapAtlasPages.adopt(camera,MapProjection.wrapped(65536));
-        confirmed.lookAt(20382,-17039,false);
+        // No player was available during init. The survey supplies the first chance to focus.
+        new MapAtlasPages().focusGlobeOnce(confirmed,"minecraft:overworld",20382,-17039);
         assertEquals(target,confirmed.span());
         assertEquals(20382,confirmed.centerX(),1e-6);
         assertEquals(-17039,confirmed.centerZ(),1e-6);

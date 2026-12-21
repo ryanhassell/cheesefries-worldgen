@@ -29,6 +29,7 @@ final class SurveyNotes {
 
     // Record the same interval as the table, never the exact buried depth. No new map ID or shared map ink.
     record Note(SurveyTable.Lead lead,int id,String rock,int top,int first,boolean uncertain) {
+        Component detail() {return Component.translatable(OreTooltips.KEY_PREFIX+Identifier.parse(rock).getPath());}
         int high() {return top-first;}
         int low() {return first==0?top:high()-3;}
         CompoundTag tag() {
@@ -82,12 +83,14 @@ final class SurveyNotes {
     static void tooltip(ItemStack map,List<Component> lines) {
         var lead=SurveyTable.lead(map);
         if(lead==null) return;
+        if(PanChart.hasPanClue(lead.ore()))
+            lines.add(1,PanChart.text("tip").copy().withStyle(ChatFormatting.GRAY));
         var note=read(map,lead);
         if(note==null) {
             lines.add(1,text("how").copy().withStyle(ChatFormatting.GRAY));
             return;
         }
-        var detail=Component.translatable(OreTooltips.KEY_PREFIX+Identifier.parse(note.rock).getPath());
+        var detail=note.detail();
         lines.add(1,text("rock",detail).copy().withStyle(ChatFormatting.AQUA));
         lines.add(2,(note.first==0?text("exposed"):text("depth",note.first,note.first+3))
                 .copy().withStyle(ChatFormatting.GRAY));

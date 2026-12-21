@@ -33,6 +33,9 @@ import org.realisticworldgen.planet.PlacerHost;
 import org.realisticworldgen.planet.PlanetModel;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongFunction;
+import java.util.function.Supplier;
 
 /** GOLD-PANNING 2.2, the server side of a finished pan: what the pan finds, what it does to the world, and what it tells the player.
  *
@@ -41,6 +44,9 @@ import java.util.List;
  *  {@link BrushableBlockEntityAccess}), else the block's default table with the position seed. So a pan gives the find a brush would
  *  have given and there is no reroll exploit. The block turns into its host. The column's stock is not touched (the gold was in the
  *  block).
+ *
+ *  <p><b>Diamond gravel</b> also turns into its host. Its only source is the brushable entity's held find or
+ *  pending diamond table. Neither the visual density nor an absent entity supplies a fallback roll.
  *
  *  <p><b>A plain host</b> (sand, gravel, black sand) is never consumed: the yield is {@link PanYield} over the SAME
  *  {@link PlacerGold.Reading} the generator laid its gilded blocks by, scaled by the column's remaining stock ({@link PanStock}), and
@@ -77,8 +83,8 @@ public final class GoldPanning {
         return new GildedSource(Origin.DEFAULT_TABLE,defaultTable,Mth.getSeed(pos));
     }
 
-    /** Whether a pan consumes the bed block: only a gilded block (it turns into its host); sand, gravel and black sand stay. */
-    public static boolean consumesBed(boolean gilded) {return gilded;}
+    /** Whether a pan consumes the bed block: gilded sediment and diamond gravel revert to their hosts. */
+    public static boolean consumesBed(boolean oneShot) {return oneShot;}
 
     /** One pan of a plain host at column (x, z): reads the stock, takes the pan's draw from the stock and its four edge neighbours, and
      *  returns {@link PanYield}'s verdict at the stock the pan SAW. A null reading (off a gold river's own water) finds nothing and
@@ -111,7 +117,7 @@ public final class GoldPanning {
     // ------------------------------------------------------------------------------------------ the server side
 
     /** What a finished pan did. */
-    public enum Kind {GILDED,PLAIN,NONE}
+    public enum Kind {GILDED,PLAIN,NONE,DIAMOND_GRAVEL}
     public record Result(Kind kind,ItemStack find,PanYield.Pan pan) {
         public boolean found() {return !find.isEmpty();}
     }
@@ -119,7 +125,14 @@ public final class GoldPanning {
     /** The pan finishes at {@code pos} (the bed block, already passed by {@code PanAction.check}) with the player's hands on {@code tool}.
      *  Gives the find to the player, plays the feedback and shows the action-bar colour line for a plain bed. Server only. */
     public static Result complete(ServerLevel level,ServerPlayer player,BlockPos pos,BlockState state,ItemStack tool,Vec3 at) {
-        if(state.getBlock() instanceof GildedBlock gilded) return completeGilded(level,player,pos,gilded,tool,at);
+        // Permissions may change during the 80-tick swirl. Defer both the entity read and the loot draw.
+        Supplier<Result> consume=null;
+        if(state.getBlock() instanceof GildedBlock gilded)
+            consume=()->completeGilded(level,player,pos,gilded,tool,at);
+        else if(state.getBlock() instanceof DiamondGravelBlock gravel)
+            consume=()->completeDiamond(level,player,pos,gravel,tool,at);
+        if(consume!=null)
+            return finishOneShot(player.isSpectator(),player.mayBuild(),()->level.mayInteract(player,pos),consume);
         if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return new Result(Kind.NONE,ItemStack.EMPTY,null);
         var model=generator.model();
@@ -228,6 +241,39 @@ public final class GoldPanning {
      *  rate of natural gilded sediment. Use the same draw and no additional stock. */
     static boolean cofind(PanYield.Pan pan,double supply,long lootSeed) {
         return pan.find()&&!pan.pannedOut()&&supply>0&&Noise.unit(lootSeed^0xE1EC7A11L)<.04*supply;
+    }
+
+    static Result finishOneShot(boolean spectator,boolean mayBuild,BooleanSupplier mayInteract,Supplier<Result> consume) {
+        if(!spectator&&mayBuild&&mayInteract.getAsBoolean()) return consume.get();
+        return new Result(Kind.NONE,ItemStack.EMPTY,null);
+    }
+
+    // Only this mod's river placer. Ordinary suspicious gravel and other archaeology sites stay brush-only.
+    private static Result completeDiamond(ServerLevel level,ServerPlayer player,BlockPos pos,DiamondGravelBlock gravel,
+                                          ItemStack tool,Vec3 at) {
+        if(!(level.getBlockEntity(pos) instanceof BrushableBlockEntity entity)||!entity.getBlockState().is(gravel))
+            return new Result(Kind.NONE,ItemStack.EMPTY,null);
+        var access=(BrushableBlockEntityAccess)entity;
+        var result=washDiamond(entity.getItem(),access.realisticWorldgen$lootTable(),access.realisticWorldgen$lootTableSeed(),
+                ()->level.setBlock(pos,gravel.getTurnsInto().defaultBlockState(),3),
+                seed->PlacerLoot.roll(level,pos,player,tool,PlacerLoot.DIAMOND,seed));
+        if(result.kind()!=Kind.NONE) {
+            level.playSound(null,pos,gravel.getBrushCompletedSound(),SoundSource.BLOCKS,1f,1f);
+            deliver(level,player,at,result.find());
+        }
+        return result;
+    }
+
+    /** A first brush stroke clears the pending table and stores its find. Accept exactly one source.
+     *  Snapshot that item before changing the block. A failed swap spends neither a draw nor durability. */
+    static Result washDiamond(ItemStack held,ResourceKey<LootTable> table,long seed,BooleanSupplier replace,
+                              LongFunction<List<ItemStack>> draw) {
+        boolean pending=held.isEmpty();
+        if(pending ? !PlacerLoot.DIAMOND.equals(table) : table!=null)
+            return new Result(Kind.NONE,ItemStack.EMPTY,null);
+        var saved=held.copy();
+        if(!replace.getAsBoolean()) return new Result(Kind.NONE,ItemStack.EMPTY,null);
+        return new Result(Kind.DIAMOND_GRAVEL,pending?first(draw.apply(seed)):saved,null);
     }
 
     private static Result completeGilded(ServerLevel level,ServerPlayer player,BlockPos pos,GildedBlock gilded,ItemStack tool,Vec3 at) {

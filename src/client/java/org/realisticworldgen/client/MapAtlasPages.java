@@ -14,6 +14,24 @@ import java.util.List;
 final class MapAtlasPages {
     private final List<AtlasStore.Cell> cells=new ArrayList<>();
     private AtlasPackets.View matching;
+    private MapCamera focusedCamera;
+    private String focusedDimension;
+
+    // A cached chart can already be interactive before the first survey finishes.
+    // Only a different dimension or a camera rebuilt for corrected geometry needs a new focus.
+    boolean focusGlobeOnce(MapCamera camera,String dimension,double x,double z) {
+        if(camera==focusedCamera&&dimension.equals(focusedDimension)) return false;
+        camera.lookAt(x,z,false);
+        focusedCamera=camera;
+        focusedDimension=dimension;
+        return true;
+    }
+
+    // Widget init cancels a held drag and free spin. The first header alone needs no rebuild.
+    // Six-face labels can change even when both packets use the same bounded camera.
+    static void refreshGlobeControls(MapCamera prior,MapCamera camera,boolean cubeLabels,int topology,Runnable rebuild) {
+        if(prior!=camera||cubeLabels!=(topology==2)) rebuild.run();
+    }
 
     // Use only the dimension's geometry to size the first survey. The atlas
     // reply still owns the topology, access and every visible terrain cell.

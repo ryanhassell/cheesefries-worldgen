@@ -26,6 +26,7 @@ import com.google.common.collect.MapMaker;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BrushableBlock;
 
 /** GOLD-PANNING 2.1: the gold pan, a timed use on the brush pattern. Right-click a pannable bed block that has one or two blocks of water
  *  above it while standing in water; a four second swirl ({@link #USE_TICKS}); then {@link GoldPanning#complete} on the server.
@@ -101,7 +102,7 @@ public class GoldPanItem extends Item {
         var state=level.getBlockState(pos);
         if(level.isClientSide()&&used%SWIRL_PERIOD==0) swirl(level,pos,state,hit.getLocation(),used);
         if(used%SOUND_PERIOD==0) {
-            var sound=state.getBlock() instanceof GildedBlock g?g.getBrushSound()
+            var sound=state.getBlock() instanceof BrushableBlock bed?bed.getBrushSound()
                     :GoldPanning.hostOf(state)==PlacerHost.COARSE?SoundEvents.BRUSH_GRAVEL:SoundEvents.BRUSH_SAND;
             level.playSound(player,pos,sound,SoundSource.BLOCKS,.5f,.8f);
             level.playSound(player,pos,SoundEvents.BOAT_PADDLE_WATER,SoundSource.PLAYERS,.3f,1f);
@@ -133,10 +134,11 @@ public class GoldPanItem extends Item {
     /** {@link PanAction#check} for the block at {@code pos} and this player: the world turned into the pure rule's arguments. */
     static PanAction.Result check(Level level,Player player,BlockPos pos) {
         var state=level.getBlockState(pos);
-        boolean gilded=state.getBlock() instanceof GildedBlock;
+        // Single-use sediments share the same shallow-water rule. Never add them to the renewable bed tag.
+        boolean oneShot=state.getBlock() instanceof GildedBlock||state.getBlock() instanceof DiamondGravelBlock;
         boolean pannable=state.is(GoldPanContent.PANNABLE);
         int water=PanAction.waterAbove(n->level.getFluidState(pos.above(n)).is(FluidTags.WATER));
-        return PanAction.check(pannable,gilded,water,player.isInWater(),player.isUnderWater());
+        return PanAction.check(pannable,oneShot,water,player.isInWater(),player.isUnderWater());
     }
 
     /** The block the crosshair is on within reach (water and entities ignored), or null. */

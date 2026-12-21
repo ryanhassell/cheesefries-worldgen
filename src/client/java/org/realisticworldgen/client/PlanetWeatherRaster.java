@@ -296,7 +296,10 @@ public final class PlanetWeatherRaster {
                 cursor.snow = read(cell + 3, fx, fz);
                 return 0;
             }
-            if (low + high < .04f && rate < .012f) return 0;
+            // A globe reading that rounds below 5% is labelled clear. Never paint a
+            // cloud there, including when a neighbouring bank casts a long shadow.
+            if (wholeGlobe ? Math.max(low, high) < .045f && rate <= .012f
+                    : low + high < .04f && rate < .012f) return 0;
 
             // The visible body comes from the simulated sheet. Its shoulder
             // carries high ice across the gaps between individual rain cores.
@@ -315,34 +318,53 @@ public final class PlanetWeatherRaster {
             float ice = wholeGlobe ? billow
                     : fine > 0 ? fine * noise(3*x + 5*z - 6*w, 5*z - 3*x - 4*w, frequency) : 0;
             float texture = .08f * flow + .14f * billow + .12f * detail + .11f * grain;
-            float column = unit(low + .24f * high);
-            float body = smooth((column - .06f) * 1.75f);
-            float rim = smooth((column + texture - .10f) * 2.05f);
-            float depth = (.39f * body + .61f * rim) * smooth(low * 6);
-            float veil = (.46f * smooth((high - .06f) * 2.25f)
-                    + .54f * smooth((high + .08f * ice + .08f * detail + .11f * grain - .10f) * 2.45f)) * smooth(high * 6);
-            float height = depth * (.83f + .15f * billow + .16f * detail + .11f * grain) + .62f * veil;
-            if (at < 0) return height; // wrap prefill
-            if (Float.isNaN(nw)) nw = height;
-            // Cool the shaded flank and leave the sunlit rim nearly neutral.
-            // Both decks use the same previous-row tap, even over snow.
-            float slope = height - nw;
-            float light = unit(.70f + .14f * depth + 2.05f * slope + .15f * grain + .095f * detail);
-            float alpha = .82f * depth + .32f * veil * (1 - depth);
-            // Composite a cool shadow behind translucent cloud only. The
-            // shadow is the dark endpoint of the lighting ramp, so a single
-            // colour interpolation suffices. Leave radar and clear air alone.
-            if (cast > height && rate < .012f && alpha >= .002f) {
-                float shadow = Math.min(.26f, .90f * (cast - height))
-                        * Math.min(1, alpha * 12) * (1 - rate / .012f);
-                float combined = alpha + (1 - alpha) * shadow;
-                light *= alpha / combined;
-                // Keep coverage independent of projected shadow on the globe.
-                // Foreshortening brings unrelated parts of the sky into adjacent pixels.
-                if (!wholeGlobe) alpha = combined;
+            float height;
+            int cloud;
+            if (wholeGlobe) {
+                // Broad scallops on the lower bank and lighter streaks above. The
+                // existing relief taps shape each deck only within its own cover.
+                float crest = smooth(.5f + .70f * billow + .30f * detail + .36f * grain);
+                float body = smooth((low - .03f) * 2.05f);
+                float rim = smooth((low + .04f + 1.35f * texture) * 2.8f);
+                float depth = smooth((low - .045f) * 9) * (.40f * body + .60f * rim) * (.75f + .25f * crest);
+                float wisps = smooth((high + .13f * ice + .12f * detail + .12f * grain) * 2.70f);
+                float veil = smooth((high - .045f) * 8) * (.35f * smooth((high + .04f) * 1.80f) + .65f * wisps)
+                        * (.84f + .16f * crest);
+                height = depth * (.82f + .21f * billow + .20f * detail + .13f * grain) + .55f * veil;
+                float slope = Float.isNaN(nw) ? 0 : height - nw;
+                float light = .66f + .16f * depth + .18f * detail + .14f * grain + 2.4f * slope + .09f * billow;
+                // A foreshortened neighbour can darken the lee, never enlarge it.
+                if (cast > height) light -= Math.min(.34f, (cast - height) * 1.25f);
+                float dense = smooth((low - .50f) * 2.70f) * (1 - smooth(rate / .012f));
+                float alpha = (.625f + .245f * dense) * depth + .47f * veil * (1 - depth);
+                int a8 = channel(255 * alpha);
+                // Fine steps make translucent fringes read as pixels at the
+                // default zoom. Preserve smooth coverage across the bright tops.
+                if (a8 < 96) a8 = (a8 + 4) & ~7;
+                cloud = a8 == 0 ? 0 : a8 << 24 | cloudInk(light);
+            } else {
+                float column = unit(low + .24f * high);
+                float body = smooth((column - .06f) * 1.75f);
+                float rim = smooth((column + texture - .10f) * 2.05f);
+                float depth = (.39f * body + .61f * rim) * smooth(low * 6);
+                float veil = (.46f * smooth((high - .06f) * 2.25f)
+                        + .54f * smooth((high + .08f * ice + .08f * detail + .11f * grain - .10f) * 2.45f)) * smooth(high * 6);
+                height = depth * (.83f + .15f * billow + .16f * detail + .11f * grain) + .62f * veil;
+                if (at < 0) return height; // wrap prefill
+                if (Float.isNaN(nw)) nw = height;
+                float slope = height - nw;
+                float light = unit(.70f + .14f * depth + 2.05f * slope + .15f * grain + .095f * detail);
+                float alpha = .82f * depth + .32f * veil * (1 - depth);
+                if (cast > height && rate < .012f && alpha >= .002f) {
+                    float shadow = Math.min(.26f, .90f * (cast - height))
+                            * Math.min(1, alpha * 12) * (1 - rate / .012f);
+                    float combined = alpha + (1 - alpha) * shadow;
+                    light *= alpha / combined;
+                    alpha = combined;
+                }
+                cloud = over(0, lerp(0x1a3255, 0xfffffb, light), alpha);
             }
-            int color = lerp(0x1a3255, 0xfffffb, light);
-            int out = over(0, color, alpha);
+            int out = cloud;
             if (rate > .012f) {
                 float snow = unit(read(cell + 3, fx, fz) / rate);
                 float r = unit(rate * (1 + .12f * detail + .07f * grain));
@@ -365,16 +387,25 @@ public final class PlanetWeatherRaster {
             int opacity = out >>> 24;
             if (opacity > 0) {
                 if (opacity > 80) {
-                    // Quadratic shoulder: unit slope at 80, flat at 240. Leave
-                    // at least 95/255 of the ground even under snow on thick cloud.
+                    // Quadratic shoulder: unit slope at 80, flat at 240. The
+                    // globe's dry crests can exceed the radar ceiling on their
+                    // own, but no radar pixel can push them higher.
                     int excess = Math.min(opacity - 80, 160);
                     opacity = 80 + excess - (excess * excess + 160) / 320;
+                    if (wholeGlobe) opacity = Math.max(opacity, cloud >>> 24);
                 }
                 int rgb = out & 0xffffff;
                 pixels[at] = pixels[at] == 0 ? opacity << 24 | rgb : over(pixels[at], rgb, opacity / 255f);
             }
             return height;
         }
+    }
+
+    // Glacial blue to ivory. Even the darkest ink keeps the blue-red
+    // separation below that of the saturated rain returns.
+    private static int cloudInk(float light) {
+        return light < .32f ? 0x789bbb : light < .52f ? 0x9fbdd6 : light < .68f ? 0xbfd4e8
+                : light < .80f ? 0xd9e7f3 : light < .92f ? 0xeff6fc : 0xfffef1;
     }
 
     private static float unit(float x) { return x <= 0 ? 0 : x >= 1 ? 1 : x; }

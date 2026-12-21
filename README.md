@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.70
+# Cheesefries’ World Generator 0.15.71
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -12,21 +12,31 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 **Globe.** Place your Globe and right-click it to open the planet view. Globes from earlier saves work without recrafting. To make one, center an empty map in a crafting table, put copper ingots above it and on both sides, and place a plank below it.
 
-The illustrated Globe shows coasts and lakes at a distance. Zoom in to see river valleys take color in the relief. Drag to turn the planet. With animations enabled, flick and release to let it spin, then grab it again to stop. Scroll to zoom, click a place to inspect it or press **R** to recenter. **V** switches between globe and regional views, **L** cycles layers, **T** toggles the atmosphere and **O** opens settings.
+The illustrated Globe shows coasts and lakes at a distance. Its **Glow** switch hides the blue rim. Use **Clouds** to hide cloud cover and weather symbols. Both choices are saved. Trees and waves appear only when you zoom in to 1.75×. Zoom in to see river valleys take color in the relief. You can turn and zoom the Globe while your first survey loads. The view keeps moving as the survey arrives. Drag to turn the planet. With animations enabled, flick and release to let it spin, then grab it again to stop. Scroll to zoom, click a place to inspect it or press **R** to recenter. **V** switches between globe and regional views, **L** cycles layers, **T** toggles the weather and **O** opens settings.
 
 **Telescope.** Stack a Brass Hand Lens, a brass ingot and a silver ingot vertically, in that order from top to bottom. In first person, hold Use to look through it and sneak for stronger magnification.
 
 **Telescope Stand.** Put three planks across the bottom row, a stick in the middle and a brass ingot above the stick. Place the stand facing the sky you want to observe. Right-click it with a telescope to mount it. Hold Use with an empty hand to look around and release to stop. Sneak while looking for a closer view. Sneak-right-click the stand to take your telescope back.
 
-**Atlas.** Combine a book and an empty map, then use the Atlas to open your field map. Drag to pan, scroll to zoom and click the compass to recenter. Use the arrows beside **Key** to browse 41 symbols, including gorges, deltas, salt flats and peat bogs. Grass tufts mark plains and wildflowers mark meadows. Waterfall symbols mark falls along rivers you have surveyed. Zoom in to separate nearby features.
+**Atlas.** Combine a book and an empty map, then use the Atlas to open your field map. Drag to pan, scroll to zoom and click the compass to recenter. Use the arrows beside **Key** to browse 41 symbols, including gorges, deltas, salt flats and peat bogs. Grass tufts mark plains and wildflowers mark meadows. Waterfall symbols mark falls along rivers you have surveyed. Zoom in to separate nearby features. At close range, the Atlas uses brighter turquoise ink for surveyed water in the Clear River biome.
 
 The Atlas and Globe share discoveries and pins. Right-click the map to pin a spot. Shift-right-click a pin or hover and press **Delete** to remove it. Pins stay on this computer. In the Atlas, press **L** to toggle labels. Click a landmark name to rename it, then press **Enter** to save or **Escape** to cancel. Save a blank name to restore the original.
 
 With Mobs installed, paw prints show where you first observed each animal form. Select a paw for the name and coordinates, or locate the sighting through *Fauna Minecraftia*.
 
+**Canyon wren nests.** Search newly explored dry rockfalls for a narrow shelf with a wall behind it and a drop in front. Nests can contain one to three eggs if Mobs is installed and the server has `customSpawnRates=true` in `config/cheesefries-mobs.properties`. With the default settings, the nests are empty.
+
 ## Prospecting maps
 
 On a Planet world, wait for a prospector to stand near their own prospecting table. Hold a compass in your main hand and a sample such as coal or raw iron in your offhand. Right-click the table to request a map for that mineral. You keep the sample. If the prospector confirms a deposit, buy the map from them with emeralds and a compass. Coal, iron and copper unlock at Apprentice. Gem maps require a Master.
+
+**Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At a Prospecting Table, stand up and use the lens in your main hand with the purchased map in your offhand. One reading lets you compare minerals. A second clue lets you check the distance to X.
+
+Take two matching pan readings 8–192 blocks apart. The search area extends 96 blocks from the coarser sample, or from the latest one if you can’t tell them apart. Pair a pan with a matching clue on land instead and the search area extends 48 blocks from that clue.
+
+To check the actual site, bring a Prospecting Table within 64 blocks of X. Swap hands and use a single map on the table with the lens in your offhand to record the rock and depth. Expose the ore, then crouch and use the lens on it to finish your survey.
+
+**Diamond Gravel.** Follow garnets upstream and look for flecked gravel. Brush the block or use a Gold Pan where one or two blocks of water cover it. Wade in with your head above water, aim at the gravel and hold Use for four seconds. Washing leaves ordinary gravel. If you already started brushing, the pan recovers the same find. Some washes turn up nothing.
 
 **Reading hot springs.** Stand upright and use a Brass Hand Lens on exposed siliceous sinter or a vent in a geyser basin. The two bearings trace the same fault or rock bed in opposite directions. Hold a gold or silver nugget in your offhand for clues about that metal. Leave your offhand empty to compare the reading with nearby gold or silver clues in your lens notes. Follow the indicated direction and look for calcite. A spring reading alone cannot confirm a deposit.
 
@@ -34,9 +44,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.70. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.71. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.70.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.71.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -50,7 +60,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.70 · World Generator 0.15.70 · Biomes 0.6.70 · Mobs 0.62.70 · Weather & Effects 0.1.70
+Core 0.14.71 · World Generator 0.15.71 · Biomes 0.6.71 · Mobs 0.62.71 · Weather & Effects 0.1.71
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

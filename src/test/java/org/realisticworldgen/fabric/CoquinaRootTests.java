@@ -65,6 +65,21 @@ class CoquinaRootTests {
         }
     }
 
+    @Test void bambooKeepsItsShoreSubstrateAboveCementedSandstone() {
+        // Vanilla bamboo_light places stalks directly. Shoots use the same support tag.
+        for(Block plant:new Block[]{Blocks.BAMBOO,Blocks.BAMBOO_SAPLING}) {
+            for(Block soil:new Block[]{Blocks.SAND,Blocks.RED_SAND,Blocks.MUD}) {
+                var shore=new Shore(Blocks.SANDSTONE,plant);
+                shore.column[1]=soil.defaultBlockState();
+                assertEquals(1,DryColdDecoration.cementShore(shore,shore,X,Y,Z,Blocks.CALCITE.defaultBlockState()));
+                assertEquals(1,shore.writes);
+                assertTrue(shore.get(X,Y+1,Z).is(plant));
+                assertTrue(shore.get(X,Y,Z).is(soil));
+                assertTrue(shore.get(X,Y-1,Z).is(Blocks.CALCITE));
+            }
+        }
+    }
+
     @Test void bareAndSubmergedLedgesStillCementBothLayers() {
         for(Block cover:new Block[]{Blocks.AIR,Blocks.WATER,Blocks.SEAGRASS}) {
             var shore=new Shore(Blocks.SANDSTONE,cover);

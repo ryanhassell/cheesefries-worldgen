@@ -15,6 +15,7 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import org.realisticworldgen.fabric.bird.WrenLedge;
 import org.realisticworldgen.planet.BoulderBody;
 import org.realisticworldgen.planet.Deposits;
 import org.realisticworldgen.planet.LandBoulderRock;
@@ -60,6 +61,7 @@ final class LandBoulderBlocks {
     interface Store {
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
+        default void ledge(WrenLedge candidate) {}
     }
     /** A rock unit as a block (the lithology tag's block): one call per site. */
     interface Palette {BlockState rock(Lithology.Unit unit,long seed,int x,int y,int z);}
@@ -130,26 +132,37 @@ final class LandBoulderBlocks {
 
     // ------------------------------------------------------------------ the game's chunk
     /** The head of {@code applyBiomeDecoration}: lays the boulders of {@code chunk}. */
-    static void place(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,PlanetModel model,WorldgenMaterials materials) {
+    static List<WrenLedge> place(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,PlanetModel model,WorldgenMaterials materials) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         LandBoulderRefusals.install();
         var law=LandBoulders.of(model);
-        if(law.near(minX,minZ,minX+15,minZ+15).isEmpty()) return;
+        if(law.near(minX,minZ,minX+15,minZ+15).isEmpty()) return List.of();
         int cx=chunk.getPos().x(),cz=chunk.getPos().z();
         var refusals=structures(cx,cz,
                 (x,z)->level.getChunk(x,z,ChunkStatus.STRUCTURE_REFERENCES).getAllReferences(),
                 (structure,x,z)->structures.getStartForStructure(structure,level.getChunk(x,z,ChunkStatus.STRUCTURE_STARTS)),
                 (net.minecraft.world.level.levelgen.structure.StructureStart start)->!start.getPieces().isEmpty()?start.getBoundingBox():null);
         var pos=new BlockPos.MutableBlockPos();
+        var ledges=new ArrayList<WrenLedge>();
         build(model,(unit,seed,x,y,z)->materials.lithology(unit,seed,x,y,z),minX,minZ,level.getMinY()+6,level.getMaxY(),
                 (x,z)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,x-minX,z-minZ),refusals,new Store() {
                     @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
                     @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
+                    @Override public void ledge(WrenLedge candidate) {ledges.add(candidate);}
                 });
+        return ledges;
     }
 
     // ------------------------------------------------------------------ the stage
-    private record Cell(long id,BlockState state) {}
+    record Cell(long id,BlockState state) {}
+
+    // Each planned voxel has its own Cell instance. Keep the exact support so a later
+    // lower-id winner discards this nomination even if the two rocks look identical.
+    static void nominate(Long2ObjectOpenHashMap<Cell> plan,IdentityHashMap<Cell,WrenLedge> ledges,long owner,WrenLedge ledge) {
+        var p=ledge.pos();
+        var cell=plan.get(key(p.getX()&15,p.getZ()&15,p.getY()-1));
+        if(cell!=null&&cell.id()==owner&&cell.state()==ledge.rock()) ledges.put(cell,ledge);
+    }
     /** A moss top of the plan (pass 2): laid only where the cell itself reads back as {@code rock}, the rock of its site, and the cell above is air or a plant. */
     record Moss(long id,BlockState rock) {}
 
@@ -165,6 +178,7 @@ final class LandBoulderBlocks {
         var rockLaw=LandBoulderRock.of(model);
         int sea=model.config.seaLevel();
         var plan=new Long2ObjectOpenHashMap<Cell>();
+        var ledges=new IdentityHashMap<Cell,WrenLedge>(1);
         var mosses=new Long2ObjectOpenHashMap<Moss>();
         for(var site:sites) {
             BlockState rock=null,second=null;
@@ -184,7 +198,12 @@ final class LandBoulderBlocks {
                     var u=dressing.second().unit();
                     second=u==Lithology.Unit.BASALT?Blocks.SMOOTH_BASALT.defaultBlockState():palette.rock(u,site.seed(),first.x(),foot0,first.z());
                 }
-                lay(plan,mosses,body,dressing,rock,second,model.column(body.x(),body.z()).top(sea),minX,minZ,minY,maxY,ground,knobs);
+                int foot=model.column(body.x(),body.z()).top(sea);
+                lay(plan,mosses,body,dressing,rock,second,foot,minX,minZ,minY,maxY,ground,knobs);
+                if(WrenLedge.selected(body)) {
+                    var ledge=WrenLedge.pick(body,rockLaw.zone(site),dressing.voxels(),foot,rock,minX,minZ);
+                    if(ledge!=null) nominate(plan,ledges,body.id(),ledge);
+                }
                 if(body.x()>=minX&&body.x()<minX+16&&body.z()>=minZ&&body.z()<minZ+16) {
                     BODIES.incrementAndGet();
                     if(body.member()==0) SITES.incrementAndGet();
@@ -194,7 +213,7 @@ final class LandBoulderBlocks {
             }
         }
         if(!plan.isEmpty()) {
-            apply(plan,minX,minZ,minY,maxY,ground,store,knobs);
+            apply(plan,ledges,minX,minZ,minY,maxY,ground,store,knobs);
             dress(mosses,minX,minZ,store);
         }
     }
@@ -203,7 +222,7 @@ final class LandBoulderBlocks {
     static long key(int lx,int lz,int y) {return ((long)(lz*16+lx)<<COLUMN_SHIFT)|(y+2048);}
 
     /** Puts a body's cells (voxels and the seat under them) into the plan, and its moss tops into the pass-2 plan: the lower id keeps a shared cell. */
-    private static void lay(Long2ObjectOpenHashMap<Cell> plan,Long2ObjectOpenHashMap<Moss> mosses,Body body,LandBoulderRock.Dressing d,BlockState rock,BlockState second,int foot,int minX,int minZ,int minY,int maxY,IntBinaryOperator ground,Knobs knobs) {
+    static void lay(Long2ObjectOpenHashMap<Cell> plan,Long2ObjectOpenHashMap<Moss> mosses,Body body,LandBoulderRock.Dressing d,BlockState rock,BlockState second,int foot,int minX,int minZ,int minY,int maxY,IntBinaryOperator ground,Knobs knobs) {
         var vox=d.voxels();
         var oreCells=d.oreCells();
         BlockState ore=oreState(d.oreKind(),rock);
@@ -305,7 +324,7 @@ final class LandBoulderBlocks {
         return block.defaultBlockState();
     }
     /** Writes the plan column by column, from the bottom up. */
-    private static void apply(Long2ObjectOpenHashMap<Cell> plan,int minX,int minZ,int minY,int maxY,IntBinaryOperator ground,Store store,Knobs knobs) {
+    static void apply(Long2ObjectOpenHashMap<Cell> plan,IdentityHashMap<Cell,WrenLedge> ledges,int minX,int minZ,int minY,int maxY,IntBinaryOperator ground,Store store,Knobs knobs) {
         long[] keys=plan.keySet().toLongArray();
         Arrays.sort(keys);
         int lastCol=-1,top=Integer.MIN_VALUE,wx=0,wz=0,g=0;
@@ -327,6 +346,10 @@ final class LandBoulderBlocks {
             if(may) {
                 clearPartner(store,cur,wx,y,wz,plan,minX,minZ);
                 store.set(wx,y,wz,cell.state());
+                if(!ledges.isEmpty()&&cur!=cell.state()) {
+                    var ledge=ledges.get(cell);
+                    if(ledge!=null&&store.get(wx,y,wz)==cell.state()) store.ledge(ledge);
+                }
                 BLOCKS.incrementAndGet();
                 top=y;
             } else if(y>=g) stopped=true;                            // a fluid, a block entity, a log, an ore, another feature's block

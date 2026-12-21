@@ -123,6 +123,7 @@ public final class PlanetMapScreen extends Screen {
     private double cursorX=-1,cursorY=-1;
     private byte[] previousButtons;
     private Button layerButton,globeButton,mapButton;
+    private boolean cubeFaceLabels;
     private WaypointFile waypointFile;
     private List<Waypoints.Waypoint> waypoints;
     private final List<String> statusLines=new ArrayList<>();
@@ -158,7 +159,7 @@ public final class PlanetMapScreen extends Screen {
                 ink=new AtlasInk(minecraft.getResourceManager());
                 camera.setMode(MapCamera.Mode.REGION,false);
                 openPage();
-            }
+            } else focusGlobeOnce();
         }
         if(pocket) {
             book=AtlasBook.fit(width,height);
@@ -185,12 +186,15 @@ public final class PlanetMapScreen extends Screen {
                 ()->setView(MapCamera.Mode.GLOBE),"gui.realistic_worldgen.map.tooltip.globe");
         mapButton=button(Component.translatable("gui.realistic_worldgen.map.flat").getString(),sx+72,63,68,
                 ()->setView(MapCamera.Mode.REGION),"gui.realistic_worldgen.map.tooltip.flat");
-        String[] faces=faceNames();
+        cubeFaceLabels=view!=null&&view.topology()==2;
+        String[] faces=cubeFaceLabels?new String[]{"+X","-X","+Y","-Y","+Z","-Z"}:MapProjection.FACE_NAMES;
         for(int face=0;face<6;face++) {
             final int selected=face;
             button(faces[face],sx+(face%3)*47,87+(face/3)*20,46,()->{camera.selectFace(selected,preferences.animate());dirty=true;},"gui.realistic_worldgen.map.tooltip.face").setHeight(18);
         }
-        skyButton=control(skyLabel(),sx,129,140,2,this::toggleAtmosphere,"gui.realistic_worldgen.map.sky_tip");
+        skyButton=control(skyLabel(),sx,129,80,2,this::toggleAtmosphere,"gui.realistic_worldgen.map.sky_tip");
+        glowButton=control(glowLabel(),sx+84,129,56,-1,this::toggleGlow,"gui.realistic_worldgen.map.glow_tip");
+        layoutSkyControls();
         int room=width-190,step=Math.min(83,(room-6)/4);
         int bx=(width-164-step*4)/2,by=height-32;
         String prefix="gui.realistic_worldgen.map.";
@@ -210,10 +214,6 @@ public final class PlanetMapScreen extends Screen {
     private Button button(String text,int x,int y,int width,Runnable action,String tooltip) {
         int slot=tooltip.endsWith(".globe")?0:tooltip.endsWith(".flat")?1:-1;
         return control(text,x,y,width,slot,action,tooltip);
-    }
-    private String[] faceNames() {
-        if(view!=null&&view.topology()==2) return new String[]{"+X","-X","+Y","-Y","+Z","-Z"};
-        return MapProjection.FACE_NAMES;
     }
     private String layerLabel() {return Component.translatable(layer.translationKey()).getString();}
     /** An explicit mode choice remains idempotent while an eased transition is still in flight. */
@@ -276,7 +276,7 @@ public final class PlanetMapScreen extends Screen {
         if(topologyChanged) {adoptTopology(complete);sky.reset();stormReplies.retire();stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
         if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
-        if(first&&!pocket) recenterNow();
+        if(!pocket) focusGlobeOnce();
     }
     public void receiveStorms(AtmosphereMapPackets.State packet) {
         if(minecraft.level==null||!stormReplies.take(closed,dimension(),sky.latest(),packet))return;
@@ -292,7 +292,8 @@ public final class PlanetMapScreen extends Screen {
             camera.lookAt(prior.centerX(),prior.centerZ(),false);
             camera.zoomTo(prior.targetSpan(),false);
         }
-        if(minecraft!=null&&layerButton!=null) rebuildWidgets();
+        if(minecraft!=null&&layerButton!=null)
+            MapAtlasPages.refreshGlobeControls(prior,camera,cubeFaceLabels,packet.topology(),this::rebuildWidgets);
     }
     public AtlasPackets.View receivedView() {return view;}
     public boolean hasRendered() {return rendered;}
@@ -309,6 +310,11 @@ public final class PlanetMapScreen extends Screen {
     public int[] mapBounds() {return new int[]{mapX,mapY,mapSize};}
     public static int cachedViews() {return VIEWS.size();}
     public FrameStats frameStats() {return new FrameStats(frames,firstFrame,maxRaster,maxUpload,lastRaster);}
+    private void focusGlobeOnce() {
+        if(minecraft.level!=null&&minecraft.player!=null
+                &&incoming.focusGlobeOnce(camera,dimension(),minecraft.player.getX(),minecraft.player.getZ()))
+            cancelGlobeGesture();
+    }
     private void recenter() {
         highlight=null;
         if(minecraft.player!=null) camera.lookAt(minecraft.player.getX(),minecraft.player.getZ(),preferences.animate());
@@ -410,6 +416,7 @@ public final class PlanetMapScreen extends Screen {
         }
         if(globeButton!=null) globeButton.active=camera.targetMode()!=MapCamera.Mode.GLOBE;
         if(mapButton!=null) mapButton.active=camera.targetMode()!=MapCamera.Mode.REGION;
+        if(glowButton!=null&&glowButton.isVisible()==region()) layoutSkyControls();
         scheduleFrame(now);
     }
     /** SDL's gamepad buttons in the order of GLFW's standard layout, which {@link #applyGamepad} and the camera read: A, B, X,
@@ -565,6 +572,7 @@ public final class PlanetMapScreen extends Screen {
         // A first regional frame replaces a globe-specific sheet. Project
         // them together before committing either to avoid a bare terrain flash.
         var prior=shownCamera;
+        boolean glow=!pocket&&!cam.regional()&&preferences.glow;
         String skyDimension=!pocket&&preferences.atmosphere&&(!cam.regional()||now>=skyRetry)?dimension():null;
         var displayed=skyDimension==null?null:sky.displayedAt(cam);
         pendingPreview.begin(cam);
@@ -572,8 +580,10 @@ public final class PlanetMapScreen extends Screen {
         sparePixels=null;
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
-            var pixels=MapFramePolicy.nativePixels(pocket?ink.render(size,cam,scene,transfer,shores)
-                    :WrappedMap.render(size,cam,scene,transfer,reliefChart));
+            var pixels=pocket?ink.render(size,cam,scene,transfer,shores)
+                    :WrappedMap.render(size,cam,scene,transfer,reliefChart);
+            if(glow) GlobeHalo.paint(pixels,size,cam);
+            MapFramePolicy.nativePixels(pixels);
             PlanetAtmosphereLayer.Frame weather=null;
             var sample=skyDimension==null?null:sky.terrainReading(cam,prior,skyDimension,displayed,System.nanoTime());
             if(sample!=null) {
@@ -864,7 +874,7 @@ public final class PlanetMapScreen extends Screen {
         for(var line:statusLines) y=info(g,line,y,0xffffb692);
         if(preferences.legend&&height-y>55) {
             y+=3;
-            for(var entry:MapRaster.legend(layer,preferences.style)) {
+            for(var entry:MapRaster.legend(layer,preferences.style,drawnChart!=null&&!region())) {
                 if(y>height-43) break;
                 y=swatch(g,sx+2,y,126,entry.color(),entry.label());
             }
@@ -1056,9 +1066,30 @@ public final class PlanetMapScreen extends Screen {
     private final PlanetAtmosphereLayer sky=new PlanetAtmosphereLayer();
     private CompletableFuture<PlanetAtmosphereLayer.Frame> forecast;
     private PlanetAtmosphereLayer.Frame visibleSky;
-    private Button skyButton;
+    private Button skyButton,glowButton;
     private long skyRetry;
-    private String skyLabel() {return "Atmosphere   "+(preferences.atmosphere?"ON":"OFF");}
+    private static String skyOption(String key,boolean enabled) {
+        return Component.translatable("gui.realistic_worldgen.map."+key,
+                Component.translatable(enabled?"options.on":"options.off")).getString();
+    }
+    private String skyLabel() {return skyOption(region()?"atmosphere":"clouds",preferences.atmosphere);}
+    private String glowLabel() {return skyOption("glow",preferences.glow);}
+    private void layoutSkyControls() {
+        // The flat map keeps its original weather toggle. Only a globe has a halo.
+        boolean flat=region();
+        if(flat&&glowButton.isFocused()) setFocused(skyButton);
+        glowButton.setVisible(!flat);
+        glowButton.active=!flat;
+        skyButton.setWidth(flat?140:80);
+        skyButton.setMessage(Component.literal(skyLabel()));
+    }
+    private void toggleGlow() {
+        if(region()) return;
+        preferences.glow=!preferences.glow;
+        invalidateRaster();
+        glowButton.setMessage(Component.literal(glowLabel()));
+        preferences.save();
+    }
     private void toggleAtmosphere() {
         preferences.atmosphere=!preferences.atmosphere;
         preferences.save();

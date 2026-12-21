@@ -335,6 +335,54 @@ class PocketAtlasTests {
         assertArrayEquals(normal,AtlasInk.survey(128,cam,view,java.util.Map.of()));
     }
 
+    private static MapRaster.Scene reach(String biome,int flags) {
+        var observed=cell(0,0,biome,flags,1).sample().publicView();
+        return new MapRaster.Scene(List.of(new AtlasStore.Cell(observed,1),
+                cell(1,0,"minecraft:river",AtlasSample.RIVER,1)),List.of());
+    }
+
+    @Test void clearInkOnlyReplacesOrdinaryFillInsideTheSurveyedReach() {
+        var cam=camera(false,0,0,0);
+        var clear=reach("realistic_worldgen:clear_river",AtlasSample.RIVER);
+        var plain=reach("minecraft:river",AtlasSample.RIVER);
+        for(boolean local:new boolean[]{false,true}) {
+            var shores=local?java.util.Map.of(0L,0x3c3c3c3c3c3c3c3cL):java.util.Map.<Long,Long>of();
+            var before=AtlasInk.survey(128,cam,plain,shores);
+            var after=AtlasInk.survey(128,cam,clear,shores);
+            var press=new AtlasPress();
+            int[] a=new int[before.length],b=new int[after.length];
+            press.print(128,cam,before,a,null,null,null,null,local,List.of());
+            press.print(128,cam,after,b,null,null,null,null,local,List.of());
+            int tinted=0,banks=0;
+            for(int p=0;p<a.length;p++) {
+                int x=p%128,y=p/128,rgb=a[p]&0xffffff;
+                boolean measured=x>=(local?68:64)&&x<(local?76:80)&&y>=64&&y<80;
+                assertEquals(before[p]&63,after[p]&63);
+                if(measured&&rgb==0x68a29b) {
+                    assertEquals((a[p]&0xff000000)|0x60b5b2,b[p]);
+                    if((b[p]>>>24)>0) tinted++;
+                } else assertEquals(a[p],b[p]);
+                if(rgb==0xa7c9aa||rgb==0x57948b) banks++;
+            }
+            assertTrue(tinted>0);
+            if(local) assertTrue(banks>0);
+        }
+    }
+
+    @Test void clearRiverInkRequiresTheExactBiomeAndFineWaterEvidence() {
+        var fine=camera(false,0,0,0);
+        var coarse=camera(false,0,0,1);
+        var clear=reach("realistic_worldgen:clear_river",AtlasSample.WATER);
+        var ordinary=reach("minecraft:river",AtlasSample.WATER);
+        assertArrayEquals(AtlasInk.survey(128,coarse,ordinary),AtlasInk.survey(128,coarse,clear));
+        for(String id:List.of("minecraft:ocean","other:clear_river"))
+            assertArrayEquals(AtlasInk.survey(128,fine,ordinary),AtlasInk.survey(128,fine,reach(id,AtlasSample.WATER)));
+        assertArrayEquals(AtlasInk.survey(128,fine,reach("minecraft:river",0)),
+                AtlasInk.survey(128,fine,reach("realistic_worldgen:clear_river",0)));
+        assertArrayEquals(AtlasInk.survey(128,fine,ordinary,java.util.Map.of(0L,0L)),
+                AtlasInk.survey(128,fine,clear,java.util.Map.of(0L,0L)));
+    }
+
     @Test void navigationLeavesWholeTreeStampsOutsideItsFootprint() {
         int n=192,color=0xffde2266;
         byte[] mask=new byte[n*n];

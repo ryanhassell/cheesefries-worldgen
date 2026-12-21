@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** A river sign left by the diamond wash. No BlockItem, no pan roll and no extra draw on first touch. */
+/** A river sign left by the diamond wash. No BlockItem. Brush and pan share one archaeology find. */
 final class DiamondGravelBlock extends BrushableBlock {
     static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"diamond_gravel");
     static final BooleanProperty RICH=BooleanProperty.create("rich");

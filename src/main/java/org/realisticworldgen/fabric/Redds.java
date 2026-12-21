@@ -383,24 +383,31 @@ public final class Redds {
         return null;
     }
 
-    /** Which way is downstream at a block of water surface: toward the nearest riser, snapped to the nearer of the two
-     *  axes. Null where there is none, which is the same question {@link #moving} asks and has the same answer.
+    /** Direction to a lower tread, snapped to the nearer axis. Unlike {@link #moving}, a higher
+     *  upstream tread alone cannot tell us where to place the mound.
      *
      *  SNAPPED, and that fixed a real fault. This used to return the SIGN of the ray's cosine and sine, and
      *  {@code Math.cos(PI/2)} is not zero but six times ten to the minus seventeen: a nest facing due north was laid
      *  diagonally, a chain of blocks touching only at their corners. A nest is laid along one axis and widens across
      *  the other ({@link #MOUNDS}), so the answer is one axis. */
     public static int[] downstream(LevelReader level,int surfaceY,int x,int z) {
+        return downstream(surfaceY,x,z,p->level.hasChunkAt(p.getX(),p.getZ()),
+                p->level.getFluidState(p).is(FluidTags.WATER));
+    }
+
+    static int[] downstream(int surfaceY,int x,int z,Predicate<BlockPos> loaded,Predicate<BlockPos> water) {
         var cursor=new BlockPos.MutableBlockPos();
-        for(int r=2;r<=FLOW_REACH;r+=2) for(int i=0;i<8;i++) {
-            double a=i*Math.PI/4,dx=Math.cos(a),dz=Math.sin(a);
-            int px=x+(int)Math.round(dx*r),pz=z+(int)Math.round(dz*r);
-            if(!level.hasChunkAt(px,pz)) continue;
-            cursor.set(px,surfaceY,pz);
-            if(level.getFluidState(cursor).is(FluidTags.WATER)) continue;
-            cursor.set(px,surfaceY-1,pz);
-            if(!level.getFluidState(cursor).is(FluidTags.WATER)) continue;
-            return axis(dx,dz);
+        // Keep every established direction first. A narrow bend can cross a ray only
+        // between the original samples, so retry those gaps only after a complete miss.
+        for(int first=2;first<=3;first++) {
+            for(int r=first;r<=FLOW_REACH;r+=2) for(int i=0;i<8;i++) {
+                double a=i*Math.PI/4,dx=Math.cos(a),dz=Math.sin(a);
+                int px=x+(int)Math.round(dx*r),pz=z+(int)Math.round(dz*r);
+                cursor.set(px,surfaceY,pz);
+                if(!loaded.test(cursor)||water.test(cursor)) continue;
+                cursor.set(px,surfaceY-1,pz);
+                if(water.test(cursor)) return axis(dx,dz);
+            }
         }
         return null;
     }

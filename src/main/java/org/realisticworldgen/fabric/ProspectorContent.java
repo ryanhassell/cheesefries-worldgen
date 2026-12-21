@@ -45,6 +45,7 @@ final class ProspectorContent {
         @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,
                                                          Player player,InteractionHand hand,BlockHitResult hit) {
             if(SurveyOrder.use(stack,player,hand,pos)) return InteractionResult.SUCCESS;
+            if(PanChart.use(stack,player,hand)) return InteractionResult.SUCCESS;
             var lead=SurveyTable.lead(stack);
             if(lead==null) {
                 if(ProspectorGuide.use(stack,player,hand)) return InteractionResult.SUCCESS;

@@ -34,7 +34,7 @@ final class LocalHail implements AirEffect {
     /** P2-7. The feet sample's {@code hailMm} (2 mm and up) is the shower; the server event only gates damage. Null off a
      *  planet level, while no frame is held, and underwater. */
     static Shower shower(Air.State s) {
-        if(!AtmosphereFacade.active(s.level)||!AtmosphereView.ready()||s.underwater)return null;
+        if(!AtmosphereFacade.active(s.level)||s.underwater||!AtmosphereView.localPrecipitation(s))return null;
         var feet=AtmosphereView.player().feet();
         return atmosphereShower(feet.hailMm(),feet.rain());
     }

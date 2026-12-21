@@ -168,6 +168,7 @@ class CameraRainTests {
         AtmosphereFacade.apply(air, now);
         assertEquals(0, columns.columns(null, 0));
         assertTrue(LocalSnow.visible(air.localWeather, air.snow, false));
+        assertTrue(new LocalSnow().want(air) > 0, "snow does not require visible liquid");
         assertEquals(18, LocalHail.shower(air).diameterMm());
         assertEquals(RAIN, AtmosphereFacade.precipitation(now));
         assertSame(feet, AtmosphereView.player().feet());
@@ -240,6 +241,78 @@ class CameraRainTests {
         var grid = AtmosGrid.of(new PlanetConfig(16384, 128, 32, .70, 1, .45, 63, topology, true));
         return FrameQuantizer.build(new AtmosState(0, 1, grid.count()), new AtmosDiagnostics(grid.count()),
                 grid, 1, .25f, .5f, 0);
+    }
+
+    private static void publishShower(Air.State air, WeatherFrame window, long tick) {
+        var p = new AtmosphereNow.Player(.525f, .525f, 18, 0, 0, .9f, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var now = new AtmosphereNow(true, window.sourceId(), 1, tick, tick, 0, 1, 1, false,
+                window, window, 0, 0, p, p, List.of(), List.of());
+        AtmosphereView.publishForTest(now, air.x, air.y, air.z);
+        AtmosphereFacade.apply(air, now);
+    }
+
+    private static void assertShower(Air.State air, boolean here) {
+        var virga = new AtmospherePrecipitation.Forms(0, .6, 0, 260, 63, 260);
+        assertAll(
+                () -> assertEquals(here ? 10 : 0, new LocalSnow().want(air), 1e-5, "flakes"),
+                () -> assertEquals(here ? 12 : 0, new LocalRain().want(air), 1e-5, "streaks"),
+                () -> assertEquals(here ? 14.4 : 0, LocalRain.streaks(air, virga), 1e-5, "virga"),
+                () -> assertEquals(here ? 8.4 : 0, new LocalHail().want(air), 1e-5, "pellets"),
+                () -> assertEquals(here, LocalHail.shower(air) != null, "hail impact audio"));
+    }
+
+    @Test void newLocalParticlesAndHailImpactsWaitForTheDestinationSample() {
+        var grid = frame(PlanetConfig.Topology.BOUNDED);
+        var west = WeatherFrame.packetWindow(grid, 16, 16);
+        var air = new Air.State();
+        air.y = 64;
+        publishShower(air, west, 1);
+        assertShower(air, true);
+        // The air tick runs before the camera tick, even inside a covered window.
+        air.x = 256;
+        assertTrue(CameraRain.covered(AtmosphereView.player(), air.x, air.z));
+        assertShower(air, false);
+        air.x = 0;
+        air.y += 128;
+        assertShower(air, false);
+        publishShower(air, west, 2);
+        assertShower(air, true);
+
+        // The clamped sample is still wet. Lighting and local effects must agree until recentered.
+        air.x = west.blockX(west.originX()) + (west.cellsX() - .5) * west.cellWidth();
+        publishShower(air, west, 3);
+        assertTrue(air.snow > .4 && AtmosphereView.ready());
+        assertEquals(0, AtmosphereFacade.cloudDarkness(air.x, air.z));
+        assertShower(air, false);
+        publishShower(air, WeatherFrame.packetWindow(grid, 17, 16), 4);
+        assertEquals(.9f, AtmosphereFacade.cloudDarkness(air.x, air.z));
+        assertShower(air, true);
+    }
+
+    @Test void twoBlocksPastThePacketEdgeStopTheShowerBeforeTheCameraTick() {
+        var west = WeatherFrame.packetWindow(frame(PlanetConfig.Topology.BOUNDED), 16, 16);
+        double right = west.blockX(west.originX()) + (west.cellsX() - .5) * west.cellWidth();
+        var air = new Air.State();
+        air.y = 64;
+        air.x = right - 1;
+        publishShower(air, west, 1);
+        assertShower(air, true);
+        air.x = right + 1;
+        assertTrue(AtmosphereView.rainVisible(null), "the last camera is still wet");
+        assertFalse(CameraRain.covered(AtmosphereView.player(), air.x, air.z));
+        assertShower(air, false);
+        air.x = right - 1;
+        assertShower(air, true); // coverage checks must not consume the published sample
+    }
+
+    @Test void twoBlocksAcrossTheWrappedSeamKeepTheShower() {
+        var window = WeatherFrame.packetWindow(frame(PlanetConfig.Topology.WRAPPED), 0, 16);
+        var air = new Air.State();
+        air.x = window.globalCellsX() * window.cellWidth() / 2 - 1;
+        air.y = 64;
+        publishShower(air, window, 1);
+        air.x = -air.x;
+        assertShower(air, true);
     }
 
     @Test void rejectClampedEdgesOfContributingFramesAndKeepWrappedTravel() {

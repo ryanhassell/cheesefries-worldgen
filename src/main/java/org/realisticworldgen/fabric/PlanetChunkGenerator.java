@@ -2819,7 +2819,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     @Override public void applyBiomeDecoration(WorldGenLevel level,ChunkAccess chunk,StructureManager structures) {
         try(var canopyCapture=SeasonalCanopyWriteCapture.begin(model().fingerprint())) {
         // LB-4. The land boulders, FIRST: vanilla vegetation, the top-layer freeze and every later pass then see the boulder as ground (BOULDERS.md 5.2).
-        LandBoulderBlocks.place(level,chunk,structures,model(),ready().materials());
+        var wrenLedges=LandBoulderBlocks.place(level,chunk,structures,model(),ready().materials());
         // Accents run after all vanilla features so decoration ordering cannot erase them.
         super.applyBiomeDecoration(level,chunk,structures);placeLandmarkColumns(level,chunk);placeSprayAccents(level,chunk);placeRiverHeads(level,chunk,structures);// RR-10
         if(subBiomes) SubBiomeDecoration.place(level,chunk,model(),structures);
@@ -2842,6 +2842,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         AnimalHabitats.current().fellTrees(level,chunk,model(),this);
         TreeHollowDecoration.place(level,chunk,model());
         BirdNestDecoration.place(level,chunk,model());// BN-13
+        for(var ledge:wrenLedges) ledge.place(level,model(),BirdNestDecoration::exists);
         // R388. The lomas's stand -- its rootless tillandsias on bare ground and the herb flush on the thin soil under
         // the densest of them -- over the ground the surface pass left, after every vanilla feature, as the páramo's
         // is. The biome's own features plant nothing, so the only green on this coast is the green this lays.

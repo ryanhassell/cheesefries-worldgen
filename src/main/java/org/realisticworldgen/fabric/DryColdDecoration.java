@@ -399,6 +399,7 @@ final class DryColdDecoration {
         var cover=world.get(x,top+1,z);
         int laid=0;
         if(!cover.is(Blocks.SUGAR_CANE)&&!cover.is(Blocks.CACTUS)&&!cover.is(Blocks.DEAD_BUSH)
+                &&!cover.is(Blocks.BAMBOO)&&!cover.is(Blocks.BAMBOO_SAPLING)
                 &&!cover.is(Blocks.SHORT_DRY_GRASS)&&!cover.is(Blocks.TALL_DRY_GRASS)) {
             world.set(x,top,z,rock);
             laid++;

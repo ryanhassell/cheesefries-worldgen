@@ -86,7 +86,7 @@ final class AtlasPress {
     // Print a staircase of square pen marks. One block of dark ink sits on
     // dry ground, so even a one-mark stream keeps its blue centre. Light
     // catches north- and west-facing banks, not the full perimeter.
-    private static int coast(int[] edge,int p,int n,int x,int y) {
+    private static int coast(int[] edge,int p,int n,int x,int y,boolean clearRiver) {
         int k=edge[p];
         if(k==0) return LAND_INK;
         int left=x>0?edge[p-1]:0,right=x+1<n?edge[p+1]:0;
@@ -94,7 +94,7 @@ final class AtlasPress {
         if(k==2) {
             if((top==1&&bottom==2)||(left==1&&right==2)) return 0xffa7c9aa;
             if(bottom==1||right==1) return 0xff57948b;
-            return 0xff68a29b;
+            return clearRiver?0xff60b5b2:0xff68a29b;
         }
         if(top==2||left==2) return 0xff385d55;
         if(bottom==2||right==2) return 0xff615537;
@@ -545,7 +545,7 @@ final class AtlasPress {
             scratch[p]=(coverage[sample]>>>16)==0?0:pools[sample]!=0?2:1;
         }
         for(int y=0,p=0;y<n;y++) for(int x=0;x<n;x++,p++)
-            out[p]=coast(scratch,p,n,x,y);
+            out[p]=coast(scratch,p,n,x,y,mask[p]==AtlasInk.CLEAR_RIVER);
         reserve(n,c,markers);
         // A fall is a location, never a repeatable biome pattern. Give it priority over
         // decorative stamps, while respecting the same explored and reserved pixels.

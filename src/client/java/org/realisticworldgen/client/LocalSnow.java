@@ -24,8 +24,8 @@ final class LocalSnow implements AirEffect {
     @Override public String name(){return "local snow";}
     @Override public double cap(){return 24;}
     @Override public double want(Air.State s) {
-        if(aboveCloudBase(s))return 0;
-        return visible(s.localWeather,s.snow,s.underwater)?(blizzard(s)?24:20)*s.snow:0;
+        if(!visible(s.localWeather,s.snow,s.underwater)||!AtmosphereView.localPrecipitation(s)||aboveCloudBase(s))return 0;
+        return (blizzard(s)?24:20)*s.snow;
     }
     /** P2-7. A camera at or above the cloud base of a snowing deck sees no flakes at its level (atmosphere authority only). */
     private static boolean aboveCloudBase(Air.State s) {

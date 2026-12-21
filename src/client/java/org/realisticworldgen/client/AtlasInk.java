@@ -23,6 +23,8 @@ final class AtlasInk {
     static final Identifier SPECIAL=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_biomes.png");
     static final int PAPER=0xffebce91;
     private static final int PEAK=1,HILL=2,FIR=3,GROVE=4,MARSH=5,SAND=6,WATER=7,FIELD=8,SNOW=9;
+    // Plain water already implies wetness. Its explicit wet bit selects clear ink with the same ripple sprite.
+    static final byte CLEAR_RIVER=WATER|64;
     private final int[] sprites,special,fields,banks,wayfinders;
     static final Identifier FIELDS=asset("atlas_fields"),CASCADES=asset("atlas_cascades"),WILDLANDS=asset("atlas_wildlands"),LANDFORMS=asset("atlas_landforms");
     static final int FALLS=17,PLAINS=41;
@@ -198,6 +200,8 @@ final class AtlasInk {
         boolean wrap=c.surface().latitudeLongitude()&&c.surface().wrapsX()&&c.surface().wrapsZ();
         for(var cell:scene.points()) {
             var s=cell.sample();
+            // A coarse cell's representative biome cannot describe the whole reach.
+            byte water=c.level()==0&&s.biome().equals("realistic_worldgen:clear_river")?CLEAR_RIVER:WATER;
             int stride=cell.explored()==(long)step*step?step:1;
             int x=(Math.floorDiv(s.chunkX()+half,stride)*stride-half)*16;
             int z=(Math.floorDiv(s.chunkZ()+half,stride)*stride-half)*16;
@@ -212,10 +216,11 @@ final class AtlasInk {
                 byte k=kind(s,c.sea());
                 Long bits=c.level()==0&&!shores.isEmpty()?shores.get(key(s)):null;
                 if(bits==null) {
-                    for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,k);
+                    byte fill=k==WATER?water:k;
+                    for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,fill);
                 } else {
                     byte dry=k==WATER?grassland(s):(byte)(k&63);
-                    byte wet=dry>=10&&dry!=PLAINS?(byte)(dry|64):WATER;
+                    byte wet=dry>=10&&dry!=PLAINS?(byte)(dry|64):water;
                     for(int row=t;row<b;row++) {
                         int sampleRow=Math.clamp((int)((row+.5-top)/(2*scale)),0,7);
                         for(int col=l;col<r;col++) {

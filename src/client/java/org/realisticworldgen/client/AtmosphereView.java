@@ -210,12 +210,22 @@ public final class AtmosphereView {
     /** True for a covered sample at this site, including dry air and hail without liquid rain. */
     static boolean localPrecipitation(Air.State s) {
         var view = player();
-        return view.ready() && CAMERA_RAIN.localTo(s, view.alpha() > 0 ? view.frameB() : view.frameA());
+        if (!view.ready() || !CAMERA_RAIN.localTo(s, view.alpha() > 0 ? view.frameB() : view.frameA())) return false;
+        // Even one step can leave a contributing window before the next camera publication.
+        // Only the level-free test publisher can supply a covered sample without frames.
+        if (view.frameA() == null && view.frameB() == null) return s.level == null;
+        return CameraRain.covered(view, s.x, s.z);
     }
 
     /** Hand-built, locally covered test samples have no level, player or packet frames. */
     static void publishForTest(AtmosphereNow state) {
         CAMERA_RAIN.update(state, null, null, 0, 0, 0, true);
+        now = state;
+    }
+
+    /** Packet fixtures use the live window check at the published eye, before Air moves again. */
+    static void publishForTest(AtmosphereNow state, double x, double y, double z) {
+        CAMERA_RAIN.update(state, null, null, x, y, z, CameraRain.covered(state, x, z));
         now = state;
     }
 

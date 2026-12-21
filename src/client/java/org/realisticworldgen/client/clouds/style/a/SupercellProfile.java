@@ -1,0 +1,84 @@
+package org.realisticworldgen.client.clouds.style.a;
+
+import org.realisticworldgen.client.clouds.CloudCell;
+import org.realisticworldgen.client.clouds.RainShaft;
+import org.realisticworldgen.client.clouds.StormVolume;
+
+/** Shared by both meshers. Positions are offsets from the moving storm, heights in blocks. */
+public final class SupercellProfile {
+    private final double ux, uz, fx, fz, side, radius, reach, lift, depth, head, lean;
+    private final long id;
+
+    public static SupercellProfile of(CloudCell cell, StormVolume s, double ground) {
+        if (cell.kind() != CloudCell.KIND_SUPERCELL || s.radius() < 1 || !(s.towerHeight() > 0)) return null;
+        return new SupercellProfile(s, ground);
+    }
+
+    private SupercellProfile(StormVolume s, double ground) {
+        radius = s.radius();
+        reach = s.anvilReach();
+        ux = s.anvilDirX();
+        uz = s.anvilDirZ();
+        id = s.id();
+        lean = s.tierLean(StormVolume.TIERS - 1);
+        // The shaft trails the inflow side. The wire carries no spin or separate inflow vector.
+        // Use the shaft-to-tower axis, with a stable flank per cell (also when the heading wraps).
+        RainShaft rain = RainShaft.of(s, ground, 0);
+        double x = s.centreX() - rain.centreX, z = s.centreZ() - rain.centreZ;
+        double length = Math.hypot(x, z);
+        fx = length > 0 ? x / length : ux;
+        fz = length > 0 ? z / length : uz;
+        side = StyleAEnvelope.unit(id, 0x51DE, 0) < .5 ? -1 : 1;
+        lift = smooth((s.updraft() - 10) / 18) * smooth(s.towerHeight() / 100);
+        double clear = Double.isFinite(ground) ? Math.max(0, s.baseY() - ground - 48) : 0;
+        depth = lift * Math.min(.125 * radius, .63 * clear);
+        head = Math.max(0, s.anvilFlatTopY() - s.anvilBaseY());
+    }
+
+    private static double smooth(double t) {
+        t = Math.clamp(t, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    public double maxDrop() { return depth; }
+
+    /** One continuous lowering under the updraft. The thinner tail arcs back along the precipitation flank. */
+    public double drop(double dx, double dz) {
+        if (depth == 0 || dx * dx + dz * dz > .46 * .46 * radius * radius) return 0;
+        double u = (dx * fx + dz * fz) / radius;
+        double v = side * (dz * fx - dx * fz) / radius;
+        double t = Math.clamp((.025 - u) / .41, 0, 1);
+        double d = v - (.128 + t * (.30 - .315 * t));
+        double w = (u - .025) / .154, cross = d / .107;
+        double wall = smooth(1.65 * (1 - w * w - cross * cross));
+        double band = d / (.072 - .039 * t);
+        double tail = .64 * smooth(1 - band * band) * smooth((.09 - u) / .07) * smooth((1 - t) / .60);
+        double weight = Math.max(wall, tail);
+        if (weight <= 0) return 0;
+        return depth * weight * (.78 + .22 * StyleAEnvelope.valueNoise(u * 21, v * 21, id));
+    }
+
+    /** Roll the thin outer edge below the equilibrium surface while keeping the centre buoyant. */
+    public double roll(double thickness) {
+        return Math.max(0, 12 - thickness * .32);
+    }
+
+    /** Fan downshear from the leaning head. Feather the rim and billow the underside towards the updraft. */
+    public double canopy(double dx, double dz) {
+        if (reach <= 0 || head <= 0) return 0;
+        double along = (dx * ux + dz * uz) / reach;
+        double t = (along + StormVolume.ANVIL_UPWIND) / (StormVolume.ANVIL_UPWIND + StormVolume.ANVIL_DOWNSHEAR);
+        if (t <= 0 || t >= 1) return 0;
+        double v = side * (dz * ux - dx * uz) / (reach * StormVolume.ANVIL_HALF_ACROSS);
+        if (Math.abs(v) >= 1) return 0;
+        double width = 4 * t * (1 - t);
+        double bend = v - .12 * width * (t - .15);
+        double edge = width * (.31 + .49 * smooth(1.6 * t)) - bend * bend;
+        if (edge < -.04) return 0;
+        double lobes = StyleAEnvelope.valueNoise(13 * t, v * 6, id);
+        double rim = smooth((edge + .09 * (lobes - .5) * width) / .135);
+        double root = smooth(1 - Math.abs(along * reach - lean) / (.52 * radius));
+        double spread = Math.min(.066 * radius, 36);
+        return rim * (head * (1 - .25 * t) + spread * lift * (.52 + .48 * root) * (.52 + .48 * lobes));
+    }
+}

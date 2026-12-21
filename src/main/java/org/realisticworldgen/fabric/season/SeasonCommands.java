@@ -17,7 +17,6 @@ import net.minecraft.server.level.ServerPlayer;
 import org.realisticworldgen.fabric.PlanetChunkGenerator;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 import org.realisticworldgen.fabric.mob.MobSpawns;
-import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.Year;
 import org.realisticworldgen.planet.season.SeasonCalendar;
 import org.realisticworldgen.planet.season.SeasonCalendar.Part;
@@ -159,19 +158,12 @@ public final class SeasonCommands {
         if (level == null) return 0;
         var snap = Seasons.snapshotOf(level);
         BlockPos pos = at != null ? at : BlockPos.containing(s.getPosition());
-        float calendarPhase = (float) snap.calendar().phaseExact(snap.processedWeatherTick());
         var model = MobSpawns.planet(level);
         Topology topology = topologyOf(model);
         var here = Target.of(topology, Request.HERE, Seasons.seasonLatitude(level, pos));
-        var sb = new StringBuilder();
-        sb.append(String.format(Locale.ROOT, "Year day %d of %d, phase %.3f; the calendar runs at %s.",
-                Year.day(snap.seasonTick()) + 1, Year.DAYS, calendarPhase, rateWords(snap.rateMilli())));
-        sb.append(String.format(Locale.ROOT, "%nAt %d %d: %s.",
-                pos.getX(), pos.getZ(), SeasonHemisphere.queryLine(topology, calendarPhase, here)));
+        var sb = new StringBuilder(queryCalendar(topology, snap, here, pos.getX(), pos.getZ()));
         if (model != null) {
-            int cell = model.grid.cellAt(pos.getX(), pos.getZ());
-            sb.append(String.format(Locale.ROOT, "%nAir now: %.1f C (the cell's seasonal air, before weather and shelter).",
-                    SurfaceMicroclimate.airCelsius(model, cell, snap.processedWeatherTick())));
+            sb.append(String.format(Locale.ROOT, "%nAir at Y=%d is %.1f °C.", pos.getY(), SurfaceAir.celsius(level, pos)));
         }
         for (String line : fieldLines(level, model, pos)) sb.append(String.format(Locale.ROOT, "%n%s", line));
         if (snap.catchingUp()) {
@@ -180,6 +172,15 @@ public final class SeasonCommands {
         String text = sb.toString();
         s.sendSuccess(() -> Component.literal(text), false);
         return 1;
+    }
+
+    /** Day and phase use the same compass north as set. Local labels still take the original calendar phase. */
+    static String queryCalendar(Topology topology, Seasons.Snapshot snap, Target here, int x, int z) {
+        double phase = snap.calendar().phaseExact(snap.processedWeatherTick());
+        // Six decimals keep the final tick of the year below 1, the set-phase command's exclusive limit.
+        return String.format(Locale.ROOT, "In the north, it is day %d of %d, phase %.6f (%s).%nAt %d %d, %s.",
+                SeasonHemisphere.northDay(topology, phase), Year.DAYS, SeasonHemisphere.northPhase(topology, phase),
+                rateWords(snap.rateMilli()), x, z, SeasonHemisphere.queryLine(topology, phase, here));
     }
 
     /** The season field's lines at a position (SN-7b): what a client's display reads there, through the same packet window. */
@@ -212,9 +213,9 @@ public final class SeasonCommands {
     }
 
     private static String rateWords(int rateMilli) {
-        if (rateMilli == 0) return "locked";
-        return rateMilli == SeasonCalendar.RATE_NORMAL_MILLI ? "the normal rate (a year of 32 days)"
-                : String.format(Locale.ROOT, "%.2fx", rateMilli / 1000.0);
+        if (rateMilli == 0) return "calendar locked";
+        return rateMilli == SeasonCalendar.RATE_NORMAL_MILLI ? "normal speed"
+                : String.format(Locale.ROOT, "%.2fx speed", rateMilli / 1000.0);
     }
 
     // ---------------------------------------------------------------- set and skip

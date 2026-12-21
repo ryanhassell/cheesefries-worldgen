@@ -8,6 +8,10 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.atmosphere.AtmosMath;
+import org.realisticworldgen.planet.atmosphere.HollandProfile;
+import org.realisticworldgen.planet.atmosphere.VortexRec;
+import org.realisticworldgen.planet.atmosphere.VortexView;
 import org.realisticworldgen.planet.atmosphere.CellRec;
 import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
@@ -28,7 +32,7 @@ import java.util.UUID;
  * The ESC map's storm layer, drawn from the live atmosphere (LW-8, the old P2-14). The {@code atmosphere_map_v1} packet
  * answers a client's request, which the open map screen sends on open and every 100 ticks while open. It carries a square
  * of at most 128 x 128 map cells at three bytes each (low cloud, high cloud, precipitation strength and phase), the
- * convective cells of kind THUNDER and above at 12 bytes each, and the synoptic systems at 10 bytes each, all taken from the
+ * severe vortices and convective cells of kind THUNDER and above at 12 bytes each, and the synoptic systems at 10 bytes each, all taken from the
  * level's current {@link AtmosphereService.AtmosphereSnapshot}. Cells and systems carry their velocity, so the client draws
  * them at moving, extrapolated positions between packets.
  *
@@ -72,9 +76,16 @@ public final class AtmosphereMapPackets {
         }
     }
 
-    /** A convective storm at the packet's own time: block position, velocity in m/s, core radius in blocks. */
+    // Remaining v1 kind values. Older clients already draw unknown kinds as generic storm marks.
+    public static final int CYCLONE = 5, TORNADO = 6, WATERSPOUT = 7;
+
+    /** Block position, travel velocity in m/s, radius in blocks. For vortices the radius is the gale
+     * radius (maximum-wind radius if no gales) or funnel core. Strength is whole m/s of peak wind,
+     * age holds the original VortexRec kind, and flash stays zero. Ordinary cells are unchanged. */
     public record Storm(double x, double z, double vx, double vz, int radius, int kind, int stage, int strength,
-                        int age, int flash) {}
+                        int age, int flash) {
+        public boolean vortex() { return kind >= CYCLONE; }
+    }
 
     /** A synoptic low or high: block position, velocity in m/s, core radius, pressure anomaly in hPa. */
     public record Pressure(double x, double z, double vx, double vz, int coreRadius, double hpa, boolean high) {}
@@ -166,7 +177,8 @@ public final class AtmosphereMapPackets {
             int kindStage = b.get() & 0xFF, core = b.get() & 0xFF, age = b.get() & 0xFF, flash = b.get() & 0xFF;
             double scale = span / OFFSET_UNITS;
             return new Storm(centerX + qx * scale, centerZ + qz * scale,
-                    vx * CELL_VELOCITY_STEP, vz * CELL_VELOCITY_STEP, r, kindStage & 7, (kindStage >> 3) & 3, core, age, flash);
+                    vx * CELL_VELOCITY_STEP, vz * CELL_VELOCITY_STEP, r, kindStage & 7,
+                    (kindStage >> 3) & ((kindStage & 7) >= CYCLONE ? 7 : 3), core, age, flash);
         }
 
         /** Pressure system {@code i} at the packet's own time. */
@@ -255,17 +267,134 @@ public final class AtmosphereMapPackets {
         // Select by the current position, before sorting and applying the v1 wire caps. Include
         // the corners of the square search box in the sampler's circular query.
         double reach = Math.hypot(span * REACH_SPANS, span * REACH_SPANS);
-        CellRec[] storms = between ? stormsAt(pair, cx, cz, reach) : frame.cells();
+        WeatherFrame a = pair == null ? frame : pair.a(), b = pair == null ? frame : pair.b();
+        double tick = pair == null ? frame.tick() : pair.tick();
+        List<VortexView> vortices = new ArrayList<>();
+        boolean cyclone = false;
+        if (a.vortices().length != 0 || (a != b && b.vortices().length != 0)) {
+            // A cyclone outside the icon window can still cover the entire zoomed view.
+            WeatherSampler.vortices(a, b, cx, cz, reach + 25_000, tick, vortices);
+            for (var v : vortices) if (v.isCyclone() && v.radius > 0) cyclone = true;
+        }
+        List<CellView> views = new ArrayList<>();
+        if (between || cyclone) WeatherSampler.cells(a, b, cx, cz, reach + (cyclone ? 2000 : 0), tick, views);
+        CellRec[] storms = between ? stormsAt(views) : frame.cells();
         SysRec[] pressure = between ? pressureAt(pair, cx, cz, reach) : frame.systems();
+        byte[] sky = layers(frame, cx, cz, span, grid);
+        byte[] marks = cells(storms, cx, cz, span, side, wrapped, hold);
+        if (cyclone) {
+            // The sampler already supplies the active eyewall and spiral-arm towers.
+            // They are cloud detail only, never extra storm icons or radar returns.
+            for (var c : views) if (c.kind == CellView.KIND_TC_TOWER && c.r > 0)
+                towerCover(sky, grid, cx, cz, span, side, wrapped, c);
+            for (var v : vortices) if (v.isCyclone() && v.radius > 0)
+                cycloneCover(sky, grid, cx, cz, span, side, wrapped, frame, v);
+        }
+        if (!vortices.isEmpty()) marks = withVortices(marks, vortices, cx, cz, span, side, wrapped, hold);
         return new State(request.token(), dimension, Math.max(0L, targetWeatherTick), age, cx, cz, span, grid,
-                layers(frame, cx, cz, span, grid), cells(storms, cx, cz, span, side, wrapped, hold),
+                sky, marks,
                 systems(pressure, cx, cz, span, side, wrapped, hold));
     }
 
+    // Use the same presence cut as AtmosphereReadout. Put confirmed vortices ahead of their
+    // parent cells, both for the wire cap and for collision resolution in the GUI.
+    private static byte[] withVortices(byte[] marks, List<VortexView> views, int cx, int cz, int span,
+                                       double side, boolean wrapped, boolean hold) {
+        record Mark(VortexView view, double dx, double dz) {}
+        List<Mark> kept = new ArrayList<>();
+        for (var v : views) {
+            if (v.presence < .5 || !(v.radius > 0)) continue;
+            double dx = offset(v.isCyclone() ? v.x : v.cx, cx, side, wrapped);
+            double dz = offset(v.isCyclone() ? v.z : v.cz, cz, side, wrapped);
+            if (Math.max(Math.abs(dx), Math.abs(dz)) <= span * REACH_SPANS)
+                kept.add(new Mark(v, dx, dz));
+        }
+        if (kept.isEmpty()) return marks;
+        kept.sort(Comparator.comparingDouble(p -> p.dx * p.dx + p.dz * p.dz));
+        int count = Math.min(MAX_CELLS, kept.size());
+        ByteBuffer out = ByteBuffer.allocate(Math.min(MAX_CELLS * CELL_BYTES, count * CELL_BYTES + marks.length));
+        for (int i = 0; i < count; i++) {
+            var p = kept.get(i);
+            var v = p.view;
+            int kind = v.isCyclone() ? CYCLONE : v.kind == VortexRec.KIND_WATERSPOUT ? WATERSPOUT : TORNADO;
+            float r = v.isCyclone() && v.r17 > 0 ? v.r17 : v.radius;
+            out.putShort((short) quantizeOffset(p.dx, span)).putShort((short) quantizeOffset(p.dz, span))
+                    .putShort((short) Math.clamp(Math.round(r), 1, 65535))
+                    .put((byte) (hold ? 0 : velocity(v.vx, CELL_VELOCITY_STEP)))
+                    .put((byte) (hold ? 0 : velocity(v.vz, CELL_VELOCITY_STEP)))
+                    .put((byte) (kind | ((v.stage & 7) << 3))).put((byte) Math.clamp((int) v.vmax, 0, 255))
+                    .put(v.kind).put((byte) 0);
+        }
+        return out.put(marks, 0, out.remaining()).array();
+    }
+
+    private static void towerCover(byte[] sky, int n, int cx, int cz, int span, double side,
+                                   boolean wrapped, CellView tower) {
+        double step = span / (double) n;
+        double radius2 = tower.r * tower.r;
+        for (int j = 0; j < n; j++) {
+            double z = cz + (j + .5 - .5 * n) * step;
+            double dz = offset(tower.z, z, side, wrapped);
+            if (Math.abs(dz) >= tower.r || !wrapped && (z < -.5 * side || z >= .5 * side)) continue;
+            for (int i = 0; i < n; i++) {
+                double x = cx + (i + .5 - .5 * n) * step;
+                if (!wrapped && (x < -.5 * side || x >= .5 * side)) continue;
+                double dx = offset(tower.x, x, side, wrapped);
+                double rr = dx * dx + dz * dz;
+                if (rr >= radius2) continue;
+                double cover = 1 - AtmosMath.smooth(rr / radius2);
+                int at = (j * n + i) * LAYERS;
+                sky[at] = quantize(Math.max((sky[at] & 255) / 255., cover));
+                sky[at + 1] = quantize(Math.max((sky[at + 1] & 255) / 255., cover));
+            }
+        }
+    }
+
+    // Core already projects the rotating outflow and rainbands. Refine only the
+    // moving wall and eye after the towers, leaving precipitation untouched.
+    private static void cycloneCover(byte[] sky, int n, int cx, int cz, int span, double side,
+                                     boolean wrapped, WeatherFrame frame, VortexView v) {
+        int col = frame.globalColumnOf(v.x) - frame.originX();
+        int row = frame.globalRowOf(v.z) - frame.originZ();
+        // A new vortex can arrive before its first cloud projection.
+        boolean projected = col >= 0 && col < frame.cellsX() && row >= 0 && row < frame.cellsZ()
+                && frame.value(frame.index(col, row), WeatherFrame.Field.CLOUD_HIGH) > 0;
+        double step = span / (double) n, edge = Math.min(25_000, (projected ? 1.5 : 6) * v.radius);
+        double strength = v.presence * AtmosMath.smooth(v.vmax / 40.0);
+        double eyeRadius = Math.min(v.eyeRadius, .5 * v.radius);
+        double clear = eyeRadius > 0 ? HollandProfile.eyeClear(v.vmax) * v.presence : 0;
+        // A corner touches four samples at sqrt(0.5) pitches. Widen the taper
+        // for the map filter, keeping the high eyewall sharper. Fade the correction
+        // when one sample spans several wind radii.
+        double inner = Math.max(.8 * eyeRadius, .71 * Math.min(step, v.radius));
+        double outer = Math.max(1.1 * eyeRadius, 1.45 * Math.min(step, v.radius));
+        double highOuter = Math.min(outer, 1.1 * v.radius);
+        clear *= 1 - AtmosMath.smooth(step / v.radius - 1.5);
+        for (int j = 0; j < n; j++) {
+            double z = cz + (j + .5 - .5 * n) * step;
+            if (!wrapped && (z < -.5 * side || z >= .5 * side)) continue;
+            double dz = offset(v.z, z, side, wrapped);
+            if (Math.abs(dz) >= edge) continue;
+            for (int i = 0; i < n; i++) {
+                double x = cx + (i + .5 - .5 * n) * step;
+                if (!wrapped && (x < -.5 * side || x >= .5 * side)) continue;
+                double dx = offset(v.x, x, side, wrapped);
+                double rr = dx * dx + dz * dz;
+                if (rr >= edge * edge) continue;
+                double r = Math.sqrt(rr);
+                double eye = clear * (1 - AtmosMath.smooth((r - inner) / (outer - inner)));
+                double highEye = clear * (1 - AtmosMath.smooth((r - inner) / (highOuter - inner)));
+                double wall = strength * (1 - AtmosMath.smooth((Math.abs(r / v.radius - 1) - .15) / .35));
+                double high = projected ? wall : strength * (1 - AtmosMath.smooth((r / v.radius - 3) / 3));
+                int at = (j * n + i) * LAYERS;
+                sky[at] = quantize(Math.max((sky[at] & 255) / 255., wall) * (1 - .95 * eye));
+                sky[at + 1] = quantize(Math.max((sky[at + 1] & 255) / 255., high) * (1 - .92 * highEye));
+            }
+        }
+    }
+
     // Reuse the v1 encoders. Only fields carried by map packets are populated.
-    private static CellRec[] stormsAt(AtmosphereWeatherAdapter.FramePair pair, int x, int z, double reach) {
-        List<CellView> views = new ArrayList<>();
-        WeatherSampler.cells(pair.a(), pair.b(), x, z, reach, pair.tick(), views);
+    private static CellRec[] stormsAt(List<CellView> views) {
         var tally = new FrameQuantizer.Tally();
         List<CellRec> out = new ArrayList<>();
         for (CellView c : views) {

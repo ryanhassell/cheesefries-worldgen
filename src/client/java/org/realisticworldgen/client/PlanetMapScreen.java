@@ -60,6 +60,7 @@ public final class PlanetMapScreen extends Screen {
             stormToken=ThreadLocalRandom.current().nextInt(1,1_000_000_000),acceptedStormToken=stormToken,
             mapX,mapY,mapSize,frames;
     private long firstFrame,maxRaster,maxUpload,lastRaster;
+    private final PlanetMapClimate climate = new PlanetMapClimate();
     private double cursorX=-1,cursorY=-1;
     private byte[] previousButtons;
     private Button layerButton,globeButton,mapButton;
@@ -117,6 +118,7 @@ public final class PlanetMapScreen extends Screen {
     private void invalidateAccess() {
         revision++;
         rendered=false;shownCamera=null;uploaded=null;dirty=true;
+        place=null;placeCard=null;
     }
     public void receive(AtlasPackets.View packet) {
         if(closed||packet.token()!=token||minecraft.level==null||!minecraft.level.dimension().identifier().toString().equals(packet.dimension())) return;
@@ -459,20 +461,15 @@ public final class PlanetMapScreen extends Screen {
         if(preferences.atmosphere) {
             String status=system!=null?system:conditions!=null?conditions:visibleSky!=null?"Hover to inspect sky":
                     ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)?"Sampling atmosphere...":"Weather unavailable";
-            y=info(g,status,y,mint);
+            y=legendText(g,status,sx+2,y,136,mint,true);
             if(preferences.legend&&y+23<height-29) {
-                swatch(g,sx+2,y,0xffecf6ff,"Cloud");
-                swatch(g,sx+72,y,0xff0d98f0,"Rain");
-                swatch(g,sx+2,y+11,0xff5ab7f4,"Mixed");
-                swatch(g,sx+72,y+11,0xffa7d7f7,"Snow");
-                y+=26;
+                y=Math.max(swatch(g,sx+2,y,58,0xffecf6ff,"Cloud"),swatch(g,sx+72,y,58,0xff0d98f0,"Rain"));
+                y=Math.max(swatch(g,sx+2,y,58,0xff5ab7f4,"Mixed"),swatch(g,sx+72,y,58,0xffa7d7f7,"Snow"))+4;
                 if(y+12<height-30) {
-                    swatch(g,sx+2,y,0xff25e3e9,"Light rain");
-                    swatch(g,sx+72,y,0xff362088,"Heavy rain");
-                    y+=12;
+                    y=Math.max(swatch(g,sx+2,y,58,0xff25e3e9,"Light rain"),swatch(g,sx+72,y,58,0xff362088,"Heavy rain"))+1;
                 }
-                y=info(g,"H / L   High / low pressure",y,muted);
-                y=info(g,"Arrows show motion",y,muted);
+                y=legendText(g,"H high / L low pressure",sx+2,y,136,muted,true);
+                y=legendText(g,"Arrows show motion",sx+2,y,136,muted,true);
             }
             y+=4;
         }
@@ -491,14 +488,33 @@ public final class PlanetMapScreen extends Screen {
             y+=3;
             for(var entry:MapRaster.legend(layer,preferences.style)) {
                 if(y>height-43) break;
-                swatch(g,sx+2,y,entry.color(),entry.label());
-                y+=11;
+                y=swatch(g,sx+2,y,126,entry.color(),entry.label());
             }
         }
     }
-    private void swatch(GuiGraphicsExtractor g,int x,int y,int color,String name) {
-        g.fill(x,y+2,x+7,y+7,color);
-        g.text(font,name,x+10,y,0xffc9dce5,false);
+    private int swatch(GuiGraphicsExtractor g,int x,int y,int room,int color,String name) {
+        if(y+11<=height-30) g.fill(x,y+2,x+7,y+7,color);
+        return legendText(g,name,x+10,y,room,0xffc9dce5,false);
+    }
+
+    // Measure in GUI pixels after reserving the swatch, column gutter and right margin.
+    // Continuations align with the label. A long word can still break at a glyph.
+    private int legendText(GuiGraphicsExtractor g,String text,int x,int y,int room,int color,boolean scaled) {
+        float scale=scaled?(float)preferences.uiScale:1;
+        int limit=(int)(room/scale),step=(int)Math.ceil(11*scale);
+        while(!text.isEmpty()&&y+step<=height-30) {
+            String line=font.plainSubstrByWidth(text,limit);
+            if(line.isEmpty()) return height;
+            if(line.length()<text.length()&&text.charAt(line.length())!=' ') {
+                int space=line.lastIndexOf(' ');
+                if(space>0) line=line.substring(0,space);
+            }
+            if(scaled) label(g,line,x,y,color);
+            else g.text(font,line,x,y,color,false);
+            y+=step;
+            text=text.substring(line.length()).stripLeading();
+        }
+        return text.isEmpty()?y:height;
     }
     private void label(GuiGraphicsExtractor g,String text,int x,int y,int color) {
         float scale=(float)preferences.uiScale;
@@ -581,13 +597,22 @@ public final class PlanetMapScreen extends Screen {
             MapLabels.draw(new Canvas(g,font),MapLabels.place(requests,new MapLabels.Bounds(mapX,mapY,mapSize,mapSize),font::width));
         }
         g.disableScissor();
-        if(place!=null) drawPlaceCard(g);
+        if(place!=null) {
+            drawPlaceCard(g);
+            // The description covers the map, including any weather symbol under the pointer.
+            if(overCard(mouseX,mouseY)) {system=null;return;}
+        }
         if(inside(mouseX,mouseY)) {
             var world=pick(mouseX,mouseY,cam,toGui);
             conditions=skyAt(world);
             if(world!=null) {
                 String hover=String.format(Locale.ROOT,"X %d  Z %d",(int)Math.floor(world[0]),(int)Math.floor(world[1]));
                 var sample=sampleAt(world[0],world[1]);
+                if(sample!=null&&preferences.atmosphere&&minecraft.level!=null&&view.topology()!=2
+                        &&view.dimension().equals(dimension())) {
+                    String local=climate.hover(minecraft.level,view.side(),sample,(int)Math.floor(world[0]),(int)Math.floor(world[1]));
+                    if(!local.isEmpty()&&font.width(hover+"   "+local)<=mapSize-6) hover+="   "+local;
+                }
                 if(sample!=null) hover+="  "+sample.biome().replace("minecraft:","")+"  Y "+sample.height()+
                         (sample.has(AtlasSample.DEPTH_KNOWN)?"  depth "+(sample.height()-sample.floor())+" m":"");
                 else hover+="  unexplored";
@@ -677,18 +702,21 @@ public final class PlanetMapScreen extends Screen {
                 wx=cam.centerX()+WrappedMap.offset(cam,wx-cam.centerX());
                 wz=cam.centerZ()+WrappedMap.offset(cam,wz-cam.centerZ());
             }
+            if(storm!=null&&storm.vortex()) footprint(g,cam,wx,wz,storm);
             var pos=MapRaster.screen(textureSize,cam,wx,wz,cam.sea());
             if(pos[3]<=0) continue;
             int x=mapX+(int)Math.round(pos[0]*toGui),y=mapY+(int)Math.round(pos[1]*toGui);
-            if(!reserve(x,y)) continue;
             boolean selected=Math.abs(cursorX-x)<=9&&Math.abs(cursorY-y)<=9;
+            // Even under the player's own marker, a direct hover can identify the hazard.
+            if(selected&&system==null&&storm!=null&&storm.vortex()) system=PlanetWeatherGlyphs.label(storm);
+            if(!reserve(x,y)) continue;
             double speed=Math.hypot(vx,vz);
             if(storm!=null) {
                 PlanetWeatherGlyphs.draw(g,x,y,storm.kind(),storm.flash()>0);
-                if(selected) system=PlanetWeatherGlyphs.name(storm.kind())+"  "+Math.round(speed)+" m/s";
+                if(selected&&system==null) system=PlanetWeatherGlyphs.label(storm);
             } else {
                 g.text(font,pressure.high()?"H":"L",x-3,y-4,pressure.high()?0xffffd27a:0xff93dcff,true);
-                if(selected) system=String.format(Locale.ROOT,"%s  %+.1f hPa",pressure.high()?"High":"Low",pressure.hpa());
+                if(selected&&system==null) system=String.format(Locale.ROOT,"%s  %+.1f hPa",pressure.high()?"High":"Low",pressure.hpa());
             }
             if(speed>=.5) {
                 double step=Math.max(1,cam.span()*.001)/speed;
@@ -704,6 +732,29 @@ public final class PlanetMapScreen extends Screen {
                 g.fill(9,-1,10,2,0xffdef6ff);
                 pose.popMatrix();
             }
+        }
+    }
+
+    // Project a sparse contour of the reported wind radius. Never enlarge a sub-pixel
+    // funnel to icon size or draw a line across a seam or the far side of the globe.
+    private void footprint(GuiGraphicsExtractor g, MapRaster.Camera cam, double wx, double wz, AtmosphereMapPackets.Storm s) {
+        double pixels=s.radius()*mapSize/(cam.regional()?cam.span():cam.side()/(cam.zoom()*2));
+        if(pixels<9) return;
+        int color=s.kind()==AtmosphereMapPackets.CYCLONE?0xffff91af:
+                s.kind()==AtmosphereMapPackets.WATERSPOUT?0xff52f0ff:0xffffa56a;
+        int steps=Math.clamp((int)pixels,16,64);
+        double half=cam.side()*.5;
+        for(int i=0;i<steps;i++) {
+            double angle=i*(Math.PI*2/steps);
+            double dx=s.radius()*Math.cos(angle),dz=s.radius()*Math.sin(angle);
+            double x=wx+dx,z=wz+dz;
+            if(cam.surface().wrapsX()?Math.abs(dx)>half:x < -half||x>=half) continue;
+            if(cam.surface().wrapsZ()?Math.abs(dz)>half:z < -half||z>=half) continue;
+            var p=WrappedMap.screen(mapSize,cam,x,z);
+            if(p[3]<=0) continue;
+            int u=mapX+(int)Math.round(p[0]),v=mapY+(int)Math.round(p[1]);
+            g.fill(u-1,v-1,u+2,v+2,0x9010182c);
+            g.fill(u,v,u+1,v+1,color);
         }
     }
 
@@ -764,13 +815,11 @@ public final class PlanetMapScreen extends Screen {
     }
     private boolean region() {return camera.mode()==MapCamera.Mode.REGION;}
     private AtlasSample sampleAt(double x,double z) {
-        if(view==null) return null;int cx=(int)Math.floor(x/16),cz=(int)Math.floor(z/16);int chunks=1<<view.level(),half=(view.side()+31)/32;
-        for(var cell:view.points()) {
-            var s=cell.sample();
-            if(s.chunkX()==cx&&s.chunkZ()==cz) return s;
-            if(cell.explored()==(long)chunks*chunks&&Math.floorDiv(s.chunkX()+half,chunks)==Math.floorDiv(cx+half,chunks)&&Math.floorDiv(s.chunkZ()+half,chunks)==Math.floorDiv(cz+half,chunks)) return s;
-        }
-        return null;
+        // A newer page can arrive before its first raster. Pick from the visible terrain.
+        if(!rendered||view==null||uploaded==null||!(uploaded.atlas() instanceof AtlasPackets.View shown)
+                ||shown.side()!=view.side()||shown.topology()!=view.topology()||shown.debug()!=view.debug()
+                ||shown.shared()!=view.shared()||!shown.dimension().equals(dimension())) return null;
+        return MapInteraction.sample(shown.points(),shown.side(),shown.level(),x,z);
     }
     /** One name, if the point it names is on the visible side of the planet. */
     private void request(java.util.List<MapLabels.Request> out,MapRaster.Camera cam,double toGui,double x,double z,
@@ -779,6 +828,9 @@ public final class PlanetMapScreen extends Screen {
         double[] p=WrappedMap.screen(textureSize,cam,x,z);
         if(p[3]<=0) return;
         out.add(new MapLabels.Request(mapX+p[0]*toGui,mapY+p[1]*toGui,name,color,priority,radius));
+    }
+    private boolean overCard(double x,double y) {
+        return place!=null&&placeCard!=null&&placeCard.frame().contains(x,y);
     }
     private boolean inside(double x,double y) {return x>=mapX&&x<mapX+mapSize&&y>=mapY&&y<mapY+mapSize;}
     private double[] worldAt(double x,double y) {
@@ -789,9 +841,9 @@ public final class PlanetMapScreen extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
         // R476: the description card is above the map. Its close box shuts it; a press anywhere else on it is swallowed
         // rather than starting a drag of the planet underneath.
-        if(place!=null&&placeCard!=null&&event.button()==1) {
-            if(placeCard.close().contains(event.x(),event.y())) {place=null;placeCard=null;return true;}
-            if(placeCard.frame().contains(event.x(),event.y())) return true;
+        if(overCard(event.x(),event.y())) {
+            if(event.button()==1&&placeCard.close().contains(event.x(),event.y())) {place=null;placeCard=null;}
+            return true;
         }
         if(inside(event.x(),event.y())) {
             if(event.button()==1&&doubleClick) {var w=worldAt(event.x(),event.y());if(w!=null) {camera.lookAt(w[0],w[1],preferences.animate());dirty=true;}return true;}
@@ -805,22 +857,31 @@ public final class PlanetMapScreen extends Screen {
         return super.mouseClicked(event,doubleClick);
     }
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        boolean wasDragging=dragging;dragging=false;
-        // A press that did not turn the planet is a question about the place under it.
-        if(event.button()==1&&wasDragging&&!pressDragged&&inside(event.x(),event.y())) {describeAt(event.x(),event.y());return true;}
+        if(event.button()==1&&dragging) {
+            dragging=false;
+            setDragging(false);
+            if(!pressDragged&&inside(event.x(),event.y())) describeAt(event.x(),event.y());
+            return true;
+        }
         return super.mouseReleased(event);
     }
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
-        if(event.button()==1&&(dragging||inside(event.x(),event.y()))) {
-            if(Math.hypot(event.x()-pressX,event.y()-pressY)>3) pressDragged=true;
-            // The card is anchored to a point on the planet; turning the planet would leave it pointing at nothing.
-            if(pressDragged&&place!=null) {place=null;placeCard=null;}
-            double toTexture=textureSize/(double)mapSize;
-            camera.drag(dx*toTexture,dy*toTexture,textureSize,preferences.sensitivity);dirty=true;return true;
+        if(event.button()==1&&dragging) {
+            if(!pressDragged) {
+                dx=event.x()-pressX;
+                dy=event.y()-pressY;
+                if(Math.hypot(dx,dy)<=3) return true;
+                pressDragged=true;
+                place=null;placeCard=null;
+            }
+            MapInteraction.drag(camera,dx,dy,mapSize,preferences.sensitivity);
+            dirty=true;
+            return true;
         }
         return super.mouseDragged(event,dx,dy);
     }
     @Override public boolean mouseScrolled(double x,double y,double scrollX,double scrollY) {
+        if(overCard(x,y)) return true;
         if(inside(x,y)) {
             if(place!=null) {place=null;placeCard=null;}
             // Trackpads deliver two-finger scroll, and on macOS pinch, through this same event; there is no separate pinch input.
@@ -843,8 +904,16 @@ public final class PlanetMapScreen extends Screen {
             case InputConstants.KEY_L -> cycleLayer(event.hasShiftDown()?-1:1);
             case InputConstants.KEY_O -> openSettings();
             case InputConstants.KEY_T -> toggleAtmosphere();
-            case InputConstants.KEY_P -> {var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;if(w!=null) addWaypoint(w[0],w[1]);else addWaypoint(camera.centerX(),camera.centerZ());}
-            case InputConstants.KEY_DELETE,InputConstants.KEY_BACKSPACE -> {var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;if(w!=null) removeWaypointNear(w[0],w[1]);}
+            case InputConstants.KEY_P -> {
+                if(overCard(cursorX,cursorY)) return true;
+                var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;
+                if(w!=null) addWaypoint(w[0],w[1]);else addWaypoint(camera.centerX(),camera.centerZ());
+            }
+            case InputConstants.KEY_DELETE,InputConstants.KEY_BACKSPACE -> {
+                if(overCard(cursorX,cursorY)) return true;
+                var w=inside(cursorX,cursorY)?worldAt(cursorX,cursorY):null;
+                if(w!=null) removeWaypointNear(w[0],w[1]);
+            }
             case InputConstants.KEY_EQUALS,InputConstants.KEY_ADD,InputConstants.KEY_PAGEUP -> camera.zoom(1,preferences.zoomSensitivity,animate);
             case InputConstants.KEY_MINUS,org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_KP_MINUS,InputConstants.KEY_PAGEDOWN -> camera.zoom(-1,preferences.zoomSensitivity,animate);
             case InputConstants.KEY_LEFT,InputConstants.KEY_A -> camera.nudge(-1,0,s,animate);

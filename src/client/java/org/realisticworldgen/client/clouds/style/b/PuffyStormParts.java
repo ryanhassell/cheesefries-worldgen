@@ -70,7 +70,7 @@ public final class PuffyStormParts {
         double noise = 0.012 * s.r;
         double pad = noise + 4;
         double skirt = s.skirtR * (1 + noise / Math.max(1e-6, s.skirtH)) + 4;
-        double[] tower = {s.cx - skirt, s.cx + skirt, s.base - 4, Math.max(s.elY, s.base + s.skirtH + noise),
+        double[] tower = {s.cx - skirt, s.cx + skirt, s.minY, Math.max(s.elY, s.base + s.skirtH + noise),
                 s.cz - skirt, s.cz + skirt};
         for (int i = 0; i < s.nodeHw.length; i++) {
             grow(tower, s.nodeCx[i] - s.nodeHw[i], s.nodeCx[i] + s.nodeHw[i], s.base, s.towerTop, s.nodeCz[i] - s.nodeHw[i],

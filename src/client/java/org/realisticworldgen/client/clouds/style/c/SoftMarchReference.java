@@ -787,6 +787,26 @@ public final class SoftMarchReference {
         return y;
     }
 
+    /** A tapered wall under an observed tornado. It narrows at the axis and joins the cloud
+     * toward the parent updraft. Noise stays in storm coordinates as the camera recentres. */
+    private double wall(int row, double dx, double dy, double dz, double v) {
+        float[] s = f.storms;
+        int tier = row + SoftStormPack.T_TIER * 4;
+        double drop = s[tier + 2], r = s[tier + 3];
+        if (!(drop > 0 && r > 0) || Math.abs(dy) >= drop) return 0;
+        double ax = s[row + 14], az = s[row + 15];
+        double u = clamp01((dx * ax + dz * az) / Math.max(1, ax * ax + az * az));
+        double x = dx - ax * u, z = dz - az * u;
+        double half = r * (1 - .70 * u * (1.5 - u));
+        double h = (dy / drop + .72 * u * u * u - .64) * 1.24;
+        double q = (x * x + z * z) / (half * half) + h * h;
+        if (q >= 1.3) return 0;
+        long seed = (long) s[row + SoftStormPack.T_SHAFT * 4 + 7];
+        double n = fbm2(seed, dx / (.6 * r), dz / (.6 * r), 2);
+        return clamp01((1.0 - q + .6 * (n - .5)) / (.36 + v / r)) * Math.min(1, drop / v)
+                * clamp01(5 * (1 - Math.abs(dy) / drop));
+    }
+
     /** The storm's tower part: the bubble tower and the flanking line, times its fade (the reference's stormDensity). */
     double stormTower(int slot, int row, double x, double yr, double z, double v) {
         float[] s = f.storms;
@@ -795,12 +815,11 @@ public final class SoftMarchReference {
             return 0;
         }
         double y = stormHeight(row, x, yr, z, v);
-        if (Double.isNaN(y)) {
-            return 0;
-        }
         double cx = s[row];
         double cz = s[row + 1];
         double baseY = s[row + 2];
+        double lower = fr.game ? wall(row, x - cx, yr - baseY, z - cz, v) : 0;
+        if (Double.isNaN(y)) return lower * fade;
         double topY = s[row + 4];
         double towerR = s[row + 9];
         double hs = s[row + 10];
@@ -815,7 +834,7 @@ public final class SoftMarchReference {
         double depth = topY - baseY;
         double hf = (y - baseY) / depth;
         double dl = Math.hypot(dx, dz);
-        double best = 0;
+        double best = lower;
         if (dl < (3.2 * towerR + v) * hs) {
             double sT = bubbles(slot, cx + dx / hs, yr, cz + dz / hs);
             if (sT > -0.9) {
@@ -869,6 +888,8 @@ public final class SoftMarchReference {
         double u = dx * ax + dz * az;
         double w = -dx * az + dz * ax;
         double back = 1.6 * towerR * hs;
+        double spread = fr.game ? clamp01(reach / back) : 1;
+        if (!(spread > 0)) return 0;
         double front = Math.max(reach, back);
         double fu = u >= 0 ? u / front : -u / back;
         double hw = 1.5 * towerR * hs + 0.48 * Math.max(0, u);
@@ -888,7 +909,7 @@ public final class SoftMarchReference {
         double n = fbm3(SoftStormPack.SEED_STREAK, u / (3 * lambda), (yr - noy) / (0.12 * lambda), w / lambda, 2) - 0.5;
         double sa = Math.min(fp * 3.2, sv) + 0.6 * amp * n;
         double rho = clamp01(sa / (0.2 + 0.8 * v / towerR)) * (0.5 - 0.25 * uf);
-        return rho * fade;
+        return rho * fade * spread;
     }
 
     /** The reference's {@code Storm.bubbles}: the largest ellipsoid value of slot {@code slot}'s bubbles at a point. */
@@ -1616,7 +1637,7 @@ public final class SoftMarchReference {
             double aTop = s[row + 4] - s[row + 7];
             double tower = Math.max((3.2 * towerR + 128) * hs, 4.1 * towerR + 128) + m;
             hull(env, 0, crossing(ox, oz, dx, dz, a, tower),
-                    band(cam.y, dy, baseY - m, baseY + (s[row + 4] + 128 - baseY) * exag + m));
+                    band(cam.y, dy, baseY - s[row + SoftStormPack.T_TIER * 4 + 2] - m, baseY + (s[row + 4] + 128 - baseY) * exag + m));
             int sh = row + SoftStormPack.T_SHAFT * 4;
             if (s[sh + 2] > 0) {
                 hull(env, 2, crossing(cam.x - s[sh], cam.z - s[sh + 1], dx, dz, a, s[sh + 2] + 128 + m),
@@ -1739,6 +1760,11 @@ public final class SoftMarchReference {
             double wide = Math.max(v, Math.max(StyleCTiers.newWidth(s[tier]), StyleCTiers.oldWidth(s[tier])));
             double wideA = Math.max(v, Math.max(StyleCTiers.newWidth(s[tier + 1]), StyleCTiers.oldWidth(s[tier + 1])));
             double storm = Double.POSITIVE_INFINITY;
+            double drop = s[tier + 2];
+            if (drop > 0) {
+                double bound = Math.hypot(s[row + 14], s[row + 15]) + 1.15 * s[tier + 3];
+                storm = boxDistance(dl - bound, Math.abs(py - baseY) - drop, -1);
+            }
             // Tower: the gate and the bubbles.
             double gate = Math.max(Math.max(baseY - py, py - (baseY + (topY + wide - baseY) * exag)),
                     dl - (3.2 * towerR + wide) * hs);

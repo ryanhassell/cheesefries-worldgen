@@ -82,6 +82,11 @@ public final class PuffyPacker {
      * voxel size); NaN puts it at the lowest occupied voxel. The X and Z origin is always the lowest occupied voxel's corner.
      */
     public static Result pack(PuffyVoxeliser vox, Light light, double originY) {
+        return pack(vox, light, originY, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
+    }
+
+    /** Partition after voxelisation so the base seam still culls internal faces and shares the same lighting. */
+    static Result pack(PuffyVoxeliser vox, Light light, double originY, double bottom, double top) {
         int size = 0;
         long lo0 = Long.MAX_VALUE, lo1 = Long.MAX_VALUE, lo2 = Long.MAX_VALUE;
         // First pass: the grid's size and its lowest occupied cell, so the indices of the second pass start at 0.
@@ -91,6 +96,8 @@ public final class PuffyPacker {
             }
             int per = PuffyVoxeliser.TILE / t.size;
             for (int j = 0; j < t.layers; j++) {
+                double floor = t.firstY + j * t.size;
+                if (floor < bottom || floor >= top) continue;
                 for (int k = 0; k < t.columns; k++) {
                     for (int i = 0; i < t.columns; i++) {
                         if (t.state[t.idx(i, j, k)] == PuffyVoxeliser.EMPTY) {
@@ -124,6 +131,8 @@ public final class PuffyPacker {
             int v = t.size, per = PuffyVoxeliser.TILE / v;
             double x0 = t.tx * (double) PuffyVoxeliser.TILE, z0 = t.tz * (double) PuffyVoxeliser.TILE;
             for (int j = 0; j < t.layers; j++) {
+                double floor = t.firstY + j * t.size;
+                if (floor < bottom || floor >= top) continue;
                 for (int k = 0; k < t.columns; k++) {
                     for (int i = 0; i < t.columns; i++) {
                         int id = t.idx(i, j, k);

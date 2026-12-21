@@ -815,16 +815,27 @@ public final class StyleCScene {
             double mz = ml > 1e-12 ? s.moveZ() / ml : 0;
             double fx = s.centreX() - offX;
             double fz = s.centreZ() - offZ;
-            SoftStormPack.Storm st = SoftStormPack.build(s.id(), fx, fz, s.radius(), s.baseY(), s.elY(), s.anvilBaseY(),
-                    s.anvilTopY(), s.overshoot(), s.anvilReach() / s.radius(), s.anvilDirX(), s.anvilDirZ(), mx, mz, 0, e);
+            // The equilibrium level is a ceiling. A young tower has not reached it yet.
+            // Keep the detached upper ice when the lower updraft later collapses.
+            boolean growing = s.stage() == CloudGeometry.STAGE_TOWERING
+                    || s.stage() == CloudGeometry.STAGE_MERGED && cell.a() < .2;
+            // A degenerate wire column can still carry rain. Give it a numerical floor, keep its shaft.
+            double top = Math.max(s.baseY() + 1, growing ? s.topY() : s.elY());
+            double anvilBase = Math.min(top, s.anvilBaseY());
+            // Otherwise strong updrafts subtract almost the entire ice slab as a dome.
+            double dome = Math.min(s.overshoot(), .45 * (top - anvilBase));
+            SoftStormPack.Storm st = SoftStormPack.build(s.id(), fx, fz, s.radius(), s.baseY(), top, anvilBase,
+                    Math.min(top, s.anvilTopY()), dome, growing ? 0 : s.anvilReach() / s.radius(),
+                    s.anvilDirX(), s.anvilDirZ(), mx, mz, 0, e);
             SoftStormPack.pack(st, slot, bubbles, storms);
+            SoftStormPack.shear(st, cell.kind(), s.updraft(), s.topY(), slot, bubbles);
             double g = groundAt == null ? Double.NaN : groundAt.applyAsDouble(s.centreX(), s.centreZ());
             RainShaft shaft = RainShaft.of(s, Double.isFinite(g) ? g : fallbackGround, 0);
             SoftStormPack.packShaft(storms, slot, shaft.centreX - offX, shaft.centreZ - offZ,
                     shaft.radius * FarStormScale.horizontalFactor(e), shaft.intensity, shaft.groundY, shaft.baseCoreY,
                     hidden, s.id());
             lo = Math.min(lo, Math.min(s.baseY(), shaft.groundY));
-            hi = Math.max(hi, FarStormScale.stretchY(s.elY(), s.baseY(), e));
+            hi = Math.max(hi, FarStormScale.stretchY(top, s.baseY(), e));
             double towerR = st.towerR;
             double towerReach = Math.max(3.2 * towerR * st.hs, 4.1 * towerR);
             double dTower = StyleCTiers.nearest(camX, camY, camZ, s.centreX(), s.centreZ(), towerReach, s.baseY(),
@@ -837,6 +848,9 @@ public final class StyleCScene {
             float anvilCode = tiers == null ? settledNear(dAnvil) : tiers.updateNear(2 * s.id() + 1, dAnvil, tick,
                     StyleCTiers.STORM_STEP_TICKS);
             SoftStormPack.packTiers(storms, slot, towerCode, anvilCode);
+            if (cell.kind() == CloudCell.KIND_SUPERCELL || cell.kind() == CloudCell.KIND_COMMANDED) {
+                storms[SoftStormPack.channel(slot, SoftStormPack.T_TIER, 3)] = (float) (.75 * towerR);
+            }
             slot++;
         }
         if (tiers != null) {

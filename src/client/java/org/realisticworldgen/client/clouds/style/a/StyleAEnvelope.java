@@ -295,12 +295,16 @@ public abstract class StyleAEnvelope {
      * Returns {@code null} for a non-finite storm, which is counted.
      */
     public static StyleAEnvelope storm(StormVolume s, double groundY, int cumulusLod) {
+        return storm(s, groundY, cumulusLod, null, false);
+    }
+
+    static StyleAEnvelope storm(StormVolume s, double groundY, int cumulusLod, SupercellProfile profile, boolean commanded) {
         if (!Double.isFinite(groundY)) {
             REFUSED.incrementAndGet();
             return null;
         }
         RainShaft shaft = RainShaft.of(s, groundY, 0);
-        return new Storm(s, shaft, Math.min(MAX_LOD, cumulusLod + 1)).build();
+        return new Storm(s, shaft, Math.min(MAX_LOD, cumulusLod + 1), profile, commanded).build();
     }
 
     /**
@@ -469,15 +473,31 @@ public abstract class StyleAEnvelope {
         private final Lobe[] risingLobes;
 
         /** The storm at true scale; {@code shaft} is {@link RainShaft#of} for the same storm and ground. */
+        private final SupercellProfile profile;
+        private final double young;
+
+        private static double origin(StormVolume s, RainShaft shaft, int lod, SupercellProfile profile) {
+            double y = Math.min(shaft.baseCoreY, s.baseY() - 14) - 1;
+            if (profile == null) return y;
+            // Extend the same layer grid downward without moving the top or the stretch pivot.
+            double layer = StyleAMesher.layerSize(lod);
+            return y - layer * Math.ceil(Math.max(0, y - s.baseY() + profile.maxDrop()) / layer);
+        }
+
         Storm(StormVolume s, RainShaft shaft, int lod) {
+            this(s, shaft, lod, null, false);
+        }
+
+        Storm(StormVolume s, RainShaft shaft, int lod, SupercellProfile profile, boolean commanded) {
             // The origin sits below the core and below the shelf (baseY - 14), so no layer index is negative even when
             // a dry storm has no core rain. The drawn flat base is the layer boundary at or below baseY
             // ({@link #drawnBaseY}); the renderer stretches what is above it by E(d) and keeps what hangs below it.
-            super(KIND_STORM, lod, Math.min(shaft.baseCoreY, s.baseY() - 14) - 1, Math.max(s.elY(), s.anvilTopY()) + 8,
+            super(KIND_STORM, lod, origin(s, shaft, lod, profile), Math.max(s.elY(), s.anvilTopY()) + 8,
                     s.centreX() - stormHalfExtent(s), s.centreZ() - stormHalfExtent(s),
                     s.centreX() + stormHalfExtent(s), s.centreZ() + stormHalfExtent(s),
                     STORM_AMB_SCALE, STORM_OCCLUSION, 0, 30, 0.62, 600);
             this.s = s;
+            this.profile = profile;
             this.shaft = shaft;
             this.id = s.id();
             this.cx = s.centreX();
@@ -519,29 +539,35 @@ public abstract class StyleAEnvelope {
                     turDome[l][j] = span * (0.45 + 0.45 * unit(id, SALT_TURRET, l * StormVolume.MAX_TURRETS + j));
                 }
             }
-            this.shelfOn = layer <= 8;
+            this.shelfOn = !commanded && profile == null && layer <= 8;
             // Before the rising tower reaches its anvil, use overlapping thermals. Blend
             // back into the existing tiers as the crown reaches the anvil underside.
             double headroom = anvilBase - baseY;
             double gap = headroom > 0 ? (anvilBase - s.towerTopY()) / headroom : 0;
-            this.growing = s.stage() == CloudGeometry.STAGE_TOWERING && reach == 0 && rb > 0
+            // A commanded storm starts at 15% age even in stable air. Reserving the whole
+            // anvil thickness before it spreads can leave just the shaft disk and a loose shelf.
+            this.young = commanded && rb > 0 ? 1 - AtmosMath.smooth(reach / s.radius()) : 0;
+            this.growing = young > 0 ? young : s.stage() == CloudGeometry.STAGE_TOWERING && reach == 0 && rb > 0
                     ? AtmosMath.smooth(gap / .24) : 0;
-            this.risingLobes = growing > 0 ? buildRisingLobes() : null;
+            this.risingLobes = growing > 0 || profile != null ? buildRisingLobes(young) : null;
         }
 
-        private Lobe[] buildRisingLobes() {
+        private Lobe[] buildRisingLobes(double young) {
             // Fixed in cell space, including the short, trailing bank over the shaft.
             // The real updraft determines height. No turret rises past the sampled top.
-            double depth = s.towerHeight();
+            double depth = s.towerHeight() + young * (s.topY() - s.towerTopY());
+            // Keep the incipient cloud compact when the lid leaves only a few drawable layers.
+            double width = young == 0 ? 1 : 1 - young * (1 - Math.min(1, 2.5 * depth / rb));
+            double scale = rb * width;
             var rnd = new SplittableRandom(id ^ SALT_TURRET);
             var lobes = new Lobe[10];
-            lobes[0] = new Lobe(tierX[3], tierZ[3], .65 * rb, depth, .57);
-            lobes[1] = new Lobe(cx, cz, 1.08 * rb, depth * .44, .6);
-            lobes[2] = new Lobe(shaftX, shaftZ, .81 * coreR, depth * .32, .57);
+            lobes[0] = new Lobe(width == 1 ? tierX[3] : cx + (tierX[3] - cx) * width, width == 1 ? tierZ[3] : cz + (tierZ[3] - cz) * width, .65 * scale, depth, .57);
+            lobes[1] = new Lobe(cx, cz, 1.08 * scale, depth * .44, .6);
+            lobes[2] = new Lobe(width == 1 ? shaftX : cx + (shaftX - cx) * width, width == 1 ? shaftZ : cz + (shaftZ - cz) * width, .81 * coreR * width, depth * .32, .57);
             for (int i = 3; i < lobes.length; i++) {
                 double angle = phase + (i + rnd.nextDouble(-.23, .23)) * Math.PI * 2 / (lobes.length - 3);
-                double offset = rb * rnd.nextDouble(.53, .95);
-                double r = rb * rnd.nextDouble(.38, .65);
+                double offset = scale * rnd.nextDouble(.53, .95);
+                double r = scale * rnd.nextDouble(.38, .65);
                 double h = depth * rnd.nextDouble(.45, .93);
                 lobes[i] = new Lobe(cx + offset * Math.cos(angle), cz + offset * Math.sin(angle), r, h, .56);
             }
@@ -634,6 +660,12 @@ public abstract class StyleAEnvelope {
                 for (Lobe lobe : risingLobes) crown = Math.max(crown, lobe.height(x, z));
                 double rim = clamp01(rho / (1.55 * rb));
                 double rise = Math.min(16, .16 * s.towerHeight()) * rim * rim * (2 - rim * rim);
+                if (young > 0) {
+                    double depth = s.topY() - baseY;
+                    double edge = 1 - clamp01(crown / Math.max(1, depth));
+                    rise += young * (Math.min(14, depth * .45) * edge * edge - rise);
+                    rise = Math.min(rise, crown * .64);
+                }
                 if (inCore) {
                     double wet = shaft.intensity * clamp01((coreR * coreLobe - coreRho) / (.4 * coreR));
                     crown = Math.max(crown, .26 * s.towerHeight() * wet);
@@ -641,6 +673,25 @@ public abstract class StyleAEnvelope {
                 }
                 floor += growing * rise;
                 h += growing * (crown - h);
+            }
+            if (profile != null) {
+                if (rho < .6 * s.radius()) {
+                    double crown = 0;
+                    for (Lobe lobe : risingLobes) crown = Math.max(crown, lobe.height(x, z));
+                    // Keep an uninterrupted feeder underneath the downshear cap, including the overshoot.
+                    double axis = Math.hypot(x - tierX[StormVolume.TIERS - 1], z - tierZ[StormVolume.TIERS - 1]) / (.52 * rb);
+                    if (axis < 1) {
+                        double lift = Math.min(1, 2 * (1 - axis * axis));
+                        double peak = s.towerTopY() < anvilBase ? s.towerTopY() : s.elY();
+                        crown = Math.max(crown, (peak - baseY - overshoot * axis * axis) * lift);
+                    }
+                    h = crown;
+                }
+                double drop = profile.drop(dx, dz);
+                if (drop > 0) {
+                    floor = Math.min(floor, baseY - drop);
+                    h = Math.max(h, Math.min(s.towerHeight(), .55 * drop + layer));
+                }
             }
             int[] out = new int[6];
             int n = 0;
@@ -650,6 +701,16 @@ public abstract class StyleAEnvelope {
                     out[n++] = lo;
                     out[n++] = hi;
                 }
+            }
+            if (profile != null) {
+                double depth = profile.canopy(dx, dz);
+                if (depth > 0) {
+                    int lo = (int) Math.floor((flatTop - depth - profile.roll(depth) - y0) / layer);
+                    double roll = profile.roll(depth);
+                    int hi = (int) Math.round((flatTop - roll - y0) / layer);
+                    if (hi > lo) n = union(out, n, lo, hi);
+                }
+                return n == 0 ? EMPTY : Arrays.copyOf(out, n);
             }
             // Anvil: a flat underside that thins toward the rim, inside StormVolume's ellipse (with a six per cent wobble).
             double e = anvilEllipse(x, z);

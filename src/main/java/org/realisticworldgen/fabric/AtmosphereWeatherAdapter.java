@@ -266,8 +266,8 @@ public final class AtmosphereWeatherAdapter {
         double charged = 0.45 * m(stay, WeatherEventState.Kind.THUNDERSNOW);
         if (n.snow() >= 0.35 * m(stay, WeatherEventState.Kind.THUNDERSNOW) && n.snow() >= n.rain()
                 && n.convective() >= charged) return WeatherEventState.Kind.THUNDERSNOW;
-        double hailK = m(stay, WeatherEventState.Kind.HAIL);
-        if (n.rain() >= 0.25 * hailK && n.snow() < n.rain() && n.hailMm() >= 5 * hailK && n.hailMm() >= 2)
+        // Hail is already local to a delivering shaft. A single core peaks near .115 rain intensity.
+        if (n.rain() > n.snow() && n.hailMm() >= 5 * m(stay, WeatherEventState.Kind.HAIL))
             return WeatherEventState.Kind.HAIL;
         double blizzardK = m(stay, WeatherEventState.Kind.BLIZZARD);
         if (n.snow() >= 0.40 * blizzardK && wind >= 15.6 * blizzardK) return WeatherEventState.Kind.BLIZZARD;
@@ -294,7 +294,8 @@ public final class AtmosphereWeatherAdapter {
             case STORM -> new WeatherEventState(kind, unit(precipitation), 0, true, wind);
             case BLIZZARD -> new WeatherEventState(kind, unit(n.snow()), 0, thunder, wind);
             case THUNDERSNOW -> new WeatherEventState(kind, unit(n.snow()), 0, true, wind);
-            case HAIL -> new WeatherEventState(kind, unit(n.rain()), Math.clamp(n.hailMm(), 2, 60), true, wind);
+            // Match the client pellet shower strength without increasing the liquid rain itself.
+            case HAIL -> new WeatherEventState(kind, unit(Math.max(n.rain(), 0.1 + n.hailMm() / 60)), Math.clamp(n.hailMm(), 2, 60), true, wind);
             case SANDSTORM -> new WeatherEventState(kind, unit(dust), 0, false, wind);
             case FREEZING_RAIN -> new WeatherEventState(kind, unit(n.rain()), 0, thunder, wind);
         };
@@ -309,7 +310,8 @@ public final class AtmosphereWeatherAdapter {
         WeatherEventState.Kind stay = held(memory, now);
         WeatherEventState.Kind kind = candidate(n, unit(dust), stay);
         if (stay != null && kind != stay && now - memory.enteredTick() < MIN_DWELL_TICKS && stay != WeatherEventState.Kind.CLEAR
-                && severity(kind) < severity(stay) && (stay != WeatherEventState.Kind.HAIL || n.hailMm() >= 2)) kind = stay;
+                && severity(kind) < severity(stay)
+                && (stay != WeatherEventState.Kind.HAIL || n.rain() > n.snow() && n.hailMm() >= 2)) kind = stay;
         long entered = kind == stay ? memory.enteredTick() : now;
         return new Classified(build(kind, n, unit(dust), stay), new Memory(kind, entered, now));
     }

@@ -54,6 +54,62 @@ class StormContinuityTests {
         assertEquals(1, store.frees());
     }
 
+    private double stormX(double weather, long game) {
+        var view = viewAt(weather, game);
+        var draws = objects.frame(view, store, gpu);
+        assertEquals(1, draws.size());
+        return draws.getFirst().model().m30();
+    }
+
+    @Test void sleepHoldsResidentStormUntilTheNextCapture() {
+        objects.live(true);
+        accept(storm(0, .17, 100));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 0));
+        objects.frame(view(100), store, gpu);
+        assertEquals(13.6, stormX(180, 180), 1e-5);
+        // A 10 m/s storm at the default 33% rounds to 3.4 m/s on the wire.
+        assertEquals(13.6, stormX(12180, 181), 1e-5);
+        assertEquals(13.6, stormX(12195, 196), 1e-5);
+        assertEquals(13.6, stormX(24195, 197), 1e-5);
+        accept(storm(20, .17, 24195));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 197));
+        objects.frame(viewAt(24195, 197), store, gpu);
+        assertEquals(33.6, stormX(24275, 277), 1e-5);
+    }
+
+    @Test void delayedStormUploadCannotExtrapolateAcrossSleep() {
+        objects.live(true);
+        objects.frame(view(100), store, gpu);
+        accept(storm(5, .5, 100));
+        objects.frame(viewAt(12100, 101), store, gpu);
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 102));
+        objects.frame(viewAt(12101, 102), store, gpu);
+        assertEquals(5, stormX(12181, 182), 1e-5);
+        objects.clear(store, gpu);
+        accept(storm(20, .5, 100));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 200));
+        objects.frame(viewAt(100, 200), store, gpu);
+        assertEquals(60, stormX(180, 280), 1e-5);
+    }
+
+    @Test void normalSlewAndBackwardsReanchorUseDifferentClocks() {
+        objects.live(true);
+        accept(storm(3, -.5, 2000));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 0));
+        objects.frame(viewAt(2000, 0), store, gpu);
+        // Even the fastest ordinary slew can span more than 40 weather ticks between renders.
+        assertEquals(-72, stormX(2150, 100), 1e-5);
+        assertEquals(-72, stormX(100, 101), 1e-5);
+        accept(storm(-60, -.5, 100));
+        assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, 101));
+        objects.frame(viewAt(100, 101), store, gpu);
+        assertEquals(-100, stormX(180, 181), 1e-5);
+    }
+
+    private static StyleAObjects.View viewAt(double weather, long game) {
+        return new StyleAObjects.View(0, 90, 0, weather, game, null, null, null, 512, 512, 1, null);
+    }
+
     private void checkFrame(double tick) {
         var view = view(tick);
         var draws = objects.frame(view, store, gpu);

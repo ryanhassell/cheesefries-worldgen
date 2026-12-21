@@ -1,6 +1,7 @@
 package org.realisticworldgen.client.clouds.style.a;
 
 import org.joml.Matrix4f;
+import org.realisticworldgen.client.AtmosphereCloudDrift;
 import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.CloudFadeStats;
 import org.realisticworldgen.client.clouds.CloudSmoothing;
@@ -15,6 +16,7 @@ import org.realisticworldgen.client.clouds.gpu.CloudPixelNoise;
 import org.realisticworldgen.client.clouds.gpu.PackedTile;
 import org.realisticworldgen.client.clouds.gpu.TileStore;
 import org.realisticworldgen.client.clouds.gpu.TileTransform;
+import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -158,6 +160,7 @@ public final class StyleAObjects<B> {
         final long handle;
         PackedTile offeredTile, drawnTile;
         StyleAPart offered, drawn;
+        double heldTick = Double.NaN;
         /** CL-16: the kept, new and ghost face groups of the offered and the drawn tile (null: a plain mesh). */
         LiveHandOver.Groups offeredGroups, drawnGroups;
         /** The range fade it was last placed at (a field write per draw; read only by the CL-17 diagnostic). */
@@ -210,6 +213,7 @@ public final class StyleAObjects<B> {
     }
     /** The game time of the last frame: a fade that starts between frames starts then. */
     private double clock;
+    private double lastWeather = Double.NaN, beforeJump = Double.NaN, afterJump = Double.NaN;
     private long handOverFaces, handOverChanged, handOverNanos, handOverNanosMax, diffs;
     private long accepted, released, crossFades, handOvers, culled, drawn, droppedLive;
     /** CL-17: the whole-object fades by cause, counted only while {@code /planetclouds stats} is on. */
@@ -219,7 +223,25 @@ public final class StyleAObjects<B> {
 
     /** Sets whether the cloud source is {@link org.realisticworldgen.client.clouds.CloudSource#live() live}; call before {@link #accept}. */
     public void live(boolean live) {
+        if (this.live != live) resetMotion();
         this.live = live;
+    }
+
+    private void resetMotion() {
+        lastWeather = beforeJump = afterJump = Double.NaN;
+    }
+
+    // The timeline can re-anchor across a skipped night while still showing the pre-sleep storms.
+    // Allow normal slewing and long gaps between draws when game time advanced with weather.
+    private void trackMotion(View view) {
+        if (!live) return;
+        double step = view.tick() - lastWeather;
+        double elapsed = Math.max(0, view.gameTick() - Math.floor(clock));
+        if (step < -1 || step > elapsed * AtmosphereTimeline.SLEW_MAX + AtmosphereCloudDrift.MAX_STEP_TICKS) {
+            beforeJump = lastWeather;
+            afterJump = view.tick();
+        }
+        lastWeather = view.tick();
     }
 
     /**
@@ -469,6 +491,7 @@ public final class StyleAObjects<B> {
             }
         }
         objects.clear();
+        resetMotion();
     }
 
     /**
@@ -477,6 +500,7 @@ public final class StyleAObjects<B> {
      */
     public void abandon() {
         objects.clear();
+        resetMotion();
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -498,6 +522,7 @@ public final class StyleAObjects<B> {
      * back to front. Style A's parts have no rims, so for them this is the same frame.
      */
     public List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu, List<Draw<B>> rims) {
+        trackMotion(view);
         // Fades run on game time plus the partial tick. The source tick is the game time plus the partial tick; its fraction is
         // the partial, so the clock is exact in the game and still moves in a test that holds the source tick fixed.
         double fraction = Double.isFinite(view.tick()) ? view.tick() - Math.floor(view.tick()) : 0;
@@ -595,6 +620,7 @@ public final class StyleAObjects<B> {
         if (entry.placement() == slot.offeredTile && slot.drawnTile != slot.offeredTile) {
             slot.drawnTile = slot.offeredTile;
             slot.drawn = slot.offered;
+            slot.heldTick = Double.NaN;
             slot.drawnGroups = slot.offeredGroups;
         }
     }
@@ -622,7 +648,17 @@ public final class StyleAObjects<B> {
         if (!body && !shell) {
             return;
         }
-        Placement p = place(view, part, tile);
+        double tick = view.tick();
+        if (live && part.object() && Double.isFinite(afterJump)) {
+            // Pin both sides of a fade independently, including a pre-jump capture uploaded late.
+            // Only promoting a new mesh releases the hold, even across a second skip.
+            if (Double.isNaN(slot.heldTick) && (beforeJump < afterJump
+                    ? part.builtTick() < afterJump : part.builtTick() > tick + 1)) {
+                slot.heldTick = beforeJump;
+            }
+            if (Double.isFinite(slot.heldTick)) tick = slot.heldTick;
+        }
+        Placement p = place(view, part, tile, tick);
         slot.lastRangeFade = p.rangeFade;
         // The slider edge is no longer a per-tile dim: the per-pixel law at the draw's own end shapes it (edgeEnd, band). A
         // tile wholly at or past its range is still not drawn; storm objects keep their level fade.
@@ -747,9 +783,13 @@ public final class StyleAObjects<B> {
 
     /** The placement of one part (pure; used by the backend's draws and by the preview). */
     static Placement place(View view, StyleAPart part, PackedTile tile) {
+        return place(view, part, tile, view.tick());
+    }
+
+    private static Placement place(View view, StyleAPart part, PackedTile tile, double tick) {
         double cell = tile.cellX(), layer = tile.cellY();
         if (part.object()) {
-            double dt = view.tick() - part.builtTick();
+            double dt = tick - part.builtTick();
             if (!Double.isFinite(dt)) {
                 dt = 0;
             }

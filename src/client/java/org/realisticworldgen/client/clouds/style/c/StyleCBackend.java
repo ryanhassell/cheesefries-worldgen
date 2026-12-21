@@ -21,6 +21,9 @@ import net.minecraft.client.renderer.MappableRingBuffer;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
+import org.realisticworldgen.client.ParticleSettings;
+import org.realisticworldgen.client.StormFunnelRenderer;
+import org.realisticworldgen.client.clouds.source.AtmosphereCloudSource;
 import org.realisticworldgen.client.clouds.CloudBackend;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
@@ -293,6 +296,12 @@ public final class StyleCBackend implements CloudBackend {
         GroundSnapshot g = ground;
         StyleCScene.Storms st = StyleCScene.packStorms(pack.cells, pack.tick, tick, camX, camY, camZ, offX, offZ,
                 pack.groundY, g::groundY, bubbleData, stormData, stormTiers);
+        // Reuse the visible axes already sampled by the funnel renderer. No second weather evaluation.
+        if (st.written() > 0 && source instanceof AtmosphereCloudSource && !Double.isFinite(heldStormTick)
+                && ParticleSettings.tornadoFunnelEnabled()) {
+            SoftStormPack.walls(stormData, st.written(), StormFunnelRenderer.feedItems(), partial, offX, offZ,
+                    ParticleSettings.tornadoLook() == 4);
+        }
         StyleCBudget.Tier tier = budget.tier();
         StyleCScene.Quality quality = new StyleCScene.Quality(tier.stepCap(), tier.rain(), tier.airLight(), tier.noiseMode());
         SceneSnapshot.Drift mid = environment.drift(CloudSource.GROUP_MID);

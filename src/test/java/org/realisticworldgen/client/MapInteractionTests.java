@@ -1,0 +1,76 @@
+package org.realisticworldgen.client;
+
+import java.util.AbstractList;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.realisticworldgen.atlas.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MapInteractionTests {
+    @Test void centreTracksThePointerAtDifferentGuiScalesAndZooms() {
+        for (int size : new int[] {196, 336, 768}) {
+            for (double zoom : new double[] {.65, 1, 2}) {
+                MapCamera camera = new MapCamera(MapProjection.bounded(16384));
+                camera.zoomTo(MapCamera.SPAN_AT_UNIT_ZOOM * camera.side() / zoom, false);
+                MapInteraction.drag(camera, 1, 0, size, 1);
+                var frame = MapRaster.Camera.of(camera, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 0);
+                assertEquals(size * .5 + 1, MapRaster.screen(size, frame, 0, 0, 63)[0], .005);
+                double yaw = camera.yaw();
+                MapInteraction.drag(camera, size * .5, size * .125, size, .8);
+                assertEquals(.4 / (MapCamera.GLOBE_SCALE * zoom), camera.yaw() - yaw, 1e-9);
+                assertEquals(.1 / (MapCamera.GLOBE_SCALE * zoom), camera.pitch(), 1e-9);
+            }
+        }
+    }
+
+    @Test void regionalMotionRemainsAFractionOfTheVisibleSpan() {
+        MapCamera camera = new MapCamera(MapProjection.bounded(16384));
+        camera.setMode(MapCamera.Mode.REGION, false);
+        camera.zoomTo(1024, false);
+        MapInteraction.drag(camera, 84, -42, 336, 3);
+        assertEquals(-256, camera.centerX(), 1e-9);
+        assertEquals(128, camera.centerZ(), 1e-9);
+    }
+
+    private static AtlasStore.Cell cell(int x, int z, long count) {
+        return new AtlasStore.Cell(new AtlasSample(x, z, 63, 63, 0, 0, "minecraft:plains",
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), count);
+    }
+
+    @Test void sparseCellsAreSortedByFootprintEvenWhenRepresentativeChunksAreNot() {
+        var left = cell(-3, -1, 16);
+        var right = cell(4, -4, 2);
+        var bottom = cell(6, 3, 16);
+        var points = List.of(left, right, bottom);
+        assertSame(left.sample(), MapInteraction.sample(points, 16384, 2, -.01, -.01));
+        assertNull(MapInteraction.sample(points, 16384, 2, 0, -.01));
+        assertSame(right.sample(), MapInteraction.sample(points, 16384, 2, 64, -64));
+        assertNull(MapInteraction.sample(points, 16384, 2, 80, -64));
+        assertSame(bottom.sample(), MapInteraction.sample(points, 16384, 2, 64, 0));
+        assertNull(MapInteraction.sample(List.of(), 16384, 2, 64, 0));
+        var whole = cell(0, 0, 1L << 32);
+        assertSame(whole.sample(), MapInteraction.sample(List.of(whole), 1048576, 16, -1, 2));
+    }
+
+    @Test void fullAtlasHoverAndMissHaveLogarithmicCost() {
+        var rowMajor = new ArrayList<AtlasStore.Cell>();
+        for (int z = -32; z < 32; z++)
+            for (int x = -32; x < 32; x++) rowMajor.add(cell(x, z, 1));
+        var points = new AbstractList<AtlasStore.Cell>() {
+            int reads;
+            public int size() { return rowMajor.size(); }
+            public AtlasStore.Cell get(int i) { reads++; return rowMajor.get(i); }
+        };
+        for (var cell : rowMajor) {
+            points.reads = 0;
+            var s = cell.sample();
+            assertSame(s, MapInteraction.sample(points, 16384, 0, s.chunkX() * 16, s.chunkZ() * 16));
+            assertTrue(points.reads <= 13);
+        }
+        points.reads = 0;
+        assertNull(MapInteraction.sample(points, 16384, 0, 512, 512));
+        assertTrue(points.reads <= 13);
+    }
+}

@@ -16,6 +16,25 @@ public final class FunnelDeck {
 
     private FunnelDeck() {}
 
+    /** Embed the broad rim a little way in the actual deck, even over a distant, projected foot. */
+    static double joinY(FunnelGeometry.Params p) {
+        double height = p.baseY - FunnelGeometryE.shapeGround(p);
+        return p.baseY + Math.clamp(0.04 * height, INTO_DECK + 1, 7);
+    }
+
+    /** Coherent folds in the rotating cloud frame. A whole turn shares its seam at all detail levels. */
+    static double folds(long seed, double turns, double radius) {
+        double a = turns + 0.14 * radius;
+        return 0.60 * FunnelGeometryE.vn(seed, a * 5, radius * 1.5, 5)
+                + 0.28 * FunnelGeometryE.vn(seed + 11, a * 11, radius * 3, 11)
+                + 0.12 * FunnelGeometryE.vn(seed + 29, a * 19, radius * 5, 19);
+    }
+
+    /** The much wider lowering turns more slowly than the neck, with the live vortex's handedness. */
+    static double rotation(FunnelGeometry.Params p) {
+        return (p.sense < 0 ? -1 : 1) * p.spin * 0.12;
+    }
+
     /**
      * The lowest base of the decks the cloud map draws (stratus and stratocumulus low slabs, and the mid slab; nimbostratus is held in the
      * mid slab with the low base), or NaN when none has cover of at least {@link #MIN_COVER}. Fog and cumulus are no map deck.

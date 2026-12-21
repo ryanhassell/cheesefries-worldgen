@@ -1,5 +1,10 @@
 package org.realisticworldgen.client.clouds.style.c;
 
+import org.realisticworldgen.client.VortexFeed;
+import org.realisticworldgen.client.clouds.CloudCell;
+import org.realisticworldgen.client.clouds.FunnelDeck;
+import org.realisticworldgen.client.clouds.FunnelGeometry;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -18,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *  t 0   (cx, cz, baseY, exag)            exag 1 or more marks the slot as used; 0 is an empty slot
  *  t 1   (topY, anvilBase, anvilTop, overshoot)
  *  t 2   (reach, towerR, hs, flank count)  hs = sqrt(exag), the horizontal apparent scale of the column
- *  t 3   (ax, az, mx, mz)                  unit anvil (shear) direction and unit motion direction
+ *  t 3   (ax, az, mx, mz)                  unit anvil direction and motion (or wall offset when t42.z > 0)
  *  t 4 + 12 k   flank congestus k (0 to 2): a {@link SoftCloudRecords} record whose centre is relative to (cx, cz)
  *  t 40, 41     CR18: the rain shaft and the game path's extras ({@link #T_SHAFT})
  *  t 42         CR18 fix round 1: the voxel tiers ({@link #T_TIER})
@@ -30,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * bubble texture through {@link SoftFieldPack#packStorm}; a storm with more than
  * {@link SoftFieldPack#BUBBLES_PER_STORM} bubbles loses the rest, counted.
  *
- * <p>Pure: {@code java.*} only. Nothing throws on a numeric range.
+ * <p>No sampler, world or GPU calls. Nothing throws on a numeric range.
  */
 public final class SoftStormPack {
     /** Texels in one storm row: four parameter texels, three flank records, then CR18's two rain-shaft texels. */
@@ -45,7 +50,7 @@ public final class SoftStormPack {
      */
     public static final int T_SHAFT = T_FLANK + FLANKS * SoftCloudRecords.TEXELS;
     /**
-     * CR18 fix round 1: the storm's voxel tiers, one texel after the shaft: {@code t 42 (tower code, anvil code, 0, 0)},
+     * CR18 fix round 1: the storm's voxel tiers and optional wall cloud: {@code t 42 (tower code, anvil code, drop, radius)},
      * each a {@link StyleCTiers#code} (0: no tier, the walk's own voxel). The tower code covers the bubbles and the
      * flanking line; the anvil has its own, as it reaches kilometres farther. CR18 fix round 2: each is chosen from its
      * part's <b>nearest</b> point ({@link StyleCTiers#chooseNear}) and sampled at {@code max(tier, walk voxel)}.
@@ -318,6 +323,78 @@ public final class SoftStormPack {
         storms[at + 1] = Float.isFinite(anvilCode) ? anvilCode : 0;
         storms[at + 2] = 0;
         storms[at + 3] = 0;
+    }
+
+    /** Lean and broaden the upper updraft into the anvil. Move the existing bubbles so the ray skip
+     * and the light samples see exactly the same silhouette. Keep the root and flank positions fixed. */
+    static void shear(Storm s, int kind, double w, double liveTop, int slot, float[] bubbles) {
+        if (kind != CloudCell.KIND_THUNDER && kind != CloudCell.KIND_SUPERCELL
+                && kind != CloudCell.KIND_COMMANDED) return;
+        double power = Math.clamp((w - 9) / 23, 0, 1);
+        if (!(s.topY > s.baseY)) return;
+        double depth = s.topY - s.baseY;
+        double lean = power * Math.min(.78 * s.towerR, .38 * depth);
+        double live = Math.clamp((liveTop - s.baseY) / depth, .5, 1);
+        int row = slot * SoftFieldPack.BUBBLE_ROW_TEXELS * 4;
+        // First eight form the body, the remaining lobes form the turrets and dome.
+        int count = Math.min(s.bubbles.size(), SoftFieldPack.BUBBLES_PER_STORM);
+        for (int i = 8; i < count; i++) {
+            int k = row + (1 + 2 * i) * 4;
+            double h = Math.clamp((bubbles[k + 1] - s.baseY) / (s.exag * depth), 0, 1);
+            double offset = lean * h * h;
+            bubbles[k] += (float) (s.ax * offset);
+            bubbles[k + 2] += (float) (s.az * offset);
+            bubbles[k + 3] *= (float) (1 + .22 * h * power);
+            // Tall turrets on shallow, wide cells used to be sliced flat by the height gate.
+            // Fit them below the reported top. Leave the last dome as the highest lobe.
+            double height = depth * s.exag * live;
+            double half = Math.min(.38 * height, bubbles[k + 4] * live);
+            boolean dome = i == s.bubbles.size() - 1;
+            if (dome) bubbles[k + 3] *= (float) (live * live);
+            double ceiling = dome ? height * live : height * (.84 + .12 * h);
+            bubbles[k + 1] = (float) (s.baseY + Math.min(height * h, ceiling - half));
+            bubbles[k + 4] = (float) half;
+        }
+    }
+
+    /** Vortex packets carry no parent id. Match an actual tornado to the closest packed core within
+     * the birth offset (0.25 back, 0.30 across) plus wobble. A thunder cell alone never makes a wall.
+     * Use the same interpolated position as StormFunnelRenderer, including across camera-frame shifts. */
+    static void walls(float[] rows, int count, List<VortexFeed.Item> axes, double partial,
+                      double offX, double offZ, boolean lookE) {
+        for (int i = 0; i < axes.size(); i++) {
+            var a = axes.get(i);
+            if (a.kind != FunnelGeometry.KIND_TORNADO || !(a.alpha > 0 && a.rc > 0 && a.vmax > 0)
+                    || !Double.isFinite(a.groundY)) continue;
+            double x = a.prevAx + (a.ax - a.prevAx) * partial - offX;
+            double z = a.prevAz + (a.az - a.prevAz) * partial - offZ;
+            int best = -1;
+            double nearest = Double.POSITIVE_INFINITY;
+            for (int slot = 0; slot < count; slot++) {
+                int row = channel(slot, 0, 0);
+                double dx = x - rows[row], dz = z - rows[row + 1];
+                double d2 = dx * dx + dz * dz;
+                double limit = 3.3 * rows[row + 9];
+                if (d2 < nearest && d2 < limit * limit && rows[row + 4] > rows[row + 2] + 20
+                        && rows[row + T_TIER * 4 + 3] > 0 && rows[row + T_TIER * 4 + 2] == 0) {
+                    best = row;
+                    nearest = d2;
+                }
+            }
+            if (best < 0) continue;
+            double base = rows[best + 2];
+            double funnelTop = a.baseY > a.groundY + 20 ? a.baseY : a.groundY + 120;
+            if (lookE) funnelTop = FunnelDeck.top(funnelTop, a.groundY, a.deckBaseY);
+            double strength = Math.clamp(a.alpha * a.windFactor(), 0, 1);
+            double drop = Math.min(Math.min(48, rows[best + 4] - base), Math.min(base - a.groundY - 20,
+                    Math.max(base - funnelTop + 6, 8 + .35 * a.vmax))) * strength;
+            if (!(drop > 0)) continue;
+            // Motion was consumed while laying out the flanks. Reuse its two floats only on linked rows.
+            rows[best + 14] = (float) (x - rows[best]);
+            rows[best + 15] = (float) (z - rows[best + 1]);
+            rows[best + T_TIER * 4 + 2] = (float) drop;
+            rows[best + T_TIER * 4 + 3] = (float) Math.min(rows[best + T_TIER * 4 + 3], 48 + 2 * a.rc);
+        }
     }
 
     /** Number of inputs clamped or refused since the process started. */

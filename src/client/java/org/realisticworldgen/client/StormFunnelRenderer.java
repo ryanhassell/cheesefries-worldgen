@@ -61,7 +61,7 @@ import java.util.List;
  */
 public final class StormFunnelRenderer {
     private static final String[] LOOK = {"a", "b", "c", "c", "e"};
-    private static final String[] E_NAMES = {"e_body", "e_rope", "e_flat", "e_dust", "e_dust", "e_rain", "e_core", "e_wisp", "e_dust", "e_puff"};
+    private static final String[] E_NAMES = {"e_flat", "e_flat", "e_flat", "e_flat", "e_flat", "e_rain", "e_flat", "e_flat", "e_flat", "e_puff"};
     /** Look E draws far to near: the mound, the shells inward out, the foot, the puffs, the rain wrap. */
     private static final int[] E_ORDER = {FunnelGeometry.WALL, FunnelGeometryE.CORE, FunnelGeometry.BAND, FunnelGeometryE.WISP, FunnelGeometry.ROPE,
             FunnelGeometryE.SHEATH, FunnelGeometry.SKIRT, FunnelGeometry.DEBRIS, FunnelGeometryE.PUFF, FunnelGeometry.RAIN};

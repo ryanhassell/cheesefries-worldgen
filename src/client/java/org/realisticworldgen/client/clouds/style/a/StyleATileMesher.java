@@ -617,13 +617,18 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         double d = Math.max(0, Math.hypot(volume.centreX() - camX, volume.centreZ() - camZ)
                 - StyleAMesher.STORM_LOD_CENTRE_FRACTION * Math.max(0, volume.radius()));
         int cumulusLod = level(partId(key, StyleAPart.STORM), d);
-        if (stormsAtCumulusLevel) {
+        // Nearby shallow command cells may have only one or two standard storm layers.
+        // Use the existing near cumulus grid while small. Low and distant levels retain their budgets.
+        boolean shallow = cell.kind() == CloudCell.KIND_COMMANDED && cumulusLod == 0 && detailScale >= 1
+                && volume.radius() < 1000 && volume.anvilReach() < volume.radius() && volume.topY() - volume.baseY() < 80;
+        if (stormsAtCumulusLevel || shallow) {
             cumulusLod -= 1;
         }
         // A storm wider than the packed grid holds is meshed one level coarser until it fits (counted if it never does).
+        SupercellProfile profile = SupercellProfile.of(cell, volume, ground);
         StyleAEnvelope.Storm env = null;
         for (int lod = cumulusLod; ; lod++) {
-            env = (StyleAEnvelope.Storm) StyleAEnvelope.storm(volume, ground, lod);
+            env = (StyleAEnvelope.Storm) StyleAEnvelope.storm(volume, ground, lod, profile, cell.kind() == CloudCell.KIND_COMMANDED);
             if (env == null || env.lod() >= StyleAEnvelope.MAX_LOD
                     || (env.maxX() - env.minX()) / env.cellSize() <= MAX_OBJECT_CELLS) {
                 break;

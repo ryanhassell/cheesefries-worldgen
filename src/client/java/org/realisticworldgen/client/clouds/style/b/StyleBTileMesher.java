@@ -16,6 +16,7 @@ import org.realisticworldgen.client.clouds.gpu.PackedTile;
 import org.realisticworldgen.client.clouds.map.CloudMap;
 import org.realisticworldgen.client.clouds.map.MapLevels;
 import org.realisticworldgen.client.clouds.style.a.StyleABuild;
+import org.realisticworldgen.client.clouds.style.a.SupercellProfile;
 import org.realisticworldgen.client.clouds.style.a.StyleAMesher;
 import org.realisticworldgen.client.clouds.style.a.StyleAPart;
 import org.realisticworldgen.client.clouds.style.a.StyleATileMesher;
@@ -591,17 +592,28 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         double d = Math.max(0, Math.hypot(cx - camX, cz - camZ) - STORM_LOD_CENTRE_FRACTION * Math.max(0, volume.radius()));
         // The tower and the anvil as two boxes, so the voxeliser does not fill the anvil's whole width up the tower's
         // whole height (PuffyStormParts).
-        List<PuffyShapes.Shape> shapes = PuffyStormParts.of(PuffyShapes.storm(volume));
+        double ground = cell.kind() == CloudCell.KIND_SUPERCELL ? snapshot.groundY(cx, cz) : Double.NaN;
+        SupercellProfile profile = SupercellProfile.of(local, volume, Double.isFinite(ground) ? ground : CloudGeometry.SEA_Y);
+        List<PuffyShapes.Shape> shapes = PuffyStormParts.of(new PuffyShapes.Storm(volume, profile));
         int level = fit(shapes, level(partId(key, StyleAPart.STORM), d, LodPolicy.STORM_EXTRA_LEVELS), camX - cx, camZ - cz);
         if (level >= farLevel) {
             a.add(parts, StyleAPart.STORM, StyleAPart.STORM_FOOT);
             return;
         }
-        // The drawn base: the grid line at or just under the storm's flat base. Every solid voxel lies above it (the shape
-        // is empty below its base), so the whole storm is one part stretched by E(d) about it, as style A's tower.
+        // A supercell has a separate foot below the stretch pivot. Other storms remain one part.
+
         int v = size(level);
         PuffyShapes.Shape storm = shapes.get(0);
         double drawnBase = Math.floor(storm.baseY / v) * v;
+        if (profile != null && profile.maxDrop() > 0) {
+            PuffyVoxeliser vox = new PuffyVoxeliser(shapes, camX - cx, camY, camZ - cz, v);
+            vox.voxelise();
+            addPacked(StyleAPart.STORM, PuffyPacker.pack(vox, light, drawnBase, drawnBase, Double.POSITIVE_INFINITY),
+                    level, null, cx, cz, parts, true, velX, velZ, built);
+            addPacked(StyleAPart.STORM_FOOT, PuffyPacker.pack(vox, light, Double.NaN, Double.NEGATIVE_INFINITY, drawnBase),
+                    level, null, cx, cz, parts, false, velX, velZ, built);
+            return;
+        }
         voxelPart(StyleAPart.STORM, shapes, level, null, cx, cz, camX, camY, camZ, light, drawnBase, parts, true, velX, velZ,
                 built);
     }
@@ -616,7 +628,12 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         int v = size(level);
         PuffyVoxeliser vox = new PuffyVoxeliser(shapes, camX - offX, camY, camZ - offZ, v);
         vox.voxelise();
-        PuffyPacker.Result r = PuffyPacker.pack(vox, light, originY);
+        addPacked(kind, PuffyPacker.pack(vox, light, originY), level, tile, offX, offZ, parts, stretch, velX, velZ, built);
+    }
+
+    private void addPacked(int kind, PuffyPacker.Result r, int level, SkyTileGrid.TileKey tile, double offX, double offZ,
+                           List<StyleAPart> parts, boolean stretch, double velX, double velZ, double built) {
+        int v = size(level);
         if (r.outOfRange() > 0) {
             dropped.addAndGet(r.outOfRange());
         }
@@ -629,7 +646,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         parts.add(new StyleAPart(kind, mesh, level, r.faces(), tile,
                 ox + r.minX() * (double) v, oy + r.minY() * (double) v, oz + r.minZ() * (double) v,
                 ox + r.maxX() * (double) v, oy + r.maxY() * (double) v, oz + r.maxZ() * (double) v,
-                stretch, false, offX, offZ, velX, velZ, built));
+                stretch, kind == StyleAPart.STORM_FOOT, offX, offZ, velX, velZ, built));
     }
 
     // ---------------------------------------------------------------------------------------------------------------

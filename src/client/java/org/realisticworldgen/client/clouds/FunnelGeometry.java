@@ -343,7 +343,7 @@ public final class FunnelGeometry {
             double off = lean * h01;
             double cxk = p.cx + ux * off, czk = p.cz + uz * off;
             if (rope) {
-                double snake = 0.3 * h * h01 * Math.sin(4 * Math.PI * h01 + 0.9 * p.time);
+                double snake = ropeBend(h, h01, p.time);
                 cxk += -uz * snake;
                 czk += ux * snake;
             }
@@ -394,52 +394,54 @@ public final class FunnelGeometry {
         return Math.max(70, Math.min(280, 3.4 * rc));
     }
 
-    /** A smooth, closed noise round the collar, -1 to 1, fixed per facet so the collar turns as one body. */
-    static double wallNoise(int j, int n, double phase) {
-        double a = 2 * Math.PI * j / n;
-        double v = 0.50 * Math.sin(2 * a + phase) + 0.30 * Math.sin(3 * a + 2.1 * phase + 1.0) + 0.20 * Math.sin(5 * a - 1.7 * phase);
-        int h = (j * 73856093) ^ (int) (phase * 1000) * 19349663;
-        h ^= h >>> 13; h *= 0x5bd1e995; h ^= h >>> 15;
-        return Math.max(-1, Math.min(1, v * 0.75 + ((h & 0xFFFF) / 65535.0 * 2 - 1) * 0.35));
+    // The rope can wander beneath the cloud. Ease the bend out where the wall meets the neck.
+    private static double ropeBend(double h, double v, double time) {
+        return 0.3 * h * v * Math.min(1, 3 * (1 - v)) * Math.sin(4 * Math.PI * v + 0.9 * time);
     }
 
-    /**
-     * The wall cloud (TL-core): a rounded, irregular collar hung from the parent's base, not a flat lid. Four rings: a rim just
-     * under the base with alpha 0 (a soft edge, no cut), a belly at 0.78 R, a lower ring at 0.5 R and a throat at 1.1 rc that the
-     * funnel passes through. Every ring's radius and height are displaced by noise per facet, and the collar thickens toward
-     * the funnel (0.24 H deep at the throat), so it reads as a ragged cloud skirt, not a plate. Turns at a quarter of the funnel's spin.
-     */
+    private static final int[] WALL_N = {28, 20, 14, 8};
+    private static final double[] WIDTH = {1, 0.78, 0.46, 0};
+    private static final double[] DEPTH = {0, 0.10, 0.41, 0.88};
+    private static final double[] OPACITY = {0.12, 0.70, 0.92, 0.86};
+    private static final double[] FOLD = {0.21, 0.15, 0.09, 0.05};
+
+    /** The rim overlaps the local deck. The dark, torn underside follows the leaning neck down into the funnel. */
     private static void wall(Params p, Scene s, double h, double fade, int tint, int tier) {
-        if (tier > 2) return;
-        int n = new int[] {28, 20, 14}[tier];
+        if (!(p.reach >= 0.02)) return;
+        int n = WALL_N[tier];
         double hf = FarStormScale.horizontalFactor(FarStormScale.factor(Math.hypot(p.cx - p.camX, p.cz - p.camZ)));
         double outer = wallRadius(p.rc) * hf;
-        double[] rad = {outer, outer * 0.78, outer * 0.5, Math.min(outer * 0.4, 1.1 * p.rc * hf)};
-        double[] low = {0.015, 0.075, 0.16, 0.24};
-        double[] alpha = {0, 0.6, 0.9, 0.85};
-        double[] wobR = {0.22, 0.16, 0.10, 0.04}, wobY = {0.02, 0.05, 0.06, 0.03};
+        double drop = Math.min(h * p.reach, FunnelGeometryE.moundDrop(p, Math.max(20, p.baseY - FunnelGeometryE.shapeGround(p))));
+        double speed = Math.hypot(p.vx, p.vz);
+        double ux = speed > 1e-6 ? p.vx / speed : 1, uz = speed > 1e-6 ? p.vz / speed : 0;
+        double lean = 0.25 * h * Math.min(2, speed / 15.0);
+        double rot = FunnelDeck.rotation(p);
+        long seed = FunnelGeometryE.mix(p.id * 0x9E3779B97F4A7C15L + 12345);
+        double throat = Math.min(outer * 0.32, 0.56 * radiusAt(p, 1 - drop / h));
         int tiles = Math.max(3, (int) Math.round(2 * Math.PI * outer * 0.7 / 80.0));
-        double rot = p.sense * p.spin / 4;
-        double uOff = frac(rot / (2 * Math.PI) * tiles);
         int dark = scale(tint, 0.85);
-        double a = A_WALL * fade;
+        double a = A_WALL * fade * Math.min(1, p.reach * 8);
         double[][] x = new double[4][n + 1], z = new double[4][n + 1], y = new double[4][n + 1];
         for (int ring = 0; ring < 4; ring++) {
             for (int j = 0; j <= n; j++) {
-                int jj = j % n;
-                double r = rad[ring] * (1 + wobR[ring] * wallNoise(jj, n, 0.7 + ring * 1.9));
-                double ang = 2 * Math.PI * jj / n + rot;
-                x[ring][j] = p.cx + r * Math.cos(ang);
-                z[ring][j] = p.cz + r * Math.sin(ang);
-                y[ring][j] = p.baseY - (low[ring] + wobY[ring] * (0.5 + 0.5 * wallNoise(jj, n, 4.2 + ring * 0.8))) * h;
+                double turn = (double) (j % n) / n;
+                double fold = FunnelDeck.folds(seed, turn, WIDTH[ring]);
+                double r = (ring == 3 ? throat : outer * WIDTH[ring]) * (1 + FOLD[ring] * fold);
+                double ang = 2 * Math.PI * turn + rot;
+                double depth = drop * DEPTH[ring] * (1 + (ring == 3 ? 0.13 : 0.48) * fold);
+                double v = 1 - depth / h;
+                double bend = rope(p) ? ropeBend(h, v, p.time) : 0;
+                x[ring][j] = p.cx + ux * lean * v - uz * bend + r * Math.cos(ang);
+                z[ring][j] = p.cz + uz * lean * v + ux * bend + r * Math.sin(ang);
+                y[ring][j] = ring == 0 ? FunnelDeck.joinY(p) : p.baseY - depth;
             }
         }
         for (int ring = 0; ring < 3; ring++) {
-            int c0 = argb(a * alpha[ring], dark), c1 = argb(a * alpha[ring + 1], dark);
+            int c0 = argb(a * OPACITY[ring], dark), c1 = argb(a * OPACITY[ring + 1], dark);
             for (int j = 0; j < n; j++) {
                 if (!s.open(WALL)) return;
-                double u0 = (double) j * tiles / n + uOff, u1 = (double) (j + 1) * tiles / n + uOff;
-                double v0 = ring * 0.5 + 0.13 * wallNoise(j, n, 9.0 + ring), v1 = (ring + 1) * 0.5 + 0.13 * wallNoise(j, n, 9.0 + ring + 1);
+                double u0 = (double) j * tiles / n, u1 = (double) (j + 1) * tiles / n;
+                double v0 = ring * 0.5, v1 = (ring + 1) * 0.5;
                 s.put(WALL, x[ring][j], y[ring][j], z[ring][j], u0, v0, c0);
                 s.put(WALL, x[ring][j + 1], y[ring][j + 1], z[ring][j + 1], u1, v0, c0);
                 s.put(WALL, x[ring + 1][j + 1], y[ring + 1][j + 1], z[ring + 1][j + 1], u1, v1, c1);

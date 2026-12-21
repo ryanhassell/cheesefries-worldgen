@@ -4,6 +4,7 @@ import org.realisticworldgen.client.clouds.CloudBase;
 import org.realisticworldgen.client.clouds.CumulusInstance;
 import org.realisticworldgen.client.clouds.DeckField;
 import org.realisticworldgen.client.clouds.StormVolume;
+import org.realisticworldgen.client.clouds.style.a.SupercellProfile;
 import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.atmosphere.AtmosMath;
 import org.realisticworldgen.planet.atmosphere.CellShape;
@@ -465,11 +466,18 @@ public final class PuffyShapes {
         private List<Ball> aBalls, aMamma;
         private List<Pillar> aTurrets;
 
+        final SupercellProfile profile;
+
         Storm(StormVolume s) {
+            this(s, null);
+        }
+
+        Storm(StormVolume s, SupercellProfile profile) {
+            this.profile = profile;
             this.kind = STORM;
             this.sigma = 0.010;
             this.albedo = 0.94;
-            this.fringeChance = FRINGE_STORM;
+            this.fringeChance = profile == null ? FRINGE_STORM : .05;
             this.cx = coord(s.centreX(), 0);
             this.cz = coord(s.centreZ(), 0);
             this.r = positive(s.radius(), 1);
@@ -485,9 +493,9 @@ public final class PuffyShapes {
             this.dirZ = s.anvilDirZ();
             // Seeded from the cell id, never the position: a drifting storm keeps its billows, lean and turrets.
             this.seed = s.id() * 0x9E3779B97F4A7C15L ^ 0x57A11L;
-            this.hasMammatus = s.mammatus();
+            this.hasMammatus = profile == null && s.mammatus();
             this.skirtR = 0.46 * r;
-            this.skirtH = 10 + 0.035 * towerHeight;
+            this.skirtH = 10 + (profile == null ? .035 : .18) * towerHeight;
 
             // Tower nodes: the base (tier 0) and each tier top, with the tier's half-width and centre.
             nodeFrac[0] = 0;
@@ -518,7 +526,9 @@ public final class PuffyShapes {
             }
             // Overshooting dome on the updraft, its top at the volume's dome top.
             double domeR = 0.11 * r + 2;
-            balls.add(new Ball(tower(nodeCx, towerTop), elY - domeR, tower(nodeCz, towerTop), domeR));
+            if (profile == null || towerTop >= aBase) {
+                balls.add(new Ball(tower(nodeCx, towerTop), elY - domeR, tower(nodeCz, towerTop), domeR));
+            }
             // Flank turrets on the ledges, from the volume's own turret placement.
             for (int l = 0; l < s.ledgeCount(); l++) {
                 double rad = s.turretRadius(l);
@@ -554,7 +564,7 @@ public final class PuffyShapes {
             maxX = cx + ext;
             minZ = cz - ext;
             maxZ = cz + ext;
-            minY = base - 4;
+            minY = base - 4 - (profile == null ? 0 : profile.maxDrop());
             maxY = Math.max(elY, aFlat) + 8;
         }
 
@@ -596,7 +606,7 @@ public final class PuffyShapes {
         @Override
         public double sdf(double x, double y, double z) {
             if (y < base) {
-                return y - base;
+                return y - base + (profile == null ? 0 : profile.drop(x - cx, z - cz));
             }
             List<Ball> bs = aBalls != null ? aBalls : balls;
             List<Ball> ms = aMamma != null ? aMamma : mammatus;
@@ -604,6 +614,13 @@ public final class PuffyShapes {
             double s = -1e9;
             // Base skirt: the wide flat dark base (rain-free base and shelf).
             double dxs = (x - cx) / skirtR, dys = (y - base) / skirtH, dzs = (z - cz) / skirtR;
+            if (profile != null) {
+                double along = dxs * dirX + dzs * dirZ;
+                dzs = dzs * dirX - dxs * dirZ;
+                dxs = along;
+                dxs = (dxs + .18) * 1.15;
+                dzs *= 1.5;
+            }
             s = Math.max(s, (1 - Math.sqrt(dxs * dxs + dys * dys + dzs * dzs)) * skirtH);
             // Stepped tower trunk, interpolated between the volume's tiers.
             if (towerHeight > 0 && y <= towerTop) {
@@ -619,6 +636,23 @@ public final class PuffyShapes {
                 s = Math.max(s, ball(b, x, y, z));
             }
             // Anvil: the volume's ellipse, with a flat base and top that thin toward the downshear tip.
+            if (profile != null) {
+                // Keep the volume continuous through the top tier. Heavy noise can otherwise
+                // exceed the entire anvil thickness and punch holes through a one-voxel lid.
+                double dx = x - cx, dz = z - cz;
+                double plume = -1e9;
+                if (y <= towerTop) {
+                    double radial = StrictMath.hypot(x - tower(nodeCx, y), z - tower(nodeCz, y));
+                    plume = Math.min(.72 * tower(nodeHw, y) - radial, towerTop - y);
+                }
+                if (y >= aBase - .07 * r && y < aFlat) {
+                    double depth = profile.canopy(dx, dz);
+                    if (depth > 0) plume = Math.max(plume, Math.min(aFlat - profile.roll(depth) - y, y - aFlat + profile.roll(depth) + depth));
+                }
+                if (y <= base + skirtH && profile.drop(dx, dz) > 0) plume = Math.max(plume, skirtH - (y - base));
+                double noise = Math.min(4, .008 * r) * Noise.value(seed + 3, x / (.05 * r), y / 30, z / (.05 * r));
+                return Math.min(elY - y, Math.max(plume, s + noise * Math.min(1, (y - base) / 44)));
+            }
             if (reach > 0 && y >= aBase - r * 0.07 && y <= aFlat + 1) {
                 AtmosMath.Vec2 p = CellShape.alongAcross(x - cx, z - cz, dirX, dirZ);
                 double semiAlong = 0.5 * (StormVolume.ANVIL_DOWNSHEAR + StormVolume.ANVIL_UPWIND) * reach;

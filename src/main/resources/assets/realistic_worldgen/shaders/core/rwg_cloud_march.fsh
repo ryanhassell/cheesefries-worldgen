@@ -23,7 +23,7 @@
 //   CloudStorms    43 x 16 RGBA32F: row = storm slot (SoftStormPack): t0 (cx, cz, baseY, exag), t1 (topY, anvilBase,
 //                  anvilTop, overshoot), t2 (reach, towerR, hs, flank count), t3 (ax, az, mx, mz), t4 + 12k flank k,
 //                  t40 (shaft x, z, radius, intensity), t41 (shaft ground Y, core top Y, hidden steps, noise seed),
-//                  t42 (tower tier code, anvil tier code, 0, 0).
+//                  t42 (tower tier, anvil tier, wall drop, wall radius). If drop > 0, t3.zw is the offset to the tornado.
 //   CloudNoise     1024 x 512 R8 tiling noise atlas, read only in noise mode 1 (GlowColour.a), which is cheaper and
 //                  is not the reference's noise.
 //
@@ -561,6 +561,25 @@ float storm_height(int slot, vec3 pr, float v) {
     return y;
 }
 
+// Taper from the parent updraft to the measured funnel axis. Skip noise outside the lowering.
+float storm_wall(int slot, vec2 d, float dy, float v) {
+    vec2 wall = texelFetch(CloudStorms, ivec2(STORM_TIER_TEXEL, slot), 0).zw;
+    float drop = wall.x;
+    float r = wall.y;
+    if (!(drop > 0.0 && r > 0.0) || abs(dy) >= drop) return 0.0;
+    vec2 axis = texelFetch(CloudStorms, ivec2(3, slot), 0).zw;
+    float u = clamp(dot(d, axis) / max(1.0, dot(axis, axis)), 0.0, 1.0);
+    vec2 delta = d - axis * u;
+    float radius = r * (1.0 - 0.70 * u * (1.5 - u));
+    float h = (dy / drop + .72 * u * u * u - .64) * 1.24;
+    float q = dot(delta, delta) / (radius * radius) + h * h;
+    if (q >= 1.3) return 0.0;
+    uint seed = uint(texelFetch(CloudStorms, ivec2(STORM_SHAFT_TEXEL + 1, slot), 0).w);
+    float n = fbm2(uvec2(seed, 0u), d / (.6 * r), 2);
+    return clamp((1.0 - q + .6 * (n - .5)) / (.36 + v / r), 0.0, 1.0) * min(1.0, drop / v)
+            * clamp(5.0 * (1.0 - abs(dy) / drop), 0.0, 1.0);
+}
+
 // The storm's tower part: the bubble tower and the flanking line, times its fade (SoftMarchReference.stormTower).
 float storm_tower(int slot, vec3 pr, float v) {
     float fade = storm_fade(slot);
@@ -568,10 +587,12 @@ float storm_tower(int slot, vec3 pr, float v) {
         return 0.0;
     }
     float y = storm_height(slot, pr, v);
-    if (y < -1e29) {
-        return 0.0;
-    }
     vec4 s0 = texelFetch(CloudStorms, ivec2(0, slot), 0);
+    float lower = 0.0;
+    if (game_mode() && abs(pr.y - s0.z) < 48.0) {
+        lower = storm_wall(slot, pr.xz - s0.xy, pr.y - s0.z, v);
+    }
+    if (y < -1e29) return lower * fade;
     vec4 s1 = texelFetch(CloudStorms, ivec2(1, slot), 0);
     vec4 s2 = texelFetch(CloudStorms, ivec2(2, slot), 0);
     vec4 sh1 = texelFetch(CloudStorms, ivec2(STORM_SHAFT_TEXEL + 1, slot), 0);
@@ -588,7 +609,7 @@ float storm_tower(int slot, vec3 pr, float v) {
     float depth = topY - baseY;
     float hf = (y - baseY) / depth;
     float dl = length(d);
-    float best = 0.0;
+    float best = lower;
     if (dl < (3.2 * towerR + v) * hs) {
         float sT = storm_bubbles(slot, vec3(c.x + d.x / hs, pr.y, c.y + d.y / hs));
         if (sT > -0.9) {
@@ -642,6 +663,8 @@ float storm_anvil(int slot, vec3 pr, float v) {
     float u = d.x * s3.x + d.y * s3.y;
     float w = -d.x * s3.y + d.y * s3.x;
     float back = 1.6 * towerR * hs;
+    float spread = game_mode() ? clamp(reach / back, 0.0, 1.0) : 1.0;
+    if (!(spread > 0.0)) return 0.0;
     float front = max(reach, back);
     float fu = u >= 0.0 ? u / front : -u / back;
     float hw = 1.5 * towerR * hs + 0.48 * max(0.0, u);
@@ -659,7 +682,7 @@ float storm_anvil(int slot, vec3 pr, float v) {
     float amp = min(1.0, lambda / (1.5 * v));
     float n = fbm3(uvec2(0xA411u, 0u), vec3(u / (3.0 * lambda), (pr.y - no.y) / (0.12 * lambda), w / lambda), 2) - 0.5;
     float sa = min(fp * 3.2, sv) + 0.6 * amp * n;
-    return clamp(sa / (0.2 + 0.8 * v / towerR), 0.0, 1.0) * (0.5 - 0.25 * uf) * fade;
+    return clamp(sa / (0.2 + 0.8 * v / towerR), 0.0, 1.0) * (0.5 - 0.25 * uf) * fade * spread;
 }
 
 // The reference's stormDensity of one slot: the bubble tower, the anvil, the flanking line.
@@ -1130,7 +1153,8 @@ void storm_envelope(vec3 o, vec3 dir, out vec2 tower, out vec2 shaft, out vec2 a
         vec2 c;
         vec2 b;
         bool hc = ray_circle(off, dir, a, max((3.2 * towerR + 128.0) * hs, 4.1 * towerR + 128.0) + m, c);
-        bool hb = ray_band(o.y, dir.y, baseY - m, baseY + (s1.x + 128.0 - baseY) * exag + m, b);
+        float drop = texelFetch(CloudStorms, ivec2(STORM_TIER_TEXEL, slot), 0).z;
+        bool hb = ray_band(o.y, dir.y, baseY - drop - m, baseY + (s1.x + 128.0 - baseY) * exag + m, b);
         hull(tower, hc, c, hb, b);
         if (sh0.z > 0.0) {
             hc = ray_circle(o.xz - sh0.xy, dir, a, sh0.z + 128.0 + m, c);
@@ -1198,6 +1222,10 @@ float storm_gap(vec3 p, float v, bool rain) {
         float wide = max(v, max(tier_width(tier.x, false), tier_width(tier.x, true)));
         float wideA = max(v, max(tier_width(tier.y, false), tier_width(tier.y, true)));
         float storm = 1e30;
+        if (tier.z > 0.0) {
+            float bound = length(s3.zw) + 1.15 * tier.w;
+            storm = box_distance(vec3(dl - bound, abs(p.y - baseY) - tier.z, -1.0));
+        }
         float gate = max(max(baseY - p.y, p.y - (baseY + (topY + wide - baseY) * exag)), dl - (3.2 * towerR + wide) * hs);
         float bubble = 1e30;
         for (int k = 0; k < BUBBLES_PER_STORM; k++) {

@@ -24,6 +24,9 @@ public final class FunnelGeometryE {
     private static final double[] RX = new double[RINGS], RZ = new double[RINGS], RY = new double[RINGS], RS = new double[RINGS];
     private static final double[][] VX = new double[RINGS][FACETS + 1], VZ = new double[RINGS][FACETS + 1];
     private static final double[] COS = new double[FACETS + 1], SIN = new double[FACETS + 1];
+    // Shared by the render thread, like VX/VZ. A corner has the same
+    // illumination on both adjacent facets and both adjacent height spans.
+    private static final int[][] VCOLOR = new int[RINGS][FACETS + 1];
     private static final double[] CL = new double[2];
     private static final double[] VREF = new double[3];
     private static final double[] EX = {-1, 1, 1, -1}, EZ = {-1, -1, 1, 1};
@@ -124,11 +127,9 @@ public final class FunnelGeometryE {
     public static void fillShape(FunnelGeometry.Params p, double footY, double groundY, double simBaseY, double deckBaseY, boolean lookE) {
         p.groundY = footY;
         p.shapeGroundY = groundY;
-        p.baseY = simBaseY > groundY + 20 ? simBaseY : groundY + 120;
-        if (lookE) {
-            double sgr = shapeGround(p);
-            p.baseY = sgr + visualHeight(FunnelDeck.top(p.baseY, sgr, deckBaseY), sgr);
-        }
+        p.baseY = Double.isFinite(simBaseY) && simBaseY > groundY ? simBaseY : groundY + 120;
+        // The textured looks have the same parent cloud and intervening rain deck as the voxel look.
+        p.baseY = FunnelDeck.top(p.baseY, shapeGround(p), deckBaseY);
     }
 
     /**
@@ -155,9 +156,12 @@ public final class FunnelGeometryE {
 
     public static double rvis(FunnelGeometry.Params p, double s) {
         boolean rope = p.kind == FunnelGeometry.KIND_LANDSPOUT || p.stage == FunnelGeometry.ROPE_STAGE;
-        double g = rope ? 0.12 : 0.30, t = rope ? 0.35 : 1.15;
+        double form = hash(p.id, 73, 17, 5);
+        double g = rope ? 0.12 : 0.21 + 0.21 * form, t = rope ? 0.35 : 1.15;
         int e = ef(p.vmax);
-        double pw = rope ? 1.0 : e <= 2 ? 2.2 : e == 3 ? 1.8 : 1.4;
+        // A pinched cone or a fuller trunk opening into the wall cloud.
+        // Keep the same radius at the join and vary the skirt per vortex.
+        double pw = rope ? 1.0 : (e <= 2 ? 2.35 : e == 3 ? 1.80 : 1.35) + .72 * form;
         double r = rcv(p) * (g + (t - g) * Math.pow(Math.max(0, Math.min(1, s)), pw));
         if (p.kind == FunnelGeometry.KIND_WATERSPOUT) r *= 0.6;
         return r;
@@ -169,7 +173,7 @@ public final class FunnelGeometryE {
         return Math.min(0.4 * h, Math.max(Math.max(16, p.canopy + 10), (0.17 + 0.05 * e) * h));
     }
 
-    /** The mound's reach (blocks): {@code clamp(4 rc, 90, 360)}, halved for a landspout. */
+    /** The mound's reach (blocks), halved for a landspout. */
     public static double moundRadius(FunnelGeometry.Params p) {
         double r = Math.max(50, Math.min(220, 2.4 * rcv(p)));
         return p.kind == FunnelGeometry.KIND_LANDSPOUT ? r * 0.5 : r;
@@ -204,6 +208,13 @@ public final class FunnelGeometryE {
         int x0 = Math.floorMod(xi, period), x1 = Math.floorMod(xi + 1, period);
         double a = hash(sd, x0, yi, 7), b = hash(sd, x1, yi, 7), c = hash(sd, x0, yi + 1, 7), d = hash(sd, x1, yi + 1, 7);
         return (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy) * 2 - 1;
+    }
+
+    private static int modulate(int rgb, double factor) {
+        int r = Math.min(255, (int) ((rgb >> 16 & 255) * factor));
+        int g = Math.min(255, (int) ((rgb >> 8 & 255) * factor));
+        int b = Math.min(255, (int) ((rgb & 255) * factor));
+        return (r << 16) | (g << 8) | b;
     }
 
     private static double frac(double v) {
@@ -289,12 +300,12 @@ public final class FunnelGeometryE {
         ef = ef(p.vmax);
         int tier = Math.max(0, p.tier);
         sg = shapeGround(p);
-        // the body and the mound are those of the foot's height h (a far foot projected onto the drawn edge: a tall wedge from the cloud to the
-        // edge line); the dust cup and the puffs are those of the un-projected estimate (see shapeGround)
+        // The foot projection can lengthen the funnel but cannot deepen a lowering in the parent cloud.
         double h = Math.max(20, p.baseY - p.groundY);
-        double drop = moundDrop(p, h);
-        yF = p.baseY + 0.04 * h - 0.55 * drop;
-        hh = Math.max(10, yF - p.groundY) * (tier == 3 ? 1.5 : tier == 2 ? 1.2 : 1.0);
+        double drop = moundDrop(p, Math.max(20, p.baseY - sg));
+        // Exaggeration above the storm base must never stretch the neck up through it.
+        yF = Math.min(p.baseY, FunnelDeck.joinY(p) - 0.48 * drop);
+        hh = Math.max(10, yF - p.groundY);
         double sp = Math.hypot(p.vx, p.vz);
         ux = sp > 1e-6 ? p.vx / sp : 1;
         uz = sp > 1e-6 ? p.vz / sp : 0;
@@ -304,7 +315,7 @@ public final class FunnelGeometryE {
         }
         double reach = Math.max(0, Math.min(1, p.reach));
         sLo = Math.max(0, 1 - reach);
-        mound(p, s, h, drop, fade, tier);
+        if (reach >= 0.02) mound(p, s, drop, fade * Math.min(1, reach * 8), tier);
         if (tier == 3) {
             far(p, s, fade);
         } else {
@@ -322,7 +333,7 @@ public final class FunnelGeometryE {
                     int n = BODY_N[tier], sg = BODY_S[tier];
                     if (tier <= 1) shell(p, s, CORE, tier, 0.62, Math.max(8, n * 3 / 4), sg, 0.06, 1.6, 0.25, 0.50, fade, 0, 0, 1, 3, FunnelGeometry.BAND_TILE, 0);
                     shell(p, s, FunnelGeometry.BAND, tier, 0.85, n, sg, 0.12, 1.0, 0.15, 0.72, fade, 0, 0, 1, 4, FunnelGeometry.BAND_TILE, 0);
-                    shell(p, s, WISP, tier, 1.0, n + 4 - (tier >= 2 ? 4 : 0), sg, 0.22, 0.7, 0.10, 0.85, fade * 0.95, 0, 0, 1, 5, FunnelGeometry.BAND_TILE, 0.35);
+                    shell(p, s, WISP, tier, 1.0, n + 4 - (tier >= 2 ? 4 : 0), sg, 0.31, 0.7, 0.10, 0.76, fade * 0.95, 0, 0, 1, 5, FunnelGeometry.BAND_TILE, 0.35);
                     if (tier <= 1 && ef >= 2) shell(p, s, SHEATH, tier, 1.12, 16 - 4 * tier, 6 - 2 * tier, 0.18, 0.55, 0.30, 0.9, fade * 0.75, 0, 0, 0.4, 6, FunnelGeometry.BAND_TILE, 0.0);
                     if (tier == 0 && ef >= 4) shell(p, s, SHEATH, tier, 1.3, 20, 8, 0.25, 0.4, -0.05, 0.9, fade * 0.45, 0, 0, 0.6, 7, FunnelGeometry.BAND_TILE, 0.3);
                 }
@@ -339,11 +350,15 @@ public final class FunnelGeometryE {
         double sp = Math.hypot(p.vx, p.vz);
         boolean rope = p.kind == FunnelGeometry.KIND_LANDSPOUT || p.stage == FunnelGeometry.ROPE_STAGE;
         double lean = 0.25 * hh * Math.min(2, sp / 15.0) * Math.pow(sv, 1.3);
-        double as = (rope ? 1.5 : 0.35) * p.rc;
-        double sCurve = as * Math.sin(Math.PI * sv * (1 + (rope ? 0.5 : 0)) + seedPhase + 0.15 * p.time) * sv * (1 - 0.6 * sv);
-        double wa = 0.15 * p.rc * Math.sin(TAU * p.time / 20 + seedPhase) * (1 - sv);
-        RX[ringIndex] = p.cx + ux * lean - uz * sCurve + wa * Math.cos(seedPhase);
-        RZ[ringIndex] = p.cz + uz * lean + ux * sCurve + wa * Math.sin(seedPhase);
+        // Slow, correlated drift through the column, anchored at the
+        // surface and at the lowering. Decaying ropes bend more strongly.
+        double bow = sv * (1 - sv) * 4;
+        double cross = vn(seed, 3 + sv * 1.6, p.time * .054, 8);
+        double down = vn(seed + 1, 2 + sv * 2, p.time * .038, 8);
+        double sCurve = (rope ? 1.35 : .62) * rcv(p) * bow * cross;
+        lean += .21 * rcv(p) * bow * down;
+        RX[ringIndex] = p.cx + ux * lean - uz * sCurve;
+        RZ[ringIndex] = p.cz + uz * lean + ux * sCurve;
         // the whole body, tapering from the cloud, stands on the foot (projected onto the drawn edge for a far funnel)
         RY[ringIndex] = p.groundY + sv * hh;
     }
@@ -383,13 +398,38 @@ public final class FunnelGeometryE {
             r = Math.max(r, pixelHalf(dk, pxr, n, hh, ef));
             for (int j = 0; j <= n; j++) {
                 double a = TAU * (j % n) / n;
-                double noise = vn(sd, (a + theta) / TAU * 8, sv * 6 - 0.02 * p.time, 8) * 0.6 + vn(sd + 1, (a + theta) / TAU * 16, sv * 11 - 0.03 * p.time, 16) * 0.4;
-                double rr = r * (1 + amp * noise);
+                // Follow the same rising eddy across rings. A fixed angular
+                // period avoids the horizontal seams of retiling each ring.
+                double turn = (a + theta * .58) / TAU - sense * sv * .84;
+                double height = sv * 3.2 - .065 * p.time;
+                double plume = vn(sd, turn * 4, height, 4);
+                double noise = .72 * plume + .28 * vn(sd + 1, turn * 7, height * 2.7, 7);
+                double edge = layer == WISP || layer == FunnelGeometry.ROPE ? .40 : .26;
+                double density = .5 + .5 * noise;
+                double brightness = albedo * (.74 + edge * noise - .28 * sv * sv);
+                double opacity = layer == WISP ? .82 * density * density
+                        : sheath ? .46 * density : layer == FunnelGeometry.ROPE ? .36 + .56 * density
+                        : layer == CORE ? .96 : .71 + .25 * density;
+                double top = Math.max(0, (sv - .76) / .24);
+                if (sheath) opacity *= 1 - sv / sMax;
+                if (layer == WISP) opacity *= 1 - top;
+                if (sLo > 0 && !sheath) opacity *= Math.min(1, .34 + 6 * (sv - sLo));
+                // Keep the directional shading visible under heavy cloud,
+                // where the ambient contrast guard flattens the palette.
+                double light = .94 + .19 * noise + .12 * Math.cos(a - seedPhase) - .27 * top;
+                if (layer == WISP) light += .37 * density;
+                int rgb = shade(p, brightness, Math.cos(a) * .94, .35, Math.sin(a) * .94, 0);
+                VCOLOR[k][j] = argb(alpha * opacity, modulate(rgb, light));
+                double rr = r * (1 + 1.42 * amp * noise);
+                if (!sheath && layer != CORE) {
+                    double skirt = Math.max(0, 1 - sv * 5);
+                    rr *= 1 + .65 * skirt * skirt;
+                }
+                if (!sheath) rr *= 1 + .32 * top * top;
                 VX[k][j] = RX[k] + rr * Math.cos(a);
                 VZ[k][j] = RZ[k] + rr * Math.sin(a);
             }
         }
-        int bucket = (int) Math.floor(p.time / 2);
         double riseV = frac(rise * p.time);
         for (int k = 0; k < seg; k++) {
             double sMid = 0.5 * (RS[k] + RS[k + 1]);
@@ -407,21 +447,19 @@ public final class FunnelGeometryE {
                 double mx = 0.5 * (VX[k][j] + VX[k][j + 1]), mz = 0.5 * (VZ[k][j] + VZ[k][j + 1]);
                 double r = Math.hypot(mx - RX[k], mz - RZ[k]);
                 if (!facing(p, RX[k], RZ[k], nxx, nzz, r)) continue;
-                if (dis > 0 && hash(sd, j, k, bucket) < dis) continue;
+                if (dis > 0 && layer == WISP && hash(sd, j, k, 1) < dis) continue;
                 if (holes > 0) {
                     double dx = p.camX - mx, dz = p.camZ - mz, dl = Math.hypot(dx, dz);
                     double edge = dl > 1e-6 ? Math.abs((nxx * dx + nzz * dz) / dl) : 1;
                     if (edge < 0.3 && hash(sd, j, k, 99) < holes) continue;
                 }
                 if (!s.open(layer)) return;
-                double rim = Math.abs(nxx * (p.camX - mx) + nzz * (p.camZ - mz)) / Math.max(1, Math.hypot(p.camX - mx, p.camZ - mz)) < 0.3 ? 1 : 0;
-                int c = argb(alpha, shade(p, albedo, nxx * 0.94, 0.35, nzz * 0.94, rim));
                 double u0 = (double) j * tiles / n + uOff + slant, u1 = (double) (j + 1) * tiles / n + uOff + slant;
                 double u2 = (double) (j + 1) * tiles / n + uOff + slant1, u3 = (double) j * tiles / n + uOff + slant1;
-                s.put(layer, VX[k][j], RY[k], VZ[k][j], u0, v0, c);
-                s.put(layer, VX[k][j + 1], RY[k], VZ[k][j + 1], u1, v0, c);
-                s.put(layer, VX[k + 1][j + 1], RY[k + 1], VZ[k + 1][j + 1], u2, v1, c);
-                s.put(layer, VX[k + 1][j], RY[k + 1], VZ[k + 1][j], u3, v1, c);
+                s.put(layer, VX[k][j], RY[k], VZ[k][j], u0, v0, VCOLOR[k][j]);
+                s.put(layer, VX[k][j + 1], RY[k], VZ[k][j + 1], u1, v0, VCOLOR[k][j + 1]);
+                s.put(layer, VX[k + 1][j + 1], RY[k + 1], VZ[k + 1][j + 1], u2, v1, VCOLOR[k + 1][j + 1]);
+                s.put(layer, VX[k + 1][j], RY[k + 1], VZ[k + 1][j], u3, v1, VCOLOR[k + 1][j]);
                 s.close(layer);
             }
         }
@@ -499,45 +537,54 @@ public final class FunnelGeometryE {
      * whole terraces toward the axis, never a one-layer plate), a ragged rim that is a full terrace deep, and, near the camera, a sparse
      * shelf of one-layer scud round it that fades into the storm base. Coloured from the storm base (fog) colour, never lit like the funnel.
      */
-    private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double h, double drop, double fade, int tier) {
+    private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double drop, double fade, int tier) {
         double rw = moundRadius(p) * MOUND_SCALE[tier];
         int dd = new int[] {19, 13, 8, 5}[tier];
-        double q = 2 * rw / dd, lh = q / 3;
+        double q = 2 * rw / dd, lh = Math.min(q, drop) / 3;
         int lmax = Math.max(3, (int) Math.round(drop / lh));
         int step = Math.max(1, Math.round(lmax / 5f));
         int umax = Math.max(1, (int) Math.round(0.45 * lmax));
         boolean shelf = tier == 0;
-        double yTop = p.baseY + 0.04 * h;
+        double yTop = FunnelDeck.joinY(p);
         centre(p, 1.0, 0);
         double cx = RX[0], cz = RZ[0];
-        double rot = sense * p.spin * 0.25;
+        double rot = FunnelDeck.rotation(p);
         double cr = Math.cos(rot), sr = Math.sin(rot);
-        double a0 = hash(seed, 2, 0, 0) * TAU, b0 = hash(seed, 3, 0, 0) * TAU;
-        int half = shelf ? Math.min(19, (int) Math.ceil(1.9 * 1.3 * rw / q) + 1) : dd / 2 + 1;
-        int bucket = (int) Math.floor(p.time / 4);
+        int half = shelf ? 16 : dd / 2 + 1;
+        // The scratch grid is shared across tiers. A previous, larger wall cannot hide this one's sides.
+        for (int i = -half; i <= half; i++) {
+            COLS[19 - half][20 + i] = COLS[21 + half][20 + i] = 0;
+            COLS[20 + i][19 - half] = COLS[20 + i][21 + half] = 0;
+        }
         for (int a = -half; a <= half; a++) {
             for (int b = -half; b <= half; b++) {
                 double lx = a * q, lz = b * q;
-                double rho = Math.hypot(lx, lz), phi = Math.atan2(lz, lx);
-                double lobe = 1 + 0.22 * (Math.cos(3 * (phi - a0)) + 0.6 * Math.cos(5 * (phi - b0)));
-                double u = rho / (rw * lobe);
+                double rho = Math.hypot(lx, lz) / rw;
+                if (rho > (shelf ? 1.63 : 1.45)) {
+                    COLS[a + 20][b + 20] = COLU[a + 20][b + 20] = 0;
+                    continue;
+                }
+                double fold = FunnelDeck.folds(seed, Math.atan2(lz, lx) / TAU, rho);
+                double u = rho / (1 + 0.34 * fold);
                 int L = 0, up = 0;
                 if (u < 1.05) {
                     double uu = Math.min(1, u);
-                    double f = Math.pow(Math.max(0, 1 - Math.pow(uu, 1.6)), 1.3);
+                    // A steep throat broadens into broken terraces under the deck.
+                    double f = (1 - uu) / (1 + 0.65 * uu);
+                    // Filaments hang lower beneath the broad folds but leave the central join intact.
+                    f += uu * (1 - uu) * Math.clamp(2.4 * fold, -0.28, 1.25);
                     double hv = hash(seed, a + 100, b + 100, 5);
                     L = (int) Math.round(lmax * f + (hv - 0.5) * 1.6);
                     if (u < 0.92) {
                         L = Math.max(1, step * Math.max(1, Math.round(L / (float) step)));
                         if (u < 0.6) up = (int) Math.round(umax * (1 - u / 0.6) + (hash(seed, a + 100, b + 100, 9) < 0.3 ? 1 : 0));
-                    } else if (hash(seed, a + 100, b + 100, bucket) >= (u - 0.92) / 0.13) {
+                    } else if (hash(seed, a + 100, b + 100, 17) >= (u - 0.92) / 0.13) {
                         L = step;
                     } else {
                         L = 0;
                     }
-                } else if (shelf && u < 1.9) {
-                    double pr = 0.5 * (1.9 - u) / 0.85;
-                    if (hash(seed, a + 100, b + 100, 11) < pr) L = -1;
+                } else if (shelf && u < 1.21 && hash(seed, a + 100, b + 100, 11) < 0.65) {
+                    L = -1;
                 }
                 COLS[a + 20][b + 20] = L;
                 COLU[a + 20][b + 20] = up;
@@ -548,9 +595,12 @@ public final class FunnelGeometryE {
                 int L = COLS[a + 20][b + 20];
                 if (L == 0) continue;
                 boolean scud = L < 0;
+                if (scud && COLS[a + 19][b + 20] <= 0 && COLS[a + 21][b + 20] <= 0
+                        && COLS[a + 20][b + 19] <= 0 && COLS[a + 20][b + 21] <= 0) continue;
                 double lx = a * q, lz = b * q;
                 double wx = cx + lx * cr - lz * sr, wz = cz + lx * sr + lz * cr;
-                double yb = scud ? yTop - 0.5 * lh : yTop - L * lh, yt = scud ? yTop : yTop + COLU[a + 20][b + 20] * lh;
+                double yb = scud ? p.baseY - (0.5 + hash(seed, a, b, 33)) * lh : yTop - L * lh;
+                double yt = scud ? yTop : yTop + COLU[a + 20][b + 20] * lh;
                 double h2 = q / 2;
                 if (!s.open(FunnelGeometry.WALL)) return;
                 double deep = scud ? 0.0 : (double) L / Math.max(1, lmax);
@@ -624,8 +674,8 @@ public final class FunnelGeometryE {
         int bucket = (int) Math.floor(p.time / 2);
         for (int ring = 0; ring < 2; ring++) {
             int layer = ring == 0 ? FunnelGeometry.DEBRIS : FunnelGeometry.SKIRT;
-            double r0 = (ring == 0 ? 1.3 : 1.8) * Math.min(p.rc, 1.2 * rcv(p)) * wf;
-            double alpha = (ring == 0 ? 0.8 : 0.55) * fade;
+            double r0 = (ring == 0 ? .60 : 1.14) * Math.min(p.rc, 1.2 * rcv(p)) * wf;
+            double alpha = (ring == 0 ? .57 : .32) * fade;
             double theta = sense * (ring == 0 ? 0.5 : 0.35) * p.spin;
             int tiles = Math.max(2, (int) Math.round(TAU * r0 / 48.0));
             double rise = frac((ring == 0 ? 0.35 : 0.25) * p.time);
@@ -635,20 +685,24 @@ public final class FunnelGeometryE {
                 double h0 = (double) k / seg, h1 = (double) (k + 1) / seg;
                 double ra = r0 * (1 + 0.25 * Math.sin(Math.PI * h0)), rb = r0 * (1 + 0.25 * Math.sin(Math.PI * h1));
                 for (int j = 0; j < n; j++) {
-                    if (h1 > 0.6 && hash(seed, j + 50 * ring, k, bucket) < (h1 - 0.5) * 1.4) continue;
+
                     double a0 = TAU * j / n, a1 = TAU * (j + 1) / n;
                     double am = 0.5 * (a0 + a1);
                     double qx = gx + r0 * Math.cos(am) - p.camX, qz = gz + r0 * Math.sin(am) - p.camZ;
                     if (qx * qx + qz * qz < 144) continue;
                     if (!s.open(layer)) return;
-                    int c = argb(alpha, soil(p, 0.95 - 0.35 * h0 + (ring == 0 ? 0.0 : -0.1), 0));
+                    double swirl = vn(seed + ring, (am + theta * .45) * 4 / TAU, h0 - rise, 4);
+                    int dust = soil(p, 1 + .3 * swirl, 0);
+                    double cover = alpha * (.68 + .32 * swirl);
+                    int c = argb(cover * (1 - h0), dust);
+                    int upper = argb(cover * (1 - h1), dust);
                     double g0 = FunnelGeometry.groundAt(p, j * 24 / n, 24), g1 = FunnelGeometry.groundAt(p, (j + 1) * 24 / n, 24);
                     double u0 = (double) j * tiles / n + frac(theta / TAU * tiles), u1 = (double) (j + 1) * tiles / n + frac(theta / TAU * tiles);
                     double v0 = -h0 * hd / 48.0 + rise, v1 = -h1 * hd / 48.0 + rise;
                     s.put(layer, gx + ra * Math.cos(a0), g0 + h0 * hd, gz + ra * Math.sin(a0), u0, v0, c);
                     s.put(layer, gx + ra * Math.cos(a1), g1 + h0 * hd, gz + ra * Math.sin(a1), u1, v0, c);
-                    s.put(layer, gx + rb * Math.cos(a1), g1 + h1 * hd, gz + rb * Math.sin(a1), u1, v1, c);
-                    s.put(layer, gx + rb * Math.cos(a0), g0 + h1 * hd, gz + rb * Math.sin(a0), u0, v1, c);
+                    s.put(layer, gx + rb * Math.cos(a1), g1 + h1 * hd, gz + rb * Math.sin(a1), u1, v1, upper);
+                    s.put(layer, gx + rb * Math.cos(a0), g0 + h1 * hd, gz + rb * Math.sin(a0), u0, v1, upper);
                     s.close(layer);
                 }
             }
@@ -665,7 +719,7 @@ public final class FunnelGeometryE {
         double dist = Math.hypot(gx - p.camX, gz - p.camZ);
         double minHalf = Math.max(0, dist * pxr / 2);
         for (int i = 0; i < count; i++) {
-            double rr = (1.0 + 1.4 * hash(seed, i, 1, 0)) * Math.min(p.rc, 1.2 * rcv(p)) * p.windFactor;
+            double rr = (.27 + 1.12 * hash(seed, i, 1, 0)) * Math.min(p.rc, 1.2 * rcv(p)) * p.windFactor;
             double om = Math.min(1.5, 0.6 * p.vmax * Math.min(1, rr / Math.max(1, p.rc)) / Math.max(rr, 1) * (rr < p.rc ? 1 : p.rc / rr));
             double th = hash(seed, i, 2, 0) * TAU + sense * om * p.time;
             double life = frac(hash(seed, i, 3, 0) + p.time / (6 + 8 * hash(seed, i, 4, 0)));
@@ -679,7 +733,7 @@ public final class FunnelGeometryE {
             if (dl < 14) continue;
             double rx = -dz / dl * size / 2, rz = dx / dl * size / 2;
             if (!s.open(PUFF)) return;
-            int c = argb(0.85 * fade, soil(p, 0.8 + 0.3 * hash(seed, i, 8, 0), 0));
+            int c = argb(.55 * fade * (1 - life * life), soil(p, 0.8 + 0.3 * hash(seed, i, 8, 0), 0));
             double yy = gy + y;
             s.put(PUFF, px - rx, yy, pz - rz, 0, 1, c);
             s.put(PUFF, px + rx, yy, pz + rz, 1, 1, c);

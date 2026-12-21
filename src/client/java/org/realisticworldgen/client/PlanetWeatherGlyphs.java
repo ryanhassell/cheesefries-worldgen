@@ -1,12 +1,34 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.realisticworldgen.fabric.AtmosphereMapPackets.Storm;
+import org.realisticworldgen.planet.atmosphere.AtmosphereReadout;
+import org.realisticworldgen.planet.atmosphere.VortexRec;
 
-/** Small, unscaled map marks. The low three kind bits in AtmosphereMapPackets.Storm follow ConvectiveCell.Kind. */
+import static org.realisticworldgen.fabric.AtmosphereMapPackets.*;
+
+/** Small, unscaled map marks. Kinds 0 through 4 follow ConvectiveCell.Kind. Vortices have their own marks. */
 final class PlanetWeatherGlyphs {
     private static final int INK = 0xff10182c;
 
     private PlanetWeatherGlyphs() {}
+
+    static String label(Storm s) {
+        if (!s.vortex()) return name(s.kind()) + "  " + Math.round(Math.hypot(s.vx(), s.vz())) + " m/s";
+        String type = switch (s.kind()) {
+            case CYCLONE -> {
+                int category = AtmosphereReadout.category(s.strength());
+                yield category > 0 ? "Hurricane " + category : AtmosphereReadout.cycloneClass(s.strength());
+            }
+            case WATERSPOUT -> "Waterspout";
+            default -> switch (s.age()) {
+                case VortexRec.KIND_LANDSPOUT -> "Landspout";
+                case VortexRec.KIND_BAND_TORNADO -> "Band tornado";
+                default -> "Tornado";
+            };
+        };
+        return type + "  " + s.strength() + " m/s";
+    }
 
     static String name(int kind) {
         return switch (kind) {
@@ -26,6 +48,8 @@ final class PlanetWeatherGlyphs {
         int white = flash ? 0xffffffff : 0xfff1fbff;
         int ice = flash ? 0xffd2faff : 0xff90d3fb;
         switch (kind) {
+            case CYCLONE -> hurricane(g, x, y);
+            case TORNADO, WATERSPOUT -> funnel(g, x, y, kind == WATERSPOUT ? 0xff52f0ff : 0xffff815a);
             case 1 -> bolt(g, x, y, flash ? 0xffffffff : 0xfffff58a, flash ? 0xfffff78a : 0xffffad37);
             case 2 -> spiral(g, x, y, flash ? 0xffffffff : 0xffffe3ad, flash ? 0xffffc05c : 0xffff7778);
             case 3 -> flake(g, x, y, white, ice);
@@ -60,6 +84,37 @@ final class PlanetWeatherGlyphs {
         g.fill(x+1,y+4,x+12,y+5,shade);
         g.fill(x+5,y+1,x+8,y+3,light);
         g.fill(x+2,y+3,x+7,y+4,light);
+    }
+
+    private static void hurricane(GuiGraphicsExtractor g, int x, int y) {
+        // Opposed curved arms around a dark eye, distinct from the supercell spiral.
+        for (int dir = -1; dir <= 1; dir += 2) {
+            int cx = x + 6, cy = y + 6;
+            for (int layer = 0; layer < 2; layer++) {
+                int edge = 1 - layer, color = layer == 0 ? INK : 0xffff5184;
+                for (int row = 0; row < 6; row++) {
+                    int l = row == 5 ? -1 : row == 4 ? -3 : -4;
+                    int r = row < 2 ? -2 : row == 2 ? 1 : row == 3 ? 2 : row == 4 ? 3 : 4;
+                    int yy = cy - dir * row;
+                    g.fill(cx + Math.min(dir*l,dir*r) - edge, yy - edge,
+                            cx + Math.max(dir*l,dir*r) + 1 + edge, yy + 1 + edge, color);
+                }
+            }
+        }
+        g.fill(x+4,y+4,x+9,y+9,0xfffff5ef);
+        g.fill(x+5,y+5,x+8,y+8,INK);
+    }
+
+    private static void funnel(GuiGraphicsExtractor g, int x, int y, int color) {
+        g.fill(x,y,x+13,y+4,INK);
+        g.fill(x+1,y+4,x+11,y+7,INK);
+        g.fill(x+4,y+7,x+10,y+10,INK);
+        g.fill(x+3,y+10,x+8,y+13,INK);
+        g.fill(x+1,y+1,x+12,y+3,0xfffffcf4);
+        g.fill(x+2,y+4,x+10,y+6,color);
+        g.fill(x+5,y+7,x+9,y+9,color);
+        g.fill(x+5,y+9,x+7,y+11,color);
+        g.fill(x+4,y+11,x+6,y+12,color);
     }
 
     private static void bolt(GuiGraphicsExtractor g, int x, int y, int light, int shade) {

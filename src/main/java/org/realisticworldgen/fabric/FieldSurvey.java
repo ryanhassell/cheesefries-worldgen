@@ -110,11 +110,15 @@ final class FieldSurvey {
         }
     }
 
-    record Sample(Clue clue,int x,int z,Grain grain,int y) {
+    record Sample(Clue clue,int x,int z,Grain grain,int y,int pieces) {
+        Sample(Clue clue,int x,int z,Grain grain,int y) {this(clue,x,z,grain,y,0);}
         Sample(Clue clue,int x,int z,Grain grain) {this(clue,x,z,grain,0);}
         Sample(Clue clue,int x,int z) {this(clue,x,z,Grain.NONE);}
-        Sample(Clue clue,BlockPos pos) {
-            this(clue,pos.getX(),pos.getZ(),Grain.NONE,clue.kind==Kind.DRIP?pos.getY():0);
+        Sample(Clue clue,BlockPos pos) {this(clue,pos,null);}
+        Sample(Clue clue,BlockPos pos,BlockState state) {
+            this(clue,pos.getX(),pos.getZ(),Grain.NONE,clue.kind==Kind.DRIP?pos.getY():0,
+                    clue.kind==Kind.FLOAT&&state!=null&&state.getBlock() instanceof OreFloatBlock
+                    &&!state.getValue(OreFloatBlock.WATERLOGGED)?state.getValue(OreFloatBlock.PIECES):0);
         }
         boolean drip() {return clue.kind==Kind.DRIP;}
         boolean nearDrip(int bx,int by,int bz) {
@@ -135,6 +139,7 @@ final class FieldSurvey {
             var t=new CompoundTag();
             t.putString("clue",clue.id());t.putInt("x",x);t.putInt("z",z);
             if(drip()) t.putInt("y",y);
+            if(pieces>0) t.putInt("pieces",pieces);
             if(grain!=Grain.NONE) t.putString("grain",grain.name());
             return t;
         }
@@ -150,7 +155,10 @@ final class FieldSurvey {
             var kind=t.getStringOr("grain","NONE");
             for(var g:Grain.values()) if(g.name().equals(kind)) {
                 if(g!=Grain.NONE&&clue!=Clue.PAN_GOLD&&(clue!=Clue.PAN_TIN||g==Grain.FLOUR)) return null;
-                return new Sample(clue,x.get(),z.get(),g);
+                // Older observations have no count. Bad counts cannot give an unrelated clue a grade.
+                int pieces=clue.kind==Kind.FLOAT&&t.get("pieces") instanceof net.minecraft.nbt.IntTag
+                        ?t.getIntOr("pieces",0):0;
+                return new Sample(clue,x.get(),z.get(),g,0,pieces>=1&&pieces<=OreFloatBlock.MAX?pieces:0);
             }
             return null;
         }
@@ -276,6 +284,8 @@ final class FieldSurvey {
             }
             if(previous.first.clue.kind==Kind.COBBLE&&sample.clue.kind==Kind.COBBLE)
                 return JadeTrail.follow(lens,previous.first,sample);
+            if(sample.pieces>0&&sample.clue==previous.first.clue)
+                return comparePiles(lens,previous.first,sample);
             var conflict=conflict(previous.first,sample);
             if(conflict!=null) return text(conflict);
         }
@@ -283,6 +293,24 @@ final class FieldSurvey {
         save(lens,notes);
         return notes.status();
     }
+    // HillsideFloat.fall leaves more pieces after a shorter fall. Compare only the two
+    // observations. They can have different sources and never constitute two kinds of evidence.
+    private static Component comparePiles(ItemStack lens,Sample first,Sample next) {
+        if(!first.within(next.x,next.z,HillsideStudy.SPAN)) return text("apart");
+        boolean same=first.x==next.x&&first.z==next.z;
+        if(first.pieces==0) {
+            if(!same) return text("pile.recheck");
+            var counted=new Notes(next,null);
+            save(lens,counted);
+            return counted.status();
+        }
+        if(same) return text("repeat");
+        if(first.pieces==next.pieces) return Component.translatable(KEY+"pile.equal",next.pieces);
+        if(next.pieces>first.pieces) return Component.translatable(KEY+"pile.here",next.pieces,first.pieces);
+        var back=Component.translatable(SalmonReading.KEY+PlanetCommands.direction(first.x-next.x,first.z-next.z));
+        return Component.translatable(KEY+"pile.back",next.pieces,first.pieces,back);
+    }
+
     static void save(ItemStack lens,Notes notes) {
         var tag=new CompoundTag();
         tag.put("first",notes.first.save());
@@ -296,7 +324,8 @@ final class FieldSurvey {
         if(notes==null) return;
         if(RiverBearings.active(notes))
             lines.set(3,RiverBearings.text("tip").copy().withStyle(ChatFormatting.GRAY));
-        var one=notes.first.label();
+        var one=notes.second==null&&notes.first.pieces>0
+                ?Component.translatable(KEY+"pile.tip",notes.first.pieces,HillsideStudy.SPAN):notes.first.label();
         var signs=notes.second==null?one:Component.translatable(KEY+"pair",one,notes.second.label());
         lines.add(4,Component.translatable(KEY+"notes",signs).withStyle(ChatFormatting.YELLOW));
         lines.add(5,notes.status().copy().withStyle(ChatFormatting.AQUA));
@@ -363,7 +392,7 @@ final class FieldSurvey {
     static Component inspect(ItemStack lens,BlockPos pos,BlockState state,Component ordinary,ItemStack off,
                              Function<Ore,Boolean> verify,Function<Ore,Boolean> grant) {
         var clue=Clue.of(state);
-        if(clue!=null) return record(lens,new Sample(clue,pos));
+        if(clue!=null) return record(lens,new Sample(clue,pos,state));
         var ore=HostOreContent.oreOf(state.getBlock());
         if(ore==null||read(lens)==null) return ordinary;
         return finish(lens,pos,ore,off,()->verify.apply(ore),()->grant.apply(ore));

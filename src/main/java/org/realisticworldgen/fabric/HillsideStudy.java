@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.fabric.FieldSurvey.Clue;
 import org.realisticworldgen.fabric.FieldSurvey.Notes;
 import org.realisticworldgen.fabric.FieldSurvey.Sample;
@@ -38,22 +39,26 @@ enum HillsideStudy {
     }
 
     // Called only for a fresh, successful rubbing on visible float. Never write over an unknown lens format.
-    static Component log(ServerPlayer player,BlockPos pos,ItemStack brick,Component ordinary) {
+    static Component log(ServerPlayer player,BlockPos pos,BlockState pile,ItemStack brick,Component ordinary) {
         var lens=player.getOffhandItem();
         if(!(lens.getItem() instanceof HandLensItem)
                 ||player.level().dimension()!=Level.OVERWORLD
                 ||!(player.level().getChunkSource().getGenerator() instanceof PlanetChunkGenerator)) return ordinary;
-        var line=start(lens,pos,brick,player.getCooldowns());
+        var line=start(lens,pos,brick,player.getCooldowns(),pile);
         return line==null?ordinary:line;
     }
 
     static Component start(ItemStack lens,BlockPos pos,ItemStack brick,ItemCooldowns cooldowns) {
+        return start(lens,pos,brick,cooldowns,null);
+    }
+
+    static Component start(ItemStack lens,BlockPos pos,ItemStack brick,ItemCooldowns cooldowns,BlockState pile) {
         var study=rubbing(brick);
         var data=lens.get(DataComponents.CUSTOM_DATA);
         if(study==null||data!=null&&data.copyTag().contains(FieldSurvey.TAG)) return null;
         // The brick already has its mark. Let the lens finish cooling before a direct look at the pile.
         if(cooldowns.isOnCooldown(lens)) return StreakTesting.text("recover");
-        FieldSurvey.record(lens,new Sample(study.loose,pos));
+        FieldSurvey.record(lens,new Sample(study.loose,pos,pile));
         cooldowns.addCooldown(lens,12);
         return StreakTesting.text("logged."+study.loose.ore.id());
     }

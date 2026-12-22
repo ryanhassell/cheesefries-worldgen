@@ -2,10 +2,13 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -13,6 +16,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.phys.BlockHitResult;
 
 import static net.minecraft.world.level.block.state.properties.BlockStateProperties.POWER;
 
@@ -32,6 +36,20 @@ public final class GalvanicCellBlock extends Block {
 
     @Override protected int ownSignal(BlockState state, BlockGetter level, BlockPos pos) {
         return state.getValue(POWER);
+    }
+
+    @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                                          BlockHitResult hit) {
+        // This callback can also run before item use. Leave building and offhand actions alone.
+        if (!player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty()) return InteractionResult.PASS;
+        if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+        // Report the output now stored here, even if the callback carries an older state.
+        if (!ThermometerBlock.ready(server, pos)) return InteractionResult.PASS;
+        var current = server.getBlockState(pos);
+        if (!current.is(this)) return InteractionResult.PASS;
+        int power = current.getValue(POWER);
+        player.sendOverlayMessage(Component.translatable(GalvanicCellReading.messageKey(power), power));
+        return InteractionResult.SUCCESS_SERVER;
     }
 
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {

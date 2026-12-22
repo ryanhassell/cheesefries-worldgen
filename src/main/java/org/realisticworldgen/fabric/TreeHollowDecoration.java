@@ -2,9 +2,12 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
@@ -32,7 +35,7 @@ import org.realisticworldgen.planet.TreeHollows;
  *  <h2>How many, and where</h2>
  *  One question of the model a chunk, at its middle: {@link TreeHollows#rate}, which is zero outside a wood and rises with
  *  the stand's age, its wetness and its leaf. The chunk carries that rate times {@link TreeHollows#HOLLOWS_PER_CHUNK}
- *  hollows and times {@link TreeHollows#SNAGS_PER_CHUNK} snags, the fraction settled by the chunk's own seeded roll. A
+ *  hollows and times {@link TreeHollows#SNAGS_PER_CHUNK} snags, with a small rise in opted-in old-growth cores. A
  *  chunk outside a wood costs one column read and nothing else.
  *
  *  <h2>What a hollow holds when the world is made</h2>
@@ -123,7 +126,28 @@ final class TreeHollowDecoration {
     /** The bees' nests this run has laid, for the census line. */
     static final java.util.concurrent.atomic.AtomicLong BEES=new java.util.concurrent.atomic.AtomicLong();
 
-    static Placed place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model) {
+    enum Snag { NONE, ORDINARY, OLD_GROWTH }
+
+    // SV-D1. Keep the second draw in the chunk stream. A bonus can only take an old miss.
+    static Snag snagRoll(boolean enabled,Ecoregions.Region region,double rate,double draw) {
+        if(draw<rate*TreeHollows.SNAGS_PER_CHUNK) return Snag.ORDINARY;
+        if(!enabled||region.maturity()<=.60||
+                (region.zone()!=Ecoregions.Zone.COOL_OLD_GROWTH&&region.zone()!=Ecoregions.Zone.BOREAL_OLD_GROWTH))
+            return Snag.NONE;
+        double t=Math.min(1,(region.maturity()-.60)/.30);
+        double chance=rate*(TreeHollows.SNAGS_PER_CHUNK+.07*t*t*(3-2*t));
+        return draw<Math.min(.10,chance)?Snag.OLD_GROWTH:Snag.NONE;
+    }
+
+    static boolean coreBiome(Ecoregions.Zone zone,ResourceKey<Biome> biome) {
+        return switch(zone) {
+            case COOL_OLD_GROWTH -> biome==Biomes.OLD_GROWTH_BIRCH_FOREST||biome==Biomes.DARK_FOREST;
+            case BOREAL_OLD_GROWTH -> biome==Biomes.OLD_GROWTH_PINE_TAIGA||biome==Biomes.OLD_GROWTH_SPRUCE_TAIGA;
+            default -> false;
+        };
+    }
+
+    static Placed place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,boolean oldGrowthSnags) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         int mx=minX+8,mz=minZ+8;
         // The census's denominator, in a smoke run only: every chunk's trunks, dead wood or not.
@@ -136,7 +160,8 @@ final class TreeHollowDecoration {
         var random=RandomSource.create(model.seed^minX*0x9E3779B97F4A7C15L^minZ*0xC2B2AE3D27D4EB4FL^0x7A11E5L);
         boolean nuts=TreeHollows.nutWood(region);
         var nesting=new Nesting(model,region.band());
-        int hollows=count(rate*TreeHollows.HOLLOWS_PER_CHUNK,random),snags=count(rate*TreeHollows.SNAGS_PER_CHUNK,random);
+        int hollows=count(rate*TreeHollows.HOLLOWS_PER_CHUNK,random);
+        Snag snag=snagRoll(oldGrowthSnags,region,rate,random.nextDouble());
         int placedHollows=0,placedSnags=0;
         Wood stand=null;
         var cursor=new BlockPos.MutableBlockPos();
@@ -174,9 +199,15 @@ final class TreeHollowDecoration {
             counted(hollow);
             placedHollows++;
         }
-        for(int t=0;t<TRIES&&placedSnags<snags;t++) {
+        // A bonus needs an actual wood. Never broaden the baseline footprint on a structure or during retrogen.
+        boolean bonus=snag==Snag.OLD_GROWTH;
+        if(bonus&&(trunks.isEmpty()||chunk.isUpgrading()||!chunk.getAllStarts().isEmpty()
+                ||!chunk.getAllReferences().isEmpty()||Double.isFinite(column.water())&&column.water()>column.height()))
+            snag=Snag.NONE;
+        for(int t=0;t<TRIES&&snag!=Snag.NONE&&placedSnags==0;t++) {
             int x=minX+2+random.nextInt(12),z=minZ+2+random.nextInt(12);
-            if(snag(level,chunk,cursor,x,z,minX,minZ,stand!=null?stand:standOf(region),nuts,column.moisture(),nesting,random)) placedSnags++;
+            if(snag(level,chunk,cursor,x,z,minX,minZ,stand!=null?stand:standOf(region),nuts,column.moisture(),
+                    nesting,random,bonus?region.zone():null)) placedSnags++;
         }
         EXPECTED.addAndGet(hollows);HOLLOWS.addAndGet(placedHollows);SNAGS.addAndGet(placedSnags);
         // Logged at every doubling past 256 chunks of dead wood: a handful of lines in a long session, and the number a
@@ -238,7 +269,8 @@ final class TreeHollowDecoration {
 
     /** Builds one dead standing trunk on open forest floor, if there is room for one here. */
     private static boolean snag(WorldGenLevel level,ChunkAccess chunk,BlockPos.MutableBlockPos cursor,int x,int z,
-                                int minX,int minZ,Wood wood,boolean nuts,double wet,Nesting nesting,RandomSource random) {
+                                int minX,int minZ,Wood wood,boolean nuts,double wet,Nesting nesting,RandomSource random,
+                                Ecoregions.Zone bonusZone) {
         // A chunk's heightmap answers with the highest block itself, which on open forest floor is the ground.
         int ground=Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x-minX,z-minZ);
         cursor.set(x,ground,z);
@@ -247,6 +279,8 @@ final class TreeHollowDecoration {
         // asked #dirt alone, so a snag could stand only on podzol and coarse dirt: the server run found 2 in 94 chunks.
         if(!(floor.is(BlockTags.SUBSTRATE_OVERWORLD)||floor.is(BlockTags.DIRT))||!floor.isFaceSturdy(level,cursor,Direction.UP))
             return false;
+        if(bonusZone!=null&&(!floor.getFluidState().isEmpty()
+                ||!coreBiome(bonusZone,chunk.getBiome(x,ground,z).unwrapKey().orElse(null)))) return false;
         int tall=4+random.nextInt(6);
         if(ground+tall>level.getMaxY()) return false;
         // Clear of the living trunks: none within a couple of blocks. Its own column may run up through a neighbour's

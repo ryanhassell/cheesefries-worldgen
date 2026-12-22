@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -27,12 +28,23 @@ public final class SalmonRunHotspots {
 
     private static final class Ring {
         final Leap[] leaps=new Leap[RING];
+        // Keep each identity in its own ring slot. Two fish can leap at the very same place and tick.
+        final UUID[] sources=new UUID[RING];
         int next,size;
-        synchronized void add(Leap leap) {leaps[next]=leap;next=(next+1)%RING;if(size<RING)size++;}
-        synchronized Leap[] snapshot() {
-            Leap[] copy=new Leap[size];
-            for(int i=0;i<size;i++)copy[i]=leaps[Math.floorMod(next-size+i,RING)];
-            return copy;
+        synchronized void add(Leap leap,UUID salmon) {
+            leaps[next]=leap;
+            sources[next]=salmon;
+            next=(next+1)%RING;
+            if(size<RING)size++;
+        }
+        synchronized int count() {return size;}
+        synchronized void collect(long now,UUID salmon,java.util.List<Leap> out) {
+            for(int i=0;i<size;i++) {
+                int slot=Math.floorMod(next-size+i,RING);
+                if(salmon!=null&&!salmon.equals(sources[slot])) continue;
+                Leap leap=leaps[slot];
+                if(now-leap.time()>=0&&now-leap.time()<WINDOW) out.add(leap);
+            }
         }
     }
 
@@ -41,23 +53,32 @@ public final class SalmonRunHotspots {
 
     /** Records a leap at an explicit game time (tests, previews). The level is any object the caller keeps. */
     public static void record(Object level,long time,BlockPos pos,Kind kind) {
+        record(level,time,pos,kind,null);
+    }
+
+    /** A witnessed breach. Keep the UUID only for the lifetime of this in-memory ring entry. */
+    public static void record(Object level,long time,BlockPos pos,Kind kind,UUID salmon) {
         if(level==null||pos==null||kind==null)return;
-        LEVELS.computeIfAbsent(level,k->new Ring()).add(new Leap(time,pos.asLong(),kind));
+        LEVELS.computeIfAbsent(level,k->new Ring()).add(new Leap(time,pos.asLong(),kind),salmon);
     }
 
     /** The leaps within {@link #WINDOW} ticks before {@code now}, oldest first. */
     public static java.util.List<Leap> recent(Object level,long now) {
+        return recent(level,now,null);
+    }
+
+    /** Station readers see all cues. A contact reader can ask for only the fish already targeted. */
+    static java.util.List<Leap> recent(Object level,long now,UUID salmon) {
         Ring ring=level==null?null:LEVELS.get(level);
         java.util.List<Leap> out=new java.util.ArrayList<>();
-        if(ring==null)return out;
-        for(Leap leap:ring.snapshot())if(now-leap.time()>=0&&now-leap.time()<WINDOW)out.add(leap);
+        if(ring!=null)ring.collect(now,salmon,out);
         return out;
     }
 
     /** How many leaps the ring holds at all, including the stale ones (tests). */
     public static int stored(Object level) {
         Ring ring=level==null?null:LEVELS.get(level);
-        return ring==null?0:ring.snapshot().length;
+        return ring==null?0:ring.count();
     }
 
     /**

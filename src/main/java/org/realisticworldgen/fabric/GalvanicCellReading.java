@@ -12,6 +12,16 @@ enum GalvanicCellReading {
 
     private static final Direction[] FACES = Direction.values();
 
+    // A stored signal cannot distinguish a rain shower from fresh water contact.
+    static String messageKey(int power) {
+        return "block.realistic_worldgen.galvanic_cell." + switch (power) {
+            case 0 -> "dry";
+            case 7 -> "wet";
+            case 15 -> "salt";
+            default -> "signal";
+        };
+    }
+
     static int measure(BlockPos cell, Predicate<BlockPos> loaded, Function<BlockPos, GalvanicCellReading> contact,
                        Predicate<BlockPos> ocean, Predicate<BlockPos> rainingAt) {
         if (!loaded.test(cell)) return 0;

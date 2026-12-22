@@ -73,6 +73,21 @@ class GalvanicCellTests {
         return JsonParser.parseString(Files.readString(Path.of("src/main/resources", path + ".json"))).getAsJsonObject();
     }
 
+    @Test void storedOutputHasAnUnambiguousLocalizedReadingEvenForCustomStates() throws IOException {
+        var lang = json("assets/realistic_worldgen/lang/en_us");
+        for (int power = 0; power <= 15; power++) {
+            String key = messageKey(power);
+            var message = lang.get(key).getAsString();
+            assertEquals(1, message.split("%s", -1).length - 1, key);
+            switch (power) {
+                case 0 -> assertTrue(message.contains("Dry"));
+                case 7 -> assertTrue(message.contains("Rain or fresh water"));
+                case 15 -> assertTrue(message.contains("Salt or ocean water"));
+                default -> assertEquals("block.realistic_worldgen.galvanic_cell.signal", key);
+            }
+        }
+    }
+
     @Test void zincAndCopperPlatesSandwichSaltAndUnlockOneCell() throws IOException {
         String data = "data/realistic_worldgen/";
         var recipe = json(data + "recipe/galvanic_cell");

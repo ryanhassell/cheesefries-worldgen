@@ -518,11 +518,17 @@ public final class SalmonRunGoal extends Goal {
     static final class Launch {
         final SalmonRunHotspots.Kind kind;
         private final Vec3 origin;
+        private final java.util.UUID salmon;
         private final long tick;
         private boolean airborne;
         private boolean local=true;
 
         Launch(SalmonRunHotspots.Kind kind,Vec3 origin,long tick) {
+            this(kind,origin,tick,null);
+        }
+
+        Launch(SalmonRunHotspots.Kind kind,Vec3 origin,long tick,java.util.UUID salmon) {
+            this.salmon=salmon;
             this.kind=kind;
             this.origin=origin;
             this.tick=tick;
@@ -536,14 +542,14 @@ public final class SalmonRunGoal extends Goal {
             airborne=true;
             // Preserve landing physics even after displacement. Date valid cues at the first breach.
             if(local&&!onGround&&now>tick&&now-tick<=SUBMERGED_LIMIT)
-                SalmonRunHotspots.record(river,now,BlockPos.containing(origin),kind);
+                SalmonRunHotspots.record(river,now,BlockPos.containing(origin),kind,salmon);
             return true;
         }
     }
 
     private void startLeap(SalmonRunHotspots.Kind kind) {
         stage=Stage.LEAP;timer=LEAP_TICKS;leaps++;grounded=0;
-        launch=new Launch(kind,fish.position(),lastSwim);
+        launch=new Launch(kind,fish.position(),lastSwim,fish.getUUID());
     }
 
     /** A step or rock leap: thrown up and forward along the unit step (ux, uz); the odds decide HOW HIGH, so a failure comes down short. */

@@ -222,7 +222,8 @@ public final class PlanetSites {
                         "it has no land above the sea","none of its land is a sandstone and mudstone sequence","none of its clastic country is hot and arid",
                         "none of its hot clastic country is gently folded","none of its folded red beds stands raised and unstepped"))));
         register(new Kind("yardangs","yardangs","realistic_worldgen:yardangs",Ground.SURFACE,
-                sites(m->m.yardangs().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::yardangSite,0,
+                // The winning crest can be 196 blocks from the field centre, plus block rounding.
+                sites(m->m.yardangs().fields(),(m,f)->new double[]{f.x(),f.z()},PlanetSites::yardangSite,200,
                 m->funnel(m.yardangs().census(),m.yardangs().fields().size(),new int[]{1,2,3,4,5,6,7},
                         "it has no land above the sea","none of its land is a soft mudstone and sandstone sequence",
                         "none of its soft-bedded country is desert","none of its soft-bedded desert is flat",

@@ -178,7 +178,19 @@ public final class VolcanoUnrest {
     // ---------------------------------------------------------------- the sweep
 
     /** A crack, placed on the ground. */
-    record CrackPoint(double x, double y, double z, long after) {}
+    record CrackPoint(double x, double y, double z, long after, int rank) {}
+
+    // Same stable order as VolcanoWarnings.steamingByPressure. Assign the rank
+    // once for at most five cracks, keeping particle and random draws in source order.
+    static int openingRank(List<VolcanoWarnings.Crack> cracks, int index) {
+        long after = cracks.get(index).appearsAfter();
+        int rank = 0;
+        for(int i = 0; i < cracks.size(); i++) {
+            long other = cracks.get(i).appearsAfter();
+            if(other < after || other == after && i < index) rank++;
+        }
+        return rank;
+    }
 
     /** The volcano's signs for the ticks in {@code (after, now]}. Runs on the server thread. */
     static void sweep(ServerLevel level, long after, long now) {
@@ -223,10 +235,10 @@ public final class VolcanoUnrest {
         }
         // The steam: only where a player is near enough to see it.
         if(nearestToPoints(level, world, e, summit) > STEAM_REACH + e.radius()) return;
-        var cracks = cracksOf(level, world, e, summit, r);
+        var cracks = signs.steaming() == 0 ? List.<CrackPoint>of() : cracksOf(level, world, e, summit, r);
         long ticksIn = r.ticksIn(now);
         for(var c : cracks) {
-            if(ticksIn < c.after() || !playerWithin(level, world, c.x(), c.z(), STEAM_REACH)) continue;
+            if(c.rank() >= signs.steaming() || ticksIn < c.after() || !playerWithin(level, world, c.x(), c.z(), STEAM_REACH)) continue;
             // A puff of white steam, rising; stronger a little as the phase goes on.
             int puffs = 1 + (ticksIn > c.after() + 2 * VolcanoWarnings.MINUTE ? 1 : 0);
             for(int i = 0; i < puffs; i++)
@@ -269,9 +281,11 @@ public final class VolcanoUnrest {
             return perLevel.computeIfAbsent(key, k -> {
                 long length = r.end() == Long.MAX_VALUE ? VolcanoWarnings.CRACK_BY : r.end() - r.start();
                 var out = new ArrayList<CrackPoint>();
-                for(var c : VolcanoWarnings.cracks(e.id(), r.start(), length, e.radius(), e.crater())) {
+                var cracks = VolcanoWarnings.cracks(e.id(), r.start(), length, e.radius(), e.crater());
+                for(int i = 0; i < cracks.size(); i++) {
+                    var c = cracks.get(i);
                     double x = summit.x() + .5 + Math.cos(c.angle()) * c.distance(), z = summit.z() + .5 + Math.sin(c.angle()) * c.distance();
-                    out.add(new CrackPoint(x, world.surfaceAt(e, x, z) + 1, z, c.appearsAfter()));
+                    out.add(new CrackPoint(x, world.surfaceAt(e, x, z) + 1, z, c.appearsAfter(), openingRank(cracks, i)));
                 }
                 return List.copyOf(out);
             });

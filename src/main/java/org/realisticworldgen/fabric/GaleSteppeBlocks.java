@@ -31,7 +31,42 @@ public final class GaleSteppeBlocks {
         void set(int x,int y,int z,BlockState state);
     }
     /** Whether a column is the steppe's: the generator answers with the biome the chunk holds there, a test with the law's own weight. */
-    public interface Claim {boolean at(int blockX,int blockZ);}
+    public interface Claim {
+        boolean at(int blockX,int blockZ);
+        /** Only new presets opt in. Unmarked saves retain their original relief. */
+        default boolean tapered() {return false;}
+        /** Same model mask on both sides of every chunk edge. Never authorizes a write. */
+        default boolean shape(int x,int z) {return true;}
+    }
+    /** The built surface can differ from the rounded model height. A quart on
+     *  either side of it may belong to another biome, so soften the rim there. */
+    static boolean inBand(int y,java.util.function.IntPredicate owned) {
+        if(!owned.test(y)) return false;
+        for(int d=1;d<=4;d++) if(!owned.test(y-d)||!owned.test(y+d)) return false;
+        return true;
+    }
+    /** The distance to excluded ground changes by at most one per horizontal step.
+     *  Cache one answer per position, even when several cuts or sand heaps share a rim. */
+    static final class Rim {
+        private static final int PAD=5,WIDTH=16+2*PAD; // deepest cut 6, so only distances 1..5 can lower it
+        private final int minX,minZ;
+        private final Claim mask;
+        private final byte[] known=new byte[WIDTH*WIDTH];
+        Rim(int minX,int minZ,Claim mask) {this.minX=minX;this.minZ=minZ;this.mask=mask;}
+        boolean inside(int x,int z) {
+            int i=(z+PAD)*WIDTH+x+PAD;
+            if(known[i]==0) known[i]=(byte)(mask.at(minX+x,minZ+z)?1:-1);
+            return known[i]>0;
+        }
+        int limit(int x,int z,int amount) {
+            if(amount<=1||!inside(x,z)) return 1;
+            for(int r=1;r<amount&&r<=PAD;r++) for(int dx=-r;dx<=r;dx++) {
+                int dz=r-Math.abs(dx);
+                if(!inside(x+dx,z+dz)||dz!=0&&!inside(x+dx,z-dz)) return r;
+            }
+            return amount;
+        }
+    }
     /** What a test changes to prove a rule necessary: the real build is NONE. */
     enum Mutant {NONE,RANDOM_FACING,NO_WATER_GUARD,NO_AIR_GUARD}
     /** The model's water level at a block ({@code NEGATIVE_INFINITY} for none): a lake or sea surface, a river within two and a half half-widths
@@ -70,6 +105,7 @@ public final class GaleSteppeBlocks {
         var blows=gale.blowoutsIn(Math.floorDiv(minX-pad,cell),Math.floorDiv(minZ-pad,cell),Math.floorDiv(minX+16+pad,cell),Math.floorDiv(minZ+16+pad,cell));
         var near=new java.util.ArrayList<GaleSteppe.Blowout>();
         for(var b:blows) if(b.x()+b.reach()>=minX&&b.x()-b.reach()<=minX+16&&b.z()+b.reach()>=minZ&&b.z()-b.reach()<=minZ+16) near.add(b);
+        Rim rim=near.isEmpty()||!claim.tapered()?null:new Rim(minX,minZ,claim::shape);
         long seed=model.seed;
         var air=Blocks.AIR.defaultBlockState();
         var sand=Blocks.SAND.defaultBlockState();
@@ -104,6 +140,7 @@ public final class GaleSteppeBlocks {
             }
             if(dig<1) for(var b:near) {l=Math.max(l,b.lunetteAt(bx+.5,bz+.5));lee=Math.max(lee,b.lee(bx+.5,bz+.5));}
             if(dig>=1) {
+                if(rim!=null) dig=rim.limit(x,z,dig);
                 // Dug as deep as the ground is solid and no deeper; the floor is the wind's own sand and gravel in patches.
                 int floor=top;
                 // A block lower only if the one under the new floor is solid too: a sand or gravel floor over air would fall.
@@ -119,6 +156,7 @@ public final class GaleSteppeBlocks {
             }
             int heap=(int)Math.round(l);
             if(heap>=1) {
+                if(rim!=null) heap=rim.limit(x,z,heap);
                 store.set(bx,top,bz,sand);
                 for(int y=top+1;y<=top+heap;y++) store.set(bx,y,bz,sand);
                 for(int y=top+heap+1;y<=top+heap+2;y++) clearPlant(store,bx,y,bz,air);

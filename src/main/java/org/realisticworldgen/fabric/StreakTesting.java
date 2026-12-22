@@ -116,7 +116,7 @@ final class StreakTesting {
             if(!result.replacement.isEmpty()) {
                 server.setItemInHand(hand,result.replacement);
                 if(state.getBlock() instanceof OreFloatBlock)
-                    line=HillsideStudy.log(server,pos,result.replacement,line);
+                    line=HillsideStudy.log(server,pos,state,result.replacement,line);
             }
             server.sendOverlayMessage(line);
             server.getCooldowns().addCooldown(stack,10);

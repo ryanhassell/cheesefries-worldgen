@@ -20,6 +20,26 @@ import static org.realisticworldgen.fabric.SalmonRunHotspots.Kind.*;
 class SalmonReadingTests {
     private static final BlockPos BANK=new BlockPos(-12,80,9),HOOK=BANK.east(9).below();
 
+    @Test void aSharedLaunchCellKeepsEachSalmonAndForgetsOverwrittenIdentities() {
+        Object level=new Object();
+        var fish=new java.util.UUID(1,2);
+        var other=new java.util.UUID(1,3);
+        try {
+            SalmonRunHotspots.record(level,19,HOOK,STEP,fish);
+            SalmonRunHotspots.record(level,19,HOOK,STEP,other);
+            SalmonRunHotspots.record(level,19,HOOK,STEP);
+            assertEquals(3,SalmonRunHotspots.recent(level,19).size());
+            assertEquals(HOOK,SalmonRunHotspots.nearest(level,19,HOOK,0));
+            assertEquals(1,SalmonRunHotspots.recent(level,19,fish).size());
+            assertEquals(1,SalmonRunHotspots.recent(level,19,other).size());
+            assertTrue(SalmonRunHotspots.recent(level,18,fish).isEmpty());
+            for(int i=0;i<SalmonRunHotspots.RING;i++) SalmonRunHotspots.record(level,20,HOOK,FALL);
+            assertTrue(SalmonRunHotspots.recent(level,20,fish).isEmpty());
+            assertTrue(SalmonRunHotspots.recent(level,20,other).isEmpty());
+            assertEquals(SalmonRunHotspots.RING,SalmonRunHotspots.recent(level,20).size());
+        } finally {SalmonRunHotspots.clear(level);}
+    }
+
     private static RiverFlowSample flow(float dx,float dz,float speed) {
         return new RiverFlowSample(1,dx,dz,speed,1,speed,1,-1,0,0,76,79);
     }

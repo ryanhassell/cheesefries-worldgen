@@ -82,10 +82,26 @@ public final class StonyDesertBlocks {
         return new Ventifact(x,z,radius,.55+.35*Noise.unit(h^6),heading,height);
     }
 
+    static boolean reachesChunk(PlanetModel model,StonyDesert desert,int minX,int minZ) {
+        if(desert.reaches(minX,minZ)||desert.reaches(minX+15,minZ)||desert.reaches(minX,minZ+15)
+                ||desert.reaches(minX+15,minZ+15)||desert.reaches(minX+8,minZ+8)) return true;
+        // From the middle of a chunk, allow eight blocks to the edge, both warp
+        // octaves in weight(), and half a cell for centre-based interpolation.
+        int radius=(int)Math.ceil((8+1.35*StonyDesert.WARP)/model.config.cellWidth()+.5);
+        if(radius<=2) return false; // All built-in sizes are covered by reaches().
+        var grid=model.grid;
+        int centre=grid.cellAt(minX+8,minZ+8);
+        for(int dz=-radius;dz<=radius;dz++) for(int dx=-radius;dx<=radius;dx++) {
+            if(Math.abs(dx)<=2&&Math.abs(dz)<=2) continue;
+            if(desert.cellPotential(grid.neighbor(centre,dx,dz))>0) return true;
+        }
+        return false;
+    }
+
     public static void build(PlanetModel model,StonyDesert desert,int minX,int minZ,int minY,int maxY,
                              java.util.function.IntBinaryOperator ground,Palette palette,Store store) {
         if(desert.cells()==0) return;
-        if(!(desert.reaches(minX,minZ)||desert.reaches(minX+15,minZ)||desert.reaches(minX,minZ+15)||desert.reaches(minX+15,minZ+15)||desert.reaches(minX+8,minZ+8))) return;
+        if(!reachesChunk(model,desert,minX,minZ)) return;
         int sea=model.config.seaLevel();
         var air=Blocks.AIR.defaultBlockState();
         var sand=Blocks.SAND.defaultBlockState();

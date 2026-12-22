@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -25,6 +26,8 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
+import org.realisticworldgen.planet.StormWarningPolicy;
 
 import java.util.Locale;
 import java.util.Map;
@@ -110,7 +113,15 @@ public final class BarometerBlock extends Block {
         if (!server.isLoaded(pos)) return InteractionResult.PASS;
         var reading = refresh(state, server, pos);
         var trend = Component.translatable(KEY + reading.trend().name().toLowerCase(Locale.ROOT));
-        player.sendOverlayMessage(reading.live() ? Component.translatable(KEY + "reading", reading.formatted(), trend) : trend);
+        var threat = reading.live() && player instanceof ServerPlayer viewer
+                ? StormWarningService.approaching(server, viewer) : null;
+        if (threat == null) {
+            player.sendOverlayMessage(reading.live() ? Component.translatable(KEY + "reading", reading.formatted(), trend) : trend);
+        } else {
+            String kind = threat.kind() == StormWarningPolicy.Kind.TORNADO ? "tornado" : "hurricane";
+            player.sendOverlayMessage(Component.translatable(KEY + kind, reading.formatted(), trend,
+                    StormWarningPolicy.distanceText(threat.distance()), StormWarningPolicy.compass16(threat.dx(), threat.dz())));
+        }
         return InteractionResult.SUCCESS_SERVER;
     }
 

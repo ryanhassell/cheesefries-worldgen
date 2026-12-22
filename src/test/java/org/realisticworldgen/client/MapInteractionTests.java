@@ -16,6 +16,9 @@ class MapInteractionTests {
         double x = u * u, y = v * v;
         double base = -22 + 9*x + 13*x*x + y*(40 - 46*x + 6*x*x) + 2*y*y*(1-x);
         double angle = u + u*y*(base/100 + (Math.sqrt(2)-1.2)*Math.pow(1-x,25));
+        // Expanded angular correction in ten-thousandths of the half-width.
+        double outer = 6670 + x*(7455 + 1075*x - 14761*y) + y*(4253*y - 10834);
+        angle += u*x*(1-x)*Math.pow(y,3)*(1-y)*outer/10000;
         return Math.tan(angle * Math.PI / 4);
     }
 

@@ -968,6 +968,8 @@
   "block.realistic_worldgen.anemometer.nw": "toward NW",
   "block.realistic_worldgen.barometer": "Barometer",
   "block.realistic_worldgen.barometer.reading": "Sea-level pressure: %s hPa · %s",
+  "block.realistic_worldgen.barometer.tornado": "%s hPa · %s · Tornado closing · %s %s",
+  "block.realistic_worldgen.barometer.hurricane": "%s hPa · %s · Hurricane closing · %s %s",
   "block.realistic_worldgen.barometer.falling": "Falling",
   "block.realistic_worldgen.barometer.steady": "Steady",
   "block.realistic_worldgen.barometer.rising": "Rising",

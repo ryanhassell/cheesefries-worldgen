@@ -11,6 +11,7 @@ import org.realisticworldgen.planet.StormWarningPolicy;
 import org.realisticworldgen.planet.StormWarningPolicy.Decision;
 import org.realisticworldgen.planet.StormWarningPolicy.PlayerState;
 import org.realisticworldgen.planet.StormWarningPolicy.Threat;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 import org.realisticworldgen.planet.atmosphere.VortexView;
 
 import java.util.ArrayList;
@@ -32,7 +33,7 @@ public final class StormWarningService {
     /** Players are checked this often, ticks. */
     static final int CHECK_INTERVAL_TICKS = 20;
 
-    private static final Map<ServerLevel, Map<UUID, PlayerState>> STATES = new WeakHashMap<>();
+    private static final Map<ServerLevel, Map<UUID, Watch>> STATES = new WeakHashMap<>();
 
     private StormWarningService() {}
 
@@ -44,7 +45,7 @@ public final class StormWarningService {
     }
 
     static void tick(ServerLevel level) {
-        Map<UUID, PlayerState> states = STATES.computeIfAbsent(level, l -> new HashMap<>());
+        Map<UUID, Watch> states = STATES.computeIfAbsent(level, l -> new HashMap<>());
         if (level.players().isEmpty()) {
             states.clear();
             return;
@@ -55,14 +56,58 @@ public final class StormWarningService {
         long now = level.getGameTime();
         states.keySet().removeIf(id -> level.getPlayerByUUID(id) == null);
         for (ServerPlayer p : level.players()) {
-            PlayerState st = states.computeIfAbsent(p.getUUID(), id -> new PlayerState());
+            Watch watch = states.computeIfAbsent(p.getUUID(), id -> new Watch());
             boolean live = enabled && p.isAlive() && !p.isRemoved();
             Threat threat = live ? nearestThreat(storms, p, wrap) : null;
-            Decision d = StormWarningPolicy.decide(st, live, threat, now);
+            watch.record(threat, storms, now, p.getId(), p.blockPosition().asLong());
+            Decision d = StormWarningPolicy.decide(watch.pacing, live, threat, now);
             if (d.action() == StormWarningPolicy.Action.NONE) continue;
             var m = d.message();
             p.sendOverlayMessage(Component.translatableWithFallback(m.template().key, m.template().english, m.args().toArray()));
             if (d.chime()) chime(level, p);
+        }
+    }
+
+    /** A manual reading can show the latest distance even while an unchanged alert is quiet. */
+    static Threat approaching(ServerLevel level, ServerPlayer player) {
+        var states = STATES.get(level);
+        var watch = states == null ? null : states.get(player.getUUID());
+        if (watch == null || watch.last == null || !player.isAlive() || player.isRemoved()
+                || !StormGameRules.stormWarnings(level.getServer())) return null;
+        return watch.current(AtmosphereWeatherAdapter.liveStorms(level), level.getGameTime(),
+                player.getId(), player.blockPosition().asLong());
+    }
+
+    // Same lifetime as the warning policy. Never retain the player, level or weather frames.
+    static final class Watch {
+        final PlayerState pacing = new PlayerState();
+        private Threat last;
+        private long checked, source, position;
+        private int entity;
+        private double weatherTick;
+
+        void record(Threat t, AtmosphereWeatherAdapter.FramePair frames, long now, int id, long pos) {
+            last = null; // A warning in its grace period is not a current observation.
+            if (t == null || frames == null || frames.held()
+                    || (t.kind() != StormWarningPolicy.Kind.TORNADO && t.kind() != StormWarningPolicy.Kind.HURRICANE)
+                    || !(t.etaSeconds() > 0 && t.etaSeconds() <= StormWarningPolicy.APPROACH_MAX_SECONDS)) return;
+            last = t;
+            checked = now;
+            source = frames.a().sourceId();
+            weatherTick = frames.tick();
+            entity = id;
+            position = pos;
+        }
+
+        Threat current(AtmosphereWeatherAdapter.FramePair frames, long now, int id, long pos) {
+            if (last == null || frames == null || frames.held() || id != entity || pos != position
+                    || now < checked || now - checked >= CHECK_INTERVAL_TICKS || frames.a().sourceId() != source) return null;
+            double age = frames.tick() - weatherTick;
+            double eta = last.etaSeconds();
+            if (!(age >= 0 && age < CHECK_INTERVAL_TICKS && age < eta * WeatherSampler.TICKS_PER_SECOND)) return null;
+            // Cyclones can qualify for a general warning far off track. Require a close pass here too.
+            return Math.hypot(last.dx() + eta * last.vx(), last.dz() + eta * last.vz())
+                    < StormWarningPolicy.CLOSEST_MAX ? last : null;
         }
     }
 

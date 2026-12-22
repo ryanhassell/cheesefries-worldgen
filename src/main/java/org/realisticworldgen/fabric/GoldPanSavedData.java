@@ -24,7 +24,7 @@ public final class GoldPanSavedData extends SavedData {
 
     /** One column's stored record. */
     public record Row(int x,int z,float stock,long lastTick,short wetTicks) {}
-    private record Raw(int schema,List<Row> columns) {}
+    private record Raw(int schema,List<Row> columns,long sweepCursor) {}
 
     private static final Codec<Row> ROW_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.INT.fieldOf("x").forGetter(Row::x),
@@ -35,7 +35,9 @@ public final class GoldPanSavedData extends SavedData {
     ).apply(i,Row::new));
     private static final Codec<Raw> RAW_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.INT.fieldOf("schema").forGetter(Raw::schema),
-            ROW_CODEC.listOf(0,PanStock.CAP).fieldOf("columns").forGetter(Raw::columns)
+            ROW_CODEC.listOf(0,PanStock.CAP).fieldOf("columns").forGetter(Raw::columns),
+            // Schema 1 saves without a cursor start at the original beginning of the sweep.
+            Codec.LONG.optionalFieldOf("sweep_cursor",Long.MIN_VALUE).forGetter(Raw::sweepCursor)
     ).apply(i,Raw::new));
     public static final Codec<GoldPanSavedData> CODEC=RAW_CODEC.flatXmap(GoldPanSavedData::decode,d->DataResult.success(d.raw()));
     public static final SavedDataType<GoldPanSavedData> TYPE=new SavedDataType<>(
@@ -60,7 +62,7 @@ public final class GoldPanSavedData extends SavedData {
             var v=e.getValue();
             rows.add(new Row(PanStock.keyX(e.getKey()),PanStock.keyZ(e.getKey()),v.stock(),v.lastTick(),v.wetTicks()));
         }
-        return new Raw(SCHEMA,rows);
+        return new Raw(SCHEMA,rows,stock.sweepCursor());
     }
 
     /** The rows of a save, for tests. */
@@ -77,6 +79,7 @@ public final class GoldPanSavedData extends SavedData {
             data.stock.put(PanStock.key(row.x(),row.z()),new PanStock.Entry(s,Math.max(0,row.lastTick()),wet));
             data.touch(row.lastTick());
         }
+        data.stock.restoreSweepCursor(raw.sweepCursor());
         data.stock.evict(data.now);
         return DataResult.success(data);
     }

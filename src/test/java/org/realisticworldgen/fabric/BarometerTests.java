@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.StormWarningPolicy;
 import org.realisticworldgen.planet.atmosphere.*;
 
 import java.io.IOException;
@@ -30,6 +31,75 @@ class BarometerTests {
 
     private static WeatherSample sample(AtmosphereWeatherAdapter.FramePair pair) {
         return pair.sample(8, 65, 8, 64, null);
+    }
+
+    @Test void aQuietRepeatStillGivesTheNewRangeButNeverReplaysTheChime() throws IOException {
+        var live = series(Health.RUNNING, 1, 4, -4, 4);
+        var watch = new StormWarningService.Watch();
+        var first = StormWarningPolicy.assess(StormWarningPolicy.KIND_TORNADO, 56, -1220, 0, 20, 0);
+        var closer = StormWarningPolicy.assess(StormWarningPolicy.KIND_TORNADO, 56, -1200, 0, 20, 0);
+        watch.record(first, AtmosphereWeatherAdapter.framesAt(live, 30), 30, 7, 8);
+        assertTrue(StormWarningPolicy.decide(watch.pacing, true, first, 30).chime());
+        var pair = AtmosphereWeatherAdapter.framesAt(live, 50);
+        watch.record(closer, pair, 50, 7, 8);
+        var decision = StormWarningPolicy.decide(watch.pacing, true, closer, 50);
+        assertEquals(StormWarningPolicy.Action.NONE, decision.action());
+        assertFalse(decision.chime());
+        var t = watch.current(pair, 50, 7, 8);
+        assertSame(closer, t);
+        var pressure = BarometerReading.of(sample(pair));
+        var lang = read(ASSETS + "lang/en_us");
+        String prefix = "block.realistic_worldgen.barometer.";
+        assertEquals("1013.3 hPa · Falling · Tornado closing · 1.2 km W", String.format(Locale.ROOT,
+                lang.get(prefix + "tornado").getAsString(), pressure.formatted(),
+                lang.get(prefix + "falling").getAsString(), StormWarningPolicy.distanceText(t.distance()),
+                StormWarningPolicy.compass16(t.dx(), t.dz())));
+        assertEquals(4, lang.get(prefix + "hurricane").getAsString().split("%s", -1).length - 1);
+        watch.record(null, pair, 51, 7, 8);
+        assertTrue(watch.pacing.active());
+        assertNull(watch.current(pair, 51, 7, 8));
+    }
+
+    @Test void aCloseHurricaneQualifiesButDistantPassingOrStationaryWarningsDoNot() {
+        var pair = AtmosphereWeatherAdapter.framesAt(series(Health.RUNNING, 1, 0, 0, 0), 50);
+        var watch = new StormWarningService.Watch();
+        var cyclone = StormWarningPolicy.KIND_CYCLONE;
+        var direct = StormWarningPolicy.assess(cyclone, 58, 599, 3000, 0, -10);
+        watch.record(direct, pair, 50, 7, 8);
+        assertSame(direct, watch.current(pair, 50, 7, 8));
+        for (var other : new StormWarningPolicy.Threat[]{
+                StormWarningPolicy.assess(cyclone, 58, 600, 3000, 0, -10),
+                StormWarningPolicy.assess(cyclone, 58, 0, 3001, 0, -10),
+                StormWarningPolicy.assess(cyclone, 58, 0, 700, 0, 10),
+                StormWarningPolicy.assess(cyclone, 32, 0, 700, 0, -10),
+                StormWarningPolicy.assess(StormWarningPolicy.KIND_WATERSPOUT, 40, 0, 700, 0, -10),
+                StormWarningPolicy.assess(StormWarningPolicy.KIND_TORNADO, 40, 0, 100, 0, 0)}) {
+            assertNotNull(other);
+            watch.record(other, pair, 50, 7, 8);
+            assertNull(watch.current(pair, 50, 7, 8));
+        }
+    }
+
+    @Test void neverShowAnOldTrackAfterTravelPausedFramesOrAClockJump() {
+        var live = series(Health.RUNNING, 1, 4, -4, 4);
+        var pair = AtmosphereWeatherAdapter.framesAt(live, 50);
+        var watch = new StormWarningService.Watch();
+        var t = StormWarningPolicy.assess(StormWarningPolicy.KIND_BAND_TORNADO, 55, 100, 0, -10, 0);
+        watch.record(t, pair, 50, 7, 8);
+        assertSame(t, watch.current(AtmosphereWeatherAdapter.framesAt(live, 69), 69, 7, 8));
+        assertNull(watch.current(pair, 70, 7, 8));
+        assertNull(watch.current(pair, 49, 7, 8));
+        assertNull(watch.current(pair, 51, 7, 9));
+        assertNull(watch.current(pair, 51, 9, 8));
+        assertNull(watch.current(null, 51, 7, 8));
+        assertNull(watch.current(AtmosphereWeatherAdapter.framesAt(live, 201), 51, 7, 8));
+        assertNull(watch.current(AtmosphereWeatherAdapter.framesAt(live, 70), 51, 7, 8));
+        assertNull(watch.current(AtmosphereWeatherAdapter.framesAt(live, 49), 51, 7, 8));
+        var changed = series(Health.RUNNING, 2, 4, -4, 4);
+        assertNull(watch.current(AtmosphereWeatherAdapter.framesAt(changed, 51), 51, 7, 8));
+        var close = StormWarningPolicy.assess(StormWarningPolicy.KIND_TORNADO, 55, 5, 0, -10, 0);
+        watch.record(close, pair, 50, 7, 8);
+        assertNull(watch.current(AtmosphereWeatherAdapter.framesAt(live, 60), 60, 7, 8));
     }
 
     @Test void realPublishedFramesGiveOppositeTrendsAtEqualPressureAndLevelOff() {

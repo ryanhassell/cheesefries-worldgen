@@ -84,6 +84,7 @@ public final class ParticleSettings {
             entry(Group.WATER,"sea_foam",AtmosphereContent.SEA_FOAM),
             entry(Group.WATER,"ripple",AtmosphereContent.RIPPLE),
             entry(Group.WATER,"silt",AtmosphereContent.SILT),
+            entry(Group.WATER,"rapid_spray",RiverLifeContent.RAPID_SPRAY),
             entry(Group.WATER,"river_leaf",RiverLifeContent.RIVER_LEAF),
             entry(Group.SKY,"sun_haze",AtmosphereContent.SUN_HAZE),
             entry(Group.SKY,"rainbow",AtmosphereContent.RAINBOW),

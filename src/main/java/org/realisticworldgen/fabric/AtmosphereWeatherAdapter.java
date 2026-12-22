@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.WeatherClock;
 import org.realisticworldgen.planet.WeatherEventState;
 import org.realisticworldgen.planet.atmosphere.VortexParams;
 import org.realisticworldgen.planet.atmosphere.VortexView;
@@ -12,6 +13,7 @@ import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -43,7 +45,7 @@ import java.util.WeakHashMap;
  * changed here: the push above 28 m/s and the hail damage from 10 mm live in the gameplay services.
  *
  * <p><b>Precipitation at a block</b> ({@link #column}, {@link #phase}): RAIN when the rain intensity exceeds 0.05 and is the
- * larger, SNOW when the snow intensity exceeds 0.05, cached by chunk and local ground height for 10 game ticks (least recently used, at
+ * larger, SNOW when the snow intensity exceeds 0.05, cached by chunk and local ground height for up to 10 game ticks (least recently used, at
  * most {@link #CACHE_MAX} entries per level). Vanilla snow placement is disabled on planet levels
  * ({@code PlanetPrecipitationMixin#realisticWorldgen$regionalSnowOwner}), so reporting SNOW here changes only the readers of
  * {@code precipitationAt} (R6 of the plan).
@@ -445,14 +447,44 @@ public final class AtmosphereWeatherAdapter {
                 : net.minecraft.world.level.biome.Biome.Precipitation.SNOW;
     }
 
-    private record Slot(long bucket, Column column) {}
+    // A publication can change within a single game tick. Share one weak stamp per
+    // level so old LRU entries never pin the worker's frame grids.
+    private record Stamp(WeakReference<AtmosphereService.AtmosphereSnapshot> publication,
+                         WeatherClock.Source source, long offset) {}
+    private record Slot(long bucket, Stamp stamp, Column column) {}
 
-    private static final class ColumnCache extends LinkedHashMap<Long, Slot> {
+    static final class ColumnCache extends LinkedHashMap<Long, Slot> {
+        private Stamp current;
+
         ColumnCache() {
             super(64, .75f, true);
         }
         @Override protected boolean removeEldestEntry(Map.Entry<Long, Slot> eldest) {
             return size() > CACHE_MAX;
+        }
+
+        Column sample(long key, AtmosphereService.AtmosphereSnapshot snapshot, WeatherClockService.Advance clock,
+                      long game, double x, double z, double ground, WeatherSampler.Surface surface) {
+            if (snapshot == null || snapshot.frameA() == null || snapshot.frameB() == null) return DRY;
+            long bucket = Math.floorDiv(game, CACHE_TICKS);
+            // Normal and frozen daylight advance weather one-for-one with game time.
+            // A sleep or /time jump changes the offset even if no column was read on the jump tick.
+            long offset = clock.targetWeatherTick() - game;
+            Stamp stamp;
+            synchronized (this) {
+                if (current == null || current.offset() != offset || !current.source().equals(clock.source())
+                        || !current.publication().refersTo(snapshot)) {
+                    current = new Stamp(new WeakReference<>(snapshot), clock.source(), offset);
+                }
+                stamp = current;
+                Slot slot = get(key);
+                if (slot != null && slot.bucket() == bucket && slot.stamp() == stamp) return slot.column();
+            }
+            Column c = sampleColumn(snapshot, x, ground + 1, z, ground, clock, game, surface);
+            synchronized (this) {
+                if (current == stamp) put(key, new Slot(bucket, stamp, c));
+            }
+            return c;
         }
     }
     private static final Map<ServerLevel, ColumnCache> CACHES = Collections.synchronizedMap(new WeakHashMap<>());
@@ -468,33 +500,26 @@ public final class AtmosphereWeatherAdapter {
         return BlockPos.asLong(pos.getX() >> 4, groundY, pos.getZ() >> 4);
     }
 
-    /** Sample the chunk centre at this site's ground height for {@link #CACHE_TICKS} ticks. */
+    private static final Column DRY = new Column(0, 0);
+
+    /** Pin one publication for both lookup and sampling. Never cache an unloaded column's frame mean. */
     static Column column(ServerLevel level, PlanetModel model, BlockPos pos, WeatherClockService.Advance clock) {
-        long game = level.getGameTime(), bucket = Math.floorDiv(game, CACHE_TICKS);
+        long game = level.getGameTime();
         double ground = ground(level, pos.getX(), pos.getZ());
-        // Unloaded columns use the frame mean. Do not cache that fallback against a later load.
         int x = (pos.getX() & ~15) + 8, z = (pos.getZ() & ~15) + 8;
-        if (!Double.isFinite(ground)) return sampleColumn(level, model, x, z, ground, clock, game);
-        long key = columnKey(pos, (int) ground);
+        var snapshot = AtmosphereService.snapshot(level);
+        if (!Double.isFinite(ground)) {
+            return sampleColumn(snapshot, x, model.config.seaLevel() + 1, z, ground, clock, game, surface(model));
+        }
         ColumnCache cache = CACHES.computeIfAbsent(level, l -> new ColumnCache());
-        synchronized (cache) {
-            Slot slot = cache.get(key);
-            if (slot != null && slot.bucket() == bucket) return slot.column();
-        }
-        Column c = sampleColumn(level, model, x, z, ground, clock, game);
-        synchronized (cache) {
-            cache.put(key, new Slot(bucket, c));
-        }
-        return c;
+        return cache.sample(columnKey(pos, (int) ground), snapshot, clock, game, x, z, ground, surface(model));
     }
 
-    /** One uncached column sample (a cache miss). Dry before the first frame exists. */
-    private static Column sampleColumn(ServerLevel level, PlanetModel model, double x, double z, double ground,
-                                       WeatherClockService.Advance clock, long game) {
-        var snapshot = AtmosphereService.snapshot(level);
-        double y = Double.isNaN(ground) ? model.config.seaLevel() + 1 : ground + 1;
-        WeatherSample s = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model));
-        if (s == null) return new Column(0, 0);
+    private static Column sampleColumn(AtmosphereService.AtmosphereSnapshot snapshot, double x, double y, double z,
+                                       double ground, WeatherClockService.Advance clock, long game,
+                                       WeatherSampler.Surface surface) {
+        WeatherSample s = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface);
+        if (s == null) return DRY;
         return columnOf(s, staleFade(AtmospherePackets.staleTicks(snapshot, game)));
     }
 

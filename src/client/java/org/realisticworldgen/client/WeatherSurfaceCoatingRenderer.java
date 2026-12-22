@@ -42,8 +42,8 @@ public final class WeatherSurfaceCoatingRenderer {
     private static final ProgressiveMeshCache.ChunkQueue<LevelChunk,CachedChunk> BUILDS=
             new ProgressiveMeshCache.ChunkQueue<>(CachedChunk::source,chunk->chunk.meshes().complete());
     private static Object world;
-    private static List<Long> scanOrder=List.of();
-    private static int scanCenterX,scanCenterZ,scanRadius=-1,scanCursor,farBuildChunkCursor,farValidationChunkCursor;
+    private static final Discovery DISCOVERY=new Discovery();
+    private static int farBuildChunkCursor,farValidationChunkCursor;
 
     private record Part(BlockPos pos,WeatherSurfaceCoatingData.Kind kind,WeatherSurfaceCoatingMesh.Face face,boolean normalizedUv) {}
     private record NeighborGuard(BlockPos pos,BlockState state) {}
@@ -82,7 +82,7 @@ public final class WeatherSurfaceCoatingRenderer {
 
     private WeatherSurfaceCoatingRenderer() {}
 
-    public static void forget(){world=null;CACHE.clear();FAR_CACHE.clear();LOCAL_MESHES.clear();scanOrder=List.of();scanRadius=-1;scanCursor=0;BUILDS.clear();farBuildChunkCursor=0;farValidationChunkCursor=0;}
+    public static void forget(){world=null;CACHE.clear();FAR_CACHE.clear();LOCAL_MESHES.clear();DISCOVERY.clear();BUILDS.clear();farBuildChunkCursor=0;farValidationChunkCursor=0;}
 
     // Far quads and neighbor indices belong to one exact mesh, even across equal revisions.
     static <K,V> ProgressiveMeshCache<K,V> refreshMeshes(long key,Map<Long,?> farCache,
@@ -98,12 +98,12 @@ public final class WeatherSurfaceCoatingRenderer {
         var camera=state.cameraRenderState.pos;
         int centerX=((int)Math.floor(camera.x()))>>4,centerZ=((int)Math.floor(camera.z()))>>4;
         int chunkRadius=Math.max(2,minecraft.options.getEffectiveRenderDistance());
-        if(scanRadius!=chunkRadius||scanCenterX!=centerX||scanCenterZ!=centerZ)resetScan(centerX,centerZ,chunkRadius);
-        for(int scanned=0;scanned<MAX_CHUNK_DISCOVERIES_PER_FRAME&&scanned<scanOrder.size();scanned++) {
-            long offset=scanOrder.get(scanCursor);scanCursor=(scanCursor+1)%scanOrder.size();
-            int cx=centerX+(int)(offset>>32),cz=centerZ+(int)offset;
+        int discoveries=DISCOVERY.prepare(centerX,centerZ,chunkRadius);
+        for(int scanned=0;scanned<discoveries;scanned++) {
+            long key=DISCOVERY.key(scanned);
+            int cx=(int)(key>>32),cz=(int)key;
             LevelChunk chunk=level.getChunkSource().getChunkNow(cx,cz);if(chunk==null)continue;
-            long key=((long)cx<<32)^(cz&0xffffffffL);var snapshot=WeatherSurfaceCoatingAccess.state(chunk);
+            var snapshot=WeatherSurfaceCoatingAccess.state(chunk);
             if(snapshot.isEmpty()){CACHE.remove(key);FAR_CACHE.remove(key);continue;}
             var cached=CACHE.get(key);
             boolean sameChunk=cached!=null&&cached.source()==chunk;
@@ -223,12 +223,53 @@ public final class WeatherSurfaceCoatingRenderer {
         return LOCAL_MESHES.computeIfAbsent(key,ignored->WeatherSurfaceCoatingMesh.skin(boxes,faceLayers));
     }
 
-    private static void resetScan(int centerX,int centerZ,int radius) {
-        scanCenterX=centerX;scanCenterZ=centerZ;scanRadius=radius;scanCursor=0;
-        var order=new ArrayList<Long>((radius*2+1)*(radius*2+1));
-        for(int ring=0;ring<=radius;ring++)for(int dz=-ring;dz<=ring;dz++)for(int dx=-ring;dx<=ring;dx++)
-            if(Math.max(Math.abs(dx),Math.abs(dz))==ring)order.add(((long)dx<<32)^(dz&0xffffffffL));
-        scanOrder=List.copyOf(order);
+    /** A moving square has one representative of every (x,z) residue pair modulo its width.
+     * Keep each pair's turn fixed so a chunk in the overlap cannot move past the cursor. */
+    static final class Discovery {
+        private final long[] batch=new long[MAX_CHUNK_DISCOVERIES_PER_FRAME];
+        private long[] order=new long[0];
+        private int centerX,centerZ,radius=-1,anchorX,anchorZ,cursor;
+
+        void clear(){radius=-1;}
+        long key(int index){return batch[index];}
+
+        int prepare(int x,int z,int r) {
+            int width=2*r+1;
+            int jump=Math.max(Math.abs(x-centerX),Math.abs(z-centerZ));
+            boolean reset=radius!=r||jump>2*r;
+            if(reset) {
+                // Only a resize, new world or disjoint view has no previous sweep to keep.
+                if(order.length!=width*width)order=rings(r);
+                anchorX=x;anchorZ=z;cursor=0;
+            }
+            centerX=x;centerZ=z;radius=r;
+            int count=0,limit=Math.min(batch.length,order.length);
+            // A jump beyond the old centre can still leave an overlapping strip. Keep the
+            // same seven complete landing rings as a cold scan, then advance the shared sweep.
+            int near=reset||jump==0?-1:jump>r?Math.min(7,r):0;
+            if(near>=0) {
+                int side=2*near+1;
+                for(int i=0;i<side*side;i++)batch[count++]=pack(x+(int)(order[i]>>32),z+(int)order[i]);
+            }
+            while(count<limit) {
+                long offset=order[cursor];
+                cursor=(cursor+1)%order.length;
+                int cx=x-r+Math.floorMod(anchorX+(int)(offset>>32)-(x-r),width);
+                int cz=z-r+Math.floorMod(anchorZ+(int)offset-(z-r),width);
+                if(near<0||Math.abs(cx-x)>near||Math.abs(cz-z)>near)batch[count++]=pack(cx,cz);
+            }
+            return count;
+        }
+
+        private static long pack(int x,int z){return ((long)x<<32)^(z&0xffffffffL);}
+
+        private static long[] rings(int r) {
+            long[] result=new long[(2*r+1)*(2*r+1)];
+            int i=0;
+            for(int ring=0;ring<=r;ring++)for(int dz=-ring;dz<=ring;dz++)for(int dx=-ring;dx<=ring;dx++)
+                if(Math.max(Math.abs(dx),Math.abs(dz))==ring)result[i++]=pack(dx,dz);
+            return result;
+        }
     }
 
     private static void draw(net.minecraft.client.multiplayer.ClientLevel level,List<Part> parts,boolean translucent,

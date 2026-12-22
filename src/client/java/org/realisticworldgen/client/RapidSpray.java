@@ -1,10 +1,14 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.tags.FluidTags;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.RiverFlow;
+import org.realisticworldgen.fabric.RiverLifeContent;
 import org.realisticworldgen.surf.RapidSprayModel;
+
+import java.util.function.BooleanSupplier;
 
 /** RL-13. Spray where a river's water breaks: off the rocks it runs into, over the lips of its steps and in the holes
  *  behind its boulders, on EVERY existing rapid in an existing world (client only, no version bump).
@@ -13,11 +17,11 @@ import org.realisticworldgen.surf.RapidSprayModel;
  *  foam mesh and the voice read (built with the field by {@link Surf}, so the spray agrees with the white on the water
  *  and sees a player's edits); HOW MUCH and WHAT is {@link RapidSprayModel}, which is also what the pictures of
  *  {@code tools/RapidPreviewMain} run. This class only hands the model the player's place, the camera's sight and the
- *  field's own speeds (the live river flow arrives with RL-32), and draws what the model returns through
+ *  field's own speeds and live flow, and draws what the model returns through
  *  {@link Air#draw}, since spray is seen from further than the game keeps a particle.
  *
- *  Waterfalls are {@link WaterfallSpray}'s, and only falls (a river's step is this class's). The puffs are the mod's
- *  sea foam until RL-24 gives them a sprite of their own. The cap is {@link RapidSprayModel#CAP} particles a tick. */
+ *  Waterfalls are {@link WaterfallSpray}'s, and only falls (a river's step is this class's). Only the puffs
+ *  use the four-frame spray. The cap is {@link RapidSprayModel#CAP} particles a tick. */
 final class RapidSpray implements AirEffect {
     private final RapidSprayModel model=new RapidSprayModel();
 
@@ -31,10 +35,23 @@ final class RapidSpray implements AirEffect {
                 (x,y,z)->Air.inSight(s,x,y,z),s.level.getGameTime());
     }
 
+    enum Puff {OFF, FOAM, SPRAY}
+
+    static Puff puff(boolean minimal,boolean enabled,BooleanSupplier ready) {
+        if(minimal||!enabled) return Puff.OFF;
+        return ready.getAsBoolean()?Puff.SPRAY:Puff.FOAM;
+    }
+
     @Override public void emit(Air.State s,double share) {
         var random=s.random;
-        model.emit(share,random::nextDouble,(kind,x,y,z,dx,dy,dz)->
-                Air.draw(s,kind==RapidSprayModel.Kind.SPLASH?ParticleTypes.SPLASH:AtmosphereContent.SEA_FOAM,x,y,z,dx,dy,dz));
+        // Spend exactly the existing model slots. Suppressing a puff never buys an extra splash.
+        var mode=puff(s.particles==ParticleStatus.MINIMAL,ParticleSettings.enabled(RiverLifeContent.RAPID_SPRAY),
+                RapidSprayParticle::available);
+        var puff=mode==Puff.SPRAY?RiverLifeContent.RAPID_SPRAY:AtmosphereContent.SEA_FOAM;
+        model.emit(share,random::nextDouble,(kind,x,y,z,dx,dy,dz)->{
+            if(kind==RapidSprayModel.Kind.SPLASH) Air.draw(s,ParticleTypes.SPLASH,x,y,z,dx,dy,dz);
+            else if(mode!=Puff.OFF) Air.draw(s,puff,x,y,z,dx,dy,dz);
+        });
     }
 
     /** More than {@link RapidSprayModel#DEEPEST_UNDER} blocks of water over the player's eyes. */

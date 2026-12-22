@@ -397,8 +397,10 @@ final class DryColdDecoration {
      *  still cement the layer below it. Submerged seagrass can stand on the rock itself. */
     static int cementShore(World world,Kinds kinds,int x,int top,int z,BlockState rock) {
         var cover=world.get(x,top+1,z);
+        // A bulrush foot needs its mud even when the foot itself holds water.
+        boolean rootedRush=cover.hasProperty(BulrushBlock.PART)&&cover.getValue(BulrushBlock.PART)==BulrushBlock.Part.BOTTOM;
         int laid=0;
-        if(!cover.is(Blocks.SUGAR_CANE)&&!cover.is(Blocks.CACTUS)&&!cover.is(Blocks.DEAD_BUSH)
+        if(!rootedRush&&!cover.is(Blocks.SUGAR_CANE)&&!cover.is(Blocks.CACTUS)&&!cover.is(Blocks.DEAD_BUSH)
                 &&!cover.is(Blocks.BAMBOO)&&!cover.is(Blocks.BAMBOO_SAPLING)
                 &&!cover.is(Blocks.SHORT_DRY_GRASS)&&!cover.is(Blocks.TALL_DRY_GRASS)) {
             world.set(x,top,z,rock);

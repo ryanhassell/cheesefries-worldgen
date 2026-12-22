@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.core.Registry;
 import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -30,7 +31,7 @@ import org.realisticworldgen.fabric.mob.SalmonRunGoal;
  * river_current_strength and river_danger), ROCKS (damage type river_rocks, block tags river_bump_blocks and
  * beaver_shy_of), LIFE (particle river_leaf, game rule beaver_forestry, data component lodge_residents, attachment
  * run_fish, blocks river_algae and rock_moss). The river_current_strength and river_danger rules (RL-43) and the
- * beaver_forestry rule (RL-9a) are registered so far, with the river_leaf particle (RL-12).
+ * beaver_forestry rule (RL-9a) are registered so far, with river_leaf (RL-12) and rapid_spray (RL-24).
  */
 public final class RiverLifeContent {
     // ---------------------------------------------------------------- FLOW (RL-43)
@@ -52,6 +53,9 @@ public final class RiverLifeContent {
      *  does. */
     public static final GameRule<Boolean> BEAVER_FORESTRY=new GameRule<>(GameRuleCategory.MOBS,GameRuleType.BOOL,
             BooleanArgument.INSTANCE,GameRuleTypeVisitor::visitBoolean,Codec.BOOL,flag->flag?1:0,true,FeatureFlagSet.of());
+
+    /** RL-24. Common registry identity only. Rapid puffs are emitted entirely on the client. */
+    public static final SimpleParticleType RAPID_SPRAY=FabricParticleTypes.simple();
 
     /** RL-12: a leaf on the river. Typed like vanilla's tinted leaves; the option's alpha byte picks the sprite family. */
     public static final ParticleType<ColorParticleOption> RIVER_LEAF=
@@ -85,7 +89,7 @@ public final class RiverLifeContent {
     }
 
     static void register() {
-        // FLOW: the current's rules and the rapids' spray. The spray particle is added by RL-13.
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE,id("rapid_spray"),RAPID_SPRAY);
         registerFlowRules();
         RiverFlowRules.register();
         // ROCKS: the rock damage type and the rock and beaver tags. Filled in by the ROCKS tasks. RL-37a: the algae and moss

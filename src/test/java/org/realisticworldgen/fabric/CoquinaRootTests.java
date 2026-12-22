@@ -5,6 +5,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.Beachrock;
@@ -77,6 +78,41 @@ class CoquinaRootTests {
                 assertTrue(shore.get(X,Y,Z).is(soil));
                 assertTrue(shore.get(X,Y-1,Z).is(Blocks.CALCITE));
             }
+        }
+    }
+
+    @Test void wetAndDryBulrushFeetKeepTheirMudWithoutShieldingTheLowerLedge() {
+        // Vanilla bootstrap freezes the registry. Carry the real bulrush properties on stone.
+        var rush=new StateDefinition.Builder<Block,BlockState>(Blocks.STONE)
+                .add(BulrushBlock.PART,BulrushBlock.WATERLOGGED)
+                .create(Block::defaultBlockState,BlockState::new).any();
+        for(boolean wet:new boolean[]{false,true}) {
+            var foot=rush.setValue(BulrushBlock.PART,BulrushBlock.Part.BOTTOM).setValue(BulrushBlock.WATERLOGGED,wet);
+            for(Block below:new Block[]{Blocks.SANDSTONE,Blocks.SAND,Blocks.CHEST}) {
+                var shore=new Shore(below,Blocks.AIR);
+                shore.column[1]=Blocks.MUD.defaultBlockState();
+                shore.column[2]=foot;
+                boolean eligible=below!=Blocks.CHEST;
+                int laid=DryColdDecoration.cementShore(shore,shore,X,Y,Z,Blocks.CALCITE.defaultBlockState());
+                assertEquals(eligible?1:0,laid);
+                assertEquals(laid,shore.writes);
+                assertSame(foot,shore.get(X,Y+1,Z));
+                assertTrue(shore.get(X,Y,Z).is(Blocks.MUD));
+                assertTrue(BulrushBlock.wetGround(shore.get(X,Y,Z)));
+                assertTrue(shore.get(X,Y-1,Z).is(eligible?Blocks.CALCITE:below));
+            }
+        }
+    }
+
+    @Test void unplantedMudStillCementsAtAndBelowTheWaterline() {
+        for(Block cover:new Block[]{Blocks.AIR,Blocks.WATER}) {
+            var shore=new Shore(Blocks.SANDSTONE,cover);
+            shore.column[1]=Blocks.MUD.defaultBlockState();
+            assertEquals(2,DryColdDecoration.cementShore(shore,shore,X,Y,Z,Blocks.CALCITE.defaultBlockState()));
+            assertEquals(2,shore.writes);
+            assertTrue(shore.get(X,Y+1,Z).is(cover));
+            assertTrue(shore.get(X,Y,Z).is(Blocks.CALCITE));
+            assertTrue(shore.get(X,Y-1,Z).is(Blocks.CALCITE));
         }
     }
 

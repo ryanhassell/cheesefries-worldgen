@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " B ",
+    "BJB",
+    " B "
+  ],
+  "key": {
+    "B": "realistic_worldgen:brass_ingot",
+    "J": [
+      "realistic_worldgen:ruby",
+      "realistic_worldgen:sapphire"
+    ]
+  },
+  "result": {
+    "id": "realistic_worldgen:anemometer",
+    "count": 1
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#face"
+  },
+  "elements": [
+    {
+      "from": [
+        0.5,
+        0.5,
+        15.4
+      ],
+      "to": [
+        15.5,
+        15.5,
+        15.4
+      ],
+      "shade_direction_override": "up",
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            15,
+            15
+          ],
+          "texture": "#face"
+        },
+        "south": {
+          "uv": [
+            15,
+            0,
+            0,
+            15
+          ],
+          "texture": "#face"
+        }
+      }
+    }
+  ]
+}

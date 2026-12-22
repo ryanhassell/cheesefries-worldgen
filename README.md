@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.72
+# Cheesefries’ World Generator 0.15.73
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -10,6 +10,14 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 ## Reading a planet
 
+**Barometer.** Put a mercury bucket in the center of a crafting table, a brass ingot above it and on each side, and a glass pane below. Mount the dial on a wall. Use it to check sea-level pressure in hPa and see whether it is rising, steady or falling. A comparator reads from 1 to 11, with 6 near standard pressure. If a fresh reading is unavailable, the needle holds its last position and the signal drops to zero.
+
+**Wall thermometer.** A comparator against the thermometer or its supporting wall reads the temperature in four-degree steps. The signal crosses from 4 to 5 as the air warms to 0 °C. Both instruments refresh about every five seconds. Use either for an immediate reading.
+
+**Lead boots.** Stand on a riverbed to cut the current’s push by 70%. Swimming upward takes longer. Remove the boots before trying to surface in rapids.
+
+Seasonal colors and snow cover now refresh in smaller batches as you travel. After a long jump, seasonal updates start with your immediate surroundings.
+
 **Globe.** Place your Globe and right-click it to open the planet view. Globes from earlier saves work without recrafting. To make one, center an empty map in a crafting table, put copper ingots above it and on both sides, and place a plank below it.
 
 The illustrated Globe shows coasts and lakes at a distance. Its **Glow** switch hides the blue rim. Use **Clouds** to hide cloud cover and weather symbols. Both choices are saved. Trees and waves appear only when you zoom in to 1.75×. Zoom in to see river valleys take color in the relief. You can turn and zoom the Globe while your first survey loads. The view keeps moving as the survey arrives. Drag to turn the planet. With animations enabled, flick and release to let it spin, then grab it again to stop. Scroll to zoom, click a place to inspect it or press **R** to recenter. **V** switches between globe and regional views, **L** cycles layers, **T** toggles the weather and **O** opens settings.
@@ -18,7 +26,7 @@ The illustrated Globe shows coasts and lakes at a distance. Its **Glow** switch 
 
 **Telescope Stand.** Put three planks across the bottom row, a stick in the middle and a brass ingot above the stick. Place the stand facing the sky you want to observe. Right-click it with a telescope to mount it. Hold Use with an empty hand to look around and release to stop. Sneak while looking for a closer view. Sneak-right-click the stand to take your telescope back.
 
-**Atlas.** Combine a book and an empty map, then use the Atlas to open your field map. Drag to pan, scroll to zoom and click the compass to recenter. Use the arrows beside **Key** to browse 41 symbols, including gorges, deltas, salt flats and peat bogs. Grass tufts mark plains and wildflowers mark meadows. Waterfall symbols mark falls along rivers you have surveyed. Zoom in to separate nearby features. At close range, the Atlas uses brighter turquoise ink for surveyed water in the Clear River biome.
+**Atlas.** Combine a book and an empty map, then use the Atlas to open your field map. Drag to pan, scroll to zoom and click the compass to recenter. Use the arrows beside **Key** to browse 41 symbols, including gorges, deltas, salt flats and peat bogs. Grass tufts mark plains and wildflowers mark meadows. Waterfall symbols mark falls along rivers you have surveyed. Zoom in to separate nearby features. At close range, the Atlas uses brighter turquoise ink for surveyed water in the Clear River biome. Shorelines update as nearby chunks arrive, even with the page held still.
 
 The Atlas and Globe share discoveries and pins. Right-click the map to pin a spot. Shift-right-click a pin or hover and press **Delete** to remove it. Pins stay on this computer. In the Atlas, press **L** to toggle labels. Click a landmark name to rename it, then press **Enter** to save or **Escape** to cancel. Save a blank name to restore the original.
 
@@ -48,9 +56,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.72. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.73. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.72.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.73.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -64,7 +72,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.72 · World Generator 0.15.72 · Biomes 0.6.72 · Mobs 0.62.72 · Weather & Effects 0.1.72
+Core 0.14.73 · World Generator 0.15.73 · Biomes 0.6.73 · Mobs 0.62.73 · Weather & Effects 0.1.73
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

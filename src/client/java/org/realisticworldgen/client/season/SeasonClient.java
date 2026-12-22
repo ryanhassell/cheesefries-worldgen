@@ -1,5 +1,7 @@
 package org.realisticworldgen.client.season;
 
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -59,6 +61,11 @@ public final class SeasonClient {
         SeasonalPlantModels.register();   // SN-9: palette D autumn textures, the poplar summer green
         SeasonalGroundTint.register();   // SN-15a: grass straw and the savanna dry season
         SeasonClientField.addListener(REMESH);
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> REMESH.resetResidency());
+        ClientChunkEvents.CHUNK_LOAD.register((level, chunk) ->
+                REMESH.residency(chunk.getPos().x(), chunk.getPos().z(), true));
+        ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) ->
+                REMESH.residency(chunk.getPos().x(), chunk.getPos().z(), false));
         ClientTickEvents.END_LEVEL_TICK.register(level -> REMESH.tick(REMESH.perFrame()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SeasonClientClock.forget();

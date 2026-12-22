@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " B ",
+    "BMB",
+    " G "
+  ],
+  "key": {
+    "B": "realistic_worldgen:brass_ingot",
+    "M": "realistic_worldgen:mercury_bucket",
+    "G": "minecraft:glass_pane"
+  },
+  "result": {
+    "id": "realistic_worldgen:barometer",
+    "count": 1
+  }
+}

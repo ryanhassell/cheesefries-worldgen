@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -150,42 +149,19 @@ final class AtlasInk {
         return FIELD;
     }
 
-    // More precise shorelines live only for this opening. Client chunks
-    // never leave the render thread. Never query an unsurveyed chunk, force
-    // a load, ask for a hidden layer, or treat a missing chunk as dry land.
-    private final Map<Long,Long> shoreCache=new HashMap<>();
-    private static long key(AtlasSample s) {
-        return ((long)s.chunkX()<<32)^(s.chunkZ()&0xffffffffL);
-    }
-    Map<Long,Long> shores(ClientLevel world,MapRaster.Camera c,MapRaster.Scene scene) {
-        if(c.level()!=0||c.span()>512||world==null) return Map.of();
-        if(shoreCache.size()>4096) shoreCache.clear();
-        var visible=new HashMap<Long,Long>();
+    // Called only by the bounded client tick, never from the map worker.
+    static Long shoreWater(ClientLevel world,int chunkX,int chunkZ) {
+        var chunk=world.getChunkSource().getChunk(chunkX,chunkZ,ChunkStatus.FULL,false);
+        if(chunk==null) return null;
         var pos=new BlockPos.MutableBlockPos();
-        double limit=c.span()*.5+8;
-        for(var cell:scene.points()) {
-            var s=cell.sample();
-            int x=s.chunkX()*16,z=s.chunkZ()*16;
-            if(Math.abs(WrappedMap.offset(c,x+8-c.centerX()))>limit
-                    ||Math.abs(WrappedMap.offset(c,z+8-c.centerZ()))>limit) continue;
-            long id=key(s);
-            Long bits=shoreCache.get(id);
-            if(bits==null) {
-                var chunk=world.getChunkSource().getChunk(s.chunkX(),s.chunkZ(),ChunkStatus.FULL,false);
-                if(chunk==null) continue;
-                long water=0;
-                for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
-                    int u=i*2+1,v=j*2+1;
-                    int y=Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,u,v);
-                    var state=chunk.getBlockState(pos.set(x+u,y,z+v));
-                    if(state.getFluidState().is(FluidTags.WATER)) water|=1L<<(j*8+i);
-                }
-                bits=water;
-                shoreCache.put(id,bits);
-            }
-            visible.put(id,bits);
+        long water=0;
+        for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
+            int u=i*2+1,v=j*2+1;
+            int y=Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,u,v);
+            var state=chunk.getBlockState(pos.set(chunkX*16+u,y,chunkZ*16+v));
+            if(state.getFluidState().is(FluidTags.WATER)) water|=1L<<(j*8+i);
         }
-        return visible;
+        return water;
     }
 
     // Paint precisely the sample footprint used by the cursor. An incomplete coarse cell
@@ -214,7 +190,7 @@ final class AtlasInk {
                 int t=Math.max(0,(int)Math.ceil(top-.5)),b=Math.min(n,(int)Math.ceil(top+span*scale-.5));
                 if(l>=r||t>=b) continue;
                 byte k=kind(s,c.sea());
-                Long bits=c.level()==0&&!shores.isEmpty()?shores.get(key(s)):null;
+                Long bits=c.level()==0&&!shores.isEmpty()?shores.get(AtlasShores.key(s)):null;
                 if(bits==null) {
                     byte fill=k==WATER?water:k;
                     for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,fill);

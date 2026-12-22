@@ -38,6 +38,8 @@ public final class WeatherLoggedCoverRenderer {
     private static final Identifier WATER=Identifier.withDefaultNamespace("block/water_still");
     private static final Identifier ICE=Identifier.withDefaultNamespace("block/ice");
     private static final Map<Long,CachedChunk> CACHE=new HashMap<>();
+    private static final ProgressiveMeshCache.ChunkQueue<LevelChunk,CachedChunk> BUILDS=
+            new ProgressiveMeshCache.ChunkQueue<>(CachedChunk::source,chunk->chunk.meshes().complete());
     private static Object world;
 
     private record Part(BlockPos pos,WeatherLoggedCoverData.Entry entry,WeatherLoggedCoverMesh.Face face) {}
@@ -50,15 +52,15 @@ public final class WeatherLoggedCoverRenderer {
 
     private WeatherLoggedCoverRenderer() {}
 
-    public static void forget(){world=null;CACHE.clear();}
+    public static void forget(){world=null;CACHE.clear();BUILDS.clear();}
 
     public static void submit(LevelRenderState state,SubmitNodeCollector out) {
         var level=Minecraft.getInstance().level;if(level==null){forget();return;}
         if(world!=level){forget();world=level;}
         var camera=state.cameraRenderState.pos;
         int centerX=((int)Math.floor(camera.x()))>>4,centerZ=((int)Math.floor(camera.z()))>>4;
-        var visible=new ArrayList<Part>();var retained=new HashSet<Long>();int buildBudget=MAX_ENTRY_BUILDS_PER_FRAME;
-        outer: for(int ring=0;ring<=CHUNK_RADIUS;ring++)for(int dz=-ring;dz<=ring;dz++)for(int dx=-ring;dx<=ring;dx++) {
+        var nearest=new ArrayList<CachedChunk>();var retained=new HashSet<Long>();
+        for(int ring=0;ring<=CHUNK_RADIUS;ring++)for(int dz=-ring;dz<=ring;dz++)for(int dx=-ring;dx<=ring;dx++) {
             if(Math.max(Math.abs(dx),Math.abs(dz))!=ring)continue;
             int cx=centerX+dx,cz=centerZ+dz;LevelChunk chunk=level.getChunkSource().getChunkNow(cx,cz);if(chunk==null)continue;
             var snapshot=WeatherLoggedCoverAccess.state(chunk);
@@ -73,35 +75,41 @@ public final class WeatherLoggedCoverRenderer {
                 cached=new CachedChunk(chunk,snapshot.revision(),cached.meshes().reconcile(geometry(snapshot)));
                 CACHE.put(key,cached);
             }
-            if(buildBudget>0&&!cached.meshes().complete()) {
-                int allowance=Math.min(buildBudget,MAX_ENTRY_BUILDS_PER_CHUNK);
-                int used=cached.meshes().advance(allowance,geometryKey->{
-                    var entry=snapshot.get(geometryKey.position());BlockPos pos=BlockPos.of(geometryKey.position());
-                    var view=coverView(level,chunk,pos);
-                    if(entry==null||!geometryKey.equals(geometryKey(entry))
-                            ||!sameGeometry(entry,WeatherLoggedCoverAccess.get(view,pos)))return null;
-                    var parts=new ArrayList<Part>();
-                    for(var face:WeatherLoggedCoverMesh.skin(WeatherLoggedCoverGeometry.boxes(level,pos,entry)))
-                        parts.add(new Part(pos,entry,move(face,pos)));
-                    return new Prepared(entry,view.getBlockState(pos.below()),List.copyOf(parts));
-                });
-                buildBudget-=used;
-            }
+            nearest.add(cached);
+        }
+        // The face cap limits drawing only. Never lose warmed chunks beyond that prefix.
+        CACHE.keySet().removeIf(key->!retained.contains(key));
+        BUILDS.advanceChunks(nearest,
+                MAX_ENTRY_BUILDS_PER_FRAME,MAX_ENTRY_BUILDS_PER_CHUNK,(cached,allowance)->{
+            var chunk=cached.source();var snapshot=WeatherLoggedCoverAccess.state(chunk);
+            return cached.meshes().advance(allowance,geometryKey->{
+                var entry=snapshot.get(geometryKey.position());BlockPos pos=BlockPos.of(geometryKey.position());
+                var view=coverView(level,chunk,pos);
+                if(entry==null||!geometryKey.equals(geometryKey(entry))
+                        ||!sameGeometry(entry,WeatherLoggedCoverAccess.get(view,pos)))return null;
+                var parts=new ArrayList<Part>();
+                for(var face:WeatherLoggedCoverMesh.skin(WeatherLoggedCoverGeometry.boxes(level,pos,entry)))
+                    parts.add(new Part(pos,entry,move(face,pos)));
+                return new Prepared(entry,view.getBlockState(pos.below()),List.copyOf(parts));
+            });
+        });
+        var visible=new ArrayList<Part>();
+        outer: for(var cached:nearest) {
+            var chunk=cached.source();
             for(int entryIndex=0;entryIndex<cached.meshes().size();entryIndex++) {
                 var prepared=cached.meshes().value(entryIndex);if(prepared==null)continue;
                 var entry=prepared.entry();BlockPos entryPos=BlockPos.of(entry.position());
                 var view=coverView(level,chunk,entryPos);
-                if(view.getBlockState(entryPos.below())!=prepared.below()){
+                if(view.getBlockState(entryPos.below())!=prepared.below()
+                        ||!sameGeometry(entry,WeatherLoggedCoverAccess.get(view,entryPos))){
                     cached.meshes().invalidate(entryIndex);continue;
                 }
-                if(!sameGeometry(entry,WeatherLoggedCoverAccess.get(view,entryPos)))continue;
                 for(var part:prepared.parts()) {
                     if(!state.cameraRenderState.cullFrustum.isVisible(bounds(part.face())))continue;
                     visible.add(part);if(visible.size()>=MAX_FACES)break outer;
                 }
             }
         }
-        CACHE.keySet().removeIf(key->!retained.contains(key));
         var mesh=cullSharedFaces(visible);
         if(mesh.isEmpty())return;
         var pose=new PoseStack();pose.translate(-camera.x(),-camera.y(),-camera.z());

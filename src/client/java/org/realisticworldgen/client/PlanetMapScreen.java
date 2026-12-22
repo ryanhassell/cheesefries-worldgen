@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.*;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -138,6 +139,7 @@ public final class PlanetMapScreen extends Screen {
     private int keyPage;
     private AtlasLettering lettering;
     private AtlasInk ink;
+    private final AtlasShores shorelines=new AtlasShores();
     private double inkX,inkZ;
     public PlanetMapScreen(Screen parent) {this(parent,false);}
     public PlanetMapScreen(Screen parent,boolean pocket) {
@@ -226,6 +228,7 @@ public final class PlanetMapScreen extends Screen {
     /** Invalidate non-camera inputs while keeping the last complete texture on screen. */
     private void invalidateRaster() {revision++;dirty=true;}
     private void invalidateAccess() {
+        shorelines.clear();
         cancelGlobeGesture();
         revision++;
         drawnChart=uploadedChart=null;
@@ -414,6 +417,11 @@ public final class PlanetMapScreen extends Screen {
             var request=charts.request(dimension,now,planet,()->ClientPlayNetworking.canSend(GlobeChartPackets.Request.TYPE));
             if(request!=null) ClientPlayNetworking.send(request);
         }
+        if(pocket) {
+            var level=shoreWorld();
+            shorelines.tick(level,rasterCamera(),view==null?List.of():view.points(),
+                    (x,z)->AtlasInk.shoreWater(level,x,z));
+        }
         if(globeButton!=null) globeButton.active=camera.targetMode()!=MapCamera.Mode.GLOBE;
         if(mapButton!=null) mapButton.active=camera.targetMode()!=MapCamera.Mode.REGION;
         if(glowButton!=null&&glowButton.isVisible()==region()) layoutSkyControls();
@@ -480,6 +488,9 @@ public final class PlanetMapScreen extends Screen {
         previousButtons=buttons.clone();
         if(!before.equals(rasterCamera())) lastStickMotion=System.nanoTime();
     }
+    private ClientLevel shoreWorld() {
+        return view!=null&&view.dimension().equals(dimension())?minecraft.level:null;
+    }
     private MapRaster.Camera rasterCamera() {
         int sea=view==null?63:view.seaLevel(),level=view==null?0:view.level();
         var style=pocket||camera.mode()==MapCamera.Mode.REGION?preferences.style:GlobeDesk.skyStyle(preferences.style);
@@ -507,6 +518,8 @@ public final class PlanetMapScreen extends Screen {
         // the visible texture until the worker has prepared the new relief.
         var reliefChart=chartFor(cam);
         if(frame==null&&reliefChart!=chart) {chart=reliefChart;invalidateRaster();}
+        // Let an in-flight page finish before advancing the revision, even on a slow worker.
+        if(pocket&&frame==null&&shorelines.takeRefresh()) invalidateRaster();
         if(!dirty&&frame==null&&uploaded!=null&&uploaded.atlas()==terrain&&uploaded.revision()==revision
                 &&uploaded.camera().equals(cam)) return;
         var wanted=new MapFramePolicy.Source(terrain,cam,revision);
@@ -541,6 +554,7 @@ public final class PlanetMapScreen extends Screen {
                     if(!cam.regional()) rotationPace.record(lastRaster,upload);
                     if(!rendered) firstFrame=System.nanoTime()-opened;
                     uploadedChart=finished.chart();
+                    if(pocket) shorelines.uploaded();
                     uploaded=finished.source();shownCamera=pendingPreview.handoff(uploaded.camera(),cam);
                     lastUpload=now;rendered=true;frames++;
                 }
@@ -567,7 +581,7 @@ public final class PlanetMapScreen extends Screen {
             inkX=minecraft.player.getX();inkZ=minecraft.player.getZ();
             scene.markers().add(new MapRaster.Marker(inkX,inkZ,0,MapRaster.Marker.Shape.PLAYER,0));
         }
-        var shores=pocket?ink.shores(minecraft.level,cam,scene):Map.<Long,Long>of();
+        var shores=pocket?shorelines.snapshot(shoreWorld(),cam,scene.points()):Map.<Long,Long>of();
         // Capture GUI-owned state now. The packet may change during the terrain pass.
         // A first regional frame replaces a globe-specific sheet. Project
         // them together before committing either to avoid a bare terrain flash.
@@ -1457,6 +1471,7 @@ public final class PlanetMapScreen extends Screen {
             if(stormReplies.pending()) {stormReplies.retire();stormRequestSpan=-1;}
             return;
         }
+        shorelines.clear();
         sparePixels=null;
         worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}

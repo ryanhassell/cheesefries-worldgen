@@ -20,6 +20,12 @@ public final class ThermometerReading {
                 throw new IllegalArgumentException("invalid thermometer reading");
         }
         public boolean available(){return source!=Source.UNAVAILABLE;}
+        /** Four degrees per comparator step. Floor before shifting so even a small frost reads below five. */
+        public int signal() {
+            if(!available())return 0;
+            int degrees=(int)Math.floor(Math.clamp(celsius,-20.0,40.0));
+            return (degrees+20)/4;
+        }
         public String formattedCelsius(){return available()?String.format(Locale.ROOT,"%.1f",celsius):"";}
     }
 

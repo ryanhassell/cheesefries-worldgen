@@ -39,9 +39,11 @@ public final class WeatherSurfaceCoatingRenderer {
     private static final Map<Long,FarBuild> FAR_CACHE=new HashMap<>();
     private static final Map<LocalMeshKey,List<WeatherSurfaceCoatingMesh.Face>> LOCAL_MESHES=
             new LinkedHashMap<>(1024,.75f,true){@Override protected boolean removeEldestEntry(Map.Entry<LocalMeshKey,List<WeatherSurfaceCoatingMesh.Face>> eldest){return size()>1024;}};
+    private static final ProgressiveMeshCache.ChunkQueue<LevelChunk,CachedChunk> BUILDS=
+            new ProgressiveMeshCache.ChunkQueue<>(CachedChunk::source,chunk->chunk.meshes().complete());
     private static Object world;
     private static List<Long> scanOrder=List.of();
-    private static int scanCenterX,scanCenterZ,scanRadius=-1,scanCursor,buildChunkCursor,farBuildChunkCursor,farValidationChunkCursor;
+    private static int scanCenterX,scanCenterZ,scanRadius=-1,scanCursor,farBuildChunkCursor,farValidationChunkCursor;
 
     private record Part(BlockPos pos,WeatherSurfaceCoatingData.Kind kind,WeatherSurfaceCoatingMesh.Face face,boolean normalizedUv) {}
     private record NeighborGuard(BlockPos pos,BlockState state) {}
@@ -80,7 +82,7 @@ public final class WeatherSurfaceCoatingRenderer {
 
     private WeatherSurfaceCoatingRenderer() {}
 
-    public static void forget(){world=null;CACHE.clear();FAR_CACHE.clear();LOCAL_MESHES.clear();scanOrder=List.of();scanRadius=-1;scanCursor=0;buildChunkCursor=0;farBuildChunkCursor=0;farValidationChunkCursor=0;}
+    public static void forget(){world=null;CACHE.clear();FAR_CACHE.clear();LOCAL_MESHES.clear();scanOrder=List.of();scanRadius=-1;scanCursor=0;BUILDS.clear();farBuildChunkCursor=0;farValidationChunkCursor=0;}
 
     // Far quads and neighbor indices belong to one exact mesh, even across equal revisions.
     static <K,V> ProgressiveMeshCache<K,V> refreshMeshes(long key,Map<Long,?> farCache,
@@ -121,34 +123,28 @@ public final class WeatherSurfaceCoatingRenderer {
             var pos=cached.source().getPos();int dx=pos.x()-centerX,dz=pos.z()-centerZ;return dx*dx+dz*dz;
         }));
         var renderable=nearest.stream().filter(cached->chunkVisible(state,level,cached.source())).toList();
-        int buildBudget=MAX_ENTRY_BUILDS_PER_FRAME;
-        for(int visited=0;visited<renderable.size()&&buildBudget>0;visited++) {
-            var cached=renderable.get((buildChunkCursor+visited)%renderable.size());
+        BUILDS.advanceChunks(renderable,
+                MAX_ENTRY_BUILDS_PER_FRAME,MAX_ENTRY_BUILDS_PER_CHUNK,(cached,allowance)->{
             var snapshot=WeatherSurfaceCoatingAccess.state(cached.source());
-            if(buildBudget>0&&!cached.meshes().complete()) {
-                int allowance=Math.min(buildBudget,MAX_ENTRY_BUILDS_PER_CHUNK);
-                int used=cached.meshes().advance(allowance,geometryKey->{
-                    var entry=snapshot.get(geometryKey.position());BlockPos pos=BlockPos.of(geometryKey.position());
-                    if(entry==null||!geometryKey.equals(geometryKey(entry))
-                            ||!sameGeometry(entry,WeatherSurfaceCoatingAccess.get(level,pos)))return null;
-                    var parts=new ArrayList<Part>();
-                    var boxes=WeatherLoggedCoverGeometry.nativeOutlineShape(level,pos,entry.host()).toAabbs();
-                    List<WeatherSurfaceCoatingMesh.Face> faces=localMesh(boxes,entry.faceLayers());var guards=new ArrayList<NeighborGuard>();
-                    for(var direction:net.minecraft.core.Direction.values())if(WeatherSurfaceCoatingMesh.hasBoundary(faces,direction)) {
-                        var neighborPos=pos.relative(direction);
-                        if(level.getChunkSource().getChunkNow(neighborPos.getX()>>4,neighborPos.getZ()>>4)==null)return null;
-                        var neighbor=level.getBlockState(neighborPos);guards.add(new NeighborGuard(neighborPos,neighbor));
-                        var neighborBoxes=WeatherLoggedCoverGeometry.nativeOutlineShape(level,neighborPos,neighbor).toAabbs();
-                        faces=WeatherSurfaceCoatingMesh.cullBoundary(faces,direction,neighborBoxes);
-                    }
-                    for(var face:faces)
-                        parts.add(new Part(pos,entry.kind(),move(face,pos),false));
-                    return new Prepared(entry,List.copyOf(guards),List.copyOf(parts));
-                });
-                buildBudget-=used;
-            }
-        }
-        if(!renderable.isEmpty())buildChunkCursor=(buildChunkCursor+1)%renderable.size();
+            return cached.meshes().advance(allowance,geometryKey->{
+                var entry=snapshot.get(geometryKey.position());BlockPos pos=BlockPos.of(geometryKey.position());
+                if(entry==null||!geometryKey.equals(geometryKey(entry))
+                        ||!sameGeometry(entry,WeatherSurfaceCoatingAccess.get(level,pos)))return null;
+                var parts=new ArrayList<Part>();
+                var boxes=WeatherLoggedCoverGeometry.nativeOutlineShape(level,pos,entry.host()).toAabbs();
+                List<WeatherSurfaceCoatingMesh.Face> faces=localMesh(boxes,entry.faceLayers());var guards=new ArrayList<NeighborGuard>();
+                for(var direction:net.minecraft.core.Direction.values())if(WeatherSurfaceCoatingMesh.hasBoundary(faces,direction)) {
+                    var neighborPos=pos.relative(direction);
+                    if(level.getChunkSource().getChunkNow(neighborPos.getX()>>4,neighborPos.getZ()>>4)==null)return null;
+                    var neighbor=level.getBlockState(neighborPos);guards.add(new NeighborGuard(neighborPos,neighbor));
+                    var neighborBoxes=WeatherLoggedCoverGeometry.nativeOutlineShape(level,neighborPos,neighbor).toAabbs();
+                    faces=WeatherSurfaceCoatingMesh.cullBoundary(faces,direction,neighborBoxes);
+                }
+                for(var face:faces)
+                    parts.add(new Part(pos,entry.kind(),move(face,pos),false));
+                return new Prepared(entry,List.copyOf(guards),List.copyOf(parts));
+            });
+        });
         int farBudget=MAX_FAR_ENTRY_BUILDS_PER_FRAME;
         for(int visited=0;visited<renderable.size()&&farBudget>0;visited++) {
             var cached=renderable.get((farBuildChunkCursor+visited)%renderable.size());

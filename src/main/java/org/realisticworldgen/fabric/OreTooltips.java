@@ -53,6 +53,11 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(item==LeadContent.BOOTS) {
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.lead_boots").withStyle(ChatFormatting.GRAY));
+            lines.add(2,Component.translatable("tooltip.realistic_worldgen.lead_boots.sink").withStyle(ChatFormatting.GOLD));
+            return;
+        }
         if(item==Items.FILLED_MAP) {
             SurveyNotes.tooltip(stack,lines);
             return;

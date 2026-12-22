@@ -64,6 +64,8 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     private static final int SEASONAL = 1, GROUND = 2, LEAF_TOGGLE = 4;
     private final LinkedHashMap<Long, Integer> queue = new LinkedHashMap<>();
     private final LinkedHashMap<Long, Integer> columns = new LinkedHashMap<>();
+    // Coordinates only. Never use this hint to authorize palette reads.
+    private final Set<Long> resident = new HashSet<>();
     private final int columnsPerTick;
     private final Set<Long> pendingCells = new HashSet<>();
     private final Set<Long> pendingGround = new HashSet<>();
@@ -93,7 +95,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
     /** Unique sections ready for dispatch. */
     public int queued() { return queue.size(); }
 
-    /** Loaded columns awaiting a palette scan. */
+    /** Candidate columns awaiting a loaded check and palette scan. */
     int pendingColumns() { return columns.size(); }
 
     /** Cells collected while catching up. */
@@ -132,14 +134,22 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
             wasCatchingUp = true;
             flushIfDue(e);
         } else {
-            enqueueCells(e, now.window(), changed, false);
-            enqueueCells(e, now.window(), changedGround, true);
+            enqueueCells(e, now.window(), changed, changedGround);
         }
     }
+
+    void residency(int x, int z, boolean loaded) {
+        long key = pack(x, 0, z);
+        if (loaded) resident.add(key);
+        else resident.remove(key);
+    }
+
+    void resetResidency() { resident.clear(); }
 
     /** Called on disconnect: nothing may carry over to the next world. */
     public void forget() {
         clear();
+        resetResidency();
         latest = null;
     }
 
@@ -200,8 +210,7 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
         long now = e.gameTime();
         if (now - lastFlush < CATCH_UP_INTERVAL) return;
         lastFlush = now;
-        enqueueCells(e, latest.window(), pendingCells, false);
-        enqueueCells(e, latest.window(), pendingGround, true);
+        enqueueCells(e, latest.window(), pendingCells, pendingGround);
         pendingCells.clear();
         pendingGround.clear();
     }
@@ -272,14 +281,42 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
         if (v == null) return;
         for (int cx = v[0]; cx <= v[1]; cx++) {
             for (int cz = v[2]; cz <= v[3]; cz++) {
-                if (e.columnLoaded(cx, cz)) enqueueColumn(e, cx, cz, kinds);
+                enqueueColumn(e, cx, cz, kinds);
             }
         }
+        prioritizeView(v);
+    }
+
+    private void prioritizeView(int[] v) {
+        if (columns.isEmpty()) return;
+        // Bound repeated jumps to one view plus still-loaded outliers. A turn or
+        // a step must not erase pending work behind the camera.
+        if (columns.size() > (v[1] - v[0] + 1) * (v[3] - v[2] + 1)) {
+            columns.keySet().removeIf(key -> {
+                int x = unpackX(key), z = unpackZ(key);
+                return (x < v[0] || x > v[1] || z < v[2] || z > v[3]) && !resident.contains(key);
+            });
+        }
+        // Promote at most nine existing candidates. Keep merged flags and FIFO order elsewhere.
+        int x = v[0] + (v[1] - v[0]) / 2, z = v[2] + (v[3] - v[2]) / 2;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx != 0 || dz != 0) promote(x + dx, z + dz);
+            }
+        }
+        promote(x, z);
+    }
+
+    private void promote(int x, int z) {
+        long key = pack(x, 0, z);
+        Integer kinds = columns.get(key);
+        if (kinds != null) columns.putFirst(key, kinds);
     }
 
     private void enqueueColumn(Env e, int cx, int cz, int kinds) {
+        // In the budgeted client path even an absent column spends one scan slot in tick().
         if (columnsPerTick > 0) columns.merge(pack(cx, 0, cz), kinds, (a, b) -> a | b);
-        else scanColumn(e, cx, cz, kinds);
+        else if (e.columnLoaded(cx, cz)) scanColumn(e, cx, cz, kinds);
     }
 
     private static boolean seasonalMatch(Env e, int cx, int sy, int cz, int kinds) {
@@ -301,21 +338,28 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
      * Queues every loaded section of every column whose blend reaches a changed cell. A column is looked at from its own side:
      * the cells a block blends are the two nearest per axis, so the cell range of the column's block rectangle is the one to test.
      */
-    private void enqueueCells(Env e, SeasonWindow w, Set<Long> changed, boolean ground) {
+    private void enqueueCells(Env e, SeasonWindow w, Set<Long> changed, Set<Long> ground) {
         int[] v = e.viewChunks();
-        if (v == null || changed.isEmpty()) return;
+        if (v == null || v[2] > v[3]) return;
         double cb = w.cellBlocks();
+        int[][] rows = new int[v[3] - v[2] + 1][];
+        for (int cz = v[2]; cz <= v[3]; cz++) {
+            rows[cz - v[2]] = cellRange(w, cz * 16.0 + 0.5, cz * 16.0 + 15.5, cb, false);
+        }
         for (int cx = v[0]; cx <= v[1]; cx++) {
             int[] xr = cellRange(w, cx * 16.0 + 0.5, cx * 16.0 + 15.5, cb, true);
             for (int cz = v[2]; cz <= v[3]; cz++) {
-                if (!e.columnLoaded(cx, cz)) continue;
-                int[] zr = cellRange(w, cz * 16.0 + 0.5, cz * 16.0 + 15.5, cb, false);
-                if (touches(w, changed, xr, zr)) enqueueColumn(e, cx, cz, ground ? GROUND : SEASONAL);
+                int[] zr = rows[cz - v[2]];
+                int kinds = touches(w, changed, xr, zr) ? SEASONAL : 0;
+                if (touches(w, ground, xr, zr)) kinds |= GROUND;
+                if (kinds != 0) enqueueColumn(e, cx, cz, kinds);
             }
         }
+        prioritizeView(v);
     }
 
     private static boolean touches(SeasonWindow w, Set<Long> changed, int[] xr, int[] zr) {
+        if (changed.isEmpty()) return false;
         for (int ix = xr[0]; ix <= xr[1]; ix++) {
             int ax = w.wrapX() ? w.originX() + Math.floorMod(ix - w.originX(), w.width()) : ix;
             for (int iz = zr[0]; iz <= zr[1]; iz++) {

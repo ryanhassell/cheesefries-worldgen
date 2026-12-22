@@ -103,21 +103,23 @@ public final class RiverEntityCurrent {
         double[] eff=effectiveVelocity(cx,cz,sigma,modifier);
         double effX=eff[0],effZ=eff[1];
         if(effX==0&&effZ==0)return; // rule strength 0 makes the river still water: nothing is added, and no kappa pull brakes an item
-        double stored=Math.hypot(effX,effZ);
-        // A living body is carried harder than the stored speed once the water is fast: a rapid sweeps a player along
-        // (RiverPushLaw.rapidPush). The stored speed, the sprite class, the stroke and the aeration still read `stored`.
-        if(kind==Kind.LIVING) {
-            double boost=RiverPushLaw.rapidPushScale(stored);
-            effX*=boost;effZ*=boost;
-        }
         double drag=kind==Kind.LIVING?livingDrag((LivingEntity)entity):0;
-        double a=kind.a,b=RiverPushLaw.post(kind,drag);
         double phi=kind==Kind.LIVING?RiverPushLaw.immersion(scan.immersedHeight(),entity.getBbHeight()):1;
         Vec3 v=entity.getDeltaMovement();
-        RiverPushLaw.Step step=RiverPushLaw.step(kind,effX,effZ,v.x,v.z,a,b,phi,RiverFlow.danger(level),stored);
+        var step=step(kind,effX,effZ,v,drag,phi,RiverFlow.danger(level),kind==Kind.LIVING&&LeadBoots.planted(entity));
         entity.setDeltaMovement(v.x+step.dx(),v.y+step.dy(),v.z+step.dz());
         RiverEntityState state=RiverEntityState.of(entity);
         if(state!=null)state.record(cx,cz,entity.tickCount,step.push());
+    }
+
+    static RiverPushLaw.Step step(Kind kind,double effX,double effZ,Vec3 v,double drag,double phi,boolean danger,boolean planted) {
+        double stored=Math.hypot(effX,effZ);
+        // Scale the wearer's carry after the nonlinear rapid boost. Stroke and aeration still see the full speed.
+        if(kind==Kind.LIVING) {
+            double boost=RiverPushLaw.rapidPushScale(stored)*(planted?.30:1);
+            effX*=boost;effZ*=boost;
+        }
+        return RiverPushLaw.step(kind,effX,effZ,v.x,v.z,kind.a,RiverPushLaw.post(kind,drag),phi,danger,stored);
     }
 
     /**

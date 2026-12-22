@@ -1,0 +1,6 @@
+{
+  "parent": "realistic_worldgen:block/barometer",
+  "textures": {
+    "face": "realistic_worldgen:block/barometer_level_8"
+  }
+}

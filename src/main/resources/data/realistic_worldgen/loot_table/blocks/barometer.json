@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:barometer"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "realistic_worldgen:blocks/barometer"
+}

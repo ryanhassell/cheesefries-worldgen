@@ -59,6 +59,12 @@ final class HandLensItem extends Item {
                 return InteractionResult.SUCCESS;
             }
             var route=RiverBearings.route(context,server,state);
+            if(route==null&&RiverBearings.equipped(context.getHand(),map,server.isShiftKeyDown(),server.isSpectator())
+                    &&RibBearing.rock(state.getBlock())) {
+                server.sendOverlayMessage(RibBearing.inspect(server,pos,state.getBlock()));
+                server.getCooldowns().addCooldown(context.getItemInHand(),12);
+                return InteractionResult.SUCCESS;
+            }
             var line=observe(state,map,page->note(server,page));
             var rock=line==null?outcrop(context,server,state):null;
             if(route!=null) line=RiverBearings.inspect(server.level(),pos,route);

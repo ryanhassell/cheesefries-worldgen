@@ -33,11 +33,17 @@ public final class GoldPanStockService {
         if(data.stock().size()==0) return;
         var clock=WeatherClockService.observe(level);
         if(!RegionalWeatherService.ledgerLevel(level,clock)) return;
-        long now=level.getGameTime();
+        var frame=RainPuddleService.rainFrame(level,clock);
+        sweep(data,level.getGameTime(),frame,(x,z)->rainThousandths(frame.at(level,generator,x+.5,z+.5).rain()));
+    }
+
+    static void sweep(GoldPanSavedData data,long now,RainPuddleService.RainFrame frame,
+                      java.util.function.IntBinaryOperator rainAt) {
+        // The saved router can already say LEDGER before the worker restores its frames.
+        // Leave the cursor and flood progress for the next scheduled sweep until this pair covers the target.
+        if(!frame.coversTarget()) return;
         data.touch(now);
-        var model=generator.model();
-        data.stock().sweep(now,PanStock.SWEEP_BUDGET,(x,z)->rainThousandths(
-                RegionalWeatherService.at(level,model,clock,null,x+.5,z+.5).rain()));
+        data.stock().sweep(now,PanStock.SWEEP_BUDGET,rainAt);
         data.setDirty();
     }
 

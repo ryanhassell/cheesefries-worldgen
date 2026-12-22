@@ -956,6 +956,15 @@ public final class PlanetMapScreen extends Screen {
         if(Math.abs(scale-1)<1e-3) {g.text(font,text,x,y,color,false);return;}
         g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scale,scale);g.text(font,text,0,0,color,false);g.pose().popMatrix();
     }
+    private void globeCentre(GuiGraphicsExtractor g,String text) {
+        int x=mapX+4,y=mapY+3,width=font.width(text);
+        // Match the scale bar, leaving the top-right compass clear even at maximum UI scale.
+        float scale=Math.min((float)preferences.uiScale,(mapSize-42f)/Math.max(1,width));
+        g.fill(x-2,y-2,x+(int)Math.ceil(width*scale)+2,y+(int)Math.ceil(font.lineHeight*scale)+2,0xc0101c24);
+        g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scale,scale);
+        g.text(font,text,0,0,0xffe8f0f2,false);
+        g.pose().popMatrix();
+    }
     private void overlays(GuiGraphicsExtractor g,int mouseX,int mouseY) {
         localWind="";
         var cam=shownCamera!=null?shownCamera:rasterCamera();double toGui=mapSize/(double)textureSize;
@@ -1008,7 +1017,8 @@ public final class PlanetMapScreen extends Screen {
         double[] n=MapRaster.screen(textureSize,cam,cam.centerX(),cam.centerZ()-Math.max(1,cam.span()*.05),cam.sea());
         double angle=Math.atan2(n[1]-c[1],n[0]-c[0]);if(!Double.isFinite(angle)) angle=-Math.PI/2;
         int ox=mapX+mapSize-18,oy=mapY+18;
-        g.fill(ox-13,oy-13,ox+14,oy+14,0x90101c24);
+        if(cam.regional()) g.fill(ox-13,oy-13,ox+14,oy+14,0x90101c24);
+        else g.fill(ox-15,oy-15,ox+16,oy+16,0xe8101c24);
         String[] letters={"N","E","S","W"};
         for(int i=0;i<4;i++) {
             double a=angle+i*Math.PI/2;
@@ -1016,9 +1026,13 @@ public final class PlanetMapScreen extends Screen {
             g.text(font,letters[i],ox+(int)Math.round(Math.cos(a)*10)-2,oy+(int)Math.round(Math.sin(a)*10)-3,i==0?0xffff6a5c:0xffd8e6ea,false);
         }
         if(preferences.labels) {
-            if (cam.regional() || mapSize >= 240) drawScale(g,cam);
-            var center=MapInteraction.center(cam,camera);
-            if (cam.regional() || mapSize >= 240) label(g,String.format(Locale.ROOT,"Centre X %d Z %d",center.x(),center.z()),mapX+4,mapY+3,0xffafc5d1);
+            if(cam.regional() || mapSize >= 240) {
+                drawScale(g,cam);
+                var center=MapInteraction.center(cam,camera);
+                String text=String.format(Locale.ROOT,"Centre X %d Z %d",center.x(),center.z());
+                if(cam.regional()) label(g,text,mapX+4,mapY+3,0xffafc5d1);
+                else globeCentre(g,text);
+            }
             // R476. Every name on the map is asked for, not drawn: MapLabels keeps them off each other and off the markers,
             // drops what will not fit rather than piling it up, and haloes what is left so it reads over shaded relief.
             // The player and the spawn come first, then waypoints, then other players.

@@ -28,10 +28,14 @@ class ShoreWaterlineTests {
 
     // A water column across the east edge. Its surface may freeze before this chunk decorates.
     private static DecoGround water(Block above) {
+        return water(above,Integer.MIN_VALUE);
+    }
+
+    private static DecoGround water(Block above,int gapY) {
         return (DecoGround)Proxy.newProxyInstance(DecoGround.class.getClassLoader(),new Class<?>[]{DecoGround.class},
                 (proxy,method,args)->{
                     int y=(int)args[1];
-                    var state=(y>63?above:Blocks.WATER).defaultBlockState();
+                    var state=(y>63?above:y==gapY?Blocks.AIR:Blocks.WATER).defaultBlockState();
                     return switch(method.getName()) {
                         case "get","anywhere" -> state;
                         case "fluid" -> state.getFluidState();
@@ -57,6 +61,16 @@ class ShoreWaterlineTests {
             var lake=water(cap);
             assertFalse(ShoreDeco.seaNear(lake,site,15,0));
             for(int y=61;y<=63;y++) assertFalse(ShoreDeco.seaWaterCell(lake,site,16,y,0));
+        }
+    }
+
+    @Test void submergedFacesNeedAnUnbrokenColumnToSeaLevel() {
+        var sea=site(Double.NaN);
+        for(int gap=61;gap<=63;gap++) {
+            var edge=water(Blocks.AIR,gap);
+            assertFalse(ShoreDeco.seaWaterCell(edge,sea,16,60,0));
+            if(gap==63) assertFalse(ShoreDeco.musselFace(edge,sea,15,61,0));
+            if(gap<63) assertTrue(ShoreDeco.seaWaterCell(edge,sea,16,gap+1,0));
         }
     }
 

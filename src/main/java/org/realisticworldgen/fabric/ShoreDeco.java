@@ -99,6 +99,7 @@ final class ShoreDeco {
     static boolean seaSurface(DecoGround g,int x,int y,int z) {
         // A single region read supplies both the fluid and the ice left by a neighbour's freeze pass.
         var state=g.anywhere(x,y,z);
+        if(state.isAir()) return false;
         var fluid=state.getFluidState();
         return water(fluid)||(fluid.isEmpty()&&DecoGround.frozenWater(state));
     }
@@ -106,7 +107,11 @@ final class ShoreDeco {
      *  even for submerged faces, counting ice the same before and after a neighbour freezes. */
     static boolean seaWaterCell(DecoGround g,DecoSite site,int x,int y,int z) {
         int sea=site.sea();
-        return y<=sea&&seaSurface(g,x,y,z)&&!g.wetOrFrozen(x,sea+1,z)&&Double.isNaN(site.riverWater(x,z));
+        if(y>sea||!seaSurface(g,x,y,z)||g.wetOrFrozen(x,sea+1,z)) return false;
+        // The chunk gate can see a different inlet. A submerged face needs its own
+        // continuous water column up to the tide line, including a frozen surface.
+        for(int above=y+1;above<=sea;above++) if(!seaSurface(g,x,above,z)) return false;
+        return Double.isNaN(site.riverWater(x,z));
     }
     /** Whether a column within {@link #SEA_NEAR} blocks has the sea at its surface: water at {@code sea} with nothing wet over it. */
     static boolean seaNear(DecoGround g,DecoSite site,int x,int z) {

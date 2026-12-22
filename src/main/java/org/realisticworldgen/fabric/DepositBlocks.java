@@ -37,7 +37,7 @@ final class DepositBlocks {
         default boolean openForRib(int x,int y,int z) {return false;}
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
-        /** A brushable block (diamond gravel or a gilded sediment) was laid: give it the loot table {@code table}. */
+        /** A brushable block (placer sediment or an amber seam) was laid: give it the loot table {@code table}. */
         void brushable(int x,int y,int z,long seed,ResourceKey<LootTable> table);
     }
     @FunctionalInterface interface Top {int at(int x,int z);}
@@ -132,8 +132,8 @@ final class DepositBlocks {
     }
 
     /** The secondary ore uses the same host as the primary, including country rock for carbonate lead-zinc pods. A pair the table does not
-     *  lay falls back to the vein rock itself, as a GANGUE cell would be, so a missing row never leaves a hole in the vein. AMBER lays nothing
-     *  until NO-27 gives it a block (the default arm keeps the rock). */
+     *  lay falls back to the vein rock itself, as a GANGUE cell would be, so a missing row never leaves a hole in the vein.
+     *  Amber waits for all bodies in layBodies. */
     private static Block second(Deposit d,Block block) {
         var vein=veinRock(d);
         var laid=d.type.second==null?null:HostOreContent.of(d.type.second,vein!=null?vein:block);
@@ -222,6 +222,7 @@ final class DepositBlocks {
                                 Store store,SurfaceProspecting.Dry dry,Profiles profiles,OchreStreams ochre) {
         init();
         if(!list.isEmpty()) {
+            AmberSeams amber=null;
             var stains=new SurfaceProspecting();
             var cliffs=new CliffLodes();
             var traces=new VeinTraces();
@@ -257,6 +258,12 @@ final class DepositBlocks {
                         if(!HOST.contains(over.getBlock())) continue;
                         int claim=(y-floor)*256+i;
                         if(claimed!=null&&claimed.get(claim)) continue;
+                        if(AmberSeams.eligible(part,d.type.ore)) {
+                            if(y<=floor) continue;
+                            if(amber==null) amber=new AmberSeams();
+                            amber.remember(d,x,y,z,claim,over);
+                            continue;
+                        }
                         var laid=block(d,part,over,x,y,z);
                         if(laid!=over) {
                             store.set(x,y,z,laid);
@@ -279,6 +286,8 @@ final class DepositBlocks {
             cliffs.finish(minX,minZ,tops,top,store);
             var ribs=traces.finish(minX,minZ,floor,tops,province,claimed,store);
             stains.seeps(minX,minZ,floor,tops,top,claimed,store,dry);
+            if(amber!=null) amber.finish(store,claimed,AmberContent.SEAM.defaultBlockState(),
+                    s->HOST.contains(s.getBlock())||HostOreContent.oreOf(s.getBlock())!=null);
             return ribs;
         }
         return null;

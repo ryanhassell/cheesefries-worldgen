@@ -48,7 +48,7 @@ public final class AnemometerBlock extends Block {
     @Override protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!level.isLoaded(pos) || !level.getBlockState(pos).is(this)) return;
         refresh(level, pos);
-        if (level.getBlockState(pos).is(this)) level.scheduleTick(pos, this, ThermometerBlock.UPDATE_TICKS);
+        ThermometerBlock.finishTick(level, pos, state);
     }
 
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
@@ -70,19 +70,12 @@ public final class AnemometerBlock extends Block {
         var current = level.getBlockState(pos);
         if (current.is(this) && current.getValue(POWER) != reading.signal()
                 && level.setBlock(pos, current.setValue(POWER, reading.signal()), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE))
-            notifyComparators(level, pos);
+            ThermometerBlock.notifyComparators(level, pos, this);
         return reading;
     }
 
     @Override protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
-        if (state.getValue(POWER) > 0 && !level.getBlockState(pos).is(this)) notifyComparators(level, pos);
-    }
-
-    private void notifyComparators(ServerLevel level, BlockPos pos) {
-        for (Direction side : Direction.Plane.HORIZONTAL) {
-            var comparator = ThermometerBlock.loadedComparator(level, level::isLoaded, pos, side);
-            if (comparator != null) level.neighborChanged(comparator, this, null);
-        }
+        if (state.getValue(POWER) > 0 && !level.getBlockState(pos).is(this)) ThermometerBlock.notifyComparators(level, pos, this);
     }
 
     private static AnemometerReading read(ServerLevel level, BlockPos pos) {

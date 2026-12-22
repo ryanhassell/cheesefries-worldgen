@@ -101,7 +101,7 @@ public final class BarometerBlock extends Block {
     @Override protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!level.isLoaded(pos) || !level.getBlockState(pos).is(this)) return;
         refresh(state, level, pos);
-        if (level.getBlockState(pos).is(this)) level.scheduleTick(pos, this, ThermometerBlock.UPDATE_TICKS);
+        ThermometerBlock.finishTick(level, pos, state);
     }
 
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
@@ -124,27 +124,12 @@ public final class BarometerBlock extends Block {
         var next = display(state, reading);
         // Every change here changes the signal. No support or collision geometry changes.
         if (next != state && level.setBlock(pos, next, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE))
-            notifyComparators(level, pos);
+            ThermometerBlock.notifyComparators(level, pos, this);
         return reading;
     }
 
     @Override protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
-        if (state.getValue(LIVE) && !level.getBlockState(pos).is(this)) notifyComparators(level, pos);
-    }
-
-    private void notifyComparators(ServerLevel level, BlockPos pos) {
-        // Check both sides of a conducting support without pulling in a neighbouring chunk.
-        for (Direction side : Direction.Plane.HORIZONTAL) {
-            BlockPos target = pos.relative(side);
-            if (!level.isLoaded(target)) continue;
-            var neighbor = level.getBlockState(target);
-            if (neighbor.isRedstoneConductor(level, target)) {
-                target = target.relative(side);
-                if (!level.isLoaded(target)) continue;
-                neighbor = level.getBlockState(target);
-            }
-            if (neighbor.is(Blocks.COMPARATOR)) level.neighborChanged(target, this, null);
-        }
+        if (state.getValue(LIVE) && !level.getBlockState(pos).is(this)) ThermometerBlock.notifyComparators(level, pos, this);
     }
 
     private static BarometerReading read(ServerLevel level, BlockPos pos) {

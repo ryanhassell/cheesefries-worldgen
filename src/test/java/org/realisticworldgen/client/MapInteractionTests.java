@@ -9,6 +9,15 @@ import org.realisticworldgen.atlas.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MapInteractionTests {
+    // Evaluate the chart angle from the ray components without calling the
+    // renderer. The smaller of the other two coordinates is the transverse axis.
+    private static double chartAxis(double component, double a, double b, double radius) {
+        double u = component / radius, v = Math.min(Math.abs(a), Math.abs(b)) / radius;
+        double x = u * u, y = v * v;
+        double angle = u + u * y * (24 * x * x - 9 * x - 15 + 39 * y * (1 - x)) / 100;
+        return Math.tan(angle * Math.PI / 4);
+    }
+
     @Test void centerPinsAndLabelsUseTheDrawnBlockDuringRotation() {
         var camera = new MapCamera(MapProjection.bounded(16384));
         camera.lookAt(1200.5, -2349.5, false);
@@ -22,14 +31,34 @@ class MapInteractionTests {
             var pin = MapInteraction.center(drawn, camera);
             assertEquals((int)Math.floor(pick[0]), pin.x());
             assertEquals((int)Math.floor(pick[1]), pin.z());
-            // A horizontal spin preserves display pitch. Latitude varies across each equiangular face.
+            // A horizontal spin preserves display pitch. Latitude varies across the face.
             assertEquals(pitch, camera.pitch());
             var ray = MapCamera.viewDirection(drawn.yaw(), pitch);
-            double scale = (Math.PI / 4) / Math.max(Math.abs(ray.x()), Math.max(Math.abs(ray.y()), Math.abs(ray.z())));
-            double x = Math.tan(ray.x() * scale), y = Math.tan(ray.y() * scale), z = Math.tan(ray.z() * scale);
+            double radius = Math.max(Math.abs(ray.x()), Math.max(Math.abs(ray.y()), Math.abs(ray.z())));
+            double x = chartAxis(ray.x(), ray.y(), ray.z(), radius);
+            double y = chartAxis(ray.y(), ray.z(), ray.x(), radius);
+            double z = chartAxis(ray.z(), ray.x(), ray.y(), radius);
             assertEquals(Math.atan2(x, z) * drawn.side() / (2 * Math.PI), pick[0], 1e-8);
             assertEquals(-Math.atan2(y, Math.hypot(x, z)) * drawn.side() / Math.PI, pick[1], 1e-8);
             assertNotEquals((int)Math.floor(camera.centerX()), pin.x());
+        }
+    }
+
+    @Test void foldedChartPickAndFlatViewKeepTheCorrectedLatitude() {
+        // At the shared ray (1, 1/2, 1) the angular ordinate is exactly 227/400.
+        int side = 16384;
+        double latitude = Math.atan(Math.tan(Math.PI / 4 * 227 / 400) / Math.sqrt(2));
+        for (var surface : List.of(MapProjection.bounded(side), MapProjection.wrapped(side))) {
+            var camera = new MapCamera(surface);
+            MapInteraction.turn(camera, -Math.PI / 4, Math.atan(.5 / Math.sqrt(2)));
+            for (int step = 0; step < 3; step++) {
+                var view = MapRaster.Camera.of(camera, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 4);
+                var pick = MapInteraction.pick(512, view, 256, 256);
+                assertNotNull(pick);
+                assertEquals(side / 8., pick[0], 1e-8);
+                assertEquals(-latitude * side / Math.PI, pick[1], 1e-8);
+                camera.toggleView(false);
+            }
         }
     }
 

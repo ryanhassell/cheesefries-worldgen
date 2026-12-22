@@ -88,7 +88,79 @@ public final class ThermometerBlock extends Block {
     @Override protected void tick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random) {
         if(!level.isLoaded(pos)||!level.getBlockState(pos).is(this))return;
         refresh(level,pos,reading(level,pos));
-        if(level.getBlockState(pos).is(this))level.scheduleTick(pos,this,UPDATE_TICKS);
+        finishTick(level,pos,state);
+    }
+
+    // A ticket alone does not imply that a FULL chunk is ready to read.
+    static boolean ready(ServerLevel level,BlockPos pos) {
+        return level.isLoaded(pos)&&level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)!=null;
+    }
+
+    // A reader in another chunk can return with an old
+    // saved output. Retry only across an edge, at the existing 100-tick sample cadence.
+    static void finishTick(ServerLevel level,BlockPos pos,BlockState before) {
+        Block source=before.getBlock();
+        var current=level.getBlockState(pos);
+        if(!current.is(source))return;
+        level.scheduleTick(pos,source,UPDATE_TICKS);
+        int x=pos.getX()&15,z=pos.getZ()&15;
+        boolean analog=current.hasAnalogOutputSignal();
+        int reach=analog?2:1;
+        if(x>=reach&&x<16-reach&&z>=reach&&z<16-reach)return;
+        // The cell delegates direct seam notifications here, including the first changed sample.
+        boolean notified=analog&&current!=before&&(!(source instanceof ThermometerBlock)||signalChanged(before,current));
+        var chunks=level.getChunkSource();
+        Predicate<BlockPos> ready=p->ready(level,p);
+        for(Direction side:Direction.Plane.HORIZONTAL) {
+            var reader=edgeComparator(level,ready,pos,side,analog);
+            if(reader==null)continue;
+            // Vanilla decides whether a tick is needed, including side inputs and subtract mode.
+            if(!notified) {
+                if(!level.getBlockTicks().hasScheduledTick(reader,Blocks.COMPARATOR))
+                    level.neighborChanged(reader,source,null);
+                // A prequeued tick also consumes the new cell value. Preserve it without notifying twice.
+                else if(analog||current==before)continue;
+            }
+            if(level.getBlockTicks().hasScheduledTick(reader,Blocks.COMPARATOR)) {
+                // A positive-to-positive output change can leave POWERED unchanged and the
+                // comparator chunk clean. Preserve the pending tick or its resulting output.
+                var chunk=chunks.getChunkNow(reader.getX()>>4,reader.getZ()>>4);
+                if(chunk!=null)chunk.markUnsaved();
+            }
+        }
+    }
+
+    static BlockPos edgeComparator(BlockGetter level,Predicate<BlockPos> ready,BlockPos pos,Direction side) {
+        return edgeComparator(level,ready,pos,side,true);
+    }
+
+    static BlockPos edgeComparator(BlockGetter level,Predicate<BlockPos> ready,BlockPos pos,Direction side,boolean throughWall) {
+        int x=pos.getX()&15,z=pos.getZ()&15;
+        int distance=switch(side) {
+            case EAST -> 15-x;
+            case WEST -> x;
+            case SOUTH -> 15-z;
+            case NORTH -> z;
+            default -> 2;
+        };
+        if(distance>=(throughWall?2:1))return null;
+        BlockPos reader;
+        if(throughWall) {
+            reader=loadedComparator(level,ready,pos,side);
+            if(reader==null||distance==1&&reader.equals(pos.relative(side)))return null;
+        } else {
+            reader=pos.relative(side);
+            if(!ready.test(reader)||!level.getBlockState(reader).is(Blocks.COMPARATOR))return null;
+        }
+        if(level.getBlockState(reader).getValue(FACING)!=side.getOpposite())return null;
+        // A conductor and the comparator can each inspect their side inputs at a corner.
+        int across=side.getAxis()==Direction.Axis.X?z:x;
+        if(across==0||across==15) {
+            Direction lateral=side.getAxis()==Direction.Axis.X?Direction.SOUTH:Direction.EAST;
+            if(across==0)lateral=lateral.getOpposite();
+            if(!ready.test(reader.relative(lateral))||!ready.test(pos.relative(lateral)))return null;
+        }
+        return reader;
     }
 
     static BlockState indicate(BlockState state,ThermometerReading.Reading reading) {
@@ -106,24 +178,40 @@ public final class ThermometerBlock extends Block {
         if(!current.is(this))return;
         BlockState next=indicate(current,reading);
         if(next==current||!level.setBlock(pos,next,Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE))return;
-        if(signalChanged(current,next))notifyComparators(level,pos);
+        if(signalChanged(current,next))notifyComparators(level,pos,this);
     }
 
     @Override protected void affectNeighborsAfterRemoval(BlockState state,ServerLevel level,BlockPos pos,boolean moved) {
         // Air has no analog output, so ordinary removal can miss a comparator behind the wall.
-        if(state.getValue(POWER)>0&&!level.getBlockState(pos).is(this))notifyComparators(level,pos);
+        if(state.getValue(POWER)>0&&!level.getBlockState(pos).is(this))notifyComparators(level,pos,this);
     }
 
-    private void notifyComparators(ServerLevel level,BlockPos pos) {
-        // Vanilla checks the first neighbor for loading, but can read a second through a conductor.
-        if(level.hasChunksAt(pos.offset(-2,0,-2),pos.offset(2,0,2))) {
-            level.updateNeighbourForOutputSignal(pos,this);
-        } else {
-            for(Direction side:Direction.Plane.HORIZONTAL) {
-                var comparator=loadedComparator(level,level::isLoaded,pos,side);
-                if(comparator!=null)level.neighborChanged(comparator,this,null);
+    // Clicks can change the reading between scheduled ticks. Persist the vanilla
+    // comparator tick here too, before a clean reader chunk can unload.
+    static void notifyComparators(ServerLevel level,BlockPos pos,Block source) {
+        var chunks=level.getChunkSource();
+        Predicate<BlockPos> ready=p->level.isLoaded(p)&&chunks.getChunkNow(p.getX()>>4,p.getZ()>>4)!=null;
+        for(Direction side:Direction.Plane.HORIZONTAL) {
+            var reader=changedComparator(level,ready,pos,side);
+            if(reader==null)continue;
+            level.neighborChanged(reader,source,null);
+            if(!sameChunk(pos,reader)&&level.getBlockTicks().hasScheduledTick(reader,Blocks.COMPARATOR)) {
+                var chunk=chunks.getChunkNow(reader.getX()>>4,reader.getZ()>>4);
+                if(chunk!=null)chunk.markUnsaved();
             }
         }
+    }
+
+    private static boolean sameChunk(BlockPos a,BlockPos b) {
+        return (a.getX()>>4)==(b.getX()>>4)&&(a.getZ()>>4)==(b.getZ()>>4);
+    }
+
+    static BlockPos changedComparator(BlockGetter level,Predicate<BlockPos> ready,BlockPos pos,Direction side) {
+        if(sameChunk(pos,pos.relative(side,2)))return loadedComparator(level,ready,pos,side);
+        // One block in from the edge, a direct reader can still be in our chunk.
+        var near=pos.relative(side);
+        if(sameChunk(pos,near)&&ready.test(near)&&level.getBlockState(near).is(Blocks.COMPARATOR))return near;
+        return edgeComparator(level,ready,pos,side);
     }
 
     static BlockPos loadedComparator(BlockGetter level,Predicate<BlockPos> loaded,BlockPos pos,Direction side) {

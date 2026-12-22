@@ -193,10 +193,9 @@ public final class PlanetWeatherRaster {
                             continue;
                         }
                         // A weather packet uses geographic coordinates. Undo the display
-                        // projection at the same cube hit as map picking, without allocations.
-                        double gx = MapProjection.geographicAxis(a, dominant);
-                        double gy = MapProjection.geographicAxis(b, dominant);
-                        double gz = MapProjection.geographicAxis(c, dominant);
+                        // projection at the same cube hit as map picking.
+                        var geographic = MapProjection.geographic(a, b, c);
+                        double gx = geographic.x(), gy = geographic.y(), gz = geographic.z();
                         u = Math.atan2(gx, gz) / (2 * Math.PI);
                         v = -Math.atan2(gy, Math.sqrt(gx * gx + gz * gz)) / Math.PI;
                         // The closing meridian and south pole are exact hits on

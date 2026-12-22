@@ -2,6 +2,7 @@ package org.realisticworldgen.client;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import org.realisticworldgen.fabric.WorldgenContent;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ final class WaterAir implements AirEffect {
     static final int RADIUS=26, PROBES=14, GATE=20;
     static final int COAST_RISE=org.realisticworldgen.planet.CoastalFog.RISE;
     static final int COAST_LOOK=org.realisticworldgen.planet.CoastalFog.LOOK;
+    private static final Identifier BUBBLE_LAKES=Identifier.parse("realistic_worldgen:bubble_lakes");
     private record Spot(double x,double y,double z) {}
     private final List<Spot> spots=new ArrayList<>();
     private int gate;
@@ -80,9 +82,9 @@ final class WaterAir implements AirEffect {
         int px=s.player.getBlockX(),pz=s.player.getBlockZ();
         for(int i=0;i<PROBES;i++) {
             int x=px+random.nextInt(2*RADIUS+1)-RADIUS,z=pz+random.nextInt(2*RADIUS+1)-RADIUS;
-            pos.set(x,s.player.getBlockY(),z);
             // Height, block, and fluid reads below are permitted only for an already-loaded sampled column.
-            if(!s.level.hasChunkAt(pos))continue;
+            var chunk=s.level.getChunkSource().getChunkNow(x>>4,z>>4);
+            if(chunk==null)continue;
             // R399. The canopy is not the ground and it is not the water: ask for the column past the leaves, and ask
             // the FLUID whether it is wet rather than a heightmap or a biome.
             int top=s.top(x,z);
@@ -92,7 +94,11 @@ final class WaterAir implements AirEffect {
             var bed=s.level.getBlockState(pos.set(x,top-1,z));
             boolean making=bed.is(WorldgenContent.PEAT)
                     ||bed.is(net.minecraft.world.level.block.Blocks.MUD)||bed.is(WorldgenContent.SPHAGNUM_MOSS);
-            if(making&&random.nextFloat()<.5F) spots.add(new Spot(x+.5,top-.6,z+.5));
+            if(!making || random.nextFloat()>=.5F) continue;
+            // A nearby bog can enable this survey across a biome boundary. Leave the actual
+            // Bubble Lake column to Biomes, including while its bed changes between surveys.
+            if(chunk.getBiome(x,top,z).is(BUBBLE_LAKES)) continue;
+            spots.add(new Spot(x+.5,top-.6,z+.5));
         }
     }
 

@@ -1,0 +1,57 @@
+{
+  "type": "minecraft:archaeology",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:amber",
+          "weight": 61
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:amber",
+          "weight": 1,
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:item_name": {
+                "translate": "item.realistic_worldgen.amber.leaf"
+              },
+              "minecraft:item_model": "realistic_worldgen:amber_leaf"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:amber",
+          "weight": 1,
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:item_name": {
+                "translate": "item.realistic_worldgen.amber.seed"
+              },
+              "minecraft:item_model": "realistic_worldgen:amber_seed"
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:amber",
+          "weight": 1,
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:item_name": {
+                "translate": "item.realistic_worldgen.amber.feather"
+              },
+              "minecraft:item_model": "realistic_worldgen:amber_feather"
+            }
+          }
+        }
+      ],
+      "rolls": 1
+    }
+  ]
+}

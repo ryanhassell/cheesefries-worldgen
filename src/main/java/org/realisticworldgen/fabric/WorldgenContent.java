@@ -246,6 +246,9 @@ public final class WorldgenContent {
             .mapColor(MapColor.ICE).sound(BlockSoundSets.GLASS).strength(.5F).friction(.98F).noOcclusion()
             .isSuffocating(Blocks::never).isViewBlocking((state,level,pos,box)->false)
             .pushReaction(PushReaction.POPPED));
+    public static final GalvanicCellBlock GALVANIC_CELL=new GalvanicCellBlock(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK,id("galvanic_cell")))
+            .mapColor(MapColor.METAL).sound(BlockSoundSets.METAL).strength(2F,4F));
     public static final AnemometerBlock ANEMOMETER=new AnemometerBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("anemometer")))
             .mapColor(MapColor.GOLD).sound(BlockSoundSets.METAL).strength(2F,4F));
@@ -649,6 +652,9 @@ public final class WorldgenContent {
         Registry.register(BuiltInRegistries.BLOCK,id("rain_puddle"),RAIN_PUDDLE);
         Registry.register(BuiltInRegistries.BLOCK,PuddleloggedVegetationBlock.ID,PUDDLELOGGED_VEGETATION);
         var iceSheet=registerBlockItem("ice_sheet",ICE_SHEET);
+        var galvanicCell=registerBlockItem("galvanic_cell",GALVANIC_CELL);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS)
+                .register(entries->entries.accept(galvanicCell));
         var anemometer=registerBlockItem("anemometer",ANEMOMETER);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
                 .register(entries->entries.accept(anemometer));

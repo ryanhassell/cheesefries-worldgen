@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "realistic_worldgen:block/galvanic_cell_front",
+    "up": "realistic_worldgen:block/galvanic_cell_top",
+    "down": "realistic_worldgen:block/galvanic_cell_bottom",
+    "north": "realistic_worldgen:block/galvanic_cell_front",
+    "south": "realistic_worldgen:block/galvanic_cell_front",
+    "east": "realistic_worldgen:block/galvanic_cell_side",
+    "west": "realistic_worldgen:block/galvanic_cell_side"
+  }
+}

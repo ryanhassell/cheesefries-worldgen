@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.75
+# Cheesefries’ World Generator 0.15.76
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -62,9 +62,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.75. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.76. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.75.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.76.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -78,7 +78,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.75 · World Generator 0.15.75 · Biomes 0.6.75 · Mobs 0.62.75 · Weather & Effects 0.1.75
+Core 0.14.76 · World Generator 0.15.76 · Biomes 0.6.76 · Mobs 0.62.76 · Weather & Effects 0.1.76
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

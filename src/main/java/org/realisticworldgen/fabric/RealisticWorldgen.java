@@ -78,6 +78,7 @@ public final class RealisticWorldgen implements ModInitializer {
         WeatherLoggedCoverAccess.register();
         WeatherSurfaceCoatingAccess.register();
         AtmosphereContent.register();
+        AmberContent.register();
         // R378. The one act a client cannot read off an animal's own state -- a run salmon beating her redd, on
         // vanilla's salmon (R335) -- said by the server on the tick it happens.
         AirActs.register();

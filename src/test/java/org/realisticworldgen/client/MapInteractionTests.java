@@ -14,7 +14,8 @@ class MapInteractionTests {
     private static double chartAxis(double component, double a, double b, double radius) {
         double u = component / radius, v = Math.min(Math.abs(a), Math.abs(b)) / radius;
         double x = u * u, y = v * v;
-        double angle = u + u * y * (24 * x * x - 9 * x - 15 + 39 * y * (1 - x)) / 100;
+        double base = -22 + 9*x + 13*x*x + y*(40 - 46*x + 6*x*x) + 2*y*y*(1-x);
+        double angle = u + u*y*(base/100 + (Math.sqrt(2)-1.2)*Math.pow(1-x,25));
         return Math.tan(angle * Math.PI / 4);
     }
 
@@ -45,9 +46,9 @@ class MapInteractionTests {
     }
 
     @Test void foldedChartPickAndFlatViewKeepTheCorrectedLatitude() {
-        // At the shared ray (1, 1/2, 1) the angular ordinate is exactly 227/400.
+        // At the shared ray (1, 1/2, 1) both adjacent faces give the same latitude.
         int side = 16384;
-        double latitude = Math.atan(Math.tan(Math.PI / 4 * 227 / 400) / Math.sqrt(2));
+        double latitude = Math.atan(chartAxis(.5, 1, 1, 1) / Math.sqrt(2));
         for (var surface : List.of(MapProjection.bounded(side), MapProjection.wrapped(side))) {
             var camera = new MapCamera(surface);
             MapInteraction.turn(camera, -Math.PI / 4, Math.atan(.5 / Math.sqrt(2)));

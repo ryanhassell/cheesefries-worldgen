@@ -97,20 +97,79 @@ final class WrappedMap {
                          int size, double px, double py, GlobeChart chart) {
         // At full flat span, two nearby world positions can be at opposite
         // screen edges. Only the displayed copy is a possible delete target.
-        if (px<0 || py<0 || px>=size || py>=size) return -1;
-        if (!c.regional() && pick(size,c,px,py,chart)==null) return -1;
-        int best=-1;
+        if (!(px>=0 && py>=0 && px<size && py<size)) return -1;
+        int best=-1, banner=-1, last=-1;
+        boolean atFoot=false;
+        int scale=c.regional()?0:markerScale(size,c);
+        double[][] anchors=scale>0 && points.size()>1?new double[points.size()][]:null;
         double radius=size*.04, limit=radius*radius;
         for (int i=0;i<points.size();i++) {
             var point=points.get(i);
             if (!point.dimension().equals(dimension)) continue;
             var anchor=screen(size,c,point.x(),point.z(),chart);
             if (anchor[3]<=0) continue;
+            if (anchors!=null) anchors[i]=anchor;
+            last=i;
+            // The globe paints flags in list order. An opaque cloth pixel belongs
+            // to the last flag painted there, even over sky or nearer another foot.
+            if (scale>0 && bannerAt(anchor,scale,(int)px,(int)py)) banner=i;
             double dx=anchor[0]-px, dy=anchor[1]-py;
             double distance=dx*dx+dy*dy;
-            if (distance<=limit) {best=i;limit=distance;}
+            if (distance<=limit) {
+                best=i;
+                limit=distance;
+                // Exact integers belong to their painted row. A reprojected pole
+                // can instead land a few ulps past a flag's planted foot.
+                long cy=Math.round(anchor[1]);
+                atFoot=scale>0 && py>cy && py-cy<=8*Math.ulp(py)
+                        && Math.abs(px-Math.round(anchor[0]))<=scale;
+            }
         }
-        return best;
+        if (banner>=0 && (!atFoot || banner>=best)) return banner;
+        if (best>=0 && !c.regional() && pick(size,c,px,py,chart)==null) return banner;
+        if (anchors==null || best<0 || best==last) return best;
+        // A nearby foot can be completely covered by several later banners.
+        // On a proximity click, visit them front to back and ignore any flag
+        // without a single exposed pixel. Only globe deletion needs this mask.
+        var covered=new java.util.BitSet(size*size);
+        limit=radius*radius;
+        int visible=-1;
+        for (int i=last;i>=0;i--) {
+            double[] a=anchors[i];
+            if (a==null) continue;
+            double dx=a[0]-px, dy=a[1]-py;
+            // Even the top and flipped bottom of two overlapping flags
+            // cannot span more than two icon heights plus rounding.
+            double reach=radius+2*MapIcons.BANNER.rows().length*scale+1;
+            if (Math.abs(dx)>reach || Math.abs(dy)>reach) continue;
+            if (!stamp(size,null,covered,MapIcons.BANNER,a,scale,-1)) continue;
+            double d=dx*dx+dy*dy;
+            if (d<limit || (visible<0 && d<=limit)) {
+                limit=d;
+                visible=i;
+            }
+            if (i==best) return best;
+        }
+        return banner>=0?banner:visible;
+    }
+
+    private static int markerScale(int size, MapRaster.Camera c) {
+        return Math.max(1,(int)Math.round(size/160.0*c.style().markerScale()));
+    }
+
+    private static boolean inverted(MapIcons.Sprite icon,int cy,int scale) {
+        return icon.anchorY()==icon.rows().length && cy*2<icon.rows().length*scale;
+    }
+
+    private static boolean bannerAt(double[] anchor,int scale,int px,int py) {
+        var icon=MapIcons.BANNER;
+        int left=(int)Math.round(anchor[0])-(int)Math.floor(icon.anchorX()*scale);
+        int cy=(int)Math.round(anchor[1]);
+        int top=cy-(int)Math.floor(icon.anchorY()*scale);
+        boolean down=inverted(icon,cy,scale);
+        int row=Math.floorDiv(py-(down?cy:top),scale);
+        if (down) row=icon.rows().length-1-row;
+        return icon.at(Math.floorDiv(px-left,scale),row)!='.';
     }
 
     private static MapRaster.Scene markers(MapRaster.Camera c, MapRaster.Scene scene, double dx, double dz) {
@@ -165,31 +224,45 @@ final class WrappedMap {
         }
         if (other==null) return terrain(size,c,scene,reuse,chart);
         int[] pixels=terrain(size,c,new MapRaster.Scene(scene.points(),other),reuse,chart);
-        int scale=Math.max(1,(int)Math.round(size/160.0*c.style().markerScale()));
+        int scale=markerScale(size,c);
         for (var m:markers) {
             var icon=locator(m.shape());
             if (icon==null) continue;
             var p=screen(size,c,m.x(),m.z(),chart);
             if (p[3]<=0) continue;
-            // Match MapRaster's whole-texel sprite origin, including half-texel anchors.
-            int left=(int)Math.round(p[0])-(int)Math.floor(icon.anchorX()*scale);
-            int cy=(int)Math.round(p[1]);
-            int top=cy-(int)Math.floor(icon.anchorY()*scale);
-            // Point back at the same anchor from below when a foot-anchored
-            // sprite would leave less than half of its height above the rim.
-            boolean down=icon.anchorY()==icon.rows().length && cy*2<icon.rows().length*scale;
-            for (int y=0;y<icon.rows().length;y++) for (int x=0;x<icon.rows()[y].length();x++) {
-                int color=MapIcons.tone(icon.at(x,y),m.color());
-                if (color==0) continue;
-                int x0=Math.max(0,left+x*scale), x1=Math.min(size,left+(x+1)*scale);
-                if (x1<=x0) continue;
-                int start=down?cy+(icon.rows().length-1-y)*scale:top+y*scale;
-                int end=Math.min(size,start+scale);
-                for (int row=Math.max(0,start);row<end;row++)
-                    java.util.Arrays.fill(pixels,row*size+x0,row*size+x1,color);
-            }
+            stamp(size,pixels,null,icon,p,scale,m.color());
         }
         return pixels;
+    }
+
+    // Share clipping, inversion and opaque spans between painting and picking.
+    private static boolean stamp(int size,int[] pixels,java.util.BitSet covered,
+                                 MapIcons.Sprite icon,double[] p,int scale,int tint) {
+        boolean visible=false;
+        // Match MapRaster's whole-texel sprite origin, including half-texel anchors.
+        int left=(int)Math.round(p[0])-(int)Math.floor(icon.anchorX()*scale);
+        int cy=(int)Math.round(p[1]);
+        int top=cy-(int)Math.floor(icon.anchorY()*scale);
+        // Point back at the same anchor from below when a foot-anchored
+        // sprite would leave less than half of its height above the rim.
+        boolean down=inverted(icon,cy,scale);
+        for (int y=0;y<icon.rows().length;y++) for (int x=0;x<icon.rows()[y].length();x++) {
+            int color=MapIcons.tone(icon.at(x,y),tint);
+            if (color==0) continue;
+            int x0=Math.max(0,left+x*scale), x1=Math.min(size,left+(x+1)*scale);
+            if (x1<=x0) continue;
+            int start=down?cy+(icon.rows().length-1-y)*scale:top+y*scale;
+            int end=Math.min(size,start+scale);
+            for (int row=Math.max(0,start);row<end;row++) {
+                int from=row*size+x0, to=row*size+x1;
+                if (covered==null) java.util.Arrays.fill(pixels,from,to,color);
+                else {
+                    if (!visible && covered.nextClearBit(from)<to) visible=true;
+                    covered.set(from,to);
+                }
+            }
+        }
+        return visible;
     }
 
     /** Keep the server's original sample coordinates, LOD footprints and exploration counts.

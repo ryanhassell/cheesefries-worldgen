@@ -52,12 +52,13 @@ public final class PlanetSites {
             }
             if(kind.biome()==null||!(source instanceof PlanetBiomeSource planet)) return this;
             var biome=net.minecraft.resources.Identifier.parse(kind.biome());
-            Claim check=kind.id().equals("sabkha")?sabkhaClaim(planet.createResolver(null),biome)
+            Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier"))
+                    ?sabkhaClaim(planet.createResolver(null),biome)
                     :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
             return new Query(model,x,z,radius,limit,deadline,check);
         }
-        /** A tidal-flat sample can pass its own quart but land in a neighbouring biome.
-         *  Confirm the actual waypoint before sabkhaProbe stops looking in this cell. */
+        /** A tidal flat or glacier margin can pass its own quart but land in a neighbouring biome.
+         *  Confirm the displayed waypoint before the probe stops trying this feature. */
         Claim sabkhaClaim(net.minecraft.world.level.biome.NoiseBiomeResolver source,net.minecraft.resources.Identifier id) {
             var zoom=new net.minecraft.world.level.biome.BiomeManager(source,
                     net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(model.seed));
@@ -321,7 +322,7 @@ public final class PlanetSites {
                         "it has no squeezed, mud-filled basin: no mudstone-led sedimentary province lies in a compressional belt",
                         "its mud provinces drew no candidate field"))));
         register(new Kind("glacier","glaciers","realistic_worldgen:glacier",Ground.SURFACE,
-                sites(m->m.glaciers().tongues(),(m,t)->new double[]{t.headX(),t.headZ()},PlanetSites::glacierSite,
+                checkedSites(m->m.glaciers().tongues(),(m,t)->new double[]{t.headX(),t.headZ()},PlanetSites::glacierSite,
                         Glaciers.MAX_LENGTH*.5,
                 m->funnel(m.glaciers().census(),m.glaciers().tongues().size(),new int[]{1,2,3},
                         "it has no cold, snow-fed mountain with a valley under it","its heads drew no valley long enough"))));
@@ -1710,25 +1711,32 @@ public final class PlanetSites {
 
     /** R270. On the ice itself, in the most crevassed reach a player can stand in: the place a glacier reads as one,
      *  with the slots across the flow in front of them. Nothing where the head laid out as no glacier. */
-    private static List<Site> glacierSite(PlanetModel m,Glaciers.Tongue t) {
-        var l=m.glaciers().layout(t);
+    private static List<Site> glacierSite(Query q,Glaciers.Tongue t) {
+        var ice=q.model().glaciers();
+        var l=ice.layout(t);
         if(!l.valid) return List.of();
         int node=Math.max(1,l.nodes()/3);
         for(int i=0;i<l.nodes();i++) if(l.crevasse[i]>l.crevasse[node]) node=i;
-        String note=String.format(Locale.ROOT,"%s",l.summary);
-        double x=l.px[node],z=l.pz[node];
-        // Beside the crevasses rather than in one: a site a player is put down in is a site they can stand on.
-        search:
-        for(double back=0;back<=60;back+=6) for(int a=0;a<8;a++) {
-            double[] d=Glaciers.Layout.heading(l.px,l.pz,node);
-            double qx=l.px[node]-d[0]*back+d[1]*(a-3.5)*4,qz=l.pz[node]-d[1]*back-d[0]*(a-3.5)*4;
-            var at=m.glaciers().at((int)Math.floor(qx),(int)Math.floor(qz));
+        return glacierLanding(l.px[node],l.pz[node],Glaciers.Layout.heading(l.px,l.pz,node),l.summary,
+                q.deadline(),ice::at,ice::claims,q::matches);
+    }
+    @FunctionalInterface interface GlacierColumn {Glaciers.At at(int x,int z);}
+    /** Keep the transverse search order. The node itself is a last candidate, subject to the same checks. */
+    static List<Site> glacierLanding(double cx,double cz,double[] d,String note,long deadline,
+                                     GlacierColumn column,Voxel claims,Voxel matches) {
+        final int rows=11,width=8;
+        for(int i=0;i<=rows*width;i++) {
+            if(System.nanoTime()>deadline) break;
+            boolean centreline=i==rows*width;
+            double back=centreline?0:6*(i/width),side=centreline?0:(i%width-3.5)*4;
+            int x=(int)Math.floor(cx-d[0]*back+d[1]*side),z=(int)Math.floor(cz-d[1]*back-d[0]*side);
+            var at=column.at(x,z);
             if(at==null||at.part()!=Glaciers.Part.ICE||at.crevasse()>0||at.thickness()<6) continue;
-            x=qx;z=qz;break search;
+            int y=(int)Math.floor(at.surface())+1;
+            // The biome samples the quart centre. A different feature can still win this quart.
+            if(claims.at(centre(x),centre(y),centre(z))&&matches.at(x,y,z)) return List.of(new Site(x,y,z,note));
         }
-        var at=m.glaciers().at((int)Math.floor(x),(int)Math.floor(z));
-        int y=(int)Math.floor(at!=null?at.surface():m.column((int)Math.floor(x),(int)Math.floor(z)).height())+1;
-        return List.of(new Site((int)Math.floor(x),y,(int)Math.floor(z),note));
+        return List.of();
     }
     /** R395. On the plain a little in from the calving front, so the cliff edge and the sea are in front of the player:
      *  the node nearest thirty blocks in from the front on the side furthest from the outlets, on firm snow -- not a crack

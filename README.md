@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.76
+# Cheesefries’ World Generator 0.15.77
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -10,7 +10,9 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 
 ## Reading a planet
 
-**Anemometer.** Put a ruby or sapphire in the center of a crafting table and a brass ingot on each of its four sides. Place the block and use it to see wind speed, which way the wind blows and the peak gust. The local weather model reports outdoor wind even if you mount the instrument indoors. A comparator reads 1 in calm air and gains a step for each 2 m/s of peak wind, up to 15. A reading of 0 means the instrument has no current data. Use a comparator behind the block or through a solid supporting block for a wind alarm.
+**Anemometer.** Put a ruby or sapphire in the center of a crafting table and a brass ingot on each of its four sides. Place the block and use it to see wind speed, which way the wind blows and the peak gust. The local weather model reports outdoor wind even if you mount the instrument indoors. A comparator reads 1 in calm air and gains a step for each 2 m/s of peak wind, up to 15. A reading of 0 means the instrument has no current data. A comparator can also read the instrument through a solid supporting block.
+
+**High-wind alarm.** Place a comparator facing away from the anemometer. Leave it in compare mode and put a redstone block against one side. Place a bell directly in front of the comparator. The bell rings when the signal rises to 15 (a sampled peak of at least 28 m/s). Without the side input, even calm air powers the bell. Strong wind alone can trigger this alarm, so it doesn’t confirm a tornado.
 
 **Barometer.** Put a mercury bucket in the center of a crafting table, a brass ingot above it and on each side, and a glass pane below. Mount the dial on a wall. Use it to check sea-level pressure in hPa and see whether it is rising, steady or falling. A comparator reads from 1 to 11, with 6 near standard pressure. If a fresh reading is unavailable, the needle holds its last position and the signal drops to zero.
 
@@ -62,9 +64,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.76. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.77. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.76.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.77.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -78,7 +80,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.76 · World Generator 0.15.76 · Biomes 0.6.76 · Mobs 0.62.76 · Weather & Effects 0.1.76
+Core 0.14.77 · World Generator 0.15.77 · Biomes 0.6.77 · Mobs 0.62.77 · Weather & Effects 0.1.77
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

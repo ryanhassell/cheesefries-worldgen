@@ -86,7 +86,12 @@ class MapOpeningTests {
         camera.zoom(2,1,true);
         camera.update(.02,true);
         double x=camera.centerX(),yaw=camera.yaw(),span=camera.span(),target=camera.targetSpan();
-        assertEquals(-2608,Math.floor(x));
+        // One radian turns past the fold onto the west face. The centre ray
+        // is cot(1) face half-widths from its midpoint, towards the origin.
+        assertEquals(1,yaw,1e-12);
+        assertEquals(-camera.side()/4.0+camera.side()/(8*Math.tan(1)),x,1e-8);
+        assertEquals(-2781,Math.floor(x));
+        assertEquals(0,camera.centerZ(),1e-9);
         assertTrue(target<span);
 
         var confirmed=MapAtlasPages.adopt(camera,MapProjection.bounded(16384));

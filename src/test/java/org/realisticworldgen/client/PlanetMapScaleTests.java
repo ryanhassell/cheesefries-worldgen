@@ -50,6 +50,19 @@ class PlanetMapScaleTests {
         }
     }
 
+    @Test void equatorialRulerForeshortensFromFaceCentreToFold() {
+        int side = 16384, size = 511;
+        var camera = new MapCamera(MapProjection.bounded(side));
+        for (double u : new double[]{0, .5, 1}) {
+            camera.lookAt(u * side / 8, 0, false);
+            var cam = view(camera);
+            var bar = PlanetMapScale.at(cam, size);
+            assertNotNull(bar);
+            double faceOn = size * MapCamera.GLOBE_SCALE * cam.zoom() * 8 / side;
+            assertEquals(bar.metres() * faceOn / Math.hypot(1, u), bar.width(), .5001);
+        }
+    }
+
     @Test void noFalseEastWestRulerAtEitherPole() {
         var camera = new MapCamera(MapProjection.bounded(16384));
         for (int z : new int[]{-8192, 8191}) {

@@ -89,6 +89,28 @@ class PlanetWeatherRasterTests {
         }
     }
 
+    @Test void quarterFaceAnglesPutSmallWeatherWindowsUnderTheCursor() {
+        int size = 201, centre = size / 2;
+        var cam = view(false, false, 0, 0, SIDE);
+        int halfRadius = (int) Math.round(size * org.realisticworldgen.atlas.MapCamera.GLOBE_SCALE * cam.zoom() * .5);
+        // Half way from a face centre to an edge is 22.5 degrees. The same
+        // angle spans twice as many world blocks along Z as it does along X.
+        for (int[] axis : new int[][]{{1,0}, {-1,0}, {0,1}, {0,-1}}) {
+            int x = axis[0] * SIDE / 16, z = axis[1] * SIDE / 8;
+            int px = centre + axis[0] * halfRadius, py = centre + axis[1] * halfRadius;
+            var local = sample(x, z, SIDE / 64, uniform(0, 0, 40, SNOW));
+            int[] pixels = new int[size * size];
+            var field = PlanetWeatherRaster.paintSheet(pixels, size, cam, local);
+            var hit = MapRaster.unproject(size, cam, px + .5, py + .5);
+            assertNotNull(hit);
+            var reading = field.inspect(cam, hit[0], hit[1]);
+            assertNotNull(reading);
+            assertEquals(SNOW, reading.phase());
+            assertNotEquals(0, pixels[py * size + px]);
+            assertEquals(0, pixels[centre * size + centre]);
+        }
+    }
+
     @Test void partialPacketSpansBothSeamsAndClipsAtItsOwnBounds() {
         int edge = SIDE / 2, span = SIDE / 4;
         State packet = sample(edge - 1024, edge - 1024, span, uniform(0, 0, 32, RAIN));

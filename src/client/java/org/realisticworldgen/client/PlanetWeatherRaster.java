@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import org.realisticworldgen.atlas.MapCamera;
+import org.realisticworldgen.atlas.MapProjection;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.fabric.AtmosphereMapPackets;
 import org.realisticworldgen.planet.Vec3;
@@ -186,20 +187,25 @@ public final class PlanetWeatherRaster {
                         a += t * eye.x();
                         b += t * eye.y();
                         c += t * eye.z();
-                        if (Math.max(Math.abs(a), Math.max(Math.abs(b), Math.abs(c))) > 1.00000001) {
+                        double dominant = Math.max(Math.abs(a), Math.max(Math.abs(b), Math.abs(c)));
+                        if (dominant > 1.00000001) {
                             nw = prior;
                             continue;
                         }
-                        double horizontal = a * a + c * c;
-                        u = Math.atan2(a, c) / (2 * Math.PI);
-                        v = -Math.atan2(b, Math.sqrt(horizontal)) / Math.PI;
+                        // A weather packet uses geographic coordinates. Undo the display
+                        // projection at the same cube hit as map picking, without allocations.
+                        double gx = MapProjection.geographicAxis(a, dominant);
+                        double gy = MapProjection.geographicAxis(b, dominant);
+                        double gz = MapProjection.geographicAxis(c, dominant);
+                        u = Math.atan2(gx, gz) / (2 * Math.PI);
+                        v = -Math.atan2(gy, Math.sqrt(gx * gx + gz * gz)) / Math.PI;
                         // The closing meridian and south pole are exact hits on
                         // odd-sized rasters. Keep them inside the half-open grid.
                         if (u == .5 && !wrapX) u = .5 - Math.ulp(1.0);
                         if (v == .5 && !wrapZ) v = .5 - Math.ulp(1.0);
-                        // Sample detail on one direction field shared by all
-                        // six faces. Longitude is singular at either pole.
-                        double k = .41 / Math.sqrt(horizontal + b * b);
+                        // Match inspect(), whose surface.direction returns the normalized
+                        // display ray. Keep the same continuous noise across all six faces.
+                        double k = .41 / Math.sqrt(a * a + c * c + b * b);
                         tx = a * k;
                         tz = -b * k;
                         depth = c * k * frequency;

@@ -71,11 +71,14 @@ class GlobeWaypointTests {
         int size = 512;
         var cam = pose(true, 0, 0);
         var chart = ridge(true);
-        var flag = pin(1968 + cam.side(), 0); // an old save with the adjacent copy
+        // The raised terrace at 1920 projects beyond the bare cube. The old
+        // 1968 anchor now falls behind its lip under the equiangular projection.
+        var flag = pin(1920 + cam.side(), 0); // an old save with the adjacent copy
         var p = WrappedMap.screen(size, cam, flag.x(), flag.z(), chart);
         assertEquals(1, p[3]);
+        assertEquals(397.264, p[0], 1e-6);
         assertNull(MapInteraction.pick(size, cam, p[0], p[1]));
-        assertArrayEquals(new double[]{1968, 0}, MapInteraction.pick(size, cam, p[0], p[1], chart), 1e-6);
+        assertArrayEquals(new double[]{1920, 0}, MapInteraction.pick(size, cam, p[0], p[1], chart), 1e-6);
         assertEquals(0, WrappedMap.nearestAt(List.of(flag), DIM, cam, size, p[0], p[1], chart));
         assertEquals(-1, WrappedMap.nearestAt(List.of(flag), "test:other", cam, size, p[0], p[1], chart));
         var marker = new MapRaster.Marker(flag.x(), flag.z(), flag.color(), MapRaster.Marker.Shape.WAYPOINT, 0);

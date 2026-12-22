@@ -13,6 +13,7 @@ class MapInteractionTests {
         var camera = new MapCamera(MapProjection.bounded(16384));
         camera.lookAt(1200.5, -2349.5, false);
         assertEquals(new MapInteraction.Center(1200, -2350), MapInteraction.center(null, camera));
+        double pitch = camera.pitch();
         var buttons = new byte[15];
         for (int direction : new int[] {1, -1}) for (int tick = 0; tick < 120; tick++) {
             var drawn = MapRaster.Camera.of(camera, 63, MapRaster.Layer.RELIEF, MapStyle.defaults(), 4);
@@ -20,7 +21,14 @@ class MapInteractionTests {
             camera.gamepad(new float[] {direction * .61f, 0, 0, 0, -1, -1}, buttons, buttons, .05, 1);
             var pin = MapInteraction.center(drawn, camera);
             assertEquals((int)Math.floor(pick[0]), pin.x());
-            assertEquals(-2350, pin.z());
+            assertEquals((int)Math.floor(pick[1]), pin.z());
+            // A horizontal spin preserves display pitch. Latitude varies across each equiangular face.
+            assertEquals(pitch, camera.pitch());
+            var ray = MapCamera.viewDirection(drawn.yaw(), pitch);
+            double scale = (Math.PI / 4) / Math.max(Math.abs(ray.x()), Math.max(Math.abs(ray.y()), Math.abs(ray.z())));
+            double x = Math.tan(ray.x() * scale), y = Math.tan(ray.y() * scale), z = Math.tan(ray.z() * scale);
+            assertEquals(Math.atan2(x, z) * drawn.side() / (2 * Math.PI), pick[0], 1e-8);
+            assertEquals(-Math.atan2(y, Math.hypot(x, z)) * drawn.side() / Math.PI, pick[1], 1e-8);
             assertNotEquals((int)Math.floor(camera.centerX()), pin.x());
         }
     }

@@ -10,8 +10,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MapMarkerHandoffTests {
-    private static final PlayerMarker OLD = new PlayerMarker("Alex", -2900, 128);
-    private static final PlayerMarker MOVED = new PlayerMarker("Alex", -1300, 128);
+    // On the equiangular faces these straddle the fold at -2048. Keep the old
+    // 336-pixel label position and more than 62 pixels of visible movement.
+    private static final PlayerMarker OLD = new PlayerMarker("Alex", -3029, 128);
+    private static final PlayerMarker MOVED = new PlayerMarker("Alex", -1024, 128);
 
     private static View page(int token, boolean shared, PlayerMarker... players) {
         return new View(token, "minecraft:overworld", 16384, 0, 63, 4, false, shared, 8,

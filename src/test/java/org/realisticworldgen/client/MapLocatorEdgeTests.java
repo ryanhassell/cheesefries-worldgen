@@ -37,10 +37,16 @@ class MapLocatorEdgeTests {
     @Test void anchorsOutsideTheFlatMapOrZoomedGlobeLeaveNoFragments() {
         var flat=camera(true,false,1);
         var globe=camera(false,true,2.2);
+        // At the equator the face ends at 2048. The raised locator plane (1.006)
+        // puts 1714 just past the texture edge, while 1700 clears it by one pixel.
+        for(int sign:new int[]{-1,1}) {
+            assertEquals(0,WrappedMap.screen(SIZE,globe,sign*1714,0)[3]);
+            assertEquals(1,WrappedMap.screen(SIZE,globe,sign*1700,0)[3]);
+        }
         for(var kind:LOCATORS) {
             assertArrayEquals(render(flat),render(flat,mark(kind,0,129),mark(kind,-129,0),mark(kind,129,0)));
-            assertArrayEquals(render(globe),render(globe,mark(kind,1826,0),mark(kind,-1826,0)));
-            assertFalse(Arrays.equals(render(globe),render(globe,mark(kind,1750,0))));
+            assertArrayEquals(render(globe),render(globe,mark(kind,1714,0),mark(kind,-1714,0)));
+            assertFalse(Arrays.equals(render(globe),render(globe,mark(kind,1700,0))));
         }
     }
 

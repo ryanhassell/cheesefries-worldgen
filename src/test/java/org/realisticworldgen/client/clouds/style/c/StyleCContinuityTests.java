@@ -26,7 +26,8 @@ class StyleCContinuityTests {
         Object window = new Object();
         CloudDetail detail = CloudDetail.MEDIUM;
         boolean edge, movingStorm;
-        int reads;
+        CloudCell fair;
+        int reads, range = 128;
 
         Sky() {
             values.fadeEnd = 1024;
@@ -38,6 +39,7 @@ class StyleCContinuityTests {
         public double tick() { return tick; }
         public boolean ready() { return true; }
         public void cells(double x, double z, double radius, List<CloudCell> out) {
+            if (fair != null) out.add(fair);
             if (movingStorm) out.add(new CloudCell(7, CloudCell.KIND_THUNDER, 1, 300, 0, 55, 0, 1200, .5, 20, .01, 1,
                     400, 800, 790, 650, 790, 1800, 1, 0));
         }
@@ -60,9 +62,13 @@ class StyleCContinuityTests {
         public double intro() { return 1; }
         public CloudDetail detail() { return detail; }
 
+        void distance(int chunks) {
+            range = chunks;
+            values.fadeEnd = (float) CloudDistanceFade.cloudEnd(chunks);
+        }
         StyleCBackend.Plan plan(double t) {
             tick = t;
-            return backend.plan(new CloudStyleRouter.Frame(0, null, 128, x, 90, 0, (long) t,
+            return backend.plan(new CloudStyleRouter.Frame(0, null, range, x, 90, 0, (long) t,
                     (float) (t - (long) t), 1024, null, null, null));
         }
         StyleCBackend.Plan first() {
@@ -127,6 +133,36 @@ class StyleCContinuityTests {
         } finally {
             CloudDistanceFade.set(old);
         }
+    }
+
+    @Test void cloudDistanceChangesAHorizonRayWhilePausedAndKeepsTheOverheadDeck() {
+        Sky sky = new Sky();
+        sky.distance(128);
+        var wide = mirror(sky.first());
+        int reads = sky.reads;
+        // The ray reaches the base at x=1320, well beyond the old 32-chunk terrain limit.
+        double dy = 1 / Math.hypot(12, 1);
+        assertTrue(wide.march(12 * dy, dy, 0, new double[3], new double[1]) < .2);
+        // Scud can hang 40 blocks below the base. Stop before even that fringe at x=840.
+        sky.distance(32);
+        var narrow = mirror(sky.plan(1000));
+        assertEquals(1, narrow.march(12 * dy, dy, 0, new double[3], new double[1]));
+        assertTrue(narrow.march(0, 1, 0, new double[3], new double[1]) < .02);
+        assertEquals(reads, sky.reads, "shrinking the horizon can reuse the captured window");
+    }
+
+    @Test void expandingTheMinimumDistanceWhilePausedRetainsNearbyCumulus() {
+        Sky sky = new Sky();
+        sky.cover = 0;
+        sky.fair = new CloudCell(3, CloudCell.KIND_FAIR_CUMULUS, 1, 300, 0, 0, 0, 70, .5,
+                0, 0, 0, 200, 270, 270, 0, 0, 0, 1, 0);
+        sky.distance(2);
+        var first = sky.first();
+        sky.distance(32);
+        var wide = sky.plan(1000);
+        assertSame(first.pack(), wide.pack(), "still inside the existing capture margin");
+        assertEquals(512, wide.frame().fadeEnd);
+        assertEquals(1, wide.pack().stats.kept(), "a cloud 300 blocks away is now visible");
     }
 
     @Test void tileEdgeFadesWithoutDraggingItsBaseToTheGround() {

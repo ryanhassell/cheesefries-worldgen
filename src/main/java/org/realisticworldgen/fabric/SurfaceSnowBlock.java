@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
@@ -30,10 +31,16 @@ public final class SurfaceSnowBlock extends SnowLayerBlock {
         return host.is(BlockTags.CANNOT_SUPPORT_SNOW_LAYER)||host.is(Blocks.ICE)||host.is(Blocks.PACKED_ICE)
                 ||host.is(Blocks.BLUE_ICE)||host.is(Blocks.BARRIER);
     }
+    // A snow layer would conceal the cracks and intercept stepOn. Seasonal
+    // brittle ice has water beneath it and retains its usual snow behaviour.
+    static boolean brittleRoof(BlockState host,BlockGetter level,BlockPos snow) {
+        return host.is(Blocks.BRITTLE_ICE)&&level.getBlockState(snow.below(2)).isAir();
+    }
     /** THE survival rule for weather snow, used by the placer before it writes and by the block afterwards: one rule, so snow
      *  is never written where the next neighbour update would break it. Vanilla's test, with the ice family named. */
     @Override protected boolean canSurvive(BlockState state,LevelReader level,BlockPos pos) {
-        return !refusesSnow(level.getBlockState(pos.below()))&&super.canSurvive(state,level,pos);
+        var host=level.getBlockState(pos.below());
+        return !refusesSnow(host)&&!brittleRoof(host,level,pos)&&super.canSurvive(state,level,pos);
     }
     /** This block has no item, so its item reads as air, and an empty hand IS air: vanilla's snow test then asks the
      *  context whether the clicked block is replaceable, which a DirectionalPlaceContext (a falling block landing)

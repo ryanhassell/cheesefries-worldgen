@@ -1756,6 +1756,7 @@ public final class PlanetSites {
             if(rank>=best) continue;
             var a=shelves.at(x,z);
             if(a==null||a.part()!=IceShelves.Part.SHELF||a.crack()||a.water()!=Integer.MIN_VALUE) continue;
+            if(GlacierSurface.pitRadiusSquared(a.shelf().seed(),x,z)<1) continue;
             best=rank;bx=x;bz=z;found=true;
         }
         if(!found) return List.of();

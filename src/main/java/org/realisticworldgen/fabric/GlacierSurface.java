@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.function.IntBinaryOperator;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrackingIceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.planet.Glaciers;
 import org.realisticworldgen.planet.IceShelves;
@@ -67,14 +68,17 @@ final class GlacierSurface {
         int top=a.top(),base=Math.max(ground,(int)Math.ceil(a.keel())-1);
         if(top-base<3) return;
         boolean flat=!a.melt()&&a.ridge()<1;
+        boolean interior=a.part()==IceShelves.Part.SHELF&&a.front()>6&&a.hinge()>4;
         int water=DRY;
         for(var d:SIDES) {
             var n=shelves.at(x+d[0],z+d[1]);
             if(n==null||n.part()==IceShelves.Part.BERG) {flat=false;continue;}
+            if(n.part()!=IceShelves.Part.SHELF||n.melt()||n.shelf()!=a.shelf()) interior=false;
             int edge=n.crack()?sea:n.water();
             if(edge!=DRY) water=Math.max(water,edge);
             if(edge!=DRY||Math.abs(n.top()-top)>1) flat=false;
         }
+        if(flat&&interior&&pit(a.shelf().seed(),x,top,z,base,sea,store)) return;
         dress(a.shelf().seed(),x,top,z,base,new Rim(flat,true,water==DRY?0:top-water,water,false),store);
     }
 
@@ -94,8 +98,51 @@ final class GlacierSurface {
     static boolean firmLane(long seed,int x,int z) {
         int u=(seed&1)==0?x:z,v=(seed&1)==0?z:x;
         int band=Math.floorDiv(u+11,22);
-        double centre=22.0*band+6*Noise.value(seed^0x51D1L,band,0,v/32.);
-        return Math.abs(u-centre)<1.75;
+        return Math.abs(u-laneCentre(seed,band,v))<1.75;
+    }
+
+    private static double laneCentre(long seed,int band,int v) {
+        return 22.0*band+6*Noise.value(seed^0x51D1L,band,0,v/32.);
+    }
+
+    // Wind-lengthened basins between the firm lanes. Stagger each row independently
+    // so even a pit spanning four chunks has a single centre and an unbroken rim.
+    static double pitRadiusSquared(long seed,int x,int z) {
+        int u=(seed&1)==0?x:z,v=(seed&1)==0?z:x;
+        int band=Math.floorDiv(u+11,22);
+        double nearest=laneCentre(seed,band,v);
+        if(Math.abs(u-nearest)<1.75) return 1;
+        int gap=u<nearest?band-1:band;
+        long row=Noise.mix(seed^0x71D4L^gap*0x9E3779B97F4A7C15L);
+        int along=v+(int)(40*Noise.unit(row));
+        long patch=Noise.mix(row^Math.floorDiv(along,40)*0xC2B2AE3D27D4EB4FL);
+        if(Noise.unit(patch^1)<.18) return 1;
+        double dv=Math.floorMod(along,40)-9-22*Noise.unit(patch^2);
+        double b=dv/(4.5+3.5*Noise.unit(patch^3));
+        if(Math.abs(b)>=1) return 1;
+        double other=laneCentre(seed,gap==band?band+1:band-1,v);
+        double width=Math.min(2.7+2*Noise.unit(patch^4),.5*Math.abs(other-nearest)-2);
+        double skew=(Noise.unit(patch^5)-.5)*.65;
+        double a=(u-.5*(nearest+other)-skew*dv-.85*field(patch,x,z,5))/width;
+        return a*a+b*b;
+    }
+
+    static boolean pit(long seed,int x,int top,int z,int base,int sea,Store store) {
+        double r2=pitRadiusSquared(seed,x,z);
+        if(r2>=1) return false;
+        // Half an ellipsoid gives steep sides and a broad, rounded bottom. Leave
+        // two solid layers above the keel or bed and keep the entire void dry.
+        int depth=Math.min(top-Math.max(sea+1,base+2),18+(int)Math.round(4*field(seed^0xC04DL,x,z,37)));
+        if(depth<9||!store.get(x,top+1,z).isAir()) return false;
+        int floor=top-4-(int)Math.round((depth-4)*Math.sqrt(1-r2));
+        for(int y=top;y>=floor-1;y--) if(!ice(store.get(x,y,z))) return false;
+        store.set(x,floor,z,Blocks.BLUE_ICE.defaultBlockState());
+        for(int y=floor+1;y<top;y++) store.set(x,y,z,Blocks.AIR.defaultBlockState());
+        // The strained centre shatters on the next step. Vanilla handles the
+        // cracking, propagation and break, just as for naturally occurring ice.
+        int age=r2<.30?CrackingIceBlock.MAX_AGE:r2<.65?2:1;
+        store.set(x,top,z,Blocks.BRITTLE_ICE.defaultBlockState().setValue(CrackingIceBlock.AGE,age));
+        return true;
     }
 
     static void dress(long seed,int x,int y,int z,int base,Rim rim,Store store) {

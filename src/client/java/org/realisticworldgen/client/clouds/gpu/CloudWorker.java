@@ -275,6 +275,7 @@ public final class CloudWorker<R> implements AutoCloseable {
     private boolean cycleHasSource;
     private double lastCamX;
     private double lastCamZ;
+    private double lastFadeEnd;
     private boolean cycleRequested;
     private boolean closed;
     /** The due objects the last cycle deferred, in priority order, for {@link #topUp}. */
@@ -341,14 +342,15 @@ public final class CloudWorker<R> implements AutoCloseable {
 
     /**
      * Whether a cycle is due at {@code tick}: never cycled, requested, {@link #CYCLE_TICKS} ticks since the last one, the
-     * clock went back, or the camera moved {@link SkyTileGrid#RECOMPUTE_BLOCKS} blocks. A non-finite camera counts as
-     * moved.
+     * clock went back, the cloud edge moved, or the camera moved {@link SkyTileGrid#RECOMPUTE_BLOCKS} blocks.
+     * A non-finite camera counts as moved.
      */
     public boolean due(long tick, double camX, double camZ) {
         if (closed) {
             return false;
         }
-        if (lastCycleTick == NEVER || cycleRequested || tick < lastCycleTick || tick - lastCycleTick >= CYCLE_TICKS) {
+        if (lastCycleTick == NEVER || cycleRequested || tick < lastCycleTick || tick - lastCycleTick >= CYCLE_TICKS
+                || CloudDistanceFade.needsReplan(lastFadeEnd)) {
             return true;
         }
         double dx = camX - lastCamX;
@@ -391,6 +393,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         lastCycleTick = tick;
         lastCamX = v.camX();
         lastCamZ = v.camZ();
+        lastFadeEnd = CloudDistanceFade.fadeEnd();
 
         boolean live = source.live();
         boolean mapDriven = mesher.mapDriven();

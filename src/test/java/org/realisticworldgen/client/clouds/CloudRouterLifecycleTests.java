@@ -3,6 +3,12 @@ package org.realisticworldgen.client.clouds;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.client.clouds.gpu.CloudFrameValues;
 
+import java.io.IOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.TypeKind;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LoadInstruction;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class CloudRouterLifecycleTests {
@@ -10,6 +16,27 @@ class CloudRouterLifecycleTests {
         var field = CloudStyleRouter.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(null, value);
+    }
+
+    @Test void routerAdvancesTheEdgeFromTheCloudRangeArgument() throws IOException {
+        // buildFrame needs a live Minecraft camera. Check the compiled call that supplies the slider instead.
+        try (var in = CloudStyleRouter.class.getResourceAsStream("CloudStyleRouter.class")) {
+            var method = ClassFile.of().parse(in.readAllBytes()).methods().stream()
+                    .filter(m -> m.methodName().equalsString("buildFrame")).findFirst().orElseThrow();
+            int intSlot = -1, updates = 0;
+            for (var op : method.code().orElseThrow()) {
+                if (op instanceof LoadInstruction load && load.typeKind() == TypeKind.INT) intSlot = load.slot();
+                if (op instanceof InvokeInstruction call) {
+                    if (call.name().equalsString("advanceCloudDistance")) {
+                        assertEquals(2, intSlot, "buildFrame(color, status, range, ...)");
+                        updates++;
+                    }
+                    assertFalse(call.name().equalsString("advanceRenderDistance"));
+                    intSlot = -1;
+                }
+            }
+            assertEquals(1, updates);
+        }
     }
 
     @Test void disconnectRetiresPublishedLightingEvenWhenTheNextWorldNeverDrawsClouds() throws Exception {

@@ -80,8 +80,8 @@ public final class CloudStyleRouter {
     /** Style ids in the frame uniform. */
     public static final int STYLE_A = 0, STYLE_B = 1, STYLE_C = 2;
 
-    /** What every backend gets each frame. Camera position in world blocks; {@code viewRotationProjection} maps
-     *  camera-relative world to clip space. */
+    /** What every backend gets each frame. Smoothed Cloud Distance in chunks and camera position in world blocks.
+     *  {@code viewRotationProjection} maps camera-relative world to clip space. */
     public record Frame(int cloudColor, CloudStatus status, int range, double cameraX, double cameraY, double cameraZ,
                         long gameTime, float partialTicks, double depthFar, Matrix4f viewRotationProjection,
                         TileStore<GpuBuffer> store, CloudGpuFrame uniforms) {}
@@ -550,9 +550,9 @@ public final class CloudStyleRouter {
                 : FarPlane.depthFar(client.options.getEffectiveRenderDistance(), range);
         Matrix4f viewProjection = client.gameRenderer.mainCamera().getViewRotationProjectionMatrix(new Matrix4f());
         long now = System.nanoTime();
-        CloudDistanceFade.advanceRenderDistance(client.options.getEffectiveRenderDistance(), now - lastFrameNanos);
+        int cloudRange = CloudDistanceFade.advanceCloudDistance(range, now - lastFrameNanos);
         lastFrameNanos = now;
-        return new Frame(color, status, range, camera.x, camera.y, camera.z, gameTime, partialTicks, depthFar, viewProjection,
+        return new Frame(color, status, cloudRange, camera.x, camera.y, camera.z, gameTime, partialTicks, depthFar, viewProjection,
                 STORE, UNIFORMS);
     }
 

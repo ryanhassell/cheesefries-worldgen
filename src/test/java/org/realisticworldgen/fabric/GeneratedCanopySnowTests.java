@@ -75,6 +75,16 @@ class GeneratedCanopySnowTests {
         assertFalse(AtlasWater.isFrozen(chunk, top, Blocks.BRITTLE_ICE.defaultBlockState()));
     }
 
+    @Test void weatherLeavesBrittlePitRoofsExposedButStillAllowsSnowOverLakeIce() {
+        var chunk = new Plot();
+        var top = new BlockPos(-1, 144, 0);
+        var cap = Blocks.BRITTLE_ICE.defaultBlockState();
+        chunk.setBlockState(top, cap, 0);
+        assertTrue(SurfaceSnowBlock.brittleRoof(cap, chunk, top.above()));
+        chunk.setBlockState(top.below(), Blocks.WATER.defaultBlockState(), 0);
+        assertFalse(SurfaceSnowBlock.brittleRoof(cap, chunk, top.above()));
+    }
+
     @Test void snowOnLateLeavesAndBelowThemIsFoundWithoutTaggingCaveSnow() {
         var chunk = new Plot();
         var ground = new BlockPos(-1, 144, 0);

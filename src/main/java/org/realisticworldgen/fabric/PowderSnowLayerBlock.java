@@ -92,6 +92,7 @@ public final class PowderSnowLayerBlock extends Block {
 
     @Override protected boolean canSurvive(BlockState state,LevelReader level,BlockPos pos) {
         BlockState below=level.getBlockState(pos.below());
+        if(SurfaceSnowBlock.brittleRoof(below,level,pos)) return false;
         return below.isFaceSturdy(level,pos.below(),Direction.UP)
                 ||WeatherLoggedCoverAccess.supportsAbove(level,pos.below())
                 ||isLayer(below)&&below.getValue(LAYERS)==8

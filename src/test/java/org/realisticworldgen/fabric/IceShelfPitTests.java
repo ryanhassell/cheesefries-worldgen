@@ -1,0 +1,118 @@
+package org.realisticworldgen.fabric;
+
+import java.util.Arrays;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BrittleIceBlock;
+import net.minecraft.world.level.block.CrackingIceBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.IceShelves;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.PlanetModel;
+import static org.junit.jupiter.api.Assertions.*;
+
+class IceShelfPitTests {
+    private static final int SEA=63,MIN=-58,MAX=127;
+
+    @BeforeAll static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    // Each chunk is generated independently. Even a read across a seam fails.
+    private static final class Plot implements IceShelfBlocks.Store {
+        final int x0,z0;
+        final BlockState[] blocks=new BlockState[256*(MAX-MIN+1)];
+        Plot(int x0,int z0) {this.x0=x0;this.z0=z0;}
+        private int index(int x,int y,int z) {
+            if(x<x0||x>=x0+16||z<z0||z>=z0+16||y<MIN||y>MAX) fail("Outside the chunk");
+            return (y-MIN)*256+(z-z0)*16+x-x0;
+        }
+        public BlockState get(int x,int y,int z) {
+            var state=blocks[index(x,y,z)];
+            return state!=null?state:(y<=SEA?Blocks.WATER:Blocks.AIR).defaultBlockState();
+        }
+        public void set(int x,int y,int z,BlockState state) {blocks[index(x,y,z)]=state;}
+    }
+
+    @Test void realShelfHasScatteredRoundedPitsWithOneBreakableLayerAndDryFloors() {
+        var model=new PlanetModel(-8017371772679740918L,new PlanetConfig(
+                4096,64,8,.70,1,.45,SEA,PlanetConfig.Topology.BOUNDED,true));
+        var shelves=IceShelves.of(model);
+        int x0=-768,z0=1360,width=144,height=112;
+        int[][] drops=new int[height][width];
+        int area=0,caps=0,deep=0,centres=0,max=0;
+        for(int bz=z0;bz<z0+height;bz+=16) for(int bx=x0;bx<x0+width;bx+=16) {
+            var plot=new Plot(bx,bz);
+            IceShelfBlocks.build(shelves,bx,bz,MIN,MAX,SEA,(x,z)->(int)Math.floor(model.column(x,z).height()),plot);
+            for(int z=bz;z<bz+16;z++) for(int x=bx;x<bx+16;x++) {
+                var a=shelves.at(x,z);
+                if(a==null) continue;
+                if(a.part()==IceShelves.Part.SHELF) area++;
+                int top=a.top();
+                var cap=plot.get(x,top,z);
+                if(!cap.is(Blocks.BRITTLE_ICE)) continue;
+                caps++;
+                assertEquals(IceShelves.Part.SHELF,a.part());
+                assertFalse(a.crack()||a.melt()||a.lake()!=null||GlacierSurface.firmLane(a.shelf().seed(),x,z));
+                assertTrue(a.front()>6&&plot.get(x,top+1,z).isAir());
+                assertTrue(assertInstanceOf(BrittleIceBlock.class,cap.getBlock()).meltsInto().isAir());
+                int floor=top-1;
+                while(plot.get(x,floor,z).isAir()) floor--;
+                assertTrue(floor>SEA&&floor-1>=a.keel());
+                assertTrue(plot.get(x,floor,z).is(Blocks.BLUE_ICE));
+                var under=plot.get(x,floor-1,z);
+                assertTrue(under.is(Blocks.BLUE_ICE)||under.is(Blocks.PACKED_ICE)||under.is(Blocks.SNOW_BLOCK));
+                int drop=drops[z-z0][x-x0]=top-floor;
+                assertTrue(drop>=4&&drop<=22);
+                if(cap.getValue(CrackingIceBlock.AGE)==CrackingIceBlock.MAX_AGE) {
+                    centres++;
+                    assertTrue(drop>=12);
+                }
+                if(drop>=12) deep++;
+                max=Math.max(max,drop);
+            }
+        }
+        assertTrue(area>14000&&caps>area*.03&&caps<area*.12,"capped "+caps+" of "+area);
+        assertTrue(centres>caps/5&&deep>caps/2&&max>=18);
+
+        // Count separate U-shaped cross sections with two shallower sides
+        // and contiguous deep openings spanning independently built chunks.
+        int bowls=0,seams=0;
+        for(int[] row:drops) for(int i=1;i<width-1;i++) {
+            if(row[i]==0||row[i-1]>0) continue;
+            int start=i,deepest=0;
+            while(i<width&&row[i]>0) {
+                if(i%16==0&&row[i]>=12&&row[i-1]>=12) seams++;
+                deepest=Math.max(deepest,row[i++]);
+            }
+            if(i-start>=5&&deepest>=14&&deepest>=Math.max(row[start],row[i-1])+3) bowls++;
+        }
+        assertTrue(bowls>30&&seams>5,"rounded sections "+bowls+", seam crossings "+seams);
+    }
+
+    @Test void thinOrObstructedIceIsLeftIntactEvenAtTheCentre() {
+        var plot=new Plot(-672,1360);
+        int x=-665,z=1365,top=89;
+        long seed=0;
+        while(seed<1000&&GlacierSurface.pitRadiusSquared(seed,x,z)>.1) seed++;
+        assertTrue(seed<1000);
+        Arrays.fill(plot.blocks,Blocks.PACKED_ICE.defaultBlockState());
+        plot.set(x,top+1,z,Blocks.AIR.defaultBlockState());
+        var before=plot.blocks.clone();
+        assertFalse(GlacierSurface.pit(seed,x,top,z,top-9,SEA,plot));
+        assertFalse(GlacierSurface.pit(seed,x,top,z,40,top-8,plot));
+        assertArrayEquals(before,plot.blocks);
+        for(var obstruction:new net.minecraft.world.level.block.Block[]{Blocks.WATER,Blocks.AIR,Blocks.STONE}) {
+            plot.set(x,top-8,z,obstruction.defaultBlockState());
+            before=plot.blocks.clone();
+            assertFalse(GlacierSurface.pit(seed,x,top,z,40,SEA,plot));
+            assertArrayEquals(before,plot.blocks);
+        }
+        plot.set(x,top-8,z,Blocks.PACKED_ICE.defaultBlockState());
+        assertTrue(GlacierSurface.pit(seed,x,top,z,40,SEA,plot));
+    }
+}

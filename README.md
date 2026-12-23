@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.81
+# Cheesefries’ World Generator 0.15.82
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -7,6 +7,12 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 - Choose Small, Medium, Large or Very Large. Each world is a bounded square with an ocean buffer.
 - Explore layered rock, mineral deposits, volcanoes and local weather.
 - Play with the vanilla biome palette or add Biomes. Add Mobs separately for wildlife.
+
+## Clouds and ice shelves
+
+Set **Cloud Distance** in Video Settings to control how far you can see clouds in all three styles. Each chunk adds 16 blocks of horizontal range. The sky adjusts smoothly while the terrain render distance stays the same. Use **Clouds** to switch clouds off entirely.
+
+Look for cracked ice among the snowdrifts on newly generated ice shelves. The middle can give way on the first step and drop you into a deep, blue-bottomed hollow. Take the firm snow around the rim to cross safely. Existing chunks keep their original surfaces.
 
 ## Reading a planet
 
@@ -68,9 +74,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.81. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.82. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.81.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.82.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -84,7 +90,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.81 · World Generator 0.15.81 · Biomes 0.6.81 · Mobs 0.62.81 · Weather & Effects 0.1.81
+Core 0.14.82 · World Generator 0.15.82 · Biomes 0.6.82 · Mobs 0.62.82 · Weather & Effects 0.1.82
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

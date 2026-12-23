@@ -19,7 +19,7 @@ layout(std140) uniform CloudFrame {
 
 // The cloud edge law (CloudDistanceFade.opacity, CLOUD-EDGE-FADE.md section 4): opacity 1 out to 0.75 of the end, 0 at the
 // end, smoothstep between, by HORIZONTAL distance from the camera (blocks). The end is the draw's own (styles A and B: the
-// smaller of the part's range and the render-distance end) or the frame's; 0 or less means no fade.
+// smaller of the part's range and the Cloud Distance setting) or the frame's; 0 or less means no fade.
 float cloud_edge_fade(float horizontalDistance, float end) {
     if (!(end > 0.0)) {
         return 1.0;
@@ -28,7 +28,7 @@ float cloud_edge_fade(float horizontalDistance, float end) {
     return 1.0 - s * s * (3.0 - 2.0 * s);
 }
 
-// The same law at the frame's end (TimeStyle.w is max(8, 2 x render distance) chunks x 16; 0 means off). Style C uses it.
+// The same law at the frame's end (TimeStyle.w follows Cloud Distance in chunks x 16, 0 means off). Style C uses it.
 float cloud_distance_fade(float horizontalDistance) {
     return cloud_edge_fade(horizontalDistance, TimeStyle.w);
 }

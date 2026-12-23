@@ -436,8 +436,11 @@ public final class StyleCBackend implements CloudBackend {
         captureWindow = source.windowIdentity();
         captureEnd = values == null || budget.tier().airLight() ? 0 : values.fadeEnd;
         if (captureEnd > 0) cap.restrict(values);
-        captures.start(cap, new CaptureContext(low.x(), low.z(), SkyTileGrid.fieldRange(frame.range()), recordTiers,
-                sourceId));
+        // Cumulus records are filtered by centre. Keep the same travel and slider margin as the captured layers
+        // so nearby clouds can extend into view and a short range increase can reuse the pack while paused.
+        double field = SkyTileGrid.fieldRange(frame.range());
+        if (values != null && values.fadeEnd > 0) field = Math.max(field, captureRadius(captureEnd));
+        captures.start(cap, new CaptureContext(low.x(), low.z(), field, recordTiers, sourceId));
         packTick = frame.gameTime();
         capStartTick = frame.gameTime();
         packCamX = camX;

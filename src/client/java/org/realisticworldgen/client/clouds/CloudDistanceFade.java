@@ -1,14 +1,13 @@
 package org.realisticworldgen.client.clouds;
 
 /**
- * The cloud distance fade (user request 2026-10-26): clouds thin out with horizontal distance from the camera and are gone
- * at {@code fadeEnd = max(8, 2 x render distance) chunks x 16 blocks}. Opacity is 1 out to {@code fadeStart = 0.75 fadeEnd}
- * and falls to 0 at {@code fadeEnd} along a smoothstep. The law lives here once; every style applies it the cheapest way
- * and routes through this class:
+ * Clouds thin out with horizontal distance from the camera and are gone at Minecraft's Cloud Distance in blocks.
+ * Opacity is 1 out to {@code fadeStart = 0.75 fadeEnd} and falls to 0 at {@code fadeEnd} along a smoothstep.
+ * Every style uses this edge for both visibility and planning.
  * <ul>
  *   <li>Styles A and B (packed-face meshes): the far edge is a real opacity (CLOUD-EDGE-FADE.md). The mesh vertex stage
  *       passes the camera-relative horizontal position and the draw's own end ({@link #edgeEnd}: the smaller of the part's
- *       range and the render-distance end), the fragment stage multiplies {@code color.a} by {@code cloud_edge_fade}. A
+ *       range and the cloud distance end), the fragment stage multiplies {@code color.a} by {@code cloud_edge_fade}. A
  *       draw whose box reaches past {@code 0.75 x end} ({@link #reachesBand}) goes to the blended {@code MESH_EDGE}
  *       pipeline; every other body stays opaque. The temporal fades of CL-9 (patch flips, hand-overs, cross-fades, the
  *       intro ramp) stay a per-pixel dither. On the CPU the planning ranges are capped to {@code fadeEnd}
@@ -24,22 +23,30 @@ package org.realisticworldgen.client.clouds;
  * and the style backends; it defaults to 0 (off) so code that never runs under the router is unchanged.
  */
 public final class CloudDistanceFade {
-    /** The fade never ends nearer than this many chunks. */
+    /** Bounds of the 26.4.1 Cloud Distance option, in chunks. Clouds Off is a separate setting. */
+    private static final int MIN_CLOUD_CHUNKS = 2, MAX_CLOUD_CHUNKS = 128;
+    private static final int BLOCKS_PER_CHUNK = 16;
+    /** Minimum and multiplier for legacy render-distance fixtures. */
     public static final int MIN_END_CHUNKS = 8;
-    /** The fade ends at this many render distances. */
     public static final int RENDER_DISTANCE_FACTOR = 2;
     /** Fully opaque out to this fraction of the end. */
     public static final double START_FRACTION = 0.75;
     private static final int MAX_CHUNKS = 4096;
 
     private static volatile double current;
+    private static boolean moving;
 
     private CloudDistanceFade() {}
 
-    /** {@code max(8, 2 x renderDistance) x 16} blocks. A render distance below 0 counts as 0. */
+    /** The range passed to CloudRenderer.prepare is the unscaled Cloud Distance slider value. */
+    public static double cloudEnd(int cloudDistanceChunks) {
+        return Math.clamp(cloudDistanceChunks, MIN_CLOUD_CHUNKS, MAX_CLOUD_CHUNKS) * BLOCKS_PER_CHUNK;
+    }
+
+    /** The former terrain-based distance for fixed-distance previews and regression fixtures. */
     public static double fadeEnd(int renderDistanceChunks) {
         int rd = Math.max(0, Math.min(MAX_CHUNKS, renderDistanceChunks));
-        return Math.max(MIN_END_CHUNKS, RENDER_DISTANCE_FACTOR * rd) * 16.0;
+        return Math.max(MIN_END_CHUNKS, RENDER_DISTANCE_FACTOR * rd) * (double) BLOCKS_PER_CHUNK;
     }
 
     /** {@code 0.75 x fadeEnd}. */
@@ -64,7 +71,7 @@ public final class CloudDistanceFade {
     }
 
     /**
-     * The end of one draw's far edge: the smallest positive of the part's {@code range} and the render-distance end
+     * The end of one draw's far edge: the smallest positive of the part's {@code range} and the cloud distance end
      * {@code fadeEnd}; 0 when neither is positive (no edge).
      */
     public static double edgeEnd(double range, double fadeEnd) {
@@ -94,9 +101,23 @@ public final class CloudDistanceFade {
         return fx * fx + fz * fz > start * start;
     }
 
-    /** Set the edge immediately, for a fresh view or a fixed-distance fixture. */
+    /** Set the former terrain-based edge immediately for a fixed-distance fixture. */
     public static void setRenderDistance(int renderDistanceChunks) {
-        current = fadeEnd(renderDistanceChunks);
+        set(fadeEnd(renderDistanceChunks));
+    }
+
+    /**
+     * Return the moving edge rounded outwards to whole chunks for the backends. On a large decrease, passing the
+     * raw slider value to the field and deck limits would cut off visible tiles before the fade reached them.
+     */
+    static int advanceCloudDistance(int cloudDistanceChunks, long elapsedNanos) {
+        double end = advance(cloudEnd(cloudDistanceChunks), elapsedNanos);
+        return (int) Math.ceil(end / BLOCKS_PER_CHUNK);
+    }
+
+    /** Retained for the terrain-distance fixtures shared with Weather. */
+    static void advanceRenderDistance(int chunks, long elapsedNanos) {
+        advance(fadeEnd(chunks), elapsedNanos);
     }
 
     /**
@@ -104,20 +125,29 @@ public final class CloudDistanceFade {
      * 1/64 change in range. The 0.75..1 smoothstep has maximum slope 6, bounding the opacity step below 0.094
      * at a fixed point. The first frame in a world has no previous edge to preserve.
      */
-    static void advanceRenderDistance(int chunks, long elapsedNanos) {
-        double target = fadeEnd(chunks);
+    private static double advance(double target, long elapsedNanos) {
         double previous = current;
-        if (!(previous > 0) || previous == target) {
-            current = target;
-            return;
+        double end = target;
+        if (previous > 0 && previous != target) {
+            double ratio = 1 + Math.min(1.0 / 64, Math.max(0, elapsedNanos) / 1e9);
+            end = Math.clamp(target, previous / ratio, previous * ratio);
         }
-        double ratio = 1 + Math.min(1.0 / 64, Math.max(0, elapsedNanos) / 1e9);
-        current = Math.clamp(target, previous / ratio, previous * ratio);
+        current = end;
+        moving = end != target;
+        return end;
+    }
+
+    /** Render thread only. Replan at most one fade band apart and once at the settled edge, even while paused. */
+    public static boolean needsReplan(double plannedEnd) {
+        double end = current;
+        return end != plannedEnd && (!moving
+                || Math.abs(end - plannedEnd) >= Math.min(SkyTileGrid.RECOMPUTE_BLOCKS, end - fadeStart(end)));
     }
 
     /** Sets the current fade end in blocks directly; 0 or less turns the fade off. */
     public static void set(double fadeEndBlocks) {
         current = fadeEndBlocks > 0 ? fadeEndBlocks : 0.0;
+        moving = false;
     }
 
     /** The current fade end in blocks, or 0 when off. */

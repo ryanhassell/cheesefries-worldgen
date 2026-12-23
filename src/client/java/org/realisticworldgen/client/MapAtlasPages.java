@@ -12,6 +12,19 @@ import java.util.List;
 
 /** Assemble a survey without invalidating an identical render on every five-second refresh. */
 final class MapAtlasPages {
+    // The server throttles requests for 250 ms per player, including after
+    // closing the book. Carry the client spacing across screen instances so a
+    // rapid reopen waits a fraction of a second instead of the full retry.
+    static final class RequestGate {
+        private static final long SPACING=350_000_000L,REFRESH=5_000_000_000L;
+        private boolean sent;
+        private long previous;
+        boolean ready(long now,boolean changed) {
+            return !sent||now-previous>=(changed?SPACING:REFRESH);
+        }
+        void sent(long now) {previous=now;sent=true;}
+    }
+
     private final List<AtlasStore.Cell> cells=new ArrayList<>();
     private AtlasPackets.View matching;
     private MapCamera focusedCamera;
@@ -57,7 +70,15 @@ final class MapAtlasPages {
     int size() {return cells.size();}
 
     void add(AtlasSample sample,long explored) {
-        // Compare after client biome tinting, one packet page at a time.
+        add(sample,explored,null);
+    }
+
+    void add(AtlasStore.Cell cell) {
+        add(cell.sample(),cell.explored(),cell);
+    }
+
+    private void add(AtlasSample sample,long explored,AtlasStore.Cell original) {
+        // Compare after any client biome tinting, one packet page at a time.
         // Do not walk all 4096 cells at completion or on a render tick.
         if(matching!=null) {
             if(cells.size()<matching.points().size()) {
@@ -69,7 +90,7 @@ final class MapAtlasPages {
             }
             matching=null;
         }
-        cells.add(new AtlasStore.Cell(sample,explored));
+        cells.add(original!=null?original:new AtlasStore.Cell(sample,explored));
     }
 
     AtlasPackets.View finish(AtlasPackets.View current,AtlasPackets.View last) {

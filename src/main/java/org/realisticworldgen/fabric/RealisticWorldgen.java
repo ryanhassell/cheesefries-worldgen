@@ -135,6 +135,7 @@ public final class RealisticWorldgen implements ModInitializer {
         SurfaceFullSnowLifecycle.register();
         SurfaceSnowService.register();
         SurfaceSnowProjectionService.register();
+        SeasonalIceService.register();
         SurfaceWeatherThawService.register();
         org.realisticworldgen.fabric.season.Seasons.register();
         SeasonalCanopyPlayerEdits.register();

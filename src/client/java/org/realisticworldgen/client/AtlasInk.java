@@ -10,9 +10,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.fabric.AtlasWater;
 import org.realisticworldgen.fabric.Heights;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
 import org.realisticworldgen.atlas.*;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
@@ -24,20 +27,51 @@ final class AtlasInk {
     private static final int PEAK=1,HILL=2,FIR=3,GROVE=4,MARSH=5,SAND=6,WATER=7,FIELD=8,SNOW=9;
     // Plain water already implies wetness. Its explicit wet bit selects clear ink with the same ripple sprite.
     static final byte CLEAR_RIVER=WATER|64;
+    // Bit 7 only affects the fill. Leave measured wetness and the six-bit biome glyph intact.
+    static final int FROZEN=128;
     private final int[] sprites,special,fields,banks,wayfinders;
     static final Identifier FIELDS=asset("atlas_fields"),CASCADES=asset("atlas_cascades"),WILDLANDS=asset("atlas_wildlands"),LANDFORMS=asset("atlas_landforms");
     static final int FALLS=17,PLAINS=41;
     static final Identifier GRASSES=asset("atlas_plains");
     private final AtlasPress press;
 
+    // Read the strips during resource preparation. Only their read-only pixels
+    // are shared. Each screen's worker still owns its press and scratch buffers.
+    record Sheets(int[] cascades,int[] wildlands,int[] landforms,int[] variants,int[] grasses,
+                  int[] sprites,int[] special,int[] fields,int[] banks,int[] wayfinders) {
+        static Sheets load(ResourceManager resources) {
+            return new Sheets(read(resources,CASCADES,128),read(resources,WILDLANDS,128),read(resources,LANDFORMS,128),
+                    read(resources,asset("atlas_variants"),128,32),read(resources,GRASSES,48),
+                    read(resources,SYMBOLS,112),read(resources,SPECIAL,112),read(resources,FIELDS,64),
+                    read(resources,asset("atlas_banks"),64),read(resources,asset("atlas_wayfinders"),64));
+        }
+    }
+
+    static final class Library extends SimplePreparableReloadListener<Sheets> {
+        private Sheets current;
+
+        @Override protected Sheets prepare(ResourceManager resources,ProfilerFiller profiler) {
+            return Sheets.load(resources);
+        }
+        @Override protected void apply(Sheets sheets,ResourceManager resources,ProfilerFiller profiler) {
+            current=sheets;
+        }
+        Sheets get(ResourceManager resources) {
+            // Fallback for clients opening before the first reload callback.
+            if(current==null) current=Sheets.load(resources);
+            return current;
+        }
+    }
+    static final Library LIBRARY=new Library();
+
     AtlasInk(ResourceManager resources) {
-        press=new AtlasPress(read(resources,CASCADES,128),read(resources,WILDLANDS,128),read(resources,LANDFORMS,128),
-                read(resources,asset("atlas_variants"),128,32),read(resources,GRASSES,48));
-        sprites=read(resources,SYMBOLS,112);
-        special=read(resources,SPECIAL,112);
-        fields=read(resources,FIELDS,64);
-        banks=read(resources,asset("atlas_banks"),64);
-        wayfinders=read(resources,asset("atlas_wayfinders"),64);
+        var sheets=LIBRARY.get(resources);
+        press=new AtlasPress(sheets.cascades,sheets.wildlands,sheets.landforms,sheets.variants,sheets.grasses);
+        sprites=sheets.sprites;
+        special=sheets.special;
+        fields=sheets.fields;
+        banks=sheets.banks;
+        wayfinders=sheets.wayfinders;
     }
     private static Identifier asset(String name) {
         return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/"+name+".png");
@@ -150,18 +184,20 @@ final class AtlasInk {
     }
 
     // Called only by the bounded client tick, never from the map worker.
-    static Long shoreWater(ClientLevel world,int chunkX,int chunkZ) {
+    static AtlasShores.Mask shoreWater(ClientLevel world,int chunkX,int chunkZ) {
         var chunk=world.getChunkSource().getChunk(chunkX,chunkZ,ChunkStatus.FULL,false);
         if(chunk==null) return null;
         var pos=new BlockPos.MutableBlockPos();
-        long water=0;
+        long water=0,ice=0;
         for(int j=0;j<8;j++) for(int i=0;i<8;i++) {
             int u=i*2+1,v=j*2+1;
             int y=Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,u,v);
             var state=chunk.getBlockState(pos.set(chunkX*16+u,y,chunkZ*16+v));
-            if(state.getFluidState().is(FluidTags.WATER)) water|=1L<<(j*8+i);
+            long bit=1L<<(j*8+i);
+            if(state.getFluidState().is(FluidTags.WATER)) water|=bit;
+            else if(AtlasWater.isFrozen(chunk,pos,state)) {water|=bit;ice|=bit;}
         }
-        return water;
+        return new AtlasShores.Mask(water,ice);
     }
 
     // Paint precisely the sample footprint used by the cursor. An incomplete coarse cell
@@ -169,7 +205,7 @@ final class AtlasInk {
     static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene) {
         return survey(n,c,scene,Map.of());
     }
-    static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene,Map<Long,Long> shores) {
+    static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene,Map<Long,AtlasShores.Mask> shores) {
         byte[] mask=new byte[n*n];
         int step=1<<c.level(),half=(c.side()+31)/32;
         double scale=n/c.span();
@@ -190,9 +226,10 @@ final class AtlasInk {
                 int t=Math.max(0,(int)Math.ceil(top-.5)),b=Math.min(n,(int)Math.ceil(top+span*scale-.5));
                 if(l>=r||t>=b) continue;
                 byte k=kind(s,c.sea());
-                Long bits=c.level()==0&&!shores.isEmpty()?shores.get(AtlasShores.key(s)):null;
+                AtlasShores.Mask bits=c.level()==0&&!shores.isEmpty()?shores.get(AtlasShores.key(s)):null;
                 if(bits==null) {
                     byte fill=k==WATER?water:k;
+                    if(AtlasPress.wet(fill)&&s.has(AtlasSample.SNOW)) fill|=FROZEN;
                     for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,fill);
                 } else {
                     byte dry=k==WATER?grassland(s):(byte)(k&63);
@@ -201,7 +238,8 @@ final class AtlasInk {
                         int sampleRow=Math.clamp((int)((row+.5-top)/(2*scale)),0,7);
                         for(int col=l;col<r;col++) {
                             int a=Math.clamp((int)((col+.5-left)/(2*scale)),0,7);
-                            mask[row*n+col]=(bits&(1L<<(sampleRow*8+a)))==0?dry:wet;
+                            long bit=1L<<(sampleRow*8+a);
+                            mask[row*n+col]=(bits.wet()&bit)==0?dry:(bits.ice()&bit)==0?wet:(byte)(wet|FROZEN);
                         }
                     }
                 }
@@ -210,7 +248,7 @@ final class AtlasInk {
         return mask;
     }
 
-    int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,Long> shores) {
+    int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,AtlasShores.Mask> shores) {
         int[] out=reuse!=null&&reuse.length==n*n?reuse:new int[n*n];
         press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty(),scene.markers(),scene.points());
         return out;

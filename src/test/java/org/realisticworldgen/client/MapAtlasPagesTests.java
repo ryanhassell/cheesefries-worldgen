@@ -122,4 +122,33 @@ class MapAtlasPagesTests {
             if(i<6&&i!=2) assertNull(MapAtlasPages.comparison(first,updated));
         }
     }
+
+    @Test void rapidReopenWaitsOutThrottleAndThenSendsBeforeNormalRefresh() {
+        var gate=new MapAtlasPages.RequestGate();
+        assertTrue(gate.ready(0,true));
+        gate.sent(0);
+        assertFalse(gate.ready(100_000_000L,true));
+        assertTrue(gate.ready(350_000_000L,true));
+        gate.sent(350_000_000L);
+        assertFalse(gate.ready(700_000_000L,false));
+        assertTrue(gate.ready(700_000_000L,true));
+        assertFalse(gate.ready(5_000_000_000L,false));
+        assertTrue(gate.ready(5_350_000_000L,false));
+    }
+
+    @Test void pocketCanKeepDecodedCellsAndStillRejectStaleContent() {
+        var original=cell(0);
+        var last=view(List.of(original));
+        pages.begin(null);
+        pages.add(original);
+        var shown=pages.finish(null,last);
+        assertSame(original,shown.points().getFirst());
+        pages.begin(shown);
+        pages.add(cell(0));
+        assertSame(shown,pages.finish(shown,last));
+        var changed=cell(1);
+        pages.begin(shown);
+        pages.add(changed);
+        assertSame(changed,pages.finish(shown,view(List.of(changed))).points().getFirst());
+    }
 }

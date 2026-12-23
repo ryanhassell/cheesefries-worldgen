@@ -46,7 +46,7 @@ final class DecoDecoration {
     private DecoDecoration() {}
 
     /** The pass for one chunk, called from {@code PlanetChunkGenerator.applyBiomeDecoration} after {@code DryColdDecoration.place}. */
-    static void place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
+    static DecoGround place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
         var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
                 .filter(start -> !start.getPieces().isEmpty()).map(StructureStart::getBoundingBox).toList();
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
@@ -56,6 +56,8 @@ final class DecoDecoration {
             return chunk.getBiome(x,y,z).unwrapKey().orElse(null);
         });
         run(ground,site,minX,minZ);
+        // Share the live chunk and its structure bounds with the later ceiling pass.
+        return ground;
     }
 
     /** The game's ground for the chunk being decorated (the structure boxes that touch it are passed in). */

@@ -1,6 +1,9 @@
 package org.realisticworldgen.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -124,6 +127,8 @@ public final class PlanetClient implements ClientModInitializer {
                 new RapidSpray(),
                 new RiverLeafDrift());
         ClientTickEvents.END_LEVEL_TICK.register(Air::tick);
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+                Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_ink"),AtlasInk.LIBRARY);
         AtlasWildlife.install();
         ProspectingSites.install();
         MountedView.install();

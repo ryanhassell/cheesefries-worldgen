@@ -45,7 +45,8 @@ final class SurfaceWeatherThawService {
             if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator))return;
             // A chunk can load before JOIN or beyond the immediate player neighbourhood. Inspect only its supplied
             // palettes here; climate, SavedData and block writes belong to the ordinary tick after loading completes.
-            if(containsWeatherCover(chunk.getSections())||!WeatherLoggedCoverAccess.entries(chunk).isEmpty())
+            if(!SeasonalIceService.entries(chunk).isEmpty()||containsWeatherCover(chunk.getSections())
+                    ||!WeatherLoggedCoverAccess.entries(chunk).isEmpty())
                 visits(level).request(chunk.getPos().pack(),true);
         });
         ServerChunkEvents.CHUNK_UNLOAD.register((level,chunk)->{
@@ -155,10 +156,11 @@ final class SurfaceWeatherThawService {
         var powder=level.getDataStorage().computeIfAbsent(PowderSnowLayerSavedData.TYPE);
         var chunk=level.getChunkSource().getChunkNow(cx,cz);
         if(chunk==null)return false;
+        boolean iceMore=SeasonalIceService.review(level,model,chunk,clock);
         var covers=surfaceCover(level,model,chunk,clock.source().modelFingerprint(),powder);
         cleanupPowderOrphans(level,chunk,clock.source().modelFingerprint(),powder);
-        boolean powderMore=thawPowder(level,model,clock.source().modelFingerprint(),chunk,powder);
-        if(covers.isEmpty())return powderMore;
+        boolean pending=thawPowder(level,model,clock.source().modelFingerprint(),chunk,powder)||iceMore;
+        if(covers.isEmpty())return pending;
         long boundary=now-Math.floorMod(now,Year.TICKS_A_DAY);
         var markers=level.getDataStorage().computeIfAbsent(SurfaceSnowMarkerSavedData.TYPE);
         var storm=level.getDataStorage().computeIfAbsent(SurfaceStormSnowSavedData.TYPE);
@@ -242,14 +244,14 @@ final class SurfaceWeatherThawService {
         if(melt!=null)melt.commit();
         if(!foreignRemoved.isEmpty())retire(markers,foreignRemoved,markers.state().modelFingerprint());
         if(SurfaceSnowMigrationRuntimeGate.mode(level)!=SurfaceSnowMigrationRuntimeGate.Mode.SPARSE
-                ||!markerModelMatches)return powderMore;
+                ||!markerModelMatches)return pending;
         var marked=new ArrayList<Cover>();var selected=new LinkedHashSet<Integer>();
         for(var cover:covers)if(cover.snow()) {
             if(owned(markers,cover)) {
                 marked.add(cover);selected.add(cover.cell());
             }
         }
-        if(marked.isEmpty())return powderMore;
+        if(marked.isEmpty())return pending;
         var snow=level.getDataStorage().computeIfAbsent(SurfaceSnowSavedData.TYPE);
         var router=PrecipitationRouterService.router(level);
         List<Integer> cells=List.copyOf(selected);boolean moreCells=cells.size()>MAX_REPLAY_CELLS;
@@ -260,7 +262,7 @@ final class SurfaceWeatherThawService {
             cells=rotated;
         }
         // Only a LEDGER-from-0 level has a snowpack: any other router (off-planet, or a router that starts in GAP) is left as it is.
-        if(router==null||router.modeAt(0)!=PrecipitationRouter.Mode.LEDGER)return powderMore;
+        if(router==null||router.modeAt(0)!=PrecipitationRouter.Mode.LEDGER)return pending;
         var source=new SurfaceSnowService.Source(clock.source().modelFingerprint(),SurfaceSnowService.sourceId(router));
         SurfaceSnowService.DaySource dry=(cell,dayStart)->SurfaceSnowService.dryDay(model,cell,dayStart,dayStart+Year.TICKS_A_DAY);
         var advance=replay(snow,source,now,cells,router,dry,SurfaceSnowService.routedSource(level,model,router,dry));
@@ -279,7 +281,7 @@ final class SurfaceWeatherThawService {
             }
         }
         if(!removed.isEmpty())retire(markers,removed,clock.source().modelFingerprint());
-        return powderMore||moreCells||advance.remainingDays()>0;
+        return pending||moreCells||advance.remainingDays()>0;
     }
 
     /**

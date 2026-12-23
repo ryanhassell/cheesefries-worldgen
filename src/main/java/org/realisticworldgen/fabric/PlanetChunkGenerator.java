@@ -1317,7 +1317,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private void buildIceShelves(ChunkAccess chunk,Runtime r) {
         var pos=new BlockPos.MutableBlockPos();
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        IceShelfBlocks.build(IceShelves.of(r.model),minX,minZ,getMinY()+6,topY(),
+        IceShelfBlocks.build(IceShelves.of(r.model),minX,minZ,getMinY()+6,topY(),config.seaLevel(),
                 (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),new IceShelfBlocks.Store() {
                     @Override public BlockState get(int x,int y,int z) {return chunk.getBlockState(pos.set(x,y,z));}
                     @Override public void set(int x,int y,int z,BlockState state) {chunk.setBlockState(pos.set(x,y,z),state);}
@@ -2888,7 +2888,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         DryColdDecoration.place(level,chunk,model(),planetBiomes);
         // DECO-BLOCKS. The decoration frame: rock moss and river algae on the river's real stone, then the shore, pebble,
         // branch and lichen placers (empty until their cards land), in a fixed order, hash-driven and chunk-local.
-        DecoDecoration.place(level,chunk,model(),structures);
+        var decorationGround=DecoDecoration.place(level,chunk,model(),structures);
         // VO-20. The rewards of a volcano that are earned by looking: peridotite nodules in fresh basalt, gold in the bleached rock under a dormant
         // arc volcano, amethyst geodes in old basalt. Underground and in the flow column; replaces solid rock only.
         if(planetBiomes.hasVolcanoes()) VolcanicOres.place(level,chunk,model(),structures);
@@ -2928,6 +2928,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         if(planetBiomes.hasGlaciers()) settleGlacierCaves(level,chunk);
         settleLostWorlds(level,chunk);
         placeHallOfGiants(level,chunk);
+        // Only the final ice roofs and cave mouths can tell us where there is headroom.
+        IcicleDecoration.place(decorationGround,model(),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ());
         // Final underground mutation, after vanilla features and every authored cave settle. Its complete chunk slice is
         // preflighted against the blocks now present, so no later repair can puncture an enclosed mercury basin.
         if(planetBiomes.hasMercuryCaves()) carveMercuryCaves(chunk);

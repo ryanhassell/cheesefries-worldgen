@@ -53,6 +53,27 @@ public final class AtlasService implements AutoCloseable {
     static final class Delivery {
         final ServerPlayer player;final AtlasPackets.View view;int page;
         Delivery(ServerPlayer player,AtlasPackets.View view) {this.player=player;this.view=view;}
+
+        int pagesThisTick() {
+            int first=page*AtlasPackets.PAGE_POINTS;
+            if(first+AtlasPackets.PAGE_POINTS>=view.points().size()) return 1;
+            int end=Math.min(view.points().size(),first+2*AtlasPackets.PAGE_POINTS);
+            // Bound two v2 packets without encoding either twice. Each has 50 fixed bytes, up to three
+            // length bytes, modified UTF-8 dimension text and up to 58 bytes per 16-character marker.
+            int header=53+3*view.dimension().length()+58*view.others().size();
+            // Each cell has 8 coverage bytes and a 65-byte sample plus its validated ASCII biome id.
+            int remaining=AtlasPackets.MAX_PAGE_BYTES-2*header-73*(end-first);
+            for(int i=first;i<end;i++) {
+                remaining-=view.points().get(i).sample().biome().length();
+                if(remaining<0) return 1;
+            }
+            return 2;
+        }
+
+        AtlasPackets.View next() {
+            int first=page*AtlasPackets.PAGE_POINTS,end=Math.min(view.points().size(),first+AtlasPackets.PAGE_POINTS);
+            return view.withPage(page++,end==view.points().size(),view.points().subList(first,end));
+        }
     }
     private final Map<UUID,Delivery> deliveries=new HashMap<>();
     private volatile boolean shared;
@@ -457,15 +478,17 @@ public final class AtlasService implements AutoCloseable {
         return created;
     }
     private void tick() {
-        // One <=32 KiB page per player per tick. Permission is rechecked between pages.
+        // Up to two consecutive pages within the existing 32 KiB per-player tick budget.
         var iterator=deliveries.values().iterator();
         while(iterator.hasNext()) {
             var delivery=iterator.next();var player=delivery.player;var p=delivery.view;
-            if(player.hasDisconnected()||shared!=p.shared()||!player.level().dimension().identifier().toString().equals(p.dimension())||
-                    (p.debug()&&!debugAllowed(player))) {iterator.remove();continue;}
-            int first=delivery.page*AtlasPackets.PAGE_POINTS,end=Math.min(p.points().size(),first+AtlasPackets.PAGE_POINTS);boolean last=end==p.points().size();
-            ServerPlayNetworking.send(player,p.withPage(delivery.page,last,p.points().subList(first,end)));
-            delivery.page++;if(last) iterator.remove();
+            for(int left=delivery.pagesThisTick();left>0;left--) {
+                if(player.hasDisconnected()||shared!=p.shared()||!player.level().dimension().identifier().toString().equals(p.dimension())||
+                        (p.debug()&&!debugAllowed(player))) {iterator.remove();break;}
+                var page=delivery.next();
+                ServerPlayNetworking.send(player,page);
+                if(page.last()) {iterator.remove();break;}
+            }
         }
         if(server.getTickCount()%5!=0) return;
         var players=server.getPlayerList().getPlayers();if(players.isEmpty()) return;
@@ -478,18 +501,56 @@ public final class AtlasService implements AutoCloseable {
     }
     private static boolean snowOrIce(BlockState block) {
         return block.is(Blocks.SNOW)||block.is(Blocks.SNOW_BLOCK)||block.is(Blocks.POWDER_SNOW)||block.is(Blocks.ICE)||
+                block.is(Blocks.BRITTLE_ICE)||block.is(WorldgenContent.SEASONAL_ICE)||
                 block.is(Blocks.PACKED_ICE)||block.is(Blocks.BLUE_ICE)||block.is(Blocks.FROSTED_ICE);
     }
-    // Each bit names one of the nine raw chunk positions around this visitor.
-    // Retry only missing chunks, without keeping chunk references or requesting loads.
-    record Visit(String dimension,int x,int z,boolean submerged,int missing,int retryAt) {
-        static final int ALL=0x1ff, RETRY_TICKS=20;
-        static int bit(int dx,int dz) {return 1<<((dz+1)*3+dx+1);}
+    // Masks use raw chunk positions relative to the visitor, before wrapping for storage.
+    // Keep only bits for successful observations, never references to chunks.
+    record Visit(String dimension,int x,int z,boolean submerged,long footprint,long sampled,long missing,int retryAt) {
+        static final int RADIUS=3, WIDTH=2*RADIUS+1, COUNT=27, RETRY_TICKS=20;
+        private static final long[] FOOTPRINTS=footprints();
+        static long bit(int dx,int dz) {return 1L<<((dz+RADIUS)*WIDTH+dx+RADIUS);}
 
-        static int wanted(Visit last,String dimension,int x,int z,boolean submerged,int tick,boolean force) {
-            if(force||last==null||last.x!=x||last.z!=z||last.submerged!=submerged
-                    ||!last.dimension.equals(dimension)) return ALL;
-            return tick-last.retryAt>=0?last.missing:0;
+        // Rank once from the centre of the southeast half-chunk quadrant in quarter-chunk
+        // units. Stable row order breaks ties. Rotate that selection for the other quadrants.
+        private static long[] footprints() {
+            var cells=new ArrayList<Integer>(WIDTH*WIDTH);
+            for(int i=0;i<WIDTH*WIDTH;i++) cells.add(i);
+            cells.sort(Comparator.comparingInt(i->{
+                int dx=4*(i%WIDTH-RADIUS)-1,dz=4*(i/WIDTH-RADIUS)-1;
+                return dx*dx+dz*dz;
+            }));
+            long[] masks=new long[4];
+            for(int i:cells.subList(0,COUNT)) {
+                int dx=i%WIDTH-RADIUS,dz=i/WIDTH-RADIUS;
+                masks[3]|=bit(dx,dz);
+                masks[2]|=bit(-dz,dx);
+                masks[0]|=bit(-dx,-dz);
+                masks[1]|=bit(dz,-dx);
+            }
+            return masks;
+        }
+        static long footprint(int blockX,int blockZ) {
+            return FOOTPRINTS[((blockX&8)>>3)|((blockZ&8)>>2)];
+        }
+
+        static Visit at(Visit last,String dimension,int x,int z,boolean submerged,boolean force) {
+            long retained=0;
+            if(!force&&last!=null&&last.submerged==submerged&&last.dimension.equals(dimension)) {
+                if(x==last.x&&z==last.z) return last;
+                // Shift the successful visits, including nearby chunks just outside the current
+                // footprint. Stepping back across a boundary should not repeat the whole survey.
+                for(long bits=last.sampled;bits!=0;bits&=bits-1) {
+                    int i=Long.numberOfTrailingZeros(bits);
+                    int dx=i%WIDTH-RADIUS+last.x-x,dz=i/WIDTH-RADIUS+last.z-z;
+                    if(Math.abs(dx)<=RADIUS&&Math.abs(dz)<=RADIUS) retained|=bit(dx,dz);
+                }
+            }
+            return new Visit(dimension,x,z,submerged,0,retained,0,0);
+        }
+        long wanted(long area,int tick) {
+            if(area!=footprint) return area&~sampled;
+            return tick-retryAt>=0?missing:0;
         }
     }
 
@@ -499,16 +560,22 @@ public final class AtlasService implements AutoCloseable {
         int cx=player.getBlockX()>>4,cz=player.getBlockZ()>>4;
         String dimension=level.dimension().identifier().toString();
         var id=player.getUUID();boolean submerged=player.isUnderWater();int tick=server.getTickCount();
-        int wanted=Visit.wanted(lastVisit.get(id),dimension,cx,cz,submerged,tick,force);
-        if(wanted==0) return false;
-        int missing=0;
+        var visit=Visit.at(lastVisit.get(id),dimension,cx,cz,submerged,force);
+        long area=Visit.footprint(player.getBlockX(),player.getBlockZ());
+        long wanted=visit.wanted(area,tick);
+        if(wanted==0) {
+            if(area!=visit.footprint) lastVisit.put(id,new Visit(dimension,cx,cz,submerged,area,visit.sampled,0,0));
+            return false;
+        }
+        long missing=0,sampled=visit.sampled;
         org.realisticworldgen.planet.PlanetModel model=null;
         long start=System.nanoTime();
         var config=generator.config;int sea=config.seaLevel(),halfChunks=(config.side()+31)/32;
-        var samples=new ArrayList<AtlasSample>();
-        for(int z=cz-1;z<=cz+1;z++) for(int x=cx-1;x<=cx+1;x++) {
-            int bit=Visit.bit(x-cx,z-cz);
-            if((wanted&bit)==0) continue;
+        var samples=new ArrayList<AtlasSample>(Long.bitCount(wanted));
+        for(long bits=wanted;bits!=0;bits&=bits-1) {
+            int i=Long.numberOfTrailingZeros(bits);
+            long bit=1L<<i;
+            int x=cx+i%Visit.WIDTH-Visit.RADIUS,z=cz+i/Visit.WIDTH-Visit.RADIUS;
             // R226: on a seamless cube the chunks past an edge are other faces' real chunks, turned; the atlas samples
             // blocks by raw position, so it records only the chunks that are where they stand.
             if(generator.cubeSeams!=null&&!generator.cubeSeams.onNetChunk(x,z)) continue;
@@ -516,24 +583,36 @@ public final class AtlasService implements AutoCloseable {
             if(chunk==null) {missing|=bit;continue;}
             int bx=x*16+8,bz=z*16+8,y=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,8,8);
             if(y>player.getY()+32&&!submerged) continue;
+            sampled|=bit;
             var pos=new BlockPos(bx,y,bz);var block=chunk.getBlockState(pos);var biome=level.getBiome(pos);
             if(model==null) model=generator.model();
             var column=model.column(bx,bz);
-            boolean water=!block.getFluidState().isEmpty(),depth=water&&submerged;
+            boolean frozen=AtlasWater.isFrozen(chunk,pos,block);
+            boolean water=frozen||block.getFluidState().is(FluidTags.WATER);
+            // OCEAN_FLOOR treats the ice itself as solid. Leave the depth unmeasured
+            // here so AtlasStore can retain the player's last real depth measurement.
+            boolean depth=water&&submerged&&!frozen;
             int floor=depth?Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR,8,8):y;
             // Surface water and snow are read from a 4x4 grid of this chunk's own columns: a creek narrower than a
             // chunk rarely crosses the one centre column. Water standing above sea level is inland water; the model
             // is asked only whether the first such column lies in a mapped channel, which bounds its cost per chunk.
-            int snow=snowOrIce(block)?8:0,inland=0;boolean river=false;
+            int snow=snowOrIce(block)?8:0,inland=0,iced=0;boolean river=false;
             for(int oz=2;oz<16;oz+=4) for(int ox=2;ox<16;ox+=4) {
-                int top=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,ox,oz);var state=chunk.getBlockState(new BlockPos(x*16+ox,top,z*16+oz));
+                int top=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,ox,oz);
+                var probe=new BlockPos(x*16+ox,top,z*16+oz);
+                var state=chunk.getBlockState(probe);
                 if(snowOrIce(state)) snow++;
-                if(top>sea&&state.getFluidState().is(FluidTags.WATER)) {
-                    if(inland++==0) river=model.column(x*16+ox,z*16+oz).channelDistance()<1.25;
-                }
+                if(top<=sea) continue;
+                if(AtlasWater.isFrozen(chunk,probe,state)) iced++;
+                else if(!state.getFluidState().is(FluidTags.WATER)) continue;
+                if(inland++==0) river=model.column(x*16+ox,z*16+oz).channelDistance()<1.25;
             }
-            int flags=(water?AtlasSample.WATER:0)|(depth?AtlasSample.DEPTH_KNOWN:0)|(snow>=8?AtlasSample.SNOW:0)|
-                    (river?AtlasSample.RIVER:0)|(!river&&inland>=2?AtlasSample.LAKE:0);
+            boolean lake=!river&&inland>=2;
+            // A snowy bank alone cannot freeze open water. For an off-centre channel,
+            // only the measured water columns vote on the ice cover.
+            boolean snowy=water?frozen:(river||lake)?iced*2>=inland:snow>=8;
+            int flags=(water?AtlasSample.WATER:0)|(depth?AtlasSample.DEPTH_KNOWN:0)|(snowy?AtlasSample.SNOW:0)|
+                    (river?AtlasSample.RIVER:0)|(lake?AtlasSample.LAKE:0);
             int color=0xff000000|block.getMapColor(level,pos).col;
             // Grass texture lookup tables are initialized by the client, not a dedicated server.
             // Send the registered override/base color; the receiving client applies its biome/resource-pack tint.
@@ -552,7 +631,7 @@ public final class AtlasService implements AutoCloseable {
         if(samples.isEmpty()||submit(()->{
             var own=store(personal);for(var sample:samples) own.record(sample);
             if(publish) {var common=store(new StoreKey(dimension,"shared",config.side()));for(var sample:samples) common.record(sample);}
-        })) lastVisit.put(id,new Visit(dimension,cx,cz,submerged,missing,tick+Visit.RETRY_TICKS));
+        })) lastVisit.put(id,new Visit(dimension,cx,cz,submerged,area,sampled,missing,tick+Visit.RETRY_TICKS));
         return true;
     }
     private static boolean debugAllowed(ServerPlayer player) {return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());}

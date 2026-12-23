@@ -15,9 +15,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CaveRiverBackwaterServiceTests {
     private static final class Fixture {
-        // Medium seed 847. A single layer crosses 3 chunks and drains through one lip.
+        // Pre-shelf Medium seed 847. A single layer crosses 3 chunks and drains through one lip.
         static final int CELLS=48,HEAD=130354;
-        static final PlanetModel MODEL=new PlanetModel(847,PlanetConfig.Size.MEDIUM.config());
+        static final PlanetModel MODEL=BackwaterTestPlanet.medium847();
         static final CaveRiverStages.Body BODY=CaveRiverStages.of(MODEL).bodiesInTiles(0,38,31,38,31).stream()
                 .filter(b->b.id()==-8917387981069969968L).findFirst().orElseThrow();
         static final CaveRiverBackwaterState.Authority KEY=CaveRiverBackwaterState.authority(MODEL,BODY,33);

@@ -1,6 +1,9 @@
 package org.realisticworldgen.client;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import org.realisticworldgen.fabric.RealisticWorldgen;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
 
@@ -9,6 +12,37 @@ import org.realisticworldgen.atlas.AtlasStore;
 final class AtlasPlaces {
     private AtlasPlaces() {}
     record Place(int x,int z,String text,boolean water,int rank,String type,int col,int row) {}
+    // The book can draw terrain and pins before the landmark index is ready.
+    // Packet lists are immutable. Changing access, survey or sea level drops
+    // the old result even when its computation has already started.
+    static final class Index {
+        private List<AtlasStore.Cell> source;
+        private int sea;
+        private CompletableFuture<List<Place>> labels;
+
+        List<Place> ready(List<AtlasStore.Cell> points,int seaLevel,Executor worker) {
+            if(source!=points||sea!=seaLevel) {
+                clear();
+                source=points;
+                sea=seaLevel;
+                labels=CompletableFuture.supplyAsync(()->{
+                    try {return names(points,seaLevel);}
+                    catch(RuntimeException error) {
+                        RealisticWorldgen.LOGGER.warn("Could not index the current atlas page",error);
+                        return List.of();
+                    }
+                },worker);
+            }
+            return labels.getNow(List.of());
+        }
+
+        void clear() {
+            if(labels!=null) labels.cancel(false);
+            source=null;
+            labels=null;
+        }
+    }
+
     private enum Type {
         FALLS(128,12), VOLCANO(1024,10), PEAK(640,8), LAKE(768,8), RIVER(1536,9), FOREST(1152,4),
         RANGE(960,5), MARSH(896,6), DESERT(1152,5), BAY(1536,6), PRAIRIE(1280,3);

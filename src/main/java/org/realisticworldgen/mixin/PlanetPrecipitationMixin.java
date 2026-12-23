@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.fabric.PlanetChunkGenerator;
 import org.realisticworldgen.fabric.PlanetBlockPrecipitation;
 import org.realisticworldgen.fabric.SeasonalIceService;
-import org.realisticworldgen.fabric.WorldgenContent;
+import org.realisticworldgen.fabric.WeatherClockService;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -30,7 +30,7 @@ public abstract class PlanetPrecipitationMixin {
             ordinal=0))
     private boolean realisticWorldgen$placeSeasonalIce(ServerLevel level,BlockPos pos,BlockState vanilla) {
         if(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator)
-            return level.setBlockAndUpdate(pos,WorldgenContent.SEASONAL_ICE.defaultBlockState());
+            return SeasonalIceService.freeze(level,pos,WeatherClockService.observe(level).canonicalProcessedTick());
         return level.setBlockAndUpdate(pos,vanilla);
     }
 

@@ -22,10 +22,7 @@ import org.realisticworldgen.planet.Noise;
  *  with its milky water, and the BERGS are rafts of ice floating off a calving front. */
 final class GlacierBlocks {
     private GlacierBlocks() {}
-    interface Store {
-        BlockState get(int x,int y,int z);
-        void set(int x,int y,int z,BlockState state);
-    }
+    interface Store extends GlacierSurface.Store {}
     /** The country's own rock at a block, as the strata pass would lay it: what an erratic is made of. */
     interface Rock {
         BlockState of(Lithology.Unit unit,int x,int y,int z);
@@ -118,6 +115,7 @@ final class GlacierBlocks {
                         if(y<=surface&&code!=Glaciers.Material.WATER&&!(wet&&code!=Glaciers.Material.AIR)) continue;
                         store.set(bx,y,bz,state(code,seed,bx,y,bz,a));
                     }
+                    GlacierSurface.valley(glaciers,a,bx,top,bz,surface,river,store);
                 }
                 case MORAINE->{
                     for(int y=surface+1;y<=Math.min(maxY-2,top);y++) {

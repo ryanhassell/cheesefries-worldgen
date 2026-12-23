@@ -111,7 +111,7 @@ public final class PlanetMapScreen extends Screen {
     private boolean dirty=true,closed,rendered,dragging;
     private int requestMode=AtlasPackets.VIEW;
     private static final PlanetMapCloudOverlayPolicy.RequestGate STORM_REQUESTS=new PlanetMapCloudOverlayPolicy.RequestGate();
-    private long lastRequest,candidateSince,lastFrame,lastUpdate=System.nanoTime();
+    private long candidateSince,lastFrame,lastUpdate=System.nanoTime();
     private int stormRequestX=Integer.MIN_VALUE,stormRequestZ=Integer.MIN_VALUE,stormRequestSpan=-1;
     // A reopened screen must not accept late pages or weather packets from the previous screen's token sequence.
     private final PlanetMapCloudOverlayPolicy.Replies stormReplies=
@@ -131,8 +131,7 @@ public final class PlanetMapScreen extends Screen {
     private final boolean pocket;
     private static final Identifier PAW=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_paw.png");
     private WildlifeMap.Sighting highlight,hovered;
-    private List<AtlasPlaces.Place> places=List.of();
-    private List<AtlasStore.Cell> placeSource;
+    private final AtlasPlaces.Index placeIndex=new AtlasPlaces.Index();
     void highlight(WildlifeMap.Sighting location) {highlight=location;}
     private final AtlasMinerals minerals=new AtlasMinerals();
     private AtlasBook book;
@@ -181,7 +180,11 @@ public final class PlanetMapScreen extends Screen {
                     :PlanetTexture.terrain(minecraft.getTextureManager(),TEXTURE,textureSize);
             invalidateAccess();
         }
-        if(pocket) {dirty=true;return;}
+        if(pocket) {
+            dirty=true;
+            if(requestedKey==null&&minecraft.level!=null) requestSurvey(System.nanoTime());
+            return;
+        }
         int sx=width-153;
         layerButton=button(layerLabel(),sx,40,140,this::cycleLayer,"gui.realistic_worldgen.map.tooltip.layer");
         globeButton=button(Component.translatable("gui.realistic_worldgen.map.globe").getString(),sx,63,68,
@@ -203,7 +206,7 @@ public final class PlanetMapScreen extends Screen {
         control(Component.translatable(prefix+"near").getString(),bx,by,step-2,3,this::nearYou,prefix+"tooltip.near");
         control(Component.translatable(prefix+"waypoint").getString(),bx+step,by,step-2,4,this::addCenterWaypoint,prefix+"tooltip.waypoint");
         control(Component.translatable(prefix+"rebuild").getString(),bx+step*2,by,step-2,5,
-                ()->{requestMode=AtlasPackets.REBUILD;lastRequest=0;},prefix+"tooltip.rebuild");
+                ()->requestMode=AtlasPackets.REBUILD,prefix+"tooltip.rebuild");
         control(Component.translatable(prefix+"settings").getString(),bx+step*3,by,step-2,6,this::openSettings,prefix+"tooltip.settings");
         control(Component.translatable("gui.done").getString(),sx,by,140,7,this::onClose,"gui.done");
         dirty=true;
@@ -229,6 +232,7 @@ public final class PlanetMapScreen extends Screen {
     private void invalidateRaster() {revision++;dirty=true;}
     private void invalidateAccess() {
         shorelines.clear();
+        placeIndex.clear();
         cancelGlobeGesture();
         revision++;
         drawnChart=uploadedChart=null;
@@ -253,9 +257,13 @@ public final class PlanetMapScreen extends Screen {
         }
         if(packet.page()!=expectedPage||incoming.size()+packet.points().size()>AtlasStore.MAX_POINTS) return;
         expectedPage++;
+        // Pocket ink classifies by ID, flags and height. Registry tints only
+        // affect the globe, which keeps its own cache keys.
+        var biomes=pocket?null:minecraft.level.registryAccess().lookupOrThrow(Registries.BIOME);
         for(var cell:packet.points()) {
+            if(pocket) {incoming.add(cell);continue;}
             var sample=cell.sample();
-            var biome=minecraft.level.registryAccess().lookupOrThrow(Registries.BIOME).getValue(Identifier.parse(sample.biome()));
+            var biome=biomes.getValue(Identifier.parse(sample.biome()));
             if(biome!=null) sample=sample.withBiomeColor(0xff000000|((sample.flags()&AtlasSample.WATER)!=0?biome.getWaterColor():biome.getGrassColor(sample.chunkX()*16+8,sample.chunkZ()*16+8)));
             incoming.add(sample,cell.explored());
         }
@@ -357,6 +365,37 @@ public final class PlanetMapScreen extends Screen {
                 (screenX-mapX)*scale,(screenY-mapY)*scale,drawnChart);
         if(index>=0) {waypoints.remove(index);if(waypointFile.save()) invalidateRaster();}
     }
+    private static final MapAtlasPages.RequestGate SURVEY_GATE=new MapAtlasPages.RequestGate();
+    private void requestSurvey(long now) {
+        if(!ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)) return;
+        var window=MapSurveyWindow.forCamera(camera);
+        if(requestedKey!=null && requestMode==AtlasPackets.VIEW)
+            window=window.retain(camera,requestedWindow);
+        int level=window.level(),cx=window.x(),cz=window.z(),side=camera.side();
+        boolean wrapped=camera.surface().latitudeLongitude()&&camera.surface().wrapsX()&&camera.surface().wrapsZ();
+        int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level,wrapped);
+        String key=(pocket?"ink|":"")+dimension()+"|"+side+"|"+level+"|"+origin[0]+"|"+origin[1];
+        if(!key.equals(candidateKey)) {candidateKey=key;candidateSince=now;}
+        boolean settled=now-candidateSince>=MapFramePolicy.SETTLE_NS;
+        if(!key.equals(shownKey)&&(settled||window.expanding(camera,view))) {
+            var cached=VIEWS.get(key);
+            if(window.matches(cached,view)) {
+                var preview=MapAtlasPages.withHeader(cached,view);
+                if(preview!=null) showView(preview,key);
+            }
+        }
+        boolean changed=!key.equals(requestedKey)||requestMode!=AtlasPackets.VIEW;
+        if(SURVEY_GATE.ready(now,changed)
+                &&(requestMode!=AtlasPackets.VIEW||requestedKey==null||!changed||settled)) {
+            // A slow fully revealed view may take longer than the retry interval. Retries keep the same token so they
+            // cannot invalidate the work already producing this exact view; moving or changing mode still gets a new one.
+            if(changed) {pendingKeys.clear();pendingKeys.put(++token,key);}
+            else pendingKeys.putIfAbsent(token,key);
+            ClientPlayNetworking.send(new AtlasPackets.Request(token,cx,cz,level,true,requestMode));
+            SURVEY_GATE.sent(now);
+            requestMode=AtlasPackets.VIEW;requestedKey=key;requestedWindow=window;
+        }
+    }
     @Override public void tick() {
         long now=System.nanoTime();
         if(closed) return;
@@ -383,34 +422,7 @@ public final class PlanetMapScreen extends Screen {
                 stormRequestX=cx;stormRequestZ=cz;stormRequestSpan=span;
             }
         }
-        if(ClientPlayNetworking.canSend(AtlasPackets.Request.TYPE)) {
-            var window=MapSurveyWindow.forCamera(camera);
-            if(requestedKey!=null && requestMode==AtlasPackets.VIEW)
-                window=window.retain(camera,requestedWindow);
-            int level=window.level(),cx=window.x(),cz=window.z(),side=camera.side();
-            boolean wrapped=camera.surface().latitudeLongitude()&&camera.surface().wrapsX()&&camera.surface().wrapsZ();
-            int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level,wrapped);
-            String key=dimension()+"|"+side+"|"+level+"|"+origin[0]+"|"+origin[1];
-            if(!key.equals(candidateKey)) {candidateKey=key;candidateSince=now;}
-            boolean settled=now-candidateSince>=MapFramePolicy.SETTLE_NS;
-            if(!key.equals(shownKey)&&(settled||window.expanding(camera,view))) {
-                var cached=VIEWS.get(key);
-                if(window.matches(cached,view)) {
-                    var preview=MapAtlasPages.withHeader(cached,view);
-                    if(preview!=null) showView(preview,key);
-                }
-            }
-            boolean changed=!key.equals(requestedKey)||requestMode!=AtlasPackets.VIEW;
-            if(now-lastRequest>350_000_000L&&(changed||now-lastRequest>5_000_000_000L)
-                    &&(requestMode!=AtlasPackets.VIEW||requestedKey==null||!changed||settled)) {
-                // A slow fully revealed view may take longer than the retry interval. Retries keep the same token so they
-                // cannot invalidate the work already producing this exact view; moving or changing mode still gets a new one.
-                if(changed) {pendingKeys.clear();pendingKeys.put(++token,key);}
-                else pendingKeys.putIfAbsent(token,key);
-                ClientPlayNetworking.send(new AtlasPackets.Request(token,cx,cz,level,true,requestMode));
-                requestMode=AtlasPackets.VIEW;requestedKey=key;requestedWindow=window;lastRequest=now;
-            }
-        }
+        requestSurvey(now);
         if(!pocket&&minecraft.level!=null&&camera.mode()==MapCamera.Mode.GLOBE&&layer==MapRaster.Layer.RELIEF) {
             String dimension=dimension();
             boolean planet=view!=null&&view.topology()!=2&&dimension.equals(view.dimension());
@@ -512,7 +524,9 @@ public final class PlanetMapScreen extends Screen {
                 &&(view==null||view.dimension().equals(dimension())&&view.topology()!=2)?data:null;
     }
     private void scheduleFrame(long now) {
-        if(closed||texture==null||worker.isShutdown()||frame!=null&&!frame.isDone()) return;
+        // The binding and loading text draw immediately. Keep the worker
+        // free for the first complete, authorized page instead of a blank one.
+        if(closed||texture==null||pocket&&view==null||worker.isShutdown()||frame!=null&&!frame.isDone()) return;
         var cam=rasterCamera();
         // Let the first survey finish. Change the source revision once, retaining
         // the visible texture until the worker has prepared the new relief.
@@ -581,7 +595,7 @@ public final class PlanetMapScreen extends Screen {
             inkX=minecraft.player.getX();inkZ=minecraft.player.getZ();
             scene.markers().add(new MapRaster.Marker(inkX,inkZ,0,MapRaster.Marker.Shape.PLAYER,0));
         }
-        var shores=pocket?shorelines.snapshot(shoreWorld(),cam,scene.points()):Map.<Long,Long>of();
+        var shores=pocket?shorelines.snapshot(shoreWorld(),cam,scene.points()):Map.<Long,AtlasShores.Mask>of();
         // Capture GUI-owned state now. The packet may change during the terrain pass.
         // A first regional frame replaces a globe-specific sheet. Project
         // them together before committing either to avoid a bare terrain flash.
@@ -757,10 +771,8 @@ public final class PlanetMapScreen extends Screen {
     // Re-index only when a complete surveyed page replaces the visible one.
     private void placeNames(List<MapLabels.Request> requests,MapRaster.Camera cam) {
         if((pocket?!preferences.atlasLabels:!preferences.labels)||uploaded==null||!(uploaded.atlas() instanceof AtlasPackets.View ground)) return;
-        if(ground.points()!=placeSource) {
-            placeSource=ground.points();
-            places=AtlasPlaces.names(placeSource,ground.seaLevel());
-        }
+        var places=placeIndex.ready(ground.points(),ground.seaLevel(),worker);
+        if(places.isEmpty()) return;
         int limit=drawnChart!=null?Math.clamp(mapSize/155,1,3):Math.clamp(mapSize/58,2,9);
         int first=requests.size();
         var used=new HashSet<String>();
@@ -1486,6 +1498,7 @@ public final class PlanetMapScreen extends Screen {
             return;
         }
         shorelines.clear();
+        placeIndex.clear();
         sparePixels=null;
         worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}

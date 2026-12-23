@@ -47,10 +47,16 @@ class GlacierClaimDepthTests {
             assertSame(base,source.getNoiseBiome(qx+dx,0,qz+dz,null));
         assertTrue(layouts.isEmpty(),"stronghold search traced a valley for deep rock");
 
-        // A surface quart on the same tongue must still trace and claim the ice.
-        assertSame(ice,source.getNoiseBiome(275,36,-369,null));
+        // Trigger the real trace at surface height, then use its actual head. A new course
+        // through the valley can move the ice away from the original seed's fixed quart.
+        int hy=(int)Math.floor(p.column(qx*4+2,qz*4+2).height()/4);
+        source.getNoiseBiome(qx,hy,qz,null);
         assertTrue(layouts.containsKey(t.id()));
-        assertTrue(g.claims(1102,146,-1474));
+        var layout=g.layout(t);
+        int x=(int)Math.floor(layout.px[0]/4),z=(int)Math.floor(layout.pz[0]/4);
+        int y=(int)Math.floor(layout.surface[0]/4);
+        assertSame(ice,source.getNoiseBiome(x,y,z,null));
+        assertTrue(g.claims(x*4+2,y*4+2,z*4+2));
         for(int dz=-4;dz<=4;dz++) for(int dx=-4;dx<=4;dx++)
             assertFalse(g.claims((qx+dx)*4+2,2,(qz+dz)*4+2));
     }

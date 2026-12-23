@@ -9,12 +9,17 @@ import org.realisticworldgen.atlas.MapRaster;
 final class AtlasShores {
     static final int BUDGET=16, RECHECK=20, BATCH=4;
 
+    // Both planes use the same 8x8 sub-chunk sampling grid. Ice is part of the
+    // wet footprint, so freezing or thawing cannot move a shore.
+    record Mask(long wet,long ice) {}
+
     @FunctionalInterface interface Read {
-        Long water(int chunkX,int chunkZ); // null for absent, zero for measured dry land
+        Mask water(int chunkX,int chunkZ); // null for absent, zero wet bits for measured dry land
     }
 
     private final ArrayDeque<Long> queue=new ArrayDeque<>();
-    private final Map<Long,Long> water=new HashMap<>();
+    private final Map<Long,Mask> water=new HashMap<>();
+    private final Set<Long> surveyedWet=new HashSet<>();
     private Object level;
     private MapRaster.Camera camera;
     private List<AtlasStore.Cell> points;
@@ -32,6 +37,7 @@ final class AtlasShores {
         points=null;
         queue.clear();
         water.clear();
+        surveyedWet.clear();
         left=0;
         changed=submitted=false;
         nextPrint=nextSweep=0;
@@ -51,13 +57,17 @@ final class AtlasShores {
         points=cells;
         camera=c;
         var visible=new LinkedHashSet<Long>();
+        surveyedWet.clear();
         double limit=c.span()*.5+8;
         for(var cell:cells) {
             if(cell.explored()<=0) continue;
             var s=cell.sample();
             if(Math.abs(WrappedMap.offset(c,s.chunkX()*16+8-c.centerX()))<=limit
-                    &&Math.abs(WrappedMap.offset(c,s.chunkZ()*16+8-c.centerZ()))<=limit)
-                visible.add(key(s));
+                    &&Math.abs(WrappedMap.offset(c,s.chunkZ()*16+8-c.centerZ()))<=limit) {
+                long id=key(s);
+                visible.add(id);
+                if(s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE)) surveyedWet.add(id);
+            }
         }
         changed|=water.keySet().retainAll(visible);
         boolean removed=queue.removeIf(id->!visible.remove(id));
@@ -82,9 +92,13 @@ final class AtlasShores {
         for(int i=0;i<count;i++) {
             Long id=queue.removeFirst();
             queue.addLast(id);
-            Long bits=read.water((int)(id>>32),id.intValue());
-            Long old=bits==null?water.remove(id):water.put(id,bits);
-            if(!Objects.equals(old,bits)) changed=true;
+            Mask bits=read.water((int)(id>>32),id.intValue());
+            boolean wasEmpty=water.isEmpty();
+            Mask old=bits==null?water.remove(id):water.put(id,bits);
+            // The first local mask changes the smoothing radius. Later dry
+            // confirmations on already dry land leave every pixel identical.
+            if(!Objects.equals(old,bits)&&(wasEmpty!=water.isEmpty()||surveyedWet.contains(id)
+                    ||old!=null&&old.wet()!=0L||bits!=null&&bits.wet()!=0L)) changed=true;
         }
         left-=count;
     }
@@ -101,7 +115,7 @@ final class AtlasShores {
     // submitted bits, never changes discovered while the printer was busy.
     void uploaded() {submitted=false;}
 
-    Map<Long,Long> snapshot(Object world,MapRaster.Camera c,List<AtlasStore.Cell> cells) {
+    Map<Long,Mask> snapshot(Object world,MapRaster.Camera c,List<AtlasStore.Cell> cells) {
         select(world,c,cells);
         submitted|=changed;
         changed=false;

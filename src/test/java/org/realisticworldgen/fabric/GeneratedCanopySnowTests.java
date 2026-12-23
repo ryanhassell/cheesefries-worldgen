@@ -54,6 +54,27 @@ class GeneratedCanopySnowTests {
         }
     }
 
+    @Test void atlasChecksOnlyTheIceAndSourceUnderTheSurfaceWithoutMovingTheProbe() {
+        var chunk = new Plot();
+        var top = new BlockPos.MutableBlockPos(-1, 144, 0);
+        chunk.setBlockState(top.below(), Blocks.WATER.defaultBlockState(), 0);
+        for (var ice : new net.minecraft.world.level.block.Block[]{Blocks.ICE, Blocks.BRITTLE_ICE, Blocks.FROSTED_ICE}) {
+            chunk.setBlockState(top, ice.defaultBlockState(), 0);
+            assertTrue(AtlasWater.isFrozen(chunk, top, chunk.getBlockState(top)));
+            assertTrue(AtlasWater.isFrozen(chunk, top.above(), Blocks.SNOW.defaultBlockState()));
+            assertEquals(new BlockPos(-1, 144, 0), top);
+        }
+        assertFalse(AtlasWater.isFrozen(chunk, top, Blocks.PACKED_ICE.defaultBlockState()));
+        assertFalse(AtlasWater.isFrozen(chunk, top, Blocks.BLUE_ICE.defaultBlockState()));
+        assertFalse(AtlasWater.isFrozen(chunk, top, Blocks.WATER.defaultBlockState()));
+        chunk.setBlockState(top.below(), Blocks.WATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 1), 0);
+        assertFalse(AtlasWater.isFrozen(chunk, top, Blocks.ICE.defaultBlockState()));
+        chunk.setBlockState(top.below(), Blocks.STONE.defaultBlockState(), 0);
+        chunk.setBlockState(top.below(2), Blocks.WATER.defaultBlockState(), 0);
+        assertFalse(AtlasWater.isFrozen(chunk, top, Blocks.BRITTLE_ICE.defaultBlockState()));
+    }
+
     @Test void snowOnLateLeavesAndBelowThemIsFoundWithoutTaggingCaveSnow() {
         var chunk = new Plot();
         var ground = new BlockPos(-1, 144, 0);

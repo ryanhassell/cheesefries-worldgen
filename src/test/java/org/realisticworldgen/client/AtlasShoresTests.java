@@ -6,6 +6,8 @@ import org.realisticworldgen.atlas.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AtlasShoresTests {
+    private static AtlasShores.Mask water(long bits) {return new AtlasShores.Mask(bits,0);}
+
     private static AtlasStore.Cell cell(int x,int z) {
         return new AtlasStore.Cell(new AtlasSample(x,z,66,66,0,0,"realistic_worldgen:clear_river",
                 0,0,0,0,0,0,0,0,0,0,AtlasSample.RIVER),1);
@@ -19,10 +21,10 @@ class AtlasShoresTests {
     @Test void coldPageIsBoundedAndConvergesToTheSameShorelines() {
         var c=camera(8,512,0,false);
         var cells=new ArrayList<AtlasStore.Cell>();
-        var expected=new HashMap<Long,Long>();
+        var expected=new HashMap<Long,AtlasShores.Mask>();
         for(int z=-16;z<=16;z++) for(int x=-16;x<=16;x++) {
             cells.add(cell(x,z));
-            expected.put(((long)x<<32)^(z&0xffffffffL),Long.rotateLeft(0x1818181818181818L,x+z));
+            expected.put(((long)x<<32)^(z&0xffffffffL),water(Long.rotateLeft(0x1818181818181818L,x+z)));
         }
         cells.add(cell(17,0)); // surveyed but off the page
         var page=new MapRaster.Scene(cells,List.of());
@@ -64,7 +66,7 @@ class AtlasShoresTests {
         int[] reads={0};
         AtlasShores.Read reader=(x,z)->{
             reads[0]++;
-            return x==8?5L:null;
+            return x==8?water(5L):null;
         };
         work.tick(level,c,cells,reader);
         assertEquals(16,reads[0]);
@@ -72,7 +74,7 @@ class AtlasShoresTests {
         work.tick(level,c,cells,reader);
         assertEquals(17,reads[0]);
         assertTrue(work.takeRefresh());
-        assertEquals(Map.of(8L<<32,5L),work.snapshot(level,c,cells));
+        assertEquals(Map.of(8L<<32,water(5L)),work.snapshot(level,c,cells));
     }
 
     @Test void stillPageRetriesMissesAndDetectsChangesWithoutMutatingInFlightMasks() {
@@ -80,28 +82,41 @@ class AtlasShoresTests {
         var page=new MapRaster.Scene(List.of(cell(0,0)),List.of());
         var work=new AtlasShores();
         Object level=new Object();
-        Long[] loaded={null};
+        AtlasShores.Mask[] loaded={null};
         AtlasShores.Read reader=(x,z)->loaded[0];
         work.tick(level,c,page.points(),reader);
         assertFalse(work.takeRefresh());
         var coarse=work.snapshot(level,c,page.points());
         assertTrue(coarse.isEmpty());
         assertArrayEquals(AtlasInk.survey(128,c,page),AtlasInk.survey(128,c,page,coarse));
-        loaded[0]=0x1818181818181818L;
+        loaded[0]=water(0x1818181818181818L);
         for(int t=0;t<20;t++) work.tick(level,c,page.points(),reader);
         assertTrue(work.takeRefresh());
         var river=work.snapshot(level,c,page.points());
         assertEquals(Map.of(0L,loaded[0]),river);
-        assertThrows(UnsupportedOperationException.class,()->river.put(0L,-1L));
+        assertThrows(UnsupportedOperationException.class,()->river.put(0L,water(-1L)));
         for(int t=0;t<20;t++) work.tick(level,c,page.points(),reader);
         assertFalse(work.takeRefresh(),"identical bits must not repaint");
-        for(Long replacement:new Long[]{0L,-1L,null}) {
+        for(AtlasShores.Mask replacement:new AtlasShores.Mask[]{water(0L),water(-1L),null}) {
             loaded[0]=replacement;
             for(int t=0;t<20;t++) work.tick(level,c,page.points(),reader);
             assertTrue(work.takeRefresh());
             assertEquals(replacement==null?Map.of():Map.of(0L,replacement),work.snapshot(level,c,page.points()));
         }
-        assertEquals(Map.of(0L,0x1818181818181818L),river);
+        assertEquals(Map.of(0L,water(0x1818181818181818L)),river);
+    }
+
+    @Test void freezingAndThawingRefreshAnUnchangedWaterFootprint() {
+        var c=camera(8,128,0,false);
+        var cells=List.of(cell(0,0));
+        var work=new AtlasShores();
+        var world=new Object();
+        for(var mask:List.of(water(-1L),new AtlasShores.Mask(-1L,0xffL),water(-1L))) {
+            for(int t=0;t<AtlasShores.RECHECK;t++) work.tick(world,c,cells,(x,z)->mask);
+            assertTrue(work.takeRefresh());
+            assertEquals(mask,work.snapshot(world,c,cells).get(0L));
+            work.uploaded();
+        }
     }
 
     @Test void lateWaterSurvivesDiscardedPanBackToTheAcceptedPose() {
@@ -114,18 +129,18 @@ class AtlasShoresTests {
         Object level=new Object();
         assertTrue(work.snapshot(level,a,cells).isEmpty());
         work.uploaded();
-        work.tick(level,a,cells,(x,z)->5L);
+        work.tick(level,a,cells,(x,z)->water(5L));
         assertFalse(work.takeRefresh(),"late arrival still inside the four-tick batch");
-        assertEquals(Map.of(0L,5L),work.snapshot(level,b,cells));
+        assertEquals(Map.of(0L,water(5L)),work.snapshot(level,b,cells));
         // The worker finishes B after a reversal. The exact A pose already
         // on screen wins, so the printer receives no acknowledgement for B.
         assertNotNull(MapFramePolicy.preview(b,a),"must exercise a compatible pan");
         assertFalse(pending.usable(held,held,true));
-        for(int i=0;i<AtlasShores.BATCH;i++) work.tick(level,a,cells,(x,z)->5L);
+        for(int i=0;i<AtlasShores.BATCH;i++) work.tick(level,a,cells,(x,z)->water(5L));
         assertTrue(work.takeRefresh(),"unchanged future samples cannot rescue a lost update");
-        assertEquals(Map.of(0L,5L),work.snapshot(level,a,cells));
+        assertEquals(Map.of(0L,water(5L)),work.snapshot(level,a,cells));
         work.uploaded();
-        for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(level,a,cells,(x,z)->5L);
+        for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(level,a,cells,(x,z)->water(5L));
         assertFalse(work.takeRefresh());
     }
 
@@ -138,12 +153,12 @@ class AtlasShoresTests {
             Object level=new Object();
             work.snapshot(level,a,cells);
             work.uploaded();
-            work.tick(level,a,cells,(x,z)->5L);
-            assertEquals(Map.of(0L,5L),work.snapshot(level,b,cells));
-            for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(level,b,cells,(x,z)->edit?6L:5L);
+            work.tick(level,a,cells,(x,z)->water(5L));
+            assertEquals(Map.of(0L,water(5L)),work.snapshot(level,b,cells));
+            for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(level,b,cells,(x,z)->water(edit?6L:5L));
             work.uploaded();
             assertEquals(edit,work.takeRefresh());
-            if(edit) assertEquals(Map.of(0L,6L),work.snapshot(level,b,cells));
+            if(edit) assertEquals(Map.of(0L,water(6L)),work.snapshot(level,b,cells));
         }
     }
 
@@ -156,14 +171,14 @@ class AtlasShoresTests {
         work.tick(level,c,cells,(x,z)->{
             assertEquals(-128,x);
             assertEquals(-128,z);
-            return 3L;
+            return water(3L);
         });
-        assertEquals(Map.of(AtlasShores.key(cells.getFirst().sample()),3L),work.snapshot(level,c,cells));
+        assertEquals(Map.of(AtlasShores.key(cells.getFirst().sample()),water(3L)),work.snapshot(level,c,cells));
         assertTrue(work.snapshot(new Object(),c,cells).isEmpty());
         var large=new ArrayList<AtlasStore.Cell>();
         for(int x=-15;x<=15;x++) large.add(cell(x,0));
         var near=camera(8,512,0,false);
-        work.tick(level,near,large,(x,z)->-1L);
+        work.tick(level,near,large,(x,z)->water(-1L));
         work.tick(level,near,List.of(cell(0,1)),(x,z)->{
             assertEquals(0,x);
             assertEquals(1,z);
@@ -174,5 +189,36 @@ class AtlasShoresTests {
         work.tick(level,camera(8,128,1,false),large,forbidden);
         work.tick(null,near,large,forbidden);
         work.tick(level,near,List.of(),forbidden);
+    }
+
+    @Test void aDryPageNeedsOnlyOneLocalPrintUntilWaterActuallyChanges() {
+        var work=new AtlasShores();
+        var level=new Object();
+        var c=camera(8,384,0,false);
+        var cells=new ArrayList<AtlasStore.Cell>();
+        for(int z=-12;z<=12;z++) for(int x=-12;x<=12;x++) {
+            cells.add(new AtlasStore.Cell(new AtlasSample(x,z,66,66,0,0,"minecraft:plains",
+                    0,0,0,0,0,0,0,0,0,0,0),1));
+        }
+        var scene=new MapRaster.Scene(cells,List.of());
+        work.snapshot(level,c,cells);
+        work.uploaded();
+        int prints=0;
+        Map<Long,AtlasShores.Mask> first=Map.of();
+        for(int t=1;t<=80;t++) {
+            work.tick(level,c,cells,(x,z)->water(0L));
+            if(work.takeRefresh()) {
+                prints++;
+                first=work.snapshot(level,c,cells);
+                work.uploaded();
+            }
+        }
+        assertEquals(1,prints);
+        var all=work.snapshot(level,c,cells);
+        assertEquals(625,all.size());
+        assertArrayEquals(AtlasInk.survey(384,c,scene,first),AtlasInk.survey(384,c,scene,all));
+        for(int t=1;t<=40;t++) work.tick(level,c,cells,(x,z)->water(x==0&&z==0?1L:0L));
+        assertTrue(work.takeRefresh());
+        assertEquals(water(1L),work.snapshot(level,c,cells).get(0L));
     }
 }

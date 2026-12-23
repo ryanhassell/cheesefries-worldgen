@@ -20,13 +20,10 @@ import org.realisticworldgen.planet.IceShelves;
  *  glacier's rubble and anything else solid stays where it stands, and the shelf meets it. */
 final class IceShelfBlocks {
     private IceShelfBlocks() {}
-    interface Store {
-        BlockState get(int x,int y,int z);
-        void set(int x,int y,int z,BlockState state);
-    }
+    interface Store extends GlacierSurface.Store {}
 
     /** {@code ground} gives the top solid block of a column (the surface heightmap's, which does not count water). */
-    static void build(IceShelves shelves,int minX,int minZ,int minY,int maxY,java.util.function.IntBinaryOperator ground,Store store) {
+    static void build(IceShelves shelves,int minX,int minZ,int minY,int maxY,int sea,java.util.function.IntBinaryOperator ground,Store store) {
         if(!shelves.touches(minX,minZ)) return;
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=minX+x,bz=minZ+z;
@@ -59,6 +56,7 @@ final class IceShelfBlocks {
                 var state=state(code);
                 if(state!=old) store.set(bx,y,bz,state);
             }
+            GlacierSurface.shelf(shelves,a,bx,bz,g,sea,store);
         }
     }
     /** How far under a column's top solid block a loose bed is looked at, and the deepest pocket filled. */

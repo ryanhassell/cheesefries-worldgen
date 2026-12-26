@@ -381,7 +381,9 @@ public final class StyleAMesher {
                                 double yc = env.originY() + (layerIdx + 0.5) * layer;
                                 col = shade(faceId, yc, above[l], path(path, l, env, lo, cxm, czm, layer, jit,
                                         exit, step, maxPath), env);
-                                if (l == 0 && !frame.styleB() && env.kind() == StyleAEnvelope.KIND_STORM) {
+                                // The lower stair of a rounded rain bank faces the same shadow as the base.
+                                if (l == 0 && !frame.styleB() && (env.kind() == StyleAEnvelope.KIND_STORM
+                                        || env instanceof MapEnvelope deck && deck.rainBank && nL * layer > 48)) {
                                     blend = undersideBlend(lo, hi, nb[d], layer, cell);
                                 }
                                 if (blend > 0) col = shelteredSide(col, cb, blend);

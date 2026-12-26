@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.90
+# Cheesefries’ World Generator 0.15.91
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -108,11 +108,23 @@ Hold a hand lens in your main hand and raw copper, raw iron or a nugget in your 
 
 To compare a field survey with a purchased Prospector chart, sneak and use the lens on copper float and green gossan, or on iron float and banded rust. With both clues recorded, stand normally, hold the chart in your offhand and use the lens on a prospecting table. A matching local chart tells you where the last clue lies relative to the X.
 
+## Exploring a planet
+
+- **Atlas** keeps the same water marks when you pan and return to a crowded page. The server groups survey pages when the client supports it.
+- **Globe** lets you grab a spinning planet where you see it. Karst searches now check the final riverbed and water level before suggesting a destination.
+- **Clouds** taper the exposed edges of the rain deck in Puffy Voxel. Soft clouds track draw time at the frame it came from and check coverage again after a long flight.
+
+### Following a river
+
+A gold pan now follows the supply of the river at your feet through a bend. This also corrects where gilded gravel forms in new chunks.
+
+For tin, silver or platinum, record two matching river observations with a Brass Hand Lens. Hold the lens in your main hand and one plain book or your guide in your offhand. Use the prospecting table while standing to add the reference. You keep both readings. Bring the host rock separately for a comparison.
+
 ## Install
 
-Use Core 0.14.90. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.91. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.90.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.91.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -126,7 +138,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.90 · World Generator 0.15.90 · Biomes 0.6.90 · Mobs 0.62.90 · Weather & Effects 0.1.90
+Core 0.14.91 · World Generator 0.15.91 · Biomes 0.6.91 · Mobs 0.62.91 · Weather & Effects 0.1.91
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -6,6 +6,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import org.realisticworldgen.atlas.*;
+import io.netty.buffer.Unpooled;
+import net.minecraft.core.RegistryAccess;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 import java.io.*;
 import java.util.*;
 
@@ -60,7 +65,9 @@ public final class AtlasPackets {
         public static final Type<View> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_view_v2"));
         public static final StreamCodec<RegistryFriendlyByteBuf,View> CODEC=StreamCodec.of((b,p)->{
             try {
-                var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes);
+                // These pages also feed batch preparation. Reserve a typical page once.
+                var bytes=new ByteArrayOutputStream(Math.min(MAX_PAGE_BYTES,128+104*p.points.size()+58*p.others.size()));
+                var out=new DataOutputStream(bytes);
                 out.writeInt(p.token);out.writeUTF(p.dimension);out.writeInt(p.side);out.writeByte(p.topology);out.writeInt(p.seaLevel);out.writeByte(p.level);
                 out.writeBoolean(p.debug);out.writeBoolean(p.shared);out.writeLong(p.explored);out.writeInt(p.playerX);out.writeInt(p.playerZ);
                 out.writeInt(p.spawnX);out.writeInt(p.spawnZ);out.writeBoolean(p.spawnKnown);
@@ -90,9 +97,88 @@ public final class AtlasPackets {
         });
         @Override public Type<View> type() {return TYPE;}
     }
+    /** Optional envelope for consecutive, complete v2 pages. The map still commits only on the last page. */
+    public static final class Batch implements CustomPacketPayload {
+        static final int PAGES=4;
+        private static final int MAX_WIRE=MAX_PAGE_BYTES-3; // include the byte-array length in the tick budget
+        private static final int MAX_RAW=2*MAX_PAGE_BYTES;
+        public static final Type<Batch> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_batch_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,Batch> CODEC=StreamCodec.of(
+                (b,p)->b.writeByteArray(p.compressed),b->decode(b.readByteArray(MAX_WIRE)));
+
+        // Local connections can deliver this object directly, without a codec round trip.
+        private final byte[] compressed;
+        private final List<View> pages;
+
+        private Batch(byte[] compressed,List<View> pages) {
+            this.compressed=compressed;
+            this.pages=List.copyOf(pages);
+        }
+        public List<View> pages() {return pages;}
+        @Override public Type<Batch> type() {return TYPE;}
+
+        // Prepared by the existing survey worker after public/private filtering. A poorly
+        // compressing group falls back to ordinary pages before any are sent.
+        static Batch[] prepare(int count,java.util.function.IntFunction<View> page) {
+            var result=new Batch[Math.ceilDiv(count,PAGES)];
+            var bytes=new RegistryFriendlyByteBuf(Unpooled.buffer(MAX_RAW,PAGES*(MAX_PAGE_BYTES+3)),RegistryAccess.EMPTY);
+            try(var zip=new Deflater(Deflater.BEST_SPEED)) {
+                byte[] dest=new byte[MAX_WIRE];
+                for(int start=0;start+2<count;start+=PAGES) {
+                    bytes.clear();
+                    var group=new ArrayList<View>(PAGES);
+                    for(int i=start;i<Math.min(start+PAGES,count);i++) {
+                        var part=page.apply(i);
+                        group.add(part);
+                        View.CODEC.encode(bytes,part);
+                        if(bytes.readableBytes()>MAX_RAW) break;
+                    }
+                    if(bytes.readableBytes()>MAX_RAW) continue;
+                    zip.reset();
+                    zip.setInput(bytes.nioBuffer());
+                    zip.finish();
+                    int size=zip.deflate(dest);
+                    if(zip.finished()) result[start/PAGES]=new Batch(Arrays.copyOf(dest,size),group);
+                }
+                return result;
+            } finally {bytes.release();}
+        }
+
+        private static Batch decode(byte[] data) {
+            byte[] raw=new byte[MAX_RAW+1];
+            int size;
+            try(var zip=new Inflater()) {
+                zip.setInput(data);
+                size=zip.inflate(raw);
+                if(!zip.finished()||zip.getRemaining()!=0||size>MAX_RAW)
+                    throw new IllegalArgumentException("Invalid compressed atlas length");
+            } catch(DataFormatException e) {
+                throw new IllegalArgumentException("Invalid compressed atlas",e);
+            }
+            var bytes=new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(raw,0,size),RegistryAccess.EMPTY);
+            try {
+                var pages=new ArrayList<View>(PAGES);
+                while(bytes.isReadable()) {
+                    if(pages.size()==PAGES) throw new IllegalArgumentException("Too many atlas pages");
+                    var page=View.CODEC.decode(bytes);
+                    if(!pages.isEmpty()) {
+                        var last=pages.getLast();
+                        if(last.last()||last.page()+1!=page.page()||
+                                !last.withPage(page.page(),page.last(),List.of()).equals(page.withPoints(List.of())))
+                            throw new IllegalArgumentException("Unrelated atlas pages");
+                    }
+                    pages.add(page);
+                }
+                if(pages.size()<3) throw new IllegalArgumentException("Short atlas batch");
+                return new Batch(data,pages);
+            } finally {bytes.release();}
+        }
+    }
+
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE,Request.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Cancel.TYPE,Cancel.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE,View.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Batch.TYPE,Batch.CODEC);
     }
 }

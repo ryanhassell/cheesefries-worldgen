@@ -1373,8 +1373,17 @@ public final class PlanetSites {
             var column=karst.column(px,pz);
             if(column==null||column.hasCave()&&column.caveTop>=column.ground-2) continue;
             var quart=karst.place(centre(px),centre(pz));
-            int top=Math.max(column.ground,column.water)+1;
-            if(quart.band()==TowerKarst.Band.NONE||quart.field()!=f||!q.matches(px,top,pz)) continue;
+            if(quart.band()==TowerKarst.Band.NONE||quart.field()!=f||q.distance(px+.5,pz+.5)>q.radius()) continue;
+            if(q.expired()) return List.of();
+            // The channel pass can regrade the plain. Use the final bed and fluid, including the
+            // standing water TowerKarstBlocks adds after the fill on undrowned plains.
+            var sample=m.column(px,pz);
+            int bed=sample.top(m.config.seaLevel());
+            if(column.hasCave()&&column.caveTop>=bed-2) continue;
+            int top=bed+1;
+            if(Double.isFinite(sample.water())) top=Math.max(top,(int)Math.floor(sample.water())+1);
+            if(column.above(column.water,bed)==TowerKarst.Lay.WATER) top=Math.max(top,column.water+1);
+            if(!q.matches(px,top,pz)) continue;
             bx=px;bz=pz;y=top;break search;
         }
         if(y==Integer.MIN_VALUE) return List.of();

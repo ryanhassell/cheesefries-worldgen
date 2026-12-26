@@ -202,10 +202,29 @@ final class ProspectorGuide {
         return new Result(text(guide.pairs()>pairs?"paired":"matched",guide.matched.size()-old),guide.write(off));
     }
 
+    // A pair of observations can teach a guide page. It is never a specimen for a
+    // chart order or a substitute for the host rock. FieldSurvey.read checks spacing.
+    static Entry riverEntry(FieldSurvey.Notes notes) {
+        if(notes==null||!notes.river()||notes.first().clue().ore!=notes.second().clue().ore) return null;
+        return switch(notes.first().clue().ore) {
+            case TIN -> Entry.TIN;
+            case SILVER -> Entry.SILVER;
+            case PLATINUM -> Entry.PLATINUM;
+            default -> null;
+        };
+    }
+
     /** Called after the ordinary map check. Return the same disposition on both logical sides. */
     static boolean use(ItemStack main,Player player,InteractionHand hand) {
         if(hand!=InteractionHand.MAIN_HAND) return false;
-        var entry=sample(main);
+        Entry entry;
+        if(main.getItem() instanceof HandLensItem) {
+            if(player==null||player.isShiftKeyDown()||player.isSpectator()) return false;
+            var book=player.getOffhandItem();
+            if(!book.is(Items.BOOK)&&!marked(book)) return false;
+            entry=riverEntry(FieldSurvey.read(main));
+            if(entry==null) return false;
+        } else entry=sample(main);
         var host=entry==null?rock(main):null;
         if(entry==null&&(host==null||player==null||!marked(player.getOffhandItem()))) return false;
         if(player instanceof ServerPlayer server&&!server.isSpectator()&&!server.getCooldowns().isOnCooldown(main)) {

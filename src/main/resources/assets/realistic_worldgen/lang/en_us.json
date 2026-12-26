@@ -1740,6 +1740,7 @@
   "streak.realistic_worldgen.read.emerald": "Emerald · Hard scratch",
   "guide.realistic_worldgen.table": "Use a mineral here. Try a rock in your off hand.",
   "guide.realistic_worldgen.book": "Hold one plain book offhand to start a field guide.",
+  "guide.realistic_worldgen.river": "Table · Show lens with book or guide offhand",
   "guide.realistic_worldgen.sample": "%1$s · Compare with %2$s",
   "guide.realistic_worldgen.fit": "%1$s can occur in %2$s · Possible match",
   "guide.realistic_worldgen.other": "Try another rock · Compare with %s",

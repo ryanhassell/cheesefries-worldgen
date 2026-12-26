@@ -143,6 +143,10 @@ public final class PlanetClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.View.TYPE,(packet,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receive(packet);
         });
+        ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.Batch.TYPE,(batch,context)->{
+            if(context.client().gui.screen() instanceof PlanetMapScreen screen)
+                for(var page:batch.pages()) screen.receive(page);
+        });
         ClientPlayNetworking.registerGlobalReceiver(AtmosphereMapPackets.State.TYPE,(packet,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receiveStorms(packet);
         });

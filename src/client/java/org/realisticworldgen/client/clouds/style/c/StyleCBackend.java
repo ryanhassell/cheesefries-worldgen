@@ -175,6 +175,7 @@ public final class StyleCBackend implements CloudBackend {
     private boolean timestampsBroken;
     private int sampleIndex;
     private final StyleCBudget.Tier[] slotTier = new StyleCBudget.Tier[TIMESTAMP_SLOTS];
+    private final long[] slotDrawMs = new long[TIMESTAMP_SLOTS];
 
     public StyleCBackend(StyleABackend.Environment environment) {
         this(environment, CloudWorker.sharedExecutor(), CloudStyleRouter::frameValues, weakDevice());
@@ -215,6 +216,8 @@ public final class StyleCBackend implements CloudBackend {
         if (plan != null) {
             gpu(frame, plan);
         }
+        // No plan, pipeline or noise yet. Keep a missing pass out of the visible sampling clock.
+        if (!marched && !timestampsBroken) budget.skippedDraw(frames, System.nanoTime() / 1_000_000L);
         if (org.realisticworldgen.client.clouds.CloudFadeStats.enabled()) {
             org.realisticworldgen.client.clouds.CloudFadeStats.maybeLogNote("C (soft_volumetric)", System.nanoTime(),
                     "no per-object fades (one ray-marched volume re-captured as it is)");
@@ -290,7 +293,10 @@ public final class StyleCBackend implements CloudBackend {
             pending = null;
         }
         if (result != null && result.generation() == recordTiers && result.pack().sourceId == sourceId) {
-            if (!covers(result.pack(), captureRadius(captureEnd), camX, camZ, low)) {
+            // On a quick return the completed capture may contain the camera but cut through the horizon.
+            // Keep a fully covered local deck while refreshing, without withholding a usable first sky.
+            double remaining = captureRadius(captureEnd) - offset(result.pack(), camX, camZ, low);
+            if (!(remaining >= 0) || (remaining < visible && covers(pack, activeRadius - visible, camX, camZ, low))) {
                 packTick = Long.MIN_VALUE;
             } else {
                 previous = result.upload().deck() ? pack : null;
@@ -688,6 +694,7 @@ public final class StyleCBackend implements CloudBackend {
             writeTimestamp(encoder, slot * 2 + 1);
             // Reading the previous result may already have changed the budget. This draw still used its original plan.
             slotTier[slot] = timestampsBroken ? null : p.tier();
+            slotDrawMs[slot] = budget.drawTimeMs();
             sampleIndex++;
         }
         marched = true;
@@ -736,10 +743,12 @@ public final class StyleCBackend implements CloudBackend {
             if (start.isPresent() && end.isPresent() && end.getAsLong() >= start.getAsLong()) {
                 double period = RenderSystem.getDevice().getDeviceInfo().timestampPeriod();
                 double ms = (end.getAsLong() - start.getAsLong()) * (period > 0 ? period : 1) / 1e6;
-                if (budget.readback(measured, ms) && budget.fallbackReason() == null) {
+                if (budget.readback(measured, ms, slotDrawMs[slot]) && budget.fallbackReason() == null) {
                     RealisticWorldgen.LOGGER.info("Cloud style C: march median {} ms over budget at {}, now {}",
                             fmt(budget.lastMedianMs()), measured.resolution(), budget.tier().resolution());
                 }
+            } else {
+                budget.unavailable(measured, slotDrawMs[slot]);
             }
             slotTier[slot] = null;
         } catch (RuntimeException e) {

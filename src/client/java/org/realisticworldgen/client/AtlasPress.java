@@ -247,8 +247,10 @@ final class AtlasPress {
     // arrive can each hide fine anchors. Keep their layouts separate and
     // recheck every position against the live mask.
     private record Layout(int band,int level,boolean local) {}
-    private final java.util.Map<Layout,List<Anchor>> layouts=new java.util.HashMap<>();
+    private record Page(MapRaster.Camera view,int size,List<Anchor> incoming,List<Anchor> printed) {}
+    private final java.util.Map<Layout,Page> layouts=new java.util.HashMap<>();
     private List<Anchor> previous=List.of();
+    private boolean previousLocal;
 
     // Rank the patch, not the whole viewport. A small meadow among peaks gets
     // the first impression, even if the same symbol also fills a distant plain.
@@ -308,7 +310,16 @@ final class AtlasPress {
         // Return to the exact old layout when zooming back out. On entering
         // a new band, keep existing ink first, then fill newly available space.
         var layout=new Layout((int)width,c.level(),local);
-        for(var a:layouts.getOrDefault(layout,previous)) {
+        // Keep just the last view per band. A partial shore can temporarily
+        // hide a valid anchor, even when another zoom interrupts the sweep.
+        // Revalidate the same incoming list on every refinement and return.
+        var page=layouts.get(layout);
+        List<Anchor> retained;
+        if(local&&page!=null&&page.size==n&&c.equals(page.view)) retained=page.incoming;
+        else if(page!=null) retained=page.printed;
+        // A preview may or may not have printed before the first local reading.
+        else retained=local&&!previousLocal?List.of():previous;
+        for(var a:retained) {
             double u=n*.5+WrappedMap.offset(c,a.x-c.centerX())*n/c.span();
             double v=n*.5+WrappedMap.offset(c,a.z-c.centerZ())*n/c.span();
             int x=(int)Math.floor(u),y=(int)Math.floor(v);
@@ -405,7 +416,8 @@ final class AtlasPress {
             double z=c.centerZ()+(s.v-n*.5*scale)*width/n;
             anchors.add(new Anchor(x,z,s.key,s.kind));
         }
-        layouts.put(layout,anchors);
+        layouts.put(layout,new Page(local?c:null,n,local?retained:List.of(),anchors));
+        previousLocal=local;
         previous=anchors;
         return chosen;
     }

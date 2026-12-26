@@ -136,7 +136,7 @@ public final class GoldPanning {
         if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return new Result(Kind.NONE,ItemStack.EMPTY,null);
         var model=generator.model();
-        var inputs=model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
+        var inputs=RiverGold.of(model);
         var host=hostOf(state);
         var bed=StreamGarnet.bed(inputs,pos.getX(),pos.getY(),pos.getZ(),host);
         var reading=bed.gold();
@@ -307,7 +307,7 @@ public final class GoldPanning {
                 &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {
             var reading=gildedReading(source,pos,()->{
                 var model=generator.model();
-                return model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
+                return RiverGold.of(model);
             });
             if(reading!=null) player.sendOverlayMessage(gildedLine(reading,pos,
                     player.isShiftKeyDown()?player.getOffhandItem():ItemStack.EMPTY));

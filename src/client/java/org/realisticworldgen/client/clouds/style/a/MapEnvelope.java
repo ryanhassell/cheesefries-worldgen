@@ -14,13 +14,15 @@ final class MapEnvelope extends StyleAEnvelope {
     /** Typical deck thickness less the lump depth: a constant, so a flip elsewhere never re-lights the tile. */
     static final double DEPTH_OFFSET = 24;
 
+    final boolean rainBank;
     private final int[] words;
     private final int cells;
     private final double x0, z0, cellSize;
 
-    private MapEnvelope(int lod, double y0, double topY, double x0, double z0, int[] words, int cells) {
+    private MapEnvelope(int lod, double y0, double topY, double x0, double z0, int[] words, int cells, boolean rainBank) {
         super(KIND_DECK, lod, y0, topY, x0, z0, x0 + SkyTileGrid.TILE - 1e-6, z0 + SkyTileGrid.TILE - 1e-6, DECK_AMB_SCALE, DECK_OCCLUSION,
                 DEPTH_OFFSET, 20, 1, 150);
+        this.rainBank = rainBank;
         this.words = words;
         this.cells = cells;
         this.x0 = x0;
@@ -61,14 +63,14 @@ final class MapEnvelope extends StyleAEnvelope {
     }
 
     /** The envelope of a tile, or null when no cell is on. {@code words} are those of {@code lod} (see {@link #wordsAt}). */
-    static StyleAEnvelope of(int[] words, int cells, int lod, double x0, double z0) {
+    static StyleAEnvelope of(int[] words, int cells, int lod, double x0, double z0, boolean rainBank) {
         double[] e = extent(words);
         if (e == null) {
             return null;
         }
         double layer = StyleAMesher.layerSize(lod);
         double y0 = Math.floor((e[0] - 24) / layer) * layer;
-        return new MapEnvelope(lod, y0, e[1] + 1, x0, z0, words, cells).build();
+        return new MapEnvelope(lod, y0, e[1] + 1, x0, z0, words, cells, rainBank).build();
     }
 
     @Override

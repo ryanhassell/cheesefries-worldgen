@@ -23,7 +23,10 @@ final class GlobeSpin {
 
     /** Catch the visible globe, even if the renderer is a frame behind the camera. */
     void grab(MapCamera camera, MapRaster.Camera drawn, long now) {
-        boolean catchUp = spinning && drawn != null && !drawn.regional() && drawn.surface() == camera.surface();
+        // A face change or key step can ease past a pole before its raster arrives.
+        // Start the drag on the visible side, leaving the zoom target alone.
+        boolean catchUp = (spinning || camera.moving()) && drawn != null
+                && !drawn.regional() && drawn.surface() == camera.surface();
         cancel();
         if (camera.mode() != MapCamera.Mode.GLOBE) return;
         held = true;

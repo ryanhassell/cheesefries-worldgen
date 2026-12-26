@@ -498,6 +498,66 @@ class StyleCContinuityTests {
         assertEquals(1, column.v[2], "a visible column 224 blocks ahead of the new camera");
     }
 
+    @Test void returningInsideACompletedWindowMustNotFadeTheHorizonToMissingColumns() {
+        for (int excursion : new int[]{1952, -1952, 2400, -2400}) {
+            Sky sky = new Sky();
+            sky.distance(64);
+            var local = sky.first();
+            sky.x = excursion;
+            sky.plan(1001);
+            sky.jobs.removeFirst().run();
+            sky.x = 0;
+            // At 1952 even the prompt return pack used to wait for a spurious ten-tick blend.
+            // At 2400 let the remote window fully fade in before the local worker completes.
+            boolean delayed = Math.abs(excursion) == 2400;
+            double dx = -Math.copySign(delayed ? 512 : 912, excursion);
+            double length = Math.hypot(dx, 130);
+            double initial = mirror(local).march(dx / length, 130 / length, 0, new double[3], new double[1]);
+            assertTrue(initial < .05);
+            var returned = sky.plan(1002);
+            assertEquals(1, sky.jobs.size());
+            Runnable refresh = sky.jobs.removeFirst();
+            if (!delayed) refresh.run();
+            var settled = returned;
+            for (int t = 1003; t <= 1011; t++) settled = sky.plan(t);
+            var ref = mirror(settled);
+            assertEquals(initial, ref.march(dx / length, 130 / length, 0, new double[3], new double[1]), 1e-6);
+            assertSame(local.pack(), returned.pack());
+            if (delayed) {
+                assertSame(local.pack(), settled.pack());
+                refresh.run();
+                settled = sky.plan(1013);
+            }
+            assertNotSame(local.pack(), settled.pack());
+            assertEquals(0, settled.pack().cameraX);
+            assertTrue(sky.jobs.isEmpty());
+        }
+    }
+
+    @Test void keepUsablePartialFirstSkyAndAcceptRefreshExactlyAtCoverageLimit() {
+        Sky cold = new Sky();
+        cold.distance(64);
+        cold.x = 2400;
+        assertNull(cold.plan(1000));
+        cold.jobs.removeFirst(); // noise
+        cold.jobs.removeFirst().run();
+        cold.x = 0;
+        assertEquals(2400, cold.plan(1001).pack().cameraX);
+        assertEquals(1, cold.jobs.size());
+        cold.jobs.removeFirst().run();
+        assertEquals(0, cold.plan(1002).pack().cameraX);
+
+        Sky edge = new Sky();
+        edge.distance(64);
+        edge.first();
+        double margin = StyleCScene.SlicedCapture.CAPTURE_MARGIN - SoftFieldPack.BLOCKS_PER_TEXEL;
+        edge.x = margin;
+        edge.plan(1001);
+        edge.jobs.removeFirst().run();
+        edge.x = 0;
+        assertEquals(margin, edge.plan(1002).pack().cameraX);
+    }
+
     @Test void returningBeforeARefreshFinishesKeepsTheStillValidWindow() {
         Sky sky = new Sky();
         var first = sky.first();

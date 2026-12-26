@@ -295,7 +295,7 @@ final class DepositBlocks {
 
     /** The placers of a column's bed: the diamond placer's brushable gravel, and gold's GILDED sediments (RIVER-GOLD 6.8). */
     static void placers(PlanetModel model,Deposits deposits,int minX,int minZ,Top top,Store store) {
-        placers(model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model)),minX,minZ,top,store,true,
+        placers(RiverGold.of(model),minX,minZ,top,store,true,
                 cell->deposits.placer(Deposits.Ore.SILVER,cell));
         JadeCobble.scatter(new JadeCobble.Network(model,deposits),minX,minZ,top,store);
     }
@@ -314,15 +314,26 @@ final class DepositBlocks {
                         IntToDoubleFunction silver) {
         init();
         long seed=in.seed();int sea=in.seaLevel();
-        int lastCell=-1;double gold=0,diamond=0;int reach=0;
+        // Keep diamond gravel on its original grid, with independent memoization.
+        var river=in instanceof RiverGold wash?wash:null;
+        var grid=river==null?in:river.grid();
+        int lastCell=-1,lastGrid=-1;double gold=0,diamond=0;int reach=0;
         for(int z=minZ;z<minZ+16;z++) for(int x=minX;x<minX+16;x++) {
-            int cell=in.cell(x,z);
-            if(cell!=lastCell) {lastCell=cell;gold=in.gold(cell);diamond=in.diamond(cell);reach=in.reach(cell);}
-            if(gold<PlacerGold.P_MIN&&diamond<.04) continue;
+            int local=grid.cell(x,z);
+            if(local!=lastGrid) {
+                lastGrid=local;
+                diamond=grid.diamond(local);
+                // Even the old shared cutoff belongs to that grid. A stronger or weaker
+                // gold channel must not turn a marginal diamond draw on or off.
+                if(diamond>0&&diamond<.04&&grid.gold(local)<PlacerGold.P_MIN) diamond=0;
+            }
+            int cell=river==null?local:river.feeder(x,z,local);
+            if(cell!=lastCell) {lastCell=cell;gold=in.gold(cell);reach=in.reach(cell);}
+            if(gold<PlacerGold.P_MIN&&diamond<=0) continue;
             var s=in.column(x,z);
             if(s.channelDistance()>1.4||!(Double.isFinite(s.water())||s.riverWater()>sea)) continue;
             int t=top.at(x,z);
-            for(int y=t;y>=t-3;y--) {
+            if(diamond>0) for(int y=t;y>=t-3;y--) {
                 var over=store.get(x,y,z);
                 if(!GRAVEL.contains(over.getBlock())) continue;
                 double r=(Noise.mix(seed^0x91AC3L^(x*0x9E3779B97F4A7C15L)^(y*0x632BE59BD9B4E019L)^(z*0x85157AF5D66D8415L))>>>11)*0x1.0p-53;

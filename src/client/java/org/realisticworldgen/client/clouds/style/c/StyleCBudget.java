@@ -12,7 +12,7 @@ public final class StyleCBudget {
     public static final double BUDGET_MS = 4.0;
     /** A timestamp pair every this many frames. */
     public static final int SAMPLE_EVERY_FRAMES = 30;
-    /** The median is taken over this much wall time. */
+    /** The median spans this much visible time between sampled draws. */
     public static final long WINDOW_MS = 2_000;
     /** At least this many samples before a judgement (2 s at 60 fps and every 30 frames is 4). */
     public static final int MIN_SAMPLES = 3;
@@ -84,13 +84,13 @@ public final class StyleCBudget {
     /**
      * Advance only the visible march clock. Keep valid pending queries and votes across a reload,
      * but never issue a query under the loading screen or count that wait as sustained GPU work.
-     * A gap spanning the entire window is only one frame, not sustained pressure. Credit at most
-     * one frame's share of that window so even continuously slow devices still reach a decision.
+     * Bound each frame's contribution, including stalls shorter than the window. At sustained
+     * low FPS three samples still span the window, even if every frame reaches this bound.
      */
     boolean timeDraw(long frame, long nowMs, boolean hidden) {
         if (!lastHidden && lastDrawMs != Long.MIN_VALUE) {
-            long elapsed = nowMs - lastDrawMs;
-            activeMs += elapsed >= WINDOW_MS ? WINDOW_MS / SAMPLE_EVERY_FRAMES : elapsed;
+            // A signed nanoTime wrap after conversion to milliseconds cannot undo active time.
+            activeMs += Math.clamp(nowMs - lastDrawMs, 0L, WINDOW_MS / SAMPLE_EVERY_FRAMES);
         }
         lastDrawMs = nowMs;
         lastHidden = hidden;
@@ -101,8 +101,25 @@ public final class StyleCBudget {
         return sampleFrame(frame - hiddenFrames);
     }
 
-    boolean readback(Tier measured, double marchMs) {
-        return sample(measured, marchMs, activeMs);
+    /** A prepare without a march pauses an existing run. Preserve the initial query phase during startup. */
+    void skippedDraw(long frame, long nowMs) {
+        if (lastDrawMs != Long.MIN_VALUE) timeDraw(frame, nowMs, true);
+    }
+
+    /** Stamp each query pair on the same visible clock as the tier change. */
+    long drawTimeMs() {
+        return activeMs;
+    }
+
+    boolean readback(Tier measured, double marchMs, long issuedMs) {
+        return measured == current && sample(marchMs, issuedMs, activeMs);
+    }
+
+    /** A missing pair casts no vote. Retire stale votes after a full window without a usable pair. */
+    void unavailable(Tier measured, long issuedMs) {
+        if (measured == current && !samples.isEmpty() && issuedMs - samples.peekLast()[0] >= WINDOW_MS) {
+            samples.clear();
+        }
     }
 
     /** The device cannot time the march: nothing is judged any more. */
@@ -122,28 +139,34 @@ public final class StyleCBudget {
     }
 
     /**
-     * One march timing in milliseconds, read back at wall time {@code nowMs}. Returns true when it caused a step down.
+     * One immediately available march timing in milliseconds at {@code nowMs}. Returns true when it caused a step down.
      * A non-finite or negative timing is ignored.
      */
     public boolean sample(double marchMs, long nowMs) {
-        if (fallback != null || unsupported || !(marchMs >= 0) || !Double.isFinite(marchMs) || nowMs < settleUntil) {
+        return sample(marchMs, nowMs, nowMs);
+    }
+
+    // Readback can be four samples late. Window the draws that did the work, but start
+    // settling when the new tier is actually selected, not when the old draw ran.
+    private boolean sample(double marchMs, long issuedMs, long decisionMs) {
+        if (fallback != null || unsupported || !(marchMs >= 0) || !Double.isFinite(marchMs) || issuedMs < settleUntil) {
             return false;
         }
-        samples.addLast(new long[]{nowMs, Double.doubleToLongBits(marchMs)});
-        long span = nowMs - samples.peekFirst()[0];
+        samples.addLast(new long[]{issuedMs, Double.doubleToLongBits(marchMs)});
+        long span = issuedMs - samples.peekFirst()[0];
         if (span < WINDOW_MS || samples.size() < MIN_SAMPLES) {
             return false;
         }
         double median = median();
         lastMedianMs = median;
-        while (!samples.isEmpty() && nowMs - samples.peekFirst()[0] > WINDOW_MS) {
+        while (!samples.isEmpty() && issuedMs - samples.peekFirst()[0] > WINDOW_MS) {
             samples.removeFirst();
         }
         if (median <= BUDGET_MS) {
             return false;
         }
         samples.clear();
-        settleUntil = nowMs + SETTLE_MS;
+        settleUntil = decisionMs + SETTLE_MS;
         steps++;
         if (tier().resolution() == Resolution.HALF) {
             quarterForced = true;

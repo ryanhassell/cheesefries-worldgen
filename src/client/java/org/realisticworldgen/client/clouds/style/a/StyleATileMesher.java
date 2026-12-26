@@ -84,7 +84,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
     /** The cloud map the decks are meshed from (CM-3). */
     private final CloudMap map;
     /** The level a tile's deck was last meshed at and the vertical distance it was chosen with (for {@link #levelStale}). */
-    private record DeckLevel(int lod, double dv) {}
+    private record DeckLevel(int lod, double dv, long bankBorder) {}
     private final java.util.Map<Long, DeckLevel> deckLods = new ConcurrentHashMap<>();
     /** Tiles whose map region changed since their last mesh job started, and tiles a MAP job has evaluated. */
     private final Set<Long> dirtyTiles = ConcurrentHashMap.newKeySet();
@@ -447,6 +447,18 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
                 dirtyTiles.add(id);
             }
         });
+        // Neighbour edits can change the taper even when this tile's own words did not change.
+        if (lighting == STYLE_A_LIGHT) {
+            for (SkyTileGrid.TileKey key : snapshot.tiles()) {
+                if (key.group() != CloudSource.GROUP_MID) continue;
+                long id = SkyTileGrid.id(key);
+                DeckLevel built = deckLods.get(id);
+                if (built != null && built.bankBorder() != 0 && !dirtyTiles.contains(id)
+                        && built.bankBorder() != RainBank.border(map, built.lod(), key.tx(), key.tz())) {
+                    dirtyTiles.add(id);
+                }
+            }
+        }
         mapJobs.incrementAndGet();
         mapNanos.addAndGet(System.nanoTime() - t0);
     }
@@ -515,7 +527,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
 
     /** Records that another mesher built a tile's deck from map level {@code level}, so only changes there mark it dirty. */
     public void noteDeckRead(long tileId, int level, double dv) {
-        deckLods.put(tileId, new DeckLevel(Math.max(0, Math.min(CloudMap.LEVELS - 1, level)), dv));
+        deckLods.put(tileId, new DeckLevel(Math.max(0, Math.min(CloudMap.LEVELS - 1, level)), dv, 0));
     }
 
     /** Takes the tile's dirty mark before another mesher copies its map region (counted as a dirty rebuild when it was set). */
@@ -557,13 +569,15 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
             words = MapEnvelope.wordsAt(words, cells, lod, tileId);
             cells /= 2;
         }
-        StyleAEnvelope env = MapEnvelope.of(words, cells, lod, x0, z0);
+        boolean rainBank = lighting == STYLE_A_LIGHT && key.group() == CloudSource.GROUP_MID && lod < CloudMap.LEVELS
+                && RainBank.shape(words, map, lod, key.tx(), key.tz());
+        StyleAEnvelope env = MapEnvelope.of(words, cells, lod, x0, z0, rainBank);
         if (env == null) {
             deckLods.remove(tileId);
             return -1;
         }
         out.add(env);
-        deckLods.put(tileId, new DeckLevel(lod, dv));
+        deckLods.put(tileId, new DeckLevel(lod, dv, rainBank ? RainBank.border(map, lod, key.tx(), key.tz()) : 0));
         return lod;
     }
     /** Packs a tile part on its level's absolute grid, with the origin at the mesh's west-north-bottom cell corner. */

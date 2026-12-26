@@ -52,7 +52,23 @@ public final class AtlasService implements AutoCloseable {
     private final Map<UUID,Long> lastRequest=new HashMap<>();
     static final class Delivery {
         final ServerPlayer player;final AtlasPackets.View view;int page;
-        Delivery(ServerPlayer player,AtlasPackets.View view) {this.player=player;this.view=view;}
+        private final AtlasPackets.Batch[] batches;
+        Delivery(ServerPlayer player,AtlasPackets.View view) {this(player,view,false);}
+        Delivery(ServerPlayer player,AtlasPackets.View view,boolean compact) {
+            this.player=player;this.view=view;
+            int count=Math.ceilDiv(view.points().size(),AtlasPackets.PAGE_POINTS);
+            batches=compact&&count>2?AtlasPackets.Batch.prepare(count,this::at):null;
+        }
+
+        // Capability may disappear while the worker prepares the view. Resume v2
+        // at the next unsent page, even if a prior group was delivered together.
+        AtlasPackets.Batch takeBatch(boolean supported) {
+            int width=AtlasPackets.Batch.PAGES;
+            if(!supported||batches==null||page%width!=0||page/width>=batches.length) return null;
+            var batch=batches[page/width];
+            if(batch!=null) page+=batch.pages().size();
+            return batch;
+        }
 
         int pagesThisTick() {
             int first=page*AtlasPackets.PAGE_POINTS;
@@ -70,9 +86,10 @@ public final class AtlasService implements AutoCloseable {
             return 2;
         }
 
-        AtlasPackets.View next() {
+        AtlasPackets.View next() {return at(page++);}
+        private AtlasPackets.View at(int page) {
             int first=page*AtlasPackets.PAGE_POINTS,end=Math.min(view.points().size(),first+AtlasPackets.PAGE_POINTS);
-            return view.withPage(page++,end==view.points().size(),view.points().subList(first,end));
+            return view.withPage(page,end==view.points().size(),view.points().subList(first,end));
         }
     }
     private final Map<UUID,Delivery> deliveries=new HashMap<>();
@@ -478,13 +495,20 @@ public final class AtlasService implements AutoCloseable {
         return created;
     }
     private void tick() {
-        // Up to two consecutive pages within the existing 32 KiB per-player tick budget.
+        // One prepared batch or up to two ordinary pages, still capped at 32 KiB per player per tick.
         var iterator=deliveries.values().iterator();
         while(iterator.hasNext()) {
             var delivery=iterator.next();var player=delivery.player;var p=delivery.view;
-            for(int left=delivery.pagesThisTick();left>0;left--) {
+            if(player.hasDisconnected()) {iterator.remove();continue;}
+            var batch=delivery.takeBatch(delivery.batches!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE));
+            for(int left=batch==null?delivery.pagesThisTick():1;left>0;left--) {
                 if(player.hasDisconnected()||shared!=p.shared()||!player.level().dimension().identifier().toString().equals(p.dimension())||
                         (p.debug()&&!debugAllowed(player))) {iterator.remove();break;}
+                if(batch!=null) {
+                    ServerPlayNetworking.send(player,batch);
+                    if(batch.pages().getLast().last()) iterator.remove();
+                    break;
+                }
                 var page=delivery.next();
                 ServerPlayNetworking.send(player,page);
                 if(page.last()) {iterator.remove();break;}
@@ -663,6 +687,7 @@ public final class AtlasService implements AutoCloseable {
         cancelView(id);
         int token=request.token();var task=new ViewTask(token);activeRequests.put(id,task);
         boolean everyone=revealAll;
+        boolean compact=ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE);
         var terrain=revealed.compute(dimension,(d,old)->old!=null&&old.generator()==generator?old:new RevealedTerrain(generator,d));
         maxRequestNanos.accumulateAndGet(System.nanoTime()-now,Math::max);requests.incrementAndGet();
         boolean accepted=submit(()->{
@@ -692,11 +717,13 @@ public final class AtlasService implements AutoCloseable {
                     var points=cells.stream().map(cell->terrain.waterfalls.forView(cell,lod,debug)).toList();
                     var packet=new AtlasPackets.View(token,dimension,config.side(),config.topology().ordinal(),config.seaLevel(),lod,debug,sharedView,
                             explored,px,pz,spawnKnown?spawn.getX():0,spawnKnown?spawn.getZ():0,spawnKnown,others,0,true,points);
+                    if(task.cancelled) return;
+                    var delivery=new Delivery(player,packet,compact);
                     server.execute(()->{
                         try {
                             if(player.hasDisconnected()||shared!=sharedView||!player.level().dimension().identifier().toString().equals(dimension)||
                                     (debug&&!debugAllowed(player))||task.cancelled) return;
-                            deliveries.put(id,new Delivery(player,packet));
+                            deliveries.put(id,delivery);
                         } finally {activeRequests.remove(id,task);}
                     });
                 };

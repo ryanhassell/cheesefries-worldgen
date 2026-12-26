@@ -21,6 +21,7 @@ import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.WeatherEventState;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /** Bounded loaded-column adapter from persisted cell SWE to owned surface-snow blocks. */
 public final class SurfaceSnowProjectionService {
@@ -628,7 +629,9 @@ public final class SurfaceSnowProjectionService {
         int powderBudget=Math.max(1,budget/POWDER_MAINTENANCE_DIVISOR);
         maintainPowder(level,model,modelFingerprint,snow,live,powder,activeChunks,powderBudget);
         int ownedBudget=Math.max(1,budget/OWNED_MAINTENANCE_DIVISOR);
-        maintainOwned(level,model,snow,live,storm,markers,batch,activeChunks,ownedBudget);
+        maintainOwned(level,model,snow,live,storm,markers,batch,activeChunks,ownedBudget,scheduler,
+                pos->powder.column(modelFingerprint,pos.asLong())==null
+                        &&pos.equals(surfaceCandidate(level,powder,modelFingerprint,pos.getX(),pos.getZ())));
 
         // Maintenance has its own small bounded allowance. It must never steal the discovery columns that make the
         // advertised full-view sweep deadline true.
@@ -719,7 +722,8 @@ public final class SurfaceSnowProjectionService {
     private static int maintainOwned(ServerLevel level,PlanetModel model,PhysicalSnow snow,LiveSnow live,
                                      SurfaceStormSnowSavedData storm,SurfaceSnowMarkerSavedData markers,
                                      SurfaceSnowMarkerBatch batch,
-                                     List<Long> activeChunks,int limit) {
+                                     List<Long> activeChunks,int limit,LoadedSnowChunkScheduler scheduler,
+                                     Predicate<BlockPos> sweptSurface) {
         if(limit<=0||activeChunks.isEmpty()||!markers.initialized())return 0;
         var offsets=OWNED_OFFSETS.computeIfAbsent(level,ignored->new HashMap<>());
         offsets.keySet().removeIf(key->Collections.binarySearch(activeChunks,key)<0);
@@ -730,10 +734,13 @@ public final class SurfaceSnowProjectionService {
             long chunk=activeChunks.get(keyedMaintenanceIndex(start+n,activeChunks.size(),0x243f6a8885a308d3L));
             var entries=markers.inChunk(ChunkPos.getX(chunk),ChunkPos.getZ(chunk));if(entries.isEmpty())continue;
             int count=Math.min(Math.min(perChunk,entries.size()),limit-work);
+            // Catch-up turns do not project. Re-entering the view can restart them
+            // indefinitely, so maintenance must keep thawing until discovery is live.
+            var activeSurface=scheduler.hasLiveSweep(chunk)?sweptSurface:null;
             long offset=offsets.getOrDefault(chunk,0L);
             for(int i=0;i<count;i++) {var owned=entries.get(keyedMaintenanceIndex(offset+i,entries.size(),
                     chunk^0xbb67ae8584caa73bL));
-                projectOwned(level,model,snow,live,storm,batch,owned.cell(),owned.position(),false);work++;
+                projectOwned(level,model,snow,live,storm,batch,owned.cell(),owned.position(),activeSurface);work++;
             }
             offsets.put(chunk,offset+count);
         }
@@ -809,7 +816,7 @@ public final class SurfaceSnowProjectionService {
 
     private static void projectOwned(ServerLevel level,PlanetModel model,
             PhysicalSnow snow,LiveSnow live,SurfaceStormSnowSavedData storm,SurfaceSnowMarkerBatch batch,
-            int declaredCell,long packed,boolean catchup) {
+            int declaredCell,long packed,Predicate<BlockPos> sweptSurface) {
         BlockPos pos=BlockPos.of(packed);if(level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)==null)return;
         Integer ownedLayers=batch.layers(declaredCell,packed);if(ownedLayers==null)return;
         var physical=snow.state(declaredCell);
@@ -819,7 +826,7 @@ public final class SurfaceSnowProjectionService {
             batch.remove(declaredCell,packed);return;
         }
         if(physical==null)return;
-        apply(level,model,physical,live,storm,batch,declaredCell,packed,true,catchup,null);
+        apply(level,model,physical,live,storm,batch,declaredCell,packed,true,false,null,sweptSurface);
     }
 
     private static void projectNew(ServerLevel level,PlanetModel model,
@@ -829,16 +836,17 @@ public final class SurfaceSnowProjectionService {
         long source=batch.sourceIdentity(cell,physical.sourceIdentity());
         if(source!=physical.sourceIdentity())return;
         boolean owned=batch.layers(cell,packed)!=null;
-        if(owned) {apply(level,model,physical,live,storm,batch,cell,packed,true,catchup,null);return;}
+        if(owned) {apply(level,model,physical,live,storm,batch,cell,packed,true,catchup,null,null);return;}
         BlockPos pos=BlockPos.of(packed);var target=live.powder(physical,cell,pos);
         if((target.natural()>0||target.commanded()>0)&&live.claimPowder(pos)
                 &&applyNewPowder(level,model,live.fingerprint,physical,cell,pos,target,powder,false,catchup))return;
-        apply(level,model,physical,live,storm,batch,cell,packed,false,catchup,target);
+        apply(level,model,physical,live,storm,batch,cell,packed,false,catchup,target,null);
     }
 
     private static void apply(ServerLevel level,PlanetModel model,
             org.realisticworldgen.planet.SurfaceSnowBudget.State physical,LiveSnow live,SurfaceStormSnowSavedData storm,
-            SurfaceSnowMarkerBatch batch,int cell,long packed,boolean owned,boolean catchup,PowderTarget knownPowder) {
+            SurfaceSnowMarkerBatch batch,int cell,long packed,boolean owned,boolean catchup,PowderTarget knownPowder,
+            Predicate<BlockPos> sweptSurface) {
         BlockPos pos=BlockPos.of(packed);var here=level.getBlockState(pos);boolean weather=isOwnedSnow(here)
                 ||WeatherLoggedCoverService.is(level,pos,WeatherLoggedCoverData.Kind.SNOW);
         // A bare cell whose host cannot hold snow (ice, packed ice, barrier, a partial block) was judged once: skip it unchanged.
@@ -865,6 +873,7 @@ public final class SurfaceSnowProjectionService {
             floor=command;
         }
         int target=gatedTarget(old,accumulationTarget(old,absolute,catchup),live.snowing(physical,cell));
+        if(deferSurfaceMelt(sweptSurface,pos,weather,old,target))return;
         boolean exposed=level.canSeeSky(skyProbe(pos,here));
         // Outside a qualifying powder storm, world-generated cover retains its distinct unmarked provenance. It may
         // deepen without being adopted into the ordinary daily ledger, which keeps cold-biome cover from disappearing
@@ -897,6 +906,13 @@ public final class SurfaceSnowProjectionService {
         if(ownAfter&&layersAfter==0)layersAfter=recorded==null?target:recorded;
         if(ownAfter==owned&&(!owned||recorded!=null&&recorded==layersAfter))return;
         if(ownAfter)batch.put(cell,physical.sourceIdentity(),packed,layersAfter);else batch.remove(cell,packed);
+    }
+
+    // The marker pass shuffles individual entries. Let the patch-ordered live sweep melt
+    // its own surface instead of punching random holes ahead of it. Buried markers still
+    // need maintenance. Only probe the loaded column for a real reduction of owned snow.
+    static boolean deferSurfaceMelt(Predicate<BlockPos> sweptSurface,BlockPos pos,boolean weather,int old,int target) {
+        return sweptSurface!=null&&weather&&target<old&&sweptSurface.test(pos);
     }
 
     static boolean keepsSnowMarker(WeatherLoggedCoverData.Entry kept,int old,int target) {

@@ -19,14 +19,15 @@ final class AtlasShores {
 
     private final ArrayDeque<Long> queue=new ArrayDeque<>();
     private final Map<Long,Mask> water=new HashMap<>();
-    private final Set<Long> surveyedWet=new HashSet<>();
+    private static final Mask DRY=new Mask(0,0),WATER=new Mask(-1L,0),ICE=new Mask(-1L,-1L);
+    private final Map<Long,Mask> surveyedWet=new HashMap<>();
     private Map<Long,Mask> published;
     private Object level;
     private MapRaster.Camera camera;
     private List<AtlasStore.Cell> points;
     private long tick,nextSweep,nextPrint;
     private int left;
-    private boolean changed,submitted;
+    private boolean changed,submitted,confirmedWater;
 
     static long key(AtlasSample s) {
         return ((long)s.chunkX()<<32)^(s.chunkZ()&0xffffffffL);
@@ -41,7 +42,7 @@ final class AtlasShores {
         published=null;
         surveyedWet.clear();
         left=0;
-        changed=submitted=false;
+        changed=submitted=confirmedWater=false;
         nextPrint=nextSweep=0;
     }
 
@@ -89,7 +90,8 @@ final class AtlasShores {
                     &&Math.abs(WrappedMap.offset(c,s.chunkZ()*16+8-c.centerZ()))<=limit) {
                 long id=key(s);
                 visible.add(id);
-                if(s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE)) surveyedWet.add(id);
+                if(s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE))
+                    surveyedWet.put(id,s.has(AtlasSample.SNOW)?ICE:WATER);
             }
         }
         if(water.keySet().retainAll(visible)) {
@@ -122,12 +124,17 @@ final class AtlasShores {
             boolean wasEmpty=water.isEmpty();
             Mask old=bits==null?water.remove(id):water.put(id,bits);
             if(Objects.equals(old,bits)) continue;
-            // Even a dry confirmation that needs no repaint belongs in the next worker snapshot.
+            // Always publish the latest measurements on the next print. Entering or
+            // leaving local mode changes smoothing even if the mask matches the survey.
             published=null;
-            // The first local mask changes the smoothing radius. Later dry
-            // confirmations on already dry land leave every pixel identical.
-            if(wasEmpty!=water.isEmpty()||surveyedWet.contains(id)
-                    ||old!=null&&old.wet()!=0L||bits!=null&&bits.wet()!=0L) changed=true;
+            if(wasEmpty!=water.isEmpty()||old!=null&&bits!=null) changed=true;
+            else {
+                // Without a local mask AtlasInk.survey fills the whole chunk. A matching
+                // arrival or unload changes no pixels while other local masks remain.
+                Mask measured=bits!=null?bits:old;
+                if(!measured.equals(surveyedWet.getOrDefault(id,DRY))) changed=true;
+                else if(measured.wet()!=0) confirmedWater=true;
+            }
         }
         left-=count;
     }
@@ -135,8 +142,17 @@ final class AtlasShores {
     // The screen only asks with no print in flight. An unacknowledged
     // snapshot may have been discarded after a quick return to the prior pose.
     boolean takeRefresh() {
-        if(!(changed||submitted)||tick<nextPrint) return false;
-        changed=submitted=false;
+        if(tick<nextPrint) return false;
+        if(!changed&&!submitted) {
+            // Close a confirmation-only batch on the original cadence. A real bank
+            // arriving next tick must still join the same neighbours for layout.
+            if(confirmedWater) {
+                confirmedWater=false;
+                nextPrint=tick+BATCH;
+            }
+            return false;
+        }
+        changed=submitted=confirmedWater=false;
         return true;
     }
 
@@ -147,7 +163,7 @@ final class AtlasShores {
     Map<Long,Mask> snapshot(Object world,MapRaster.Camera c,List<AtlasStore.Cell> cells) {
         select(world,c,cells);
         submitted|=changed;
-        changed=false;
+        changed=confirmedWater=false;
         nextPrint=tick+BATCH;
         if(published==null) published=water.isEmpty()?Map.of():Collections.unmodifiableMap(new HashMap<>(water));
         return published;

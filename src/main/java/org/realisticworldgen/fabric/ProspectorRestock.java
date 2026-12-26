@@ -110,7 +110,7 @@ public final class ProspectorRestock {
         for(int y=top;y>=top-MineralSurvey.DEPTH;y--) {
             var state=ground.state(x,y,z);
             if(!state.getFluidState().isEmpty()||state.is(net.minecraft.world.level.block.Blocks.BEDROCK)) return false;
-            if(ground.ore(state)==ore) return true;
+            if(ground.naturalOre(x,y,z,state)==ore) return true;
         }
         return false;
     }

@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.87
+# Cheesefries’ World Generator 0.15.88
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -14,6 +14,8 @@ River and Frozen River now follow the water temperature. Five former color varia
 
 ## Clouds and ice shelves
 
+Snow now retreats in patches on open ground. Soft Volumetric skips a one-time calculation when the first cumulus cloud appears and discards obsolete work after changing views.
+
 Soft Volumetric compiles its large shader in the background. Puffy Voxel can appear briefly while it loads. If sustained rendering exceeds the GPU budget, the game can also fall back to Puffy Voxel. The style and distance controls stay in Video Settings.
 
 Set **Cloud Distance** in Video Settings to control how far you can see clouds in all three styles. Each chunk adds 16 blocks of horizontal range. The sky adjusts smoothly while the terrain render distance stays the same. Use **Clouds** to switch clouds off entirely. Moving the cloud distance slider out and back while Soft Volumetric is updating skips a redundant pass over the sky.
@@ -21,6 +23,8 @@ Set **Cloud Distance** in Video Settings to control how far you can see clouds i
 Look for cracked ice among the snowdrifts on newly generated ice shelves. The middle can give way on the first step and drop you into a deep, blue-bottomed hollow. Take the firm snow around the rim to cross safely. Existing chunks keep their original surfaces.
 
 ## Reading a planet
+
+The Atlas skips redundant redraws when nearby water and ice match the survey.
 
 When two flags overlap in the pocket Atlas, hovering or deleting a flag now targets the visible one.
 
@@ -64,6 +68,8 @@ With Mobs installed, paw prints show where you first observed each animal form. 
 
 On a Planet world, wait for a prospector to stand near their own prospecting table. Hold a compass in your main hand and a sample such as coal or raw iron in your offhand. Right-click the table to request a map for that mineral. You keep the sample. If the prospector confirms a deposit, buy the map from them with emeralds and a compass. Coal, iron and copper unlock at Apprentice. Gem maps require a Master.
 
+Prospectors check the natural ore left at a site when offering, verifying or restocking charts. Putting mined ore back in its original spot no longer makes a depleted seam look promising.
+
 **Following the X.** Hold a Brass Hand Lens in your main hand and the purchased prospecting map in your offhand. Use the lens in the air while standing upright. The action bar points toward the X and estimates the distance along the ground. Check the site with a Prospecting Table once you are within 64 blocks.
 
 **Following a hillside clue.** Hold a single plain brick in your main hand and a blank Brass Hand Lens in your offhand. Rub a flecked stone pile. A ruby, sapphire or platinum streak can give the lens a first clue. If you just cleared the lens, let it cool down, switch hands and sneak-use it on the pile to recover that clue.
@@ -90,7 +96,7 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 Use Core 0.14.87. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.87.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.88.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -104,7 +110,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.87 · World Generator 0.15.87 · Biomes 0.6.87 · Mobs 0.62.87 · Weather & Effects 0.1.87
+Core 0.14.87 · World Generator 0.15.88 · Biomes 0.6.88 · Mobs 0.62.88 · Weather & Effects 0.1.88
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

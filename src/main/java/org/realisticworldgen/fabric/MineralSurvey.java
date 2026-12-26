@@ -40,6 +40,12 @@ final class MineralSurvey {
         BlockState state(int x,int y,int z);
         boolean inside(int x,int z);
         default Ore ore(BlockState state) {return HostOreContent.oreOf(state.getBlock());}
+        default boolean placed(int x,int y,int z) {return false;}
+        // A silk-touched replacement can match the original deposit exactly. Keep looking below it.
+        default Ore naturalOre(int x,int y,int z,BlockState state) {
+            var kind=ore(state);
+            return kind!=null&&placed(x,y,z)?null:kind;
+        }
     }
     interface Loaded { Ground chunk(int cx,int cz); }
 
@@ -54,6 +60,9 @@ final class MineralSurvey {
                     return chunk.isInsideBuildHeight(y)?chunk.getBlockState(cursor.set(x,y,z)):Blocks.VOID_AIR.defaultBlockState();
                 }
                 public boolean inside(int x,int z) {return level.getWorldBorder().isWithinBounds(x+.5,z+.5);}
+                public boolean placed(int x,int y,int z) {
+                    return MineralDiscoveries.wasPlaced(chunk,BlockPos.asLong(x,y,z));
+                }
             };
         };
     }
@@ -184,7 +193,7 @@ final class MineralSurvey {
                     var state=ground.state(x,y,z);
                     if(!surveyable(state)) break;
                     if(y>hi) continue;
-                    var ore=ground.ore(state);
+                    var ore=ground.naturalOre(x,y,z,state);
                     if(!accepts(ore)) continue;
                     if(matches(body,x,y,z,ore))
                         return new Find(ore,new BlockPos(x,top,z),top-y);

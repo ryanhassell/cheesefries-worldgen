@@ -267,4 +267,100 @@ class AtlasShoresTests {
         assertTrue(work.takeRefresh());
         assertEquals(water(1L),work.snapshot(level,c,cells).get(0L));
     }
+
+    @Test void matchingWaterAndIceNeedOnlyTheFirstLocalPrintOnAnOpeningPage() {
+        var c=camera(8,384,0,true);
+        var cells=new ArrayList<AtlasStore.Cell>();
+        for(int z=-12;z<=12;z++) for(int x=-12;x<=12;x++) {
+            if(x<0) cells.add(cell(x,z));
+            else cells.add(new AtlasStore.Cell(new AtlasSample(x,z,66,66,0,0,
+                    x==0?"realistic_worldgen:ice_shelf":"minecraft:frozen_ocean",
+                    0,0,0,0,0,0,0,0,0,0,AtlasSample.WATER|AtlasSample.SNOW),1));
+        }
+        var world=new Object();
+        var work=new AtlasShores();
+        var scene=new MapRaster.Scene(cells,List.of());
+        work.snapshot(world,c,cells);
+        work.uploaded();
+        var ice=new AtlasShores.Mask(-1L,-1L);
+        Map<Long,AtlasShores.Mask> first=Map.of();
+        int prints=0;
+        for(int tick=1;tick<=44;tick++) {
+            work.tick(world,c,cells,(x,z)->x<0?water(-1L):ice);
+            if(work.takeRefresh()) {
+                prints++;
+                first=work.snapshot(world,c,cells);
+                work.uploaded();
+            }
+        }
+        assertEquals(1,prints,"unchanged full water or ice must not keep reprinting the page");
+        assertEquals(64,first.size());
+        var all=work.snapshot(world,c,cells);
+        assertEquals(625,all.size());
+        assertArrayEquals(AtlasInk.survey(384,c,scene,first),AtlasInk.survey(384,c,scene,all));
+    }
+
+    @Test void arrivalAndUnloadUseTheCurrentSurveyWithoutLosingChanges() {
+        var c=camera(8,128,0,false);
+        var world=new Object();
+        var work=new AtlasShores();
+        var cells=List.of(cell(0,0),cell(1,0));
+        var anchor=water(7L);
+        var open=water(-1L);
+        var ice=new AtlasShores.Mask(-1L,-1L);
+        class Reader implements AtlasShores.Read {
+            AtlasShores.Mask first=anchor,second;
+            public AtlasShores.Mask water(int x,int z) {return x==0?first:second;}
+            void update(List<AtlasStore.Cell> page,AtlasShores.Mask next,boolean repaint) {
+                second=next;
+                for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(world,c,page,this);
+                assertEquals(repaint,work.takeRefresh());
+                if(repaint) {
+                    work.snapshot(world,c,page);
+                    work.uploaded();
+                }
+            }
+        }
+        var reader=new Reader();
+        reader.update(cells,null,true);
+        reader.update(cells,open,false);
+        reader.update(cells,null,false);
+        reader.update(cells,water(3L),true);
+        reader.update(cells,null,true);
+        reader.update(cells,ice,true);
+        reader.update(cells,open,true);
+        var frozen=List.of(cell(0,0),new AtlasStore.Cell(new AtlasSample(1,0,66,66,0,0,"minecraft:frozen_river",
+                0,0,0,0,0,0,0,0,0,0,AtlasSample.RIVER|AtlasSample.SNOW),1));
+        work.snapshot(world,c,frozen);
+        work.uploaded();
+        reader.update(frozen,null,true);
+        reader.update(frozen,ice,false);
+        reader.update(frozen,null,false);
+        reader.first=null;
+        reader.update(frozen,null,true);
+        assertTrue(work.snapshot(world,c,frozen).isEmpty());
+    }
+
+    @Test void skippedWaterBatchDoesNotSplitTheNextPartialShorePrint() {
+        var c=camera(8,384,0,false);
+        var cells=new ArrayList<AtlasStore.Cell>();
+        for(int z=-4;z<=4;z++) for(int x=-8;x<=8;x++) cells.add(cell(x,z));
+        var world=new Object();
+        var work=new AtlasShores();
+        work.snapshot(world,c,cells);
+        work.uploaded();
+        var prints=new ArrayList<Integer>();
+        // The last row begins at index 136, in the ninth tick. Preserve the original
+        // tick-12 update for that whole bank even though tick 8 needs no worker job.
+        for(int t=1;t<=16;t++) {
+            work.tick(world,c,cells,(x,z)->water(z==4?3L:-1L));
+            if(work.takeRefresh()) {
+                prints.add(t);
+                var sheet=work.snapshot(world,c,cells);
+                if(t==12) assertEquals(17,sheet.values().stream().filter(m->m.wet()==3L).count());
+                work.uploaded();
+            }
+        }
+        assertEquals(List.of(4,12),prints);
+    }
 }

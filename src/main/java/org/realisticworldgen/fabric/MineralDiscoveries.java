@@ -68,6 +68,12 @@ public final class MineralDiscoveries {
         if(chunk!=null&&chunk.getBlockState(pos).is(block)) edit(chunk,pos,true);
     }
 
+    // The same saved exclusion applies to an inspected specimen and a merchant's survey.
+    static boolean wasPlaced(LevelChunk chunk,long pos) {
+        var exclusions=((AttachmentTarget)chunk).getAttached(placed);
+        return exclusions!=null&&exclusions.contains(pos);
+    }
+
     static void specimen(ServerPlayer player,BlockPos pos,BlockState state,boolean broken) {
         var ore=HostOreContent.oreOf(state.getBlock());
         if(ore!=null) confirm(player,pos,ore,broken);
@@ -82,8 +88,7 @@ public final class MineralDiscoveries {
         var level=player.level();
         var chunk=loaded(level,pos);
         if(chunk==null) return;
-        var exclusions=((AttachmentTarget)chunk).getAttached(placed);
-        if(exclusions!=null&&exclusions.contains(pos.asLong())) {
+        if(wasPlaced(chunk,pos.asLong())) {
             if(broken) edit(chunk,pos,false);
             return;
         }

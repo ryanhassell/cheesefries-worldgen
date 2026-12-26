@@ -80,6 +80,74 @@ class MasterSurveyTests {
         }
     }
 
+    // One last coal block at the real body position. Replacing it only changes the placement record.
+    static final class WorkedSeam extends Field {
+        final BlockPos last;
+        BlockPos remaining;
+        boolean replaced;
+        WorkedSeam() {
+            var hit=new Field().find(District.WORKINGS);
+            last=hit.surface().below(hit.depth());
+        }
+        @Override public BlockState state(int x,int y,int z) {
+            var s=super.state(x,y,z);
+            if(!s.is(Blocks.COAL_ORE)) return s;
+            var p=new BlockPos(x,y,z);
+            return last.equals(p)||p.equals(remaining)?s:Blocks.STONE.defaultBlockState();
+        }
+        @Override public boolean placed(int x,int y,int z) {
+            return replaced&&last.equals(new BlockPos(x,y,z));
+        }
+    }
+
+    @Test void replacingTheLastCoalCannotSellOrConfirmTheExhaustedSeam() {
+        var b=new WorkedSeam();
+        var rack=new MerchantOffers();
+        ProspectorRestock.renew(rack,5,b,n->0,b::listing);
+        var sale=rack.getFirst();
+        var copy=sale.assemble();
+        var lead=SurveyTable.lead(copy);
+        var p=b.last;
+        var paper=MapItemSavedData.createFresh(p.getX(),p.getZ(),(byte)1,true,true,Level.OVERWORLD);
+        assertEquals(Ore.COAL,lead.ore());
+        assertEquals(Part.ORE,b.coal.part(p.getX(),p.getY(),p.getZ()));
+        assertNotNull(SurveyTable.sample(lead,b,()->List.of(b.coal)));
+        b.replaced=true;
+        assertTrue(b.state(p.getX(),p.getY(),p.getZ()).is(Blocks.COAL_ORE));
+        assertNull(survey(ORIGIN,District.WORKINGS,Ore.COAL,b::bodies,b));
+        var line=SurveyTable.read(p,lead,paper,b,()->fail("no natural candidate"),ItemStack.EMPTY,s->fail("pin"));
+        assertTrue(line.toString().contains(".unconfirmed"));
+        b.unloaded=true;
+        ProspectorRestock.renew(rack,5,b,n->0,b::listing);
+        assertSame(sale,rack.getFirst());
+        b.unloaded=false;
+        ProspectorRestock.renew(rack,5,b,n->0,b::listing);
+        assertTrue(rack.isEmpty());
+        assertEquals(1,b.ids);
+        b.remaining=p.below();
+        ProspectorRestock.renew(rack,5,b,n->0,b::listing);
+        assertEquals(1,rack.size());
+        assertEquals(new MapId(2),rack.getFirst().getResult().get(DataComponents.MAP_ID));
+        assertTrue(ItemStack.matches(copy,sale.getResult()));
+    }
+
+    @Test void placedCoalDoesNotHideNaturalCoalBelowIt() {
+        var b=new WorkedSeam();
+        var sale=b.listing(2);
+        var lead=SurveyTable.lead(sale.getResult());
+        b.replaced=true;
+        b.remaining=b.last.below();
+        assertEquals(Part.ORE,b.coal.part(lead.x(),b.remaining.getY(),lead.z()));
+        int depth=b.height(lead.x(),lead.z())-b.remaining.getY();
+        assertEquals(depth,b.find(District.WORKINGS).depth());
+        assertEquals(depth,SurveyTable.sample(lead,b,()->List.of(b.coal)).depth());
+        var rack=new MerchantOffers();
+        rack.add(sale);
+        ProspectorRestock.renew(rack,5,b,n->0,b::listing);
+        assertSame(sale,rack.getFirst());
+        assertEquals(1,b.ids);
+    }
+
     @Test void shiftSouthReproducesTheMissThenRecoversRealCoal() {
         var field=new Field();
         for(var district:District.values()) assertNull(locate(ORIGIN,district,List.of(field.coal),field));

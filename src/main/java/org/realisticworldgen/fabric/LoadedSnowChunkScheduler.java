@@ -66,6 +66,11 @@ final class LoadedSnowChunkScheduler {
     int activeChunks(){return cursors.size();}
     boolean hasCatchup(){return cursors.values().stream().anyMatch(cursor->cursor.catchup);}
 
+    boolean hasLiveSweep(long chunkKey) {
+        var cursor=cursors.get(chunkKey);
+        return cursor!=null&&!cursor.catchup;
+    }
+
     /** Marks an exact pre-send 256-column projection complete so normal discovery does not repeat it. */
     void markCatchupComplete(long chunkKey) {
         var cursor=cursors.get(chunkKey);

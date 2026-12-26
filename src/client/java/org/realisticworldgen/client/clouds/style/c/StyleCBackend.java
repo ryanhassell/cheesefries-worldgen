@@ -42,10 +42,11 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.OptionalLong;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -104,10 +105,27 @@ public final class StyleCBackend implements CloudBackend {
 
     private record Completed(StyleCScene.Pack pack, short[] page, StyleCTiers generation, Upload upload) {}
     private Upload upload;
-    private final AtomicReference<Completed> finished = new AtomicReference<>();
-    private final AtomicBoolean inFlight = new AtomicBoolean();
-    private final AtomicReference<byte[]> noise = new AtomicReference<>();
-    private final AtomicBoolean noiseRequested = new AtomicBoolean();
+
+    // A cancelled queued job drops its capture immediately. Keep the queue slot until the worker
+    // drains it, even across repeated camera cuts. Never interrupt the shared worker.
+    private static final class PackJob extends FutureTask<Completed> {
+        volatile boolean drained;
+
+        PackJob(Callable<Completed> work) {
+            super(work);
+        }
+
+        @Override public void run() {
+            try {
+                super.run();
+            } finally {
+                drained = true;
+            }
+        }
+    }
+
+    private PackJob pending;
+    private FutureTask<byte[]> noise;
     private final float[] bubbleData = SoftFieldPack.newBubbleTexture();
     private final float[] stormData = SoftStormPack.newStormTexture();
     private StyleCScene.Pack pack;
@@ -261,7 +279,14 @@ public final class StyleCBackend implements CloudBackend {
         boolean transitioning = previous != null && renderTick >= handoverTick
                 && renderTick - handoverTick < StyleCDeckBlend.BLEND_TICKS
                 && Math.hypot(camX - pack.cameraX, camZ - pack.cameraZ) < activeRadius - REPACK_BLOCKS;
-        Completed result = transitioning ? null : finished.getAndSet(null);
+        Completed result = null;
+        if (pending != null && pending.drained && (!transitioning || pending.isCancelled())) {
+            if (pending.state() == Future.State.FAILED) {
+                throw new IllegalStateException("Style C pack failed", pending.exceptionNow());
+            }
+            if (!pending.isCancelled()) result = pending.resultNow();
+            pending = null;
+        }
         if (result != null && result.generation() == recordTiers && result.pack().sourceId == sourceId) {
             if (!covers(result.pack(), captureRadius(captureEnd), camX, camZ, low)) {
                 packTick = Long.MIN_VALUE;
@@ -273,14 +298,14 @@ public final class StyleCBackend implements CloudBackend {
             }
         }
         lastSourceTick = sourceTick;
-        if (finished.get() == null && (!inFlight.get() || captures.busy())
+        if (pending == null
                 && packDue(packTick, frame.gameTime(), packCamX, packCamZ, camX, camZ, pack == null && !captures.busy())) {
             captures.request();
         }
         // Range is a live setting. A slider reversal during a sliced read can make a wider window unnecessary
         // before the worker returns. Keep timed and travel requests queued independently.
         boolean needsWiderCapture = captureEnd > 0 && (distance <= 0 || distance > captureEnd + REPACK_BLOCKS);
-        if (!captures.busy() && !inFlight.get() && finished.get() == null && (captures.takeQueued() || needsWiderCapture)) {
+        if (!captures.busy() && pending == null && (captures.takeQueued() || needsWiderCapture)) {
             startCapture(source, frame, values);
         }
         advanceCapture(frame.gameTime());
@@ -514,9 +539,8 @@ public final class StyleCBackend implements CloudBackend {
         StyleCScene.Pack prior = pack;
         short[] priorPage = deckData;
         boolean resident = packUploaded;
-        inFlight.set(true);
         try {
-            executor.execute(() -> {
+            pending = new PackJob(() -> {
                 try {
                     StyleCScene.Pack p = StyleCScene.pack(cap, ctx.lowDriftX(), ctx.lowDriftZ(), tick, ctx.field(),
                             ctx.tiers(), prior);
@@ -527,34 +551,36 @@ public final class StyleCBackend implements CloudBackend {
                                 && prior.layerOriginZ - prior.driftZ == p.layerOriginZ - p.driftZ));
                         Upload transfer = Upload.compare(resident, aligned ? priorPage : null, page,
                                 prior == null ? null : prior.records.data, p.records.data);
-                        finished.set(new Completed(p, page, ctx.tiers(), transfer));
+                        return new Completed(p, page, ctx.tiers(), transfer);
                     }
                 } catch (RuntimeException e) {
                     packFailures.incrementAndGet();
                     RealisticWorldgen.LOGGER.warn("Style C cloud pack failed", e);
-                } finally {
-                    inFlight.set(false);
                 }
+                return null;
             });
+            executor.execute(pending);
         } catch (RejectedExecutionException e) {
+            pending = null;
             // The shared worker's queue is full: try again next frame.
-            inFlight.set(false);
             packTick = Long.MIN_VALUE;
         }
     }
 
     private void requestNoise() {
-        if (noiseRequested.compareAndSet(false, true)) {
+        if (noise == null && !noiseUploaded) {
             try {
-                executor.execute(() -> noise.set(SoftNoiseAtlas.generate(NOISE_SEED)));
+                noise = new FutureTask<>(() -> SoftNoiseAtlas.generate(NOISE_SEED));
+                executor.execute(noise);
             } catch (RejectedExecutionException e) {
-                noiseRequested.set(false);
+                noise = null;
             }
         }
     }
 
     /** Drops the pack and everything derived from it (a new source); the GPU objects stay and are rewritten. */
     private void forget() {
+        ground = GroundSnapshot.EMPTY;
         pack = null;
         previous = uploaded = null;
         deckData = null;
@@ -569,7 +595,10 @@ public final class StyleCBackend implements CloudBackend {
         // A job already in flight retains its old generation and cannot be adopted.
         recordTiers = new StyleCTiers();
         stormTiers = new StyleCTiers();
-        finished.set(null);
+        if (pending != null) {
+            pending.cancel(false);
+            if (closed || pending.drained) pending = null;
+        }
         captures.clear();
         packTick = Long.MIN_VALUE;
     }
@@ -585,9 +614,12 @@ public final class StyleCBackend implements CloudBackend {
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
         ensureFieldTextures(device);
-        byte[] n = noise.get();
-        if (!noiseUploaded && n != null) {
-            upload(encoder, noiseTex, n, SoftNoiseAtlas.WIDTH, SoftNoiseAtlas.HEIGHT);
+        if (noise != null && noise.state() == Future.State.FAILED) {
+            throw new IllegalStateException("Style C noise generation failed", noise.exceptionNow());
+        }
+        if (noise != null && noise.state() == Future.State.SUCCESS) {
+            upload(encoder, noiseTex, noise.resultNow(), SoftNoiseAtlas.WIDTH, SoftNoiseAtlas.HEIGHT);
+            noise = null;
             noiseUploaded = true;
         }
         if (!noiseUploaded) {
@@ -834,6 +866,11 @@ public final class StyleCBackend implements CloudBackend {
     @Override
     public void close() {
         closed = true;
+        forget();
+        if (noise != null) {
+            noise.cancel(false);
+            noise = null;
+        }
         marched = false;
         plan = null;
         closeTargets();

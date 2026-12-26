@@ -10,6 +10,7 @@ import org.realisticworldgen.client.clouds.style.a.StyleABackend;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,7 +26,7 @@ class StyleCContinuityTests {
         float base = 200;
         Object window = new Object();
         CloudDetail detail = CloudDetail.MEDIUM;
-        boolean edge, movingStorm;
+        boolean edge, movingStorm, wrapped;
         CloudCell fair;
         int reads, range = 128;
 
@@ -33,6 +34,11 @@ class StyleCContinuityTests {
             values.fadeEnd = 1024;
             values.cameraY = 90;
             backend.captureSliceNanos = Long.MAX_VALUE;
+        }
+        public boolean wrapSides(double[] out) {
+            if (!wrapped) return false;
+            out[0] = out[1] = 16384;
+            return true;
         }
         public long sourceId() { return id; }
         public Object windowIdentity() { return window; }
@@ -252,6 +258,66 @@ class StyleCContinuityTests {
         assertEquals(0, previous);
     }
 
+    private static boolean cancelled(Runnable job) {
+        return job instanceof Future<?> future && future.isCancelled();
+    }
+
+    @Test void leavingTheDimensionRetiresBothColdStartJobsAndTheDisplayedPack() {
+        Sky warm = new Sky();
+        warm.first();
+        warm.plan(1020);
+        warm.backend.close();
+        assertNull(warm.backend.pack());
+        assertTrue(cancelled(warm.jobs.removeFirst()));
+
+        Sky cold = new Sky();
+        assertNull(cold.plan(1000));
+        assertEquals(2, cold.jobs.size());
+        cold.backend.close();
+        for (Runnable job : cold.jobs) {
+            assertTrue(cancelled(job));
+            job.run(); // still sitting in the shared worker queue
+        }
+        assertEquals(0, cold.backend.packs());
+    }
+
+    @Test void cutsRetireQueuedWorkButKeepOneSlotUntilItDrains() {
+        for (int chunks : new int[]{2, 128}) {
+            Sky sky = new Sky();
+            sky.distance(chunks);
+            sky.wrapped = true;
+            sky.x = 8189;
+            var first = sky.first().pack();
+            sky.plan(1020);
+            var refresh = sky.jobs.removeFirst();
+            sky.x += 2;
+            assertSame(first, sky.plan(1021).pack());
+            assertFalse(cancelled(refresh));
+            refresh.run();
+            assertEquals(1020, sky.plan(1022).pack().tick);
+
+            sky.plan(1040);
+            sky.x = -8191; // crossing to the opposite image of a 16,384-block world
+            assertNull(sky.plan(1041));
+            assertTrue(cancelled(sky.jobs.getFirst()));
+            sky.id++;
+            assertNull(sky.plan(1042));
+            assertNull(sky.plan(0));
+            assertEquals(1, sky.jobs.size(), "repeated cuts cannot fill the queue");
+            Runnable stale = sky.jobs.removeFirst();
+            assertTrue(cancelled(stale));
+            stale.run();
+            assertNull(sky.plan(1));
+            sky.jobs.removeFirst().run();
+            var result = sky.plan(2);
+            assertEquals(sky.id, result.pack().sourceId);
+            assertEquals(sky.x, result.pack().cameraX);
+            assertEquals(1, result.pack().tick);
+            assertNull(result.frame().previousLayers);
+        }
+    }
+
+
     @Test void pauseAndSleepKeepCoveredDeckButRejectPreJumpWorker() {
         for (double jump : new double[]{61, 12001}) {
             Sky sky = new Sky();
@@ -264,6 +330,7 @@ class StyleCContinuityTests {
             double now = 1020 + jump;
             var held = sky.plan(now);
             assertNotNull(held);
+            assertTrue(cancelled(stale));
             assertSame(first, held.pack());
             assertEquals(1, held.storms().written(), "storm must not travel through the skipped night");
             stale.run();

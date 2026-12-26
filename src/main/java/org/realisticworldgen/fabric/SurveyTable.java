@@ -118,7 +118,7 @@ final class SurveyTable {
             int y=top-depth;
             var state=depth==0?cover:ground.state(x,y,z);
             if(!MineralSurvey.surveyable(state)) return null;
-            if(ground.ore(state)!=lead.ore) continue;
+            if(ground.naturalOre(x,y,z,state)!=lead.ore) continue;
             if(bodies==null) bodies=geology.get();
             for(var body:bodies) if(MineralSurvey.matches(body,x,y,z,lead.ore))
                 return new Sample(state.getBlock(),depth,top);

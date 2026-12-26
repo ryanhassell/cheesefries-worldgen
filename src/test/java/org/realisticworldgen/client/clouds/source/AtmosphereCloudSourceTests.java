@@ -1,6 +1,7 @@
 package org.realisticworldgen.client.clouds.source;
 
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.client.clouds.CumulusField;
 import org.realisticworldgen.client.clouds.DeckField;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.LayerStack;
@@ -16,6 +17,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AtmosphereCloudSourceTests {
+    @Test void cachedSlewCurveMatchesTheFullReferenceSolveExactly() {
+        CumulusField field = new CumulusField(CumulusDrive.REFERENCE_SEED);
+        int n = CumulusField.COVER_NODES;
+        double previous = 0;
+        for (int i = 0; i <= n; i++) {
+            double cover = i / (double) n;
+            double chance = Math.max(previous, field.birthChance(cover));
+            assertEquals(chance, CumulusDrive.chance(cover), "reference node " + i);
+            if (i > 0) {
+                double midpoint = .5 * previous + .5 * chance;
+                assertEquals(midpoint, CumulusDrive.chance((i - .5) / n), "interval " + i);
+                if (chance > previous) assertEquals(cover, CumulusDrive.cover(chance), "inverse " + i);
+            }
+            previous = chance;
+        }
+    }
+
     @Test void unloadedTerrainKeepsBothSlabsAcrossTheTwoCellBlend() {
         var source = new AtmosphereCloudSource(new Feed(true));
         var view = new SceneSnapshot.View(0, 90, 0, 0, 6000, 4608, 4608, null, null, null);

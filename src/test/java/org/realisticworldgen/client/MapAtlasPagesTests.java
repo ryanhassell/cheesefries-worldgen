@@ -32,6 +32,52 @@ class MapAtlasPagesTests {
         return pages.finish(old,next.withPoints(next.points().subList(start,next.points().size())));
     }
 
+    @Test void discardedDisconnectReleasesBothSurveyAndPendingSkyOnTheClientThread() throws InterruptedException {
+        class Loop extends net.minecraft.util.thread.ReentrantBlockableEventLoop<Runnable> {
+            final Thread owner=Thread.currentThread();
+            Loop() {super("atlas-exit",false);}
+            public Thread getRunningThread() {return owner;}
+            public Runnable wrapRunnable(Runnable r) {return r;}
+            protected boolean shouldRun(Runnable r) {return true;}
+            void disconnect() {dropAllTasks();runAllTasks();}
+        }
+        var loop=new Loop();
+        var cells=new ArrayList<AtlasStore.Cell>();
+        for(int i=0;i<513;i++) cells.add(cell(i));
+        var jobs=new java.util.ArrayDeque<Runnable>();
+        var store=org.realisticworldgen.client.clouds.CloudStyleRouter.store();
+        double speed=org.realisticworldgen.planet.atmosphere.AtmosMotion.scale();
+        try {
+            for(boolean incomingIntegratedServer:new boolean[]{false,true}) {
+                var page=view(cells);
+                PlanetMapScreen.VIEWS.put("same",page);
+                PlanetMapScreen.REOPEN.prepare(page,jobs::add);
+                store.offer(new org.realisticworldgen.client.clouds.gpu.PackedTile(3,null,null,0,0,0,1,1,1));
+                QuakeShake.start(new org.realisticworldgen.fabric.VolcanoQuakePayload.Quake(20,1));
+                Thread.ofPlatform().start(()->loop.execute(()->PlanetClient.clearSession(true))).join();
+                assertEquals(1,loop.getPendingTasksCount());
+                loop.disconnect();
+                assertSame(page,PlanetMapScreen.VIEWS.get("same"));
+                assertEquals(1,store.pending());
+                assertTrue(QuakeShake.running());
+
+                org.realisticworldgen.planet.atmosphere.AtmosMotion.setPercent(155);
+                PlanetClient.clearSession(!incomingIntegratedServer);
+                jobs.remove().run();
+                assertEquals(0,PlanetMapScreen.cachedViews());
+                assertNull(PlanetMapScreen.REOPEN.surface(page.dimension()));
+                assertEquals(0,store.pending());
+                assertFalse(QuakeShake.running());
+                assertEquals(org.realisticworldgen.planet.atmosphere.AtmosMotion.fromPercent(incomingIntegratedServer
+                        ?155:org.realisticworldgen.planet.atmosphere.AtmosMotion.DEFAULT_PERCENT),
+                        org.realisticworldgen.planet.atmosphere.AtmosMotion.scale());
+            }
+        } finally {
+            PlanetClient.clearSession(false);
+            org.realisticworldgen.planet.atmosphere.AtmosMotion.set(speed);
+        }
+    }
+
     @Test void joinRetiresCachedPagesAndGeometryEvenIfDisconnectIsStillQueued() {
         var rows=new ArrayList<AtlasStore.Cell>();
         for(int i=0;i<513;i++) rows.add(cell(i));

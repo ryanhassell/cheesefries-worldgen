@@ -86,6 +86,8 @@ public final class RiverMarginLife {
     /** The block a clutch would lie in over a column: the air over still, shallow water with nothing moving beside it.
      *  Null where the column's real blocks are not that, whatever the model said. */
     static BlockPos still(ServerLevel level,int x,int z) {
+        var chunks=level.getChunkSource();
+        if(chunks.getChunkNow(x>>4,z>>4)==null) return null;
         int top=Heights.top(level,Heightmap.Types.WORLD_SURFACE,x,z);
         var surface=new BlockPos(x,top,z);
         // OPEN water, and not merely water: the column's top block must be a plain block of water, not a waterlogged
@@ -102,7 +104,12 @@ public final class RiverMarginLife {
         if(depth>DEEPEST) return null;
         // Never with water beside it at its own level: that is water a step above this, which would wash the clutch
         // away -- and which is the one thing that would leave an open face in a river (RunningWater).
-        for(var d:Direction.Plane.HORIZONTAL) if(!level.getFluidState(at.relative(d)).isEmpty()) return null;
+        // An unavailable side is unknown. Reconsider the site on a later pass without loading the bank.
+        for(var d:Direction.Plane.HORIZONTAL) {
+            var side=at.relative(d);
+            var chunk=chunks.getChunkNow(side.getX()>>4,side.getZ()>>4);
+            if(chunk==null||!chunk.getFluidState(side).isEmpty()) return null;
+        }
         return Blocks.FROGSPAWN.defaultBlockState().canSurvive(level,at)?at:null;
     }
 

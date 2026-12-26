@@ -176,6 +176,42 @@ class RibBearingTests {
         }
     }
 
+    @Test void onlyAVisibleNaturalEndMayChangeThePreciousMetalLead() {
+        var run=new RibBearing(2,1,0);
+        var ordinary=run.line("calcite");
+        var tip=P.east();
+        assertEquals(ordinary,run.calciteLine(P,List.of(),p->fail(),p->fail()));
+        assertEquals(ordinary,run.calciteLine(P,List.of(P.north()),p->fail(),p->fail()));
+        assertEquals(ordinary,run.calciteLine(P,List.of(tip),tip::equals,p->fail("placed")));
+        assertEquals(ordinary,run.calciteLine(P,List.of(tip),p->false,p->false));
+        var bent=new RibBearing(3,1,-1);
+        assertEquals(bent.line("calcite"),bent.calciteLine(P,List.of(tip),p->fail(),p->fail()));
+        for(var dir:net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            var row=RibBearing.measure(P,Set.of(P,P.relative(dir))::contains);
+            var end=P.relative(dir,2);
+            var text=Component.translatable(RibBearing.KEY+"fluorite",2,
+                    Component.translatable(SalmonReading.KEY+dir.getName()),
+                    Component.translatable(SalmonReading.KEY+dir.getOpposite().getName()));
+            for(var from:List.of(P,P.relative(dir)))
+                assertEquals(text,row.calciteLine(from,List.of(end),p->false,end::equals));
+        }
+    }
+
+    @Test void limestoneFluorsparAndTheCalciteMustBelongToOneVein() {
+        // Small 104, above a limestone wall. Removing three grass blocks exposes this row.
+        var d=new Deposit(Type.FLUORITE_VEIN,-16804700182274448L,5659.998422112544,2930.4127315302967,
+                90.48347799541791,44.63222783949655,62.228417303048595,2.2204177401871568,
+                .5865730807990592,4,23.535779862043277,.12425457043683973,.1171473400964863,false,false,null);
+        var p=new BlockPos(5659,89,2942);
+        var row=List.of(p.west(),p);
+        assertTrue(RibBearing.fluorite(d,p.east(),row));
+        assertFalse(RibBearing.fluorite(d,p.east(),List.of(p)));
+        assertFalse(RibBearing.fluorite(d,p.west(),row));
+        assertFalse(RibBearing.fluorite(d,p.east(),List.of(p.north(),p)));
+        var gold=new Deposit(Type.GOLD_LODE,d.seed,d.x,d.z,d.y,d.a,d.b,d.c,d.phi,d.p0,d.p1,d.p2,d.p3,false,false,null);
+        assertFalse(RibBearing.fluorite(gold,p.east(),row));
+    }
+
     @Test void teachTheCompassAndAvoidClaimingOre() throws Exception {
         var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
         for(String rock:List.of("calcite","greisen","quartzite")) {
@@ -183,6 +219,8 @@ class RibBearingTests {
             for(String param:List.of("%1$s","%2$s","%3$s")) assertTrue(reading.contains(param));
             assertTrue(lang.get("message.realistic_worldgen.hand_lens."+rock).getAsString().contains("Compass"));
         }
+        var fluorite=lang.get(RibBearing.KEY+"fluorite").getAsString();
+        for(String arg:List.of("%1$s","%2$s","%3$s","Fluorite")) assertTrue(fluorite.contains(arg));
         assertTrue(lang.get(RibBearing.KEY+"unclear").getAsString().contains("No clear"));
     }
 }

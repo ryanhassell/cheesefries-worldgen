@@ -33,7 +33,7 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import java.util.Arrays;
 import java.util.List;
 
-/** Optional deck transitions on the native single-sample Vulkan path. */
+/** Optional deck and distant storm transitions on the native single-sample Vulkan path. */
 public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
     private static final boolean TRACE = Boolean.getBoolean("realistic_worldgen.cloudCoverageTrace");
     private static final int MAX_RUNS = 1024;
@@ -41,7 +41,7 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final GpuBufferSlice[] slices = new GpuBufferSlice[MAX_RUNS];
     private int sliceCount, runs, faces;
-    private boolean reported;
+    private boolean reported, stormSwap;
     // DynamicGpuData can retain a previous write for deduplication. Never
     // mutate a transform during the frame in which it has been submitted.
     private final DynamicGpuData.Transform[] transforms = new DynamicGpuData.Transform[MAX_RUNS];
@@ -164,6 +164,7 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
         mesh = blend = null;
         prepared = null;
         sceneDepth = null;
+        stormSwap = false;
         rises.clear();
     }
 
@@ -186,6 +187,48 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
 
     private static boolean partial(StyleAObjects.Draw<?> d) {
         return d.kind() == StyleAPart.DECK && (d.bandLow() > 0 || d.bandHigh() < 1);
+    }
+
+    private static boolean stormKind(StyleAObjects.Draw<?> d) {
+        return d.kind() == StyleAPart.STORM || d.kind() == StyleAPart.STORM_FOOT;
+    }
+
+    // A resident storm does not sample rank. Keep its ordinary draw and depth.
+    private static boolean storm(StyleAObjects.Draw<?> d) {
+        return stormKind(d) && (d.bandLow() > 0 || d.bandHigh() < 1);
+    }
+
+    // Reuse an already scheduled deck resolve for a single co-located distant swap.
+    // Capture BOTH bands: the nearer surface can change across the silhouette.
+    // No near atlas, moving pair, partial retirement or competing partial storm.
+    static boolean distantSwap(List<? extends StyleAObjects.Draw<?>> draws, int deckRuns) {
+        if (deckRuns <= 0) return false;
+        int seen = 0, extra = 0, faces = 0;
+        double distance = 0;
+        float boundary = 0;
+        for (int i = 0; i < draws.size(); ++i) {
+            var d = draws.get(i);
+            if (!stormKind(d)) continue;
+            if (!storm(d)) {
+                // The pair reaches the blended group. Only preceding residents
+                // are guaranteed to have established their depth before both
+                // halves. Leave later or interleaved storm draws on fallback.
+                if (seen != 0) return false;
+                continue;
+            }
+            if (!d.band() || !(d.distance() >= 512 && d.distance() < d.edgeEnd())
+                    || !(d.alpha() > 0 && d.alpha() < 1) || (d.complement() && d.upper() != 1)) return false;
+            if (seen != 0 && (distance != d.distance() || boundary != d.alpha())) return false;
+            distance = d.distance();
+            boundary = d.alpha();
+            int bit = (d.kind() == StyleAPart.STORM ? 1 : 4) << (d.complement() ? 1 : 0);
+            if ((seen & bit) != 0 || d.runs().length == 0) return false;
+            seen |= bit;
+            extra += d.runs().length / 2;
+            faces += d.faces();
+            if (extra > 8 || deckRuns + extra > MAX_RUNS || faces > 16384) return false;
+        }
+        return seen == 15;
     }
 
     void prepare(StyleABackend owner, CloudStyleRouter.Frame frame, List<StyleAObjects.Draw<GpuBuffer>> draws) {
@@ -211,9 +254,11 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
                     client.options.improvedTransparency().get() || renderer.useImprovedTransparency(), values.hazeScaleHeight)) {
                 skip(); return;
             }
+            boolean validStorm = true;
             runs = faces = 0;
             for (int j = 0; j < draws.size(); ++j) {
                 var d = draws.get(j);
+                if (storm(d)) validStorm &= d.buffer() != null && !d.buffer().isClosed();
                 if (!partial(d)) continue;
                 if (d.runs().length == 0 || d.buffer() == null || d.buffer().isClosed()) { skip(); return; }
                 runs += d.runs().length / 2;
@@ -249,6 +294,7 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
                     || !valid(target.getDepthTextureView(), main.width, main.height, GpuFormat.D32_FLOAT)) {
                 reset(); skip(); return;
             }
+            stormSwap = validStorm && distantSwap(draws, runs);
             float storm = StyleABackend.stormEdge(values);
             int used = 0, current = 0;
             try (RenderPass pass = device.createCommandEncoder().createRenderPass(descriptor)) {
@@ -259,7 +305,8 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
                 CloudPipelines.bindNoise(pass);
                 for (int j = 0; j < draws.size(); ++j) {
                     var d = draws.get(j);
-                    if (!partial(d)) continue;
+                    if (stormSwap && storm(d)) faces += d.faces();
+                    else if (!partial(d)) continue;
                     float mix = StyleABackend.edgeMix(d.kind(), d.edgeEnd(), storm);
                     DynamicGpuData.Transform tx = transforms[current];
                     if (tx == null) transforms[current] = tx = transform();
@@ -280,6 +327,7 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
                     }
                 }
             }
+            runs = used;
             clearSlices(used);
             prepared = frame;
             sceneDepth = main.getDepthTextureView();
@@ -325,10 +373,10 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
         }
     }
 
-    // Do not force whole storm replacements to inherit the rank of an unrelated deck.
+    // Only condition storms whose complete pair participated in capture.
     boolean switchMesh(RenderPass pass, CompiledRenderPipeline fallback, StyleAObjects.Draw<?> d) {
         if (!ready) return false;
-        boolean normal = d.kind() != StyleAPart.DECK;
+        boolean normal = d.kind() != StyleAPart.DECK && !(stormSwap && storm(d));
         if (stock == normal) return false;
         if (normal) {
             pass.setPipeline(fallback);
@@ -359,8 +407,8 @@ public final class SmoothCloudTransitions extends CoverageLease<RenderTarget> {
         pass.draw(6, 1, 0, 0);
         if (TRACE && !reported) {
             reported = true;
-            RealisticWorldgen.LOGGER.info("CloudCoverage resolved game={} size={}x{} extraRuns={} extraFaces={} scope=deck rises={}",
-                    prepared.gameTime(), target().width, target().height, runs, faces, rises.size());
+            RealisticWorldgen.LOGGER.info("CloudCoverage resolved game={} size={}x{} extraRuns={} extraFaces={} scope=deck stormSwap={} rises={}",
+                    prepared.gameTime(), target().width, target().height, runs, faces, stormSwap, rises.size());
         }
     }
 

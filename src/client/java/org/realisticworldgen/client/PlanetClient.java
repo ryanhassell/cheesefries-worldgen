@@ -2,6 +2,9 @@ package org.realisticworldgen.client;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import java.lang.ref.WeakReference;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -40,6 +43,47 @@ public final class PlanetClient implements ClientModInitializer {
         AeolianDustView.forget();
     }
 
+    private static void clearLevelEffects() {
+        RiverCurrentView.forget();
+        BreathingCaves.forget();
+        CaveDrips.forget();
+        BlueGrottoLight.forget();
+        VolcanicDepthsAmbience.forget();
+        QuakeShake.forget();
+        ReddThrows.forget();
+        Surf.forget();
+        LocalWeatherWind.forget();
+        WeatherLoggedCoverRenderer.forget();
+        WeatherSurfaceCoatingRenderer.forget();
+    }
+
+    // Client thread only. INIT precedes the new level and its first packets.
+    // A callback for an old listener must be harmless even before the new player exists.
+    private static WeakReference<ClientPacketListener> play;
+    private static boolean joined;
+
+    static void clearSession(boolean resetSpeed) {
+        play=null;
+        joined=false;
+        // An incoming integrated server can already own the shared AtmosMotion value.
+        if(resetSpeed) org.realisticworldgen.fabric.WeatherSpeedRules.forgetClient();
+        clearLevelEffects();
+        clearMapSession();
+        clearWeatherSession();
+        AtmosphereView.forget();
+        VolcanoStates.forget();
+        AirSky.forget();
+        org.realisticworldgen.client.clouds.CloudStyleRouter.forget();
+    }
+
+    private static void checkDetached(Minecraft client) {
+        // Minecraft.disconnect can discard the queued DISCONNECT before it runs.
+        if(client.level!=null || play==null || client.getConnection()!=null) return;
+        var handler=play.get();
+        if(joined || handler==null || !handler.getConnection().isConnected())
+            clearSession(client.getSingleplayerServer()==null);
+    }
+
     @Override public void onInitializeClient() {
         // SDL can spend hundreds of milliseconds scanning devices. Do that during loading, before the first map.
         ClientLifecycleEvents.CLIENT_STARTED.register(client->MapGamepads.SHARED.ready(new MapPreferences()));
@@ -63,8 +107,6 @@ public final class PlanetClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
                 org.realisticworldgen.fabric.WeatherSpeedRules.Payload.TYPE,
                 (packet,context)->org.realisticworldgen.fabric.WeatherSpeedRules.acceptClient(packet));
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler,client)->org.realisticworldgen.fabric.WeatherSpeedRules.forgetClient());
         var particles=ParticleProviderRegistry.getInstance();
         RiverLifeClient.particles(particles);
         particles.register(WorldgenContent.GLOW_WORM_DRIP_HANG,sprites->GlowWormDripParticle.provider(GlowWormDripParticle.Stage.HANG,sprites));
@@ -185,9 +227,8 @@ public final class PlanetClient implements ClientModInitializer {
                 VolcanoStates.receive(packet));
         // VO-12. A restless volcano's small earthquake: the camera shakes, nothing else.
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.VolcanoQuakePayload.Quake.TYPE,(packet,context)->
-                context.client().execute(()->QuakeShake.start(packet)));
+                QuakeShake.start(packet));
         ClientTickEvents.END_CLIENT_TICK.register(QuakeShake::tick);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->QuakeShake.forget());
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.CaveDripPackets.State.TYPE,(packet,context)->{
             var level=context.client().level;
             if(level!=null) CaveDrips.receive(packet,level);
@@ -244,42 +285,25 @@ public final class PlanetClient implements ClientModInitializer {
             PlanetMapScreen.cancelChartRequests();
             AtmosphereView.levelChanged(level);
             org.realisticworldgen.client.clouds.CloudStyleRouter.levelChanged(level);
-            RiverCurrentView.forget();
-            BreathingCaves.forget();
-            CaveDrips.forget();
-            BlueGrottoLight.forget();
-            VolcanicDepthsAmbience.forget();
-            QuakeShake.forget();
-            ReddThrows.forget();
-            Surf.forget();
-            LocalWeatherWind.forget();
-            WeatherLoggedCoverRenderer.forget();
-            WeatherSurfaceCoatingRenderer.forget();
+            clearLevelEffects();
         });
-        // JOIN runs at the end of handleLogin on the client thread. The old
-        // disconnect task may still be queued and must skip this new handler.
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client->{
+            if(play!=null) clearSession(client.getSingleplayerServer()==null);
+        });
+        ClientPlayConnectionEvents.INIT.register((handler,client)->{
+            if(play!=null) clearSession(client.getSingleplayerServer()==null);
+            play=new WeakReference<>(handler);
+        });
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{
+            if(play==null || !play.refersTo(handler)) return;
+            joined=true;
             clearMapSession();
             clearWeatherSession();
         });
-        // Fabric can report a local disconnect on Netty. All view and GPU cleanup belongs
-        // on the client thread. A late callback cannot clear the next connection's state.
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->client.execute(()->{
-            var current=client.getConnection();
-            if(current!=null && current!=handler)return;
-            WeatherLoggedCoverRenderer.forget();
-            WeatherSurfaceCoatingRenderer.forget();
-            clearMapSession();
-            Surf.forget();BreathingCaves.forget();VolcanicDepthsAmbience.forget();CaveDrips.forget();BlueGrottoLight.forget();RiverCurrentView.forget();
-            clearWeatherSession();
-            AtmosphereView.forget();VolcanoStates.forget();
-            // R367, R377. A storm's light and a fog bank are the only things in this lane held outside the tick, so
-            // they are the only ones that could follow a player out of one world and into the next.
-            AirSky.forget();
-            LocalWeatherWind.forget();
-            ReddThrows.forget();
-            // CR9. The cloud renderer's GPU state (tile meshes, frame ring, probe) belongs to one world.
-            org.realisticworldgen.client.clouds.CloudStyleRouter.forget();
+            // If the old level is still visible, it can prepare another frame.
+            // Its last use must precede disposal. The detached tick retries.
+            if(play!=null && play.refersTo(handler)) checkDetached(client);
         }));
         // CR9. The spike probe of the cloud renderer (CLOUD-RENDERER.md 2.7): /planetclouds probe on|off.
         org.realisticworldgen.client.clouds.CloudProbeCommand.register();
@@ -314,6 +338,7 @@ public final class PlanetClient implements ClientModInitializer {
                         ()->new org.realisticworldgen.client.clouds.style.c.StyleCBackend(new StyleACloudEnvironment())));
         org.realisticworldgen.client.clouds.CloudStyleRouter.init(CloudSources::activeSourceId);
         ClientTickEvents.END_CLIENT_TICK.register(client->{
+            checkDetached(client);
             LocalWeatherWind.tick(client);
             // R472. A newly created planet asks the player where they would rather start. It is asked HERE, on the first
             // tick the player is actually in the world, and not on the loading screen: see SpawnChoiceService for the

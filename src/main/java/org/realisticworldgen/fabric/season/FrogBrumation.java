@@ -72,9 +72,11 @@ public final class FrogBrumation {
     /** A frog's tick: now and then, quietly remove one that nobody is near in the cold. Server thread only. */
     public static void tick(ServerLevel level, Frog frog) {
         if (!due(frog.tickCount, frog.getId()) || !frog.isAlive()) return;
-        boolean claimed = frog.isPersistenceRequired() || frog.hasCustomName() || frog.isLeashed() || frog.isPassenger()
+        // A saved leash can precede its holder during vanilla restoration.
+        boolean claimed = frog.isPersistenceRequired() || frog.hasCustomName() || frog.mayBeLeashed() || frog.isPassenger()
                 || frog.isVehicle() || frog.isInLove();
-        if (claimed || level.getNearestPlayer(frog, WATCH_RANGE) != null) return;
+        // The nearest-player search uses a strict radius. Include players exactly at WATCH_RANGE.
+        if (claimed || level.getNearestPlayer(frog, Math.nextUp(WATCH_RANGE)) != null) return;
         if (!acts(level)) return;
         if (brumating(FaunaClimate.at(level, frog.blockPosition()).tWeek())) frog.discard();
     }

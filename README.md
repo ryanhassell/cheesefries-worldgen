@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.96
+# Cheesefries’ World Generator 0.15.97
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -6,7 +6,7 @@ For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.17
 
 ## What’s new
 
-Closing a server dialog can return you to the same Atlas. That page can now draw again. As you explore, a small meadow can claim its spot on the page even if the Atlas drew nearby peaks first. Leaving the globe’s settings during a world change also releases the old map and weather textures. When large hail hits hard, dry ground, you may see it bounce once.
+A salmon stuck beside a gravel lip can follow a short stretch of open water back to the current. Look for bright eggs among the stones as it guards the nest. A hand lens and compass can identify which end of a calcite vein has visible fluorite. Leaving a world clears its chart and sky. Smooth Transitions reduces speckling on some distant storm fronts. Wintering frogs keep their protection while a leash is loading, and checking a pond for frogspawn no longer loads an adjacent bank.
 
 ## Overview
 
@@ -172,9 +172,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.96. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.97. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.96.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.97.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -188,7 +188,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.96 · World Generator 0.15.96 · Biomes 0.6.96 · Mobs 0.62.96 · Weather & Effects 0.1.96
+Core 0.14.97 · World Generator 0.15.97 · Biomes 0.6.97 · Mobs 0.62.97 · Weather & Effects 0.1.97
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

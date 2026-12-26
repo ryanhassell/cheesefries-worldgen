@@ -1325,6 +1325,7 @@
   "message.realistic_worldgen.rib.tin_contact": "Greisen foot · %1$s blocks %2$s–%3$s · Check down the seam for tin",
   "message.realistic_worldgen.rib.built": "Quartzite · %1$s blocks %2$s–%3$s · Placed section",
   "message.realistic_worldgen.rib.quartzite": "Quartzite · %1$s blocks in view · %2$s–%3$s · Check below for seams",
+  "message.realistic_worldgen.rib.fluorite": "Calcite · %1$s blocks %2$s–%3$s · Fluorite at the %2$s end",
   "message.realistic_worldgen.rib.calcite": "Calcite · %1$s blocks in view · %2$s–%3$s · Check for gold or silver",
   "message.realistic_worldgen.rib.greisen": "Greisen · %1$s blocks in view · %2$s–%3$s · Check for tin",
   "message.realistic_worldgen.rib.unclear": "%s · No clear line · View a short row from the side",

@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric.mob;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -25,8 +26,11 @@ import org.realisticworldgen.fabric.RiverObservation;
 import org.realisticworldgen.fabric.SalmonRun;
 import org.realisticworldgen.fabric.SalmonRunHotspots;
 import org.realisticworldgen.mixin.SchoolingFishLeaderAccessor;
+import org.realisticworldgen.planet.RiverFlowSample;
 
 import java.util.EnumSet;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /** R310, R335. The run, from the fish's side: hold, push, leap, fail, leap again, reach the gravel, spawn, die.
  *
@@ -723,12 +727,68 @@ public final class SalmonRunGoal extends Goal {
 
     // ---------------------------------------------------------------- reading the river
 
-    /** The block in front of the fish whose river water stands highest: upstream. Eight samples of the model's own
-     *  column at nine blocks, every forty ticks, which is the whole cost of navigating a river. */
+    /** Only at a real corner. Look one cell sideways, then along at most three blocks of bank.
+     * A detour must come back around the lip to current flowing toward the blocked lane. */
+    static BlockPos aroundLip(BlockPos from,BlockPos heading,Predicate<BlockPos> solid,
+            BiPredicate<BlockPos,BlockPos> open, BiPredicate<BlockPos,Direction> current) {
+        if(heading==null) return null;
+        int dx=heading.getX()-from.getX(),dz=heading.getZ()-from.getZ();
+        if((dx==0)==(dz==0)) return null; // no heading or an ambiguous diagonal
+        var ahead=Direction.getApproximateNearest(dx,0,dz);
+        if(!solid.test(from.relative(ahead))) return null;
+        var left=ahead.getCounterClockWise();
+        var right=ahead.getClockWise();
+        boolean wallLeft=solid.test(from.relative(left)),wallRight=solid.test(from.relative(right));
+        if(wallLeft==wallRight) return null;
+        var back=wallLeft?left:right;
+        var out=from.relative(back.getOpposite());
+        if(!open.test(from,out)) return null;
+        var along=out;
+        for(int i=0;i<3;i++) {
+            var next=along.relative(ahead);
+            if(!open.test(along,next)) return null;
+            along=next;
+            var across=along.relative(back);
+            if(!open.test(along,across)) continue;
+            if(current.test(across,back)) return out;
+            var far=across.relative(back);
+            if(open.test(across,far)&&current.test(far,back)) return out;
+        }
+        return null;
+    }
+
+    private boolean clearStep(ServerLevel level,BlockPos a,BlockPos b) {
+        if(!level.hasChunkAt(b)||!level.getWorldBorder().isWithinBounds(b)
+                ||!SalmonRun.swimWater(level.getBlockState(b))||!SalmonRun.inRunChannel(level,b)
+                ||level.getFluidState(b).getHeight(level,b)<=Math.max(.5,fish.getY()-b.getY())) return false;
+        var box=fish.getBoundingBox();
+        if(!a.equals(fish.blockPosition()))
+            box=box.move(a.getX()+.5-fish.getX(),0,a.getZ()+.5-fish.getZ());
+        var centre=box.getCenter();
+        var path=box.expandTowards(b.getX()+.5-centre.x,b.getY()+.5-box.minY,b.getZ()+.5-centre.z);
+        return level.getWorldBorder().isWithinBounds(path)
+            &&level.hasChunksAt(Mth.floor(path.minX)-1,Mth.floor(path.minZ)-1,Mth.floor(path.maxX)+1,Mth.floor(path.maxZ)+1)
+            &&level.noCollision(fish,path);
+    }
+
+    static boolean exitCurrent(int y,Direction step,RiverFlowSample flow) {
+        return flow!=null&&flow.speed()>.002F&&y<=flow.maxY()&&y>=flow.minY()
+            &&step.getStepX()*flow.dirX()+step.getStepZ()*flow.dirZ()<-.5;
+    }
+
+    /** Distant sampling remains the default. The local probe only happens during a blocked, currentless
+     * heading refresh, never for a fish already swimming against the current. */
     private BlockPos upstream(ServerLevel level) {
         var planet=MobSpawns.planet(level);
         if(planet==null) return null;
         var from=fish.blockPosition();
+        if(fish.horizontalCollision&&!flowKnown&&heading!=null&&RiverFlow.velocity(level,from)==null) {
+            var exit=aroundLip(from,heading,
+                p->level.hasChunkAt(p)&&level.getWorldBorder().isWithinBounds(p)&&level.getBlockState(p).isCollisionShapeFullBlock(level,p),
+                (a,b)->clearStep(level,a,b),
+                (p,d)->exitCurrent(p.getY(),d,RiverFlow.sample(level,p.getX(),p.getY(),p.getZ())));
+            if(exit!=null) return exit;
+        }
         double best=Double.NEGATIVE_INFINITY;BlockPos found=null;
         for(int i=0;i<8;i++) {
             double a=i*Math.PI/4;

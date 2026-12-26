@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -33,6 +34,12 @@ record RibBearing(int count,int dx,int dz) {
             var chunk=level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);
             return chunk==null?null:chunk.getBlockState(p);
         };
+        if(rock==Blocks.CALCITE&&level.dimension()==Level.OVERWORLD
+                &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator gen)
+            return calcite(origin,eye,look,loaded,p->{
+                var chunk=level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);
+                return chunk==null||MineralDiscoveries.wasPlaced(chunk,p.asLong());
+            },()->gen.model().derived(Deposits.class));
         var seen=new ArrayList<BlockPos>(QuartzRibs.MAX_RUN);
         var run=measure(origin,p->visible(eye,look,p,rock,loaded),seen);
         if(run==null) return Component.translatable(KEY+"unclear",rock.getName());
@@ -62,7 +69,48 @@ record RibBearing(int count,int dx,int dz) {
         return run.line(key);
     }
 
-    // Each of these three lodes reaches at most 160 blocks (Deposit bounds).
+    // A visible ore on the end of a straight calcite run can distinguish fluorspar
+    // from the usual precious-metal lead. Reuse the existing sight rays. The
+    // bearing describes what is in view, never an extension behind the wall.
+    static Component calcite(BlockPos origin,Vec3 eye,Vec3 look,Function<BlockPos,BlockState> loaded,
+                             Predicate<BlockPos> placed,Supplier<Deposits> geology) {
+        var row=new ArrayList<BlockPos>(QuartzRibs.MAX_RUN);
+        var ends=new ArrayList<BlockPos>(2);
+        var run=measure(origin,p->visible(eye,look,p,s->{
+            if(HostOreContent.oreOf(s.getBlock())==Deposits.Ore.FLUORITE) ends.add(p);
+            return s.is(Blocks.CALCITE);
+        },loaded),row);
+        if(run==null) return Component.translatable(KEY+"unclear",Blocks.CALCITE.getName());
+        return run.calciteLine(origin,ends,placed,tip->{
+            var deposits=geology.get();
+            int x=tip.getX(),z=tip.getZ();
+            return deposits!=null&&nearby(deposits,x,z,body->fluorite(body,tip,row)
+                    &&body.type.hosts.contains(deposits.model().geology.at(x+.5,z+.5)));
+        });
+    }
+
+    // Of the neighbours already visited by measure, only a straight extension
+    // of the line can be an end. Side contacts and bent rows keep the old reading.
+    Component calciteLine(BlockPos origin,List<BlockPos> visibleOre,Predicate<BlockPos> placed,Predicate<BlockPos> verified) {
+        for(var tip:visibleOre) {
+            int x=tip.getX()-origin.getX(),z=tip.getZ()-origin.getZ();
+            if(!(dx==0&&x==0&&z!=0||dz==0&&z==0&&x!=0)) continue;
+            if(!placed.test(tip)&&verified.test(tip))
+                return Component.translatable(KEY+"fluorite",count,
+                        Component.translatable(SalmonReading.KEY+PlanetCommands.direction(x,z)),
+                        Component.translatable(SalmonReading.KEY+PlanetCommands.direction(-x,-z)));
+        }
+        return line("calcite");
+    }
+
+    static boolean fluorite(Deposit body,BlockPos tip,List<BlockPos> row) {
+        if(row.size()<2||body.type!=Deposits.Type.FLUORITE_VEIN
+                ||body.part(tip.getX(),tip.getY(),tip.getZ())!=Deposits.Part.ORE) return false;
+        for(var p:row) if(body.part(p.getX(),p.getY(),p.getZ())!=Deposits.Part.GANGUE) return false;
+        return true;
+    }
+
+    // Each of these four lodes reaches at most 160 blocks (Deposit bounds).
     // On the bounded preset only the home tile and its three nearest neighbours can contribute.
     // Check home first. Unlike a general ore survey this never needs a 3x3 tile search.
     static boolean nearby(Deposits deposits,int x,int z,Predicate<Deposit> fits) {
@@ -97,6 +145,10 @@ record RibBearing(int count,int dx,int dz) {
     // The original click passed the server pick. Check every additional specimen separately.
     // A gap, including an unloaded cell between the player and the rock, never reveals what lies behind it.
     static boolean visible(Vec3 eye,Vec3 look,BlockPos target,Block rock,Function<BlockPos,BlockState> loaded) {
+        return visible(eye,look,target,state->state.is(rock),loaded);
+    }
+
+    private static boolean visible(Vec3 eye,Vec3 look,BlockPos target,Predicate<BlockState> matches,Function<BlockPos,BlockState> loaded) {
         var centre=Vec3.atCenterOf(target);
         var delta=centre.subtract(eye);
         double along=delta.dot(look);
@@ -104,7 +156,7 @@ record RibBearing(int count,int dx,int dz) {
         return BlockGetter.traverseBlocks(eye,centre,target,(end,p)->{
             var state=loaded.apply(p);
             if(state==null) return Boolean.FALSE;
-            if(end.equals(p)) return state.is(rock);
+            if(end.equals(p)) return matches.test(state);
             return state.isAir()?null:Boolean.FALSE;
         },end->false);
     }

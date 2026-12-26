@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -22,6 +23,8 @@ import org.realisticworldgen.fabric.WorldgenContent;
 
 public final class PlanetClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
+        // SDL can spend hundreds of milliseconds scanning devices. Do that during loading, before the first map.
+        ClientLifecycleEvents.CLIENT_STARTED.register(client->MapGamepads.SHARED.ready(new MapPreferences()));
         RiverCurrentView.install();
         // ORE-NAMES 3 (ON-1): the small grey <Host> <Metal> Ore line under an ore's name, vanilla's ores too; NO-17: the gray "Salted" line under a salted food's.
         net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack,context,flag,lines)->{org.realisticworldgen.fabric.OreTooltips.insert(stack,lines);org.realisticworldgen.fabric.SaltedFoods.insert(stack,lines);});

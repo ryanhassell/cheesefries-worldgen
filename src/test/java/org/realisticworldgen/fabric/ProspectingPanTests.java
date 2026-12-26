@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.Level;
@@ -100,6 +101,31 @@ class ProspectingPanTests {
         assertEquals(31,seeded.seed());
         assertEquals(PlacerLoot.LEAN,seeded.table());
         assertEquals(PlacerLoot.PAYSTREAK,GoldPanning.gildedSource(false,null,0,PlacerLoot.PAYSTREAK,pos).table());
+    }
+
+    @Test void onlyResolvedSingleSilverReplacesThePlacedDefault() {
+        var data=new CompoundTag();
+        var item=new CompoundTag();
+        assertFalse(GildedBlock.River.resolvedSilver(data));
+        item.putString("id","realistic_worldgen:silver_nugget");
+        item.putInt("count",1);
+        data.put("item",item);
+        var before=data.copy();
+        assertTrue(GildedBlock.River.resolvedSilver(data));
+        assertEquals(before,data);
+        data.putString("LootTable","realistic_worldgen:archaeology/placer_gold_silver");
+        assertFalse(GildedBlock.River.resolvedSilver(data));
+        data.remove("LootTable");
+        item.put("components",new CompoundTag());
+        assertFalse(GildedBlock.River.resolvedSilver(data));
+        item.remove("components");
+        for(int count:new int[]{0,2,64}) {
+            item.putInt("count",count);
+            assertFalse(GildedBlock.River.resolvedSilver(data));
+        }
+        item.putInt("count",1);
+        item.putString("id","minecraft:iron_nugget");
+        assertFalse(GildedBlock.River.resolvedSilver(data));
     }
 
     @Test void copiedRiverLootKeepsExistingComponentsAndNeverMarksItsSource() {

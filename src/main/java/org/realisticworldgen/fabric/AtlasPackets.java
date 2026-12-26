@@ -164,6 +164,7 @@ public final class AtlasPackets {
             this.pages=List.copyOf(pages);
         }
         public List<View> pages() {return pages;}
+        int budgetBytes() {return compressed.length+3;} // include the longest possible length prefix
         @Override public Type<Batch> type() {return TYPE;}
 
         // Prepared by the existing survey worker after public/private filtering. A poorly

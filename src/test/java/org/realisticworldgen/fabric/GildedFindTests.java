@@ -28,6 +28,27 @@ class GildedFindTests {
         assertEquals(text("brush"),line);
     }
 
+    @Test void aCopiedSilverFindIdentifiesTheItemWithoutLocatingItsSource() {
+        // Vanilla bootstrap carriers, as in RiverGuideTests. Both brush and pan have
+        // already identified the metal when they pass the find to this journal step.
+        var item=new ItemStack(Items.COMPASS);
+        var name=Component.translatable("item.realistic_worldgen.silver_nugget");
+        item.set(net.minecraft.core.component.DataComponents.ITEM_NAME,name);
+        var copy=GildedBlock.River.markCopy(net.minecraft.core.component.DataComponentMap.EMPTY);
+        for(String action:List.of("paler","silver","recovered")) {
+            var lens=blank();
+            var at=new BlockPos(16,80,0);
+            for(var first:List.of(new Sample(FLECKS,at),new Sample(PAN_SILVER,8,0))) {
+                FieldSurvey.save(lens,new FieldSurvey.Notes(first,null));
+                var before=lens.copy();
+                assertEquals(name,silver(item,GildedBlock.River.copied(copy),lens,at,text(action)));
+                assertTrue(ItemStack.matches(before,lens));
+                assertNull(ProspectorGuide.riverEntry(FieldSurvey.read(lens)));
+            }
+        }
+        assertEquals(1,item.getCount());
+    }
+
     @Test void silverHasNoBorrowedFiningAndCannotVerifyItself() {
         var first=new Sample(BED_SILVER,-9,4);
         assertEquals(first,Sample.load(first.save()));

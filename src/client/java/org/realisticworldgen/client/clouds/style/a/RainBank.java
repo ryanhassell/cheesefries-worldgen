@@ -111,6 +111,17 @@ final class RainBank {
                 if (level == 0 && d[p] == 3 && !backed(d, p, side)) {
                     lo = (base + top) / 2 - 1;
                     hi = lo + 2;
+                } else if (level == 0 && d[p] < 6 && !nearCore(d, p, side)) {
+                    // A 2x2 patch can straddle a tile seam before the bank fills in.
+                    // Bound its depth by its local width (12-block cells, 4-block
+                    // layers). A missing diagonal allows one more cell of depth.
+                    int limit = d[p] == 3 ? 6 : 9;
+                    if (hi - lo > limit) {
+                        // Follow the roll but retain the natural join of equal-height cells.
+                        int mid = (base + top - 1) / 2;
+                        lo = Math.clamp((lo + hi - limit) / 2, mid - limit + 1, mid);
+                        hi = lo + limit;
+                    }
                 }
                 // Keep a common layer at every existing join, even across tiles.
                 // Always use original heights so traversal order cannot change it.
@@ -145,6 +156,15 @@ final class RainBank {
             }
         }
         return true;
+    }
+
+    // A chamfer distance of six requires all eight surrounding cells.
+    // Keep the original roll anywhere in such a 3x3, including across tiles.
+    private static boolean nearCore(int[] d, int p, int side) {
+        for (int row = p - side; row <= p + side; row += side) {
+            if (d[row - 1] >= 6 || d[row] >= 6 || d[row + 1] >= 6) return true;
+        }
+        return false;
     }
 
     private static boolean backed(int[] d, int p, int side) {

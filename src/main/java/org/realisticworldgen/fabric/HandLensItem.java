@@ -61,6 +61,12 @@ final class HandLensItem extends Item {
                 server.getCooldowns().addCooldown(context.getItemInHand(),12);
                 return InteractionResult.SUCCESS;
             }
+            if(SaltLedge.eligible(server,context.getHand(),state)) {
+                if(!server.level().mayInteract(server,pos)) return InteractionResult.PASS;
+                server.sendOverlayMessage(SaltLedge.inspect(server.level(),pos));
+                server.getCooldowns().addCooldown(context.getItemInHand(),12);
+                return InteractionResult.SUCCESS;
+            }
             if(SpringStrike.eligible(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),state.getBlock(),map)) {
                 server.sendOverlayMessage(SpringStrike.inspect(server.level(),pos,context.getItemInHand(),map));
                 server.getCooldowns().addCooldown(context.getItemInHand(),12);
@@ -100,6 +106,8 @@ final class HandLensItem extends Item {
                         ||player.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
                 return InteractionResult.SUCCESS;
             }
+            if(SaltLedge.eligible(player,context.getHand(),state))
+                return player.getCooldowns().isOnCooldown(context.getItemInHand())?InteractionResult.PASS:InteractionResult.SUCCESS;
             if(SpringStrike.eligible(context.getHand(),player.isShiftKeyDown(),player.isSpectator(),state.getBlock(),map))
                 return InteractionResult.SUCCESS;
             if(RiverBearings.route(context,player,state)!=null) return InteractionResult.SUCCESS;

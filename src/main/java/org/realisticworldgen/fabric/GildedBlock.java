@@ -5,11 +5,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -25,6 +27,7 @@ import net.minecraft.world.level.block.entity.BrushableBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.BlockHitResult;
 
@@ -51,11 +54,27 @@ public class GildedBlock extends BrushableBlock {
 
         @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity by,ItemStack stack) {
             super.setPlacedBy(level,pos,state,by,stack);
-            if(level instanceof ServerLevel&&stack.has(DataComponents.BLOCK_ENTITY_DATA)
+            var carried=stack.get(DataComponents.BLOCK_ENTITY_DATA);
+            if(level instanceof ServerLevel&&carried!=null
                     &&level.getBlockEntity(pos) instanceof BrushableBlockEntity entity) {
+                // BlockItem merged the picked data onto the host default. A pending table wins
+                // over "item" on load, so an already brushed silver nugget would be rolled again.
+                if(stack.is(asItem())&&carried.type()==entity.getType()&&!entity.getType().onlyOpCanSetNbt()) {
+                    var tag=carried.copyTagWithoutId();
+                    if(resolvedSilver(tag)&&entity.getItem().isEmpty())
+                        entity.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING,level.registryAccess(),tag));
+                }
                 entity.setComponents(markCopy(entity.components()));
                 entity.setChanged();
             }
+        }
+
+        // Only vanilla's single unmodified, resolved silver find. No mixed table or custom loot.
+        static boolean resolvedSilver(CompoundTag tag) {
+            if(tag.size()!=1) return false;
+            var item=tag.getCompoundOrEmpty("item");
+            return item.size()==2&&item.getIntOr("count",0)==1
+                    &&(RealisticWorldgen.ID+":silver_nugget").equals(item.getStringOr("id",""));
         }
 
         static DataComponentMap markCopy(DataComponentMap components) {

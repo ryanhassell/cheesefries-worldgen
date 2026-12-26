@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.WrittenBookContent;
+import org.realisticworldgen.fabric.FieldSurvey.Clue;
 import org.realisticworldgen.planet.Deposits.Ore;
 
 /** A reference collection, kept entirely in one vanilla book. No specimen proves its origin. */
@@ -214,15 +215,38 @@ final class ProspectorGuide {
         };
     }
 
+    // Garden flowers can teach the pattern too. Only a second, diagnostic
+    // weathering sign resolves the page, never the origin of either sign.
+    static Entry flowerEntry(FieldSurvey.Notes notes) {
+        if(notes==null||notes.second()==null) return null;
+        var flower=notes.first().clue();
+        var stain=notes.second().clue();
+        if(stain.kind==FieldSurvey.Kind.FLOWER) {
+            flower=notes.second().clue();
+            stain=notes.first().clue();
+        }
+        if(flower==Clue.FLOWER&&stain==Clue.STAIN) return Entry.COPPER;
+        if(flower!=Clue.VIOLET) return null;
+        return switch(stain) {
+            case CUBIC -> Entry.LEAD;
+            case SPONGY -> Entry.ZINC;
+            default -> null;
+        };
+    }
+
     /** Called after the ordinary map check. Return the same disposition on both logical sides. */
     static boolean use(ItemStack main,Player player,InteractionHand hand) {
         if(hand!=InteractionHand.MAIN_HAND) return false;
         Entry entry;
+        boolean flower=false;
         if(main.getItem() instanceof HandLensItem) {
             if(player==null||player.isShiftKeyDown()||player.isSpectator()) return false;
             var book=player.getOffhandItem();
             if(!book.is(Items.BOOK)&&!marked(book)) return false;
-            entry=riverEntry(FieldSurvey.read(main));
+            var notes=FieldSurvey.read(main);
+            entry=flowerEntry(notes);
+            flower=entry!=null;
+            if(!flower) entry=riverEntry(notes);
             if(entry==null) return false;
         } else entry=sample(main);
         var host=entry==null?rock(main):null;
@@ -230,7 +254,8 @@ final class ProspectorGuide {
         if(player instanceof ServerPlayer server&&!server.isSpectator()&&!server.getCooldowns().isOnCooldown(main)) {
             var result=examine(entry,host,server.getOffhandItem());
             if(!result.replacement.isEmpty()) server.setItemInHand(InteractionHand.OFF_HAND,result.replacement);
-            server.sendOverlayMessage(result.line);
+            server.sendOverlayMessage(flower&&!result.replacement.isEmpty()
+                    ?text("suggests",entry.nameLabel(),entry.hint()):result.line);
             server.getCooldowns().addCooldown(main,8);
         }
         return true;

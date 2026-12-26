@@ -307,7 +307,7 @@ public final class GoldPanning {
         deliver(level,player,at,find);
         if(find.is(NewOreItems.SILVER_NUGGET)) {
             var lens=player.isShiftKeyDown()?GildedFind.journal(level,player.getOffhandItem()):ItemStack.EMPTY;
-            var line=GildedFind.recovered(gilded,find,pos,lens);
+            var line=GildedFind.recovered(gilded,find,pos,lens,copied);
             if(line!=null) player.sendOverlayMessage(line);
         } else if(!copied&&gilded instanceof GildedBlock.River&&!find.isEmpty()&&gold(find.getItem())
                 &&player.getOffhandItem().is(GoldPanContent.HAND_LENS)&&level.dimension()==Level.OVERWORLD

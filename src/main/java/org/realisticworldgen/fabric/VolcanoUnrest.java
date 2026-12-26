@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Leashable;
@@ -209,7 +210,57 @@ public final class VolcanoUnrest {
             if(near > FAR) continue;
             var r = read(world, e, now);
             if(r.state() == State.RESTLESS && near <= REACH) restless(level, world, e, summit, r, after, now, near);
+            if(now > after && r.state() == State.ERUPTING && near <= RIM_REACH + 1) warnRim(level, world, e, summit, now);
             if(flee && r.flees(now)) moveAnimalsAway(level, world, summit, now);
+        }
+    }
+
+    // A client fountain runs on a separate beat. Only the server knows the actual bomb ticks.
+    private static final int RIM_REACH = 72, LEAD = 70; // The soft rumble lasts about 67 ticks at .85 pitch.
+
+    /** Disjoint one-second windows. Never look through a phase boundary or the end of an override. */
+    static long rimVolley(VolcanoWorlds.World world, Volcanoes.Edifice e, long now) {
+        var clock = world.clock(e.id());
+        if(clock.activity() != VolcanoClock.Activity.ACTIVE) return -1;
+        var view = world.view(e, now);
+        if(view.state() != State.ERUPTING || view.style() != VolcanoClock.Style.STROMBOLIAN) return -1;
+        long first = now + LEAD, limit = first + PERIOD;
+        if(!view.overridden()) {
+            var burst = clock.burstAtOrAfter(first);
+            if(burst == null || burst.tick() >= limit) return -1;
+            var then = world.view(e, burst.tick());
+            return !then.overridden() && then.start() == view.start() ? burst.tick() : -1;
+        }
+        for(long t = first; t < limit; t++) {
+            var then = world.view(e, t);
+            if(!then.overridden() || then.start() != view.start()) break;
+            if(VolcanicBombs.shotAt(clock, then, t) != null) return t;
+        }
+        return -1;
+    }
+
+    static float rimVolume(double dx, double dy, double dz) {
+        if(dy < -4) return 0;
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return .18f * (float) Math.clamp((RIM_REACH - d) / 24, 0, 1);
+    }
+
+    private static void warnRim(ServerLevel level, VolcanoWorlds.World world, Volcanoes.Edifice e,
+                                VolcanoWorlds.Summit summit, long now) {
+        long volley = rimVolley(world, e, now);
+        if(volley < 0 || VolcanicBombs.live(level) >= VolcanicBombs.MAX_LIVE
+                || !level.hasChunk(Math.floorDiv(summit.x(), 16), Math.floorDiv(summit.z(), 16))) return;
+        for(var p : level.players()) {
+            if(p.isSpectator() || !p.onGround()) continue;
+            // Use the physical launch position, even on a wrapped map. Each listener hears only their own ground.
+            float gain = rimVolume(p.getX() - summit.x() - .5, p.getY() - summit.y(), p.getZ() - summit.z() - .5);
+            if(!(gain > 0) || !level.canSeeSky(p.blockPosition().above())) continue;
+            // Full skylight also reaches under glass. A bomb still strikes the roof.
+            int x = p.getBlockX(), z = p.getBlockZ();
+            var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if(chunk == null || Heights.top(chunk, Heightmap.Types.MOTION_BLOCKING, x, z) > p.getBlockY()) continue;
+            p.connection.send(new ClientboundSoundPacket(AtmosphereContent.sound("volcano.rumble"),
+                    SoundSource.AMBIENT, p.getX(), p.getY(), p.getZ(), gain, .85f, volley ^ e.id()));
         }
     }
 

@@ -150,4 +150,75 @@ class RainFragmentTests {
         assertTrue(diff.removed() > 0);
         assertEquals(before.faces(), diff.kept() + diff.removed());
     }
+
+    @Test void aTwoByTwoWestRimPatchGrowsInWidthBeforeTakingFullDepth() {
+        var map = new CloudMap(SKY, 0, 0);
+        map.recentre(MID, -9590, -10823);
+        // A 24-block wide island straddling the two 6328_nearer MID tiles.
+        for (int tx : new int[]{-12, -13}) {
+            MapRules.pass(map, MID, 0, tx, -15, 632760, (g, l, x, z, s) -> {
+                int i = (int) Math.floor(x / 12), j = (int) Math.floor(z / 12);
+                s.cover = 1;
+                s.baseY = 243;
+                s.topY = 471;
+                return i >= -769 && i <= -768 && j >= -899 && j <= -898;
+            });
+        }
+        long before = map.fingerprint();
+        for (int tx : new int[]{-13, -12, -12, -13}) {
+            int[] shaped = mesh(map, tx, -15);
+            int col = tx == -13 ? 63 : 0;
+            for (int row : new int[]{61, 62}) {
+                int w = shaped[row * 64 + col];
+                assertTrue(MapLevels.isOn(w));
+                assertTrue(MapLevels.top(w) - MapLevels.base(w) <= 6);
+                assertTrue(MapLevels.base(w) <= 89 && MapLevels.top(w) > 89);
+            }
+        }
+        assertEquals(before, map.fingerprint());
+    }
+
+    @Test void raggedBankAcrossFourTilesKeepsEveryColumnButNoTallCorners() {
+        var map = new CloudMap(SKY, 0, 0);
+        map.recentre(MID, -9590, -10823);
+        // Incoming footprint in the 6328_nearer daytime replay, west to east.
+        String[] rows = {".###", ".###", "#.##", "####", "####"};
+        for (int tx : new int[]{-13, -12}) for (int tz : new int[]{-15, -14}) {
+            MapRules.pass(map, MID, 0, tx, tz, 632760, (g, l, x, z, s) -> {
+                int i = (int) Math.floor(x / 12) + 771, j = (int) Math.floor(z / 12) + 900;
+                s.cover = 1;
+                s.baseY = 247;
+                s.topY = 467;
+                return i >= 0 && i < 4 && j >= 0 && j < rows.length && rows[j].charAt(i) == '#';
+            });
+        }
+        int columns = 0;
+        for (int tx : new int[]{-12, -13}) for (int tz : new int[]{-14, -15}) {
+            for (int w : mesh(map, tx, tz)) {
+                if (!MapLevels.isOn(w)) continue;
+                columns++;
+                assertTrue(MapLevels.top(w) - MapLevels.base(w) <= 9);
+                assertTrue(MapLevels.base(w) <= 89 && MapLevels.top(w) > 89);
+            }
+        }
+        assertEquals(17, columns);
+    }
+
+    @Test void aSupportedRimAcrossBothSeamsKeepsItsNormalRoll() {
+        var map = new CloudMap(SKY, 0, 0);
+        map.recentre(MID, 0, 0);
+        for (int tx : new int[]{-1, 0}) for (int tz : new int[]{-1, 0}) {
+            MapRules.pass(map, MID, 0, tx, tz, 100, (g, l, x, z, s) -> {
+                s.cover = 1;
+                s.baseY = 243;
+                s.topY = 471;
+                return x >= -12 && x < 24 && z >= -12 && z < 24;
+            });
+        }
+        for (int tx : new int[]{0, -1}) for (int tz : new int[]{0, -1}) {
+            int[] w = mesh(map, tx, tz);
+            int corner = w[(tz == -1 ? 63 : 1) * 64 + (tx == -1 ? 63 : 1)];
+            assertTrue(MapLevels.top(corner) - MapLevels.base(corner) > 6);
+        }
+    }
 }

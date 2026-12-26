@@ -74,10 +74,14 @@ public final class AtlasService implements AutoCloseable {
         // Capability may disappear while the worker prepares the view. Resume v2
         // at the next unsent page, even if a prior group was delivered together.
         AtlasPackets.Batch takeBatch(boolean supported) {
+            return takeBatch(supported,AtlasPackets.MAX_PAGE_BYTES);
+        }
+        AtlasPackets.Batch takeBatch(boolean supported,int remaining) {
             int width=AtlasPackets.Batch.PAGES;
             if(!supported||batches==null||page%width!=0||page/width>=batches.length) return null;
             var batch=batches[page/width];
-            if(batch!=null) page+=batch.pages().size();
+            if(batch==null||batch.budgetBytes()>remaining) return null;
+            page+=batch.pages().size();
             return batch;
         }
 
@@ -509,24 +513,32 @@ public final class AtlasService implements AutoCloseable {
         return created;
     }
     private void tick() {
-        // One prepared batch or up to two ordinary pages, still capped at 32 KiB per player per tick.
+        // At most two prepared batches or two ordinary pages, sharing 32 KiB per player per tick.
         var iterator=deliveries.values().iterator();
         while(iterator.hasNext()) {
             var delivery=iterator.next();var player=delivery.player;var p=delivery.view;
             if(player.hasDisconnected()) {iterator.remove();continue;}
             if(!claimSend(sentTick,player.getUUID(),server.getTickCount())) continue;
-            var batch=delivery.takeBatch(delivery.batches!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE));
-            for(int left=batch==null?delivery.pagesThisTick():1;left>0;left--) {
+            int remaining=AtlasPackets.MAX_PAGE_BYTES;
+            for(int sent=0,limit=2;sent<limit;sent++) {
                 if(player.hasDisconnected()||shared!=p.shared()||!player.level().dimension().identifier().toString().equals(p.dimension())||
                         (p.debug()&&!debugAllowed(player))) {iterator.remove();break;}
                 if(delivery.confirmation!=null&&delivery.page==0&&ServerPlayNetworking.canSend(player,AtlasPackets.Unchanged.TYPE)) {
                     ServerPlayNetworking.send(player,delivery.confirmation);
                     iterator.remove();break;
                 }
-                if(batch!=null) {
-                    ServerPlayNetworking.send(player,batch);
-                    if(batch.pages().getLast().last()) iterator.remove();
-                    break;
+                // Recheck permission and capability before taking a second group. Never mix
+                // encodings within a tick: a short tail or over-budget batch waits in place.
+                if(sent==0||remaining<AtlasPackets.MAX_PAGE_BYTES) {
+                    var batch=delivery.takeBatch(delivery.batches!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE),remaining);
+                    if(batch!=null) {
+                        ServerPlayNetworking.send(player,batch);
+                        if(batch.pages().getLast().last()) {iterator.remove();break;}
+                        remaining-=batch.budgetBytes();
+                        continue;
+                    }
+                    if(sent!=0) break;
+                    limit=delivery.pagesThisTick();
                 }
                 var page=delivery.next();
                 ServerPlayNetworking.send(player,page);

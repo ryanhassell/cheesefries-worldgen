@@ -125,6 +125,14 @@ public final class NestSites {
 
     // ---------------------------------------------------------------------------------------------- the finders
 
+    // Spots.scan and Nests.fresh check the candidate chunk. Only an edge or corner
+    // can put a required wall, mouth or water check in a different chunk.
+    private static boolean burrowSidesLoaded(Terrain t,BlockPos p) {
+        int x=p.getX()&15,z=p.getZ()&15;
+        return (x!=0||t.loaded(p.west()))&&(x!=15||t.loaded(p.east()))
+                &&(z!=0||t.loaded(p.north()))&&(z!=15||t.loaded(p.south()));
+    }
+
     /** A kingfisher's burrow: an earth cell in a vertical bank, flanked, roofed and backed by solid ground, with air in
      *  front, two or more blocks above the water (or a beach that has water beside it) below. */
     public static Found bankBurrow(Terrain t,BlockPos from,RandomSource random,Predicate<BlockPos> free) {
@@ -132,7 +140,7 @@ public final class NestSites {
     }
     /** The way a bank burrow at {@code p} would face, or null when the cell is not a legal bank face. */
     public static Direction bankFace(Terrain t,BlockPos p) {
-        if(t.earth(p)==null||!t.solid(p.above())||!t.solid(p.below())) return null;
+        if(t.earth(p)==null||!t.solid(p.above())||!t.solid(p.below())||!burrowSidesLoaded(t,p)) return null;
         for(var d:Direction.Plane.HORIZONTAL) {
             var front=p.relative(d);
             if(!t.air(front)) continue;
@@ -162,7 +170,7 @@ public final class NestSites {
     static boolean groundBurrowLegal(Terrain t,BlockPos p) {
         var bank=t.earth(p);
         if(bank!=Bank.DIRT&&bank!=Bank.COARSE_DIRT&&bank!=Bank.SAND&&bank!=Bank.RED_SAND) return false;
-        if(!t.air(p.above())||!t.sky(p.above())||!t.solid(p.below())) return false;
+        if(!t.air(p.above())||!t.sky(p.above())||!t.solid(p.below())||!burrowSidesLoaded(t,p)) return false;
         for(var d:Direction.Plane.HORIZONTAL) if(t.water(p.relative(d))) return false;
         return true;
     }

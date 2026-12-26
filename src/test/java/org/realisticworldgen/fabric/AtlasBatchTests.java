@@ -33,13 +33,26 @@ class AtlasBatchTests {
         try {
             while(ticks<32) {
                 b.clear();
-                var batch=delivery.takeBatch(ticks++<supportedTicks);
+                boolean supported=ticks++<supportedTicks;
+                var batch=delivery.takeBatch(supported);
                 var pages=new ArrayList<AtlasPackets.View>();
                 if(batch!=null) {
                     AtlasPackets.Batch.CODEC.encode(b,batch);
+                    int remaining=AtlasPackets.MAX_PAGE_BYTES-batch.budgetBytes();
+                    var second=delivery.takeBatch(supported,remaining);
+                    if(second!=null) {
+                        assertFalse(batch.pages().getLast().last());
+                        assertTrue(second.budgetBytes()<=remaining);
+                        AtlasPackets.Batch.CODEC.encode(b,second);
+                    }
                     assertTrue(b.readableBytes()<=AtlasPackets.MAX_PAGE_BYTES);
                     pages.addAll(AtlasPackets.Batch.CODEC.decode(b).pages());
                     assertEquals(batch.pages(),pages);
+                    if(second!=null) {
+                        var tail=AtlasPackets.Batch.CODEC.decode(b).pages();
+                        assertEquals(second.pages(),tail);
+                        pages.addAll(tail);
+                    }
                 } else {
                     int count=delivery.pagesThisTick();
                     for(int i=0;i<count;i++) AtlasPackets.View.CODEC.encode(b,delivery.next());
@@ -54,35 +67,75 @@ class AtlasBatchTests {
         } finally {b.release();}
     }
 
-    @Test void halvesFullSurveyTicksWithoutChangingAnyLocalOrRemotePage() {
+    @Test void pairsFullSurveyBatchesWithoutChangingAnyLocalOrRemotePage() {
         for(boolean debug:new boolean[]{true,false}) {
             var view=view(4096,debug,0);
             assertEquals(16,transmit(view,false,32));
-            assertEquals(8,transmit(view,true,32));
-            assertEquals(15,transmit(view,true,1));
+            assertEquals(4,transmit(view,true,32));
+            assertEquals(13,transmit(view,true,1));
         }
     }
 
     @Test void shortTailAndOversizeGroupUseOrdinaryPagesInOrder() {
-        for(int count:new int[]{0,1,129,256,257,384,512,513,768,769,1024})
-            assertEquals(Math.max(1,Math.ceilDiv(count,512)),transmit(view(count,false,0),true,32));
+        for(int count:new int[]{0,1,129,256,257,384,512,769,1024})
+            assertEquals(1,transmit(view(count,false,0),true,32));
+        // The last one or two pages have no batch. Never add v2 to a partial tick.
+        for(int count:new int[]{513,768,1025,1280,1536,1793,2048})
+            assertEquals(2,transmit(view(count,false,0),true,32));
+        assertEquals(3,transmit(view(1792,false,0),true,32));
         // Four maximum-ID pages exceed the inflated limit even though their data compress well.
         assertEquals(5,transmit(view(1024,false,512),true,32));
     }
 
-    @Test void incompressibleScientificPagesStayInsideTheWireLimit() {
+    @Test void exactBudgetAndCapabilityLossLeaveNoGap() {
+        var view=view(1024,false,0);
+        var reference=new AtlasService.Delivery(null,view,true);
+        reference.takeBatch(true);
+        var second=reference.takeBatch(true);
+        var b=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            AtlasPackets.Batch.CODEC.encode(b,second);
+            assertEquals(b.readByteArray().length+3,second.budgetBytes());
+        } finally {b.release();}
+        var delivery=new AtlasService.Delivery(null,view,true);
+        var first=delivery.takeBatch(true);
+        assertNull(delivery.takeBatch(false,AtlasPackets.MAX_PAGE_BYTES-first.budgetBytes()));
+        assertNull(delivery.takeBatch(true,second.budgetBytes()-1));
+        assertEquals(4,delivery.page);
+        assertEquals(second.pages(),delivery.takeBatch(true,second.budgetBytes()).pages());
+        assertEquals(8,delivery.page);
+    }
+
+    private static AtlasPackets.View scientific(int count,int suffix) {
         var rng=new SplittableRandom(847);
         var cells=new ArrayList<AtlasStore.Cell>();
-        for(int i=0;i<512;i++) {
+        for(int i=0;i<count;i++) {
             var biome=new StringBuilder("m:");
-            for(int k=0;k<45;k++) biome.append((char)('a'+rng.nextInt(26)));
+            for(int k=0;k<suffix;k++) biome.append((char)('a'+rng.nextInt(26)));
             var a=new AtlasSample(i%64,i/64,rng.nextInt(1600),rng.nextInt(1600),rng.nextInt(),
                     rng.nextInt(),biome.toString(),rng.nextFloat(),rng.nextFloat(),rng.nextFloat(),
                     rng.nextFloat(),rng.nextFloat(),rng.nextInt(),rng.nextInt(),rng.nextInt(),
                     rng.nextFloat(),rng.nextFloat(),AtlasSample.DEPTH_KNOWN);
             cells.add(new AtlasStore.Cell(a,1));
         }
-        var survey=view(512,true,0).withPoints(cells);
+        return view(count,true,0).withPoints(cells);
+    }
+
+    @Test void largeBatchesThatFitIndividuallyWaitForSeparateTicks() {
+        var survey=scientific(1024,3);
+        var delivery=new AtlasService.Delivery(null,survey,true);
+        var first=delivery.takeBatch(true);
+        assertNotNull(first);
+        assertNull(delivery.takeBatch(true,AtlasPackets.MAX_PAGE_BYTES-first.budgetBytes()));
+        assertEquals(4,delivery.page);
+        var second=delivery.takeBatch(true);
+        assertNotNull(second);
+        assertTrue(first.budgetBytes()+second.budgetBytes()>AtlasPackets.MAX_PAGE_BYTES);
+        assertEquals(2,transmit(survey,true,32));
+    }
+
+    @Test void incompressibleScientificPagesStayInsideTheWireLimit() {
+        var survey=scientific(512,45);
         assertNull(new AtlasService.Delivery(null,survey,true).takeBatch(true));
         assertEquals(transmit(survey,false,32),transmit(survey,true,32));
     }

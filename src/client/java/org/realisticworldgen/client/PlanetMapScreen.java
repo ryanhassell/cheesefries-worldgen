@@ -13,7 +13,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.Registries;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.sdl.SDLGamepad;
-import org.lwjgl.sdl.SDLInit;
 import org.lwjgl.sdl.SDLStdinc;
 import org.realisticworldgen.atlas.*;
 import org.realisticworldgen.client.season.SeasonClientField;
@@ -421,7 +420,7 @@ public final class PlanetMapScreen extends Screen {
         long now=System.nanoTime();
         if(closed) return;
         if(!minecraft.isWindowActive()) cancelGlobeGesture();
-        if(preferences.controller&&!editingLabel()) pollGamepad(now);
+        if(!editingLabel()&&MapGamepads.SHARED.ready(preferences)) pollGamepad();
         if(closed) return; // Controller actions can replace this screen inside pollGamepad.
         if(pocket&&preferences.showPlayer&&minecraft.player!=null&&rendered&&frame==null) {
             double delta=Math.max(Math.abs(minecraft.player.getX()-inkX),Math.abs(minecraft.player.getZ()-inkZ));
@@ -468,19 +467,9 @@ public final class PlanetMapScreen extends Screen {
             SDLGamepad.SDL_GAMEPAD_BUTTON_GUIDE,SDLGamepad.SDL_GAMEPAD_BUTTON_LEFT_STICK,SDLGamepad.SDL_GAMEPAD_BUTTON_RIGHT_STICK,
             SDLGamepad.SDL_GAMEPAD_BUTTON_DPAD_UP,SDLGamepad.SDL_GAMEPAD_BUTTON_DPAD_RIGHT,SDLGamepad.SDL_GAMEPAD_BUTTON_DPAD_DOWN,
             SDLGamepad.SDL_GAMEPAD_BUTTON_DPAD_LEFT};
-    private static boolean gamepadsReady,gamepadsFailed;
     private long gamepad;
-    /** 26.3 (R267) replaced GLFW with SDL, which reads controllers only once its gamepad subsystem is started; Minecraft starts
-     *  video alone. The first gamepad SDL reports is opened and read into GLFW's layout, sticks in -1 to 1 and triggers from -1
-     *  released to 1 pulled, so the camera's mapping is unchanged. */
-    private void pollGamepad(long now) {
-        if(gamepadsFailed) return;
-        if(!gamepadsReady) {
-            if((SDLInit.SDL_WasInit(SDLInit.SDL_INIT_GAMEPAD)&SDLInit.SDL_INIT_GAMEPAD)==0&&!SDLInit.SDL_InitSubSystem(SDLInit.SDL_INIT_GAMEPAD)) {
-                gamepadsFailed=true;return;
-            }
-            gamepadsReady=true;
-        }
+    /** Only the open map reads input and owns the handle. SDL discovery can still pick up a newly connected pad. */
+    private void pollGamepad() {
         if(gamepad!=0&&!SDLGamepad.SDL_GamepadConnected(gamepad)) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
         if(gamepad==0) {
             if(!SDLGamepad.SDL_HasGamepad()) return;

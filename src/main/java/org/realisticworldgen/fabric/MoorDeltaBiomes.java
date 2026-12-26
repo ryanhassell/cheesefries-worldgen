@@ -50,6 +50,39 @@ final class MoorDeltaBiomes {
                 && p.sodaLakes().claimant(s, x, z) < 0;
     }
 
+    // The inner three quarters of the channel keep the river biome. Only give a
+    // shallow wading margin to a nearby dry delta bank on this same terminal reach.
+    static boolean shallows(PlanetModel p, int x, int y, int z) {
+        var s = p.column(x, z);
+        if (!shallowWater(s, p.config.seaLevel(), y)) return false;
+        long owner = p.channelOwner(x, z);
+        if (owner == ChannelLayer.NO_OWNER || org.realisticworldgen.planet.riverform.RiverFeatures.isRill(owner))
+            return false;
+        int reach = ChannelLayer.reachOf(owner);
+        int to = p.drainage.downstream(reach);
+        if (to < 0 || !p.drainage.closed(to) || !p.deriveOnce(Mouths.class, () -> new Mouths(p)).sites.get(reach)
+                || p.sodaLakes().claimant(s, x, z) >= 0) return false;
+        // Three quart steps at most. No search on ordinary river reaches.
+        for (int d = 4; d <= 12; d += 4) {
+            if (bank(p, reach, x + d, z) || bank(p, reach, x - d, z)
+                    || bank(p, reach, x, z + d) || bank(p, reach, x, z - d)) return true;
+        }
+        return false;
+    }
+
+    static boolean shallowWater(PlanetModel.Sample s, int sea, int y) {
+        if (s.channelDistance() < .75 || s.channelDistance() >= 1 || s.temperature() <= 0
+                || s.sediment() == Sediment.EVAPORITE || s.wetland() >= Wetlands.BIOME_BAR
+                || !(s.water() > sea && s.water() == s.riverWater())) return false;
+        int bed = s.top(sea), surface = (int) Math.floor(s.water());
+        return surface - bed >= 2 && surface - bed <= 4 && y >= bed && y <= surface + 1;
+    }
+
+    private static boolean bank(PlanetModel p, int reach, int x, int z) {
+        long owner = p.channelOwner(x, z);
+        return owner != ChannelLayer.NO_OWNER && ChannelLayer.reachOf(owner) == reach && delta(p, x, z, p.column(x, z));
+    }
+
     static boolean basinFloor(double warmth, double relief, double grade) {
         return warmth > 0 && relief < 30 && grade < .004;
     }

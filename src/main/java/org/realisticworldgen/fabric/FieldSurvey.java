@@ -332,6 +332,9 @@ final class FieldSurvey {
         lines.add(4,Component.translatable(KEY+"notes",signs).withStyle(ChatFormatting.YELLOW));
         lines.add(5,notes.status().copy().withStyle(ChatFormatting.AQUA));
         lines.add(6,Component.translatable(KEY+"erase").withStyle(ChatFormatting.GRAY));
+        // A completed land pair cannot log pans until cleared. Reuse the pan tip.
+        if(ProspectorGuide.flowerEntry(notes)!=null)
+            lines.set(2,ProspectorGuide.text("river").copy().withStyle(ChatFormatting.GRAY));
         if(ProspectorGuide.riverEntry(notes)!=null)
             lines.add(7,ProspectorGuide.text("river").copy().withStyle(ChatFormatting.GRAY));
         if(SpringStrike.reference(notes)!=null)

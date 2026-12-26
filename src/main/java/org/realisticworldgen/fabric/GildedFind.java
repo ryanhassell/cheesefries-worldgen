@@ -59,7 +59,8 @@ final class GildedFind {
         var find=bed.getItem();
         if(find.isEmpty()) return text("brush");
         boolean pale=stack.is(NewOreItems.SILVER_NUGGET);
-        if(find.is(NewOreItems.SILVER_NUGGET)) return silver(lens,pos,text(pale?"silver":"paler"));
+        if(find.is(NewOreItems.SILVER_NUGGET))
+            return silver(find,GildedBlock.River.copied(bed.components()),lens,pos,text(pale?"silver":"paler"));
         if(!GoldPanning.gold(find.getItem())) return text("other");
         var line=text(pale?"yellow":"gold");
         if(!lens.is(GoldPanContent.HAND_LENS)) return line;
@@ -69,12 +70,14 @@ final class GildedFind {
     }
 
     // Called only after the pan has successfully consumed the bed. The payout might already have been revealed.
-    static Component recovered(GildedBlock bed,ItemStack find,BlockPos pos,ItemStack lens) {
+    static Component recovered(GildedBlock bed,ItemStack find,BlockPos pos,ItemStack lens,boolean copied) {
         return bed instanceof GildedBlock.River&&find.is(NewOreItems.SILVER_NUGGET)
-                ?silver(lens,pos,text("recovered")):null;
+                ?silver(find,copied,lens,pos,text("recovered")):null;
     }
 
-    static Component silver(ItemStack lens,BlockPos pos,Component line) {
+    static Component silver(ItemStack find,boolean copied,ItemStack lens,BlockPos pos,Component line) {
+        // A copied find still identifies the metal, but its new position says nothing about the river.
+        if(copied) return find.getItemName();
         if(!lens.is(GoldPanContent.HAND_LENS)) return line;
         var sample=new Sample(BED_SILVER,pos);
         var notes=FieldSurvey.read(lens);

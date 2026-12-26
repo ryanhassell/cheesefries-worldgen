@@ -56,13 +56,27 @@ final class WaterVoices implements AirEffect {
     static final int GULP_SHORTEST=140,GULP_LONGEST=520;
 
     /** One thing making a noise: where it is, which authored loop it uses, and how loud and deep. */
-    private record Source(String key,String sound,double x,double y,double z,float volume,float pitch) {}
+    record Source(String key,String sound,double x,double y,double z,float volume,float pitch) {}
 
     private final Map<String,WaterVoice> live=new HashMap<>();
     private final List<Source> sources=new ArrayList<>();
     private int surfGate,rapidGate;
     private long gulp;
-    private Source surf,rapid;
+    private Source surf;
+    private Rapid rapid;
+    private long rapidEpoch;
+
+    // The survey owns admission, priority and mix. Only the playback point follows the listener.
+    record Rapid(RapidVoice reach,Source bid) {
+        boolean inRange(Air.State s) {
+            double h=reach.hear();
+            return s.distanceSqr(reach.x(),reach.y(),reach.z())<h*h;
+        }
+        Source placed(Air.State s) {
+            double[] p=reach.placed(s.x,s.y,s.z);
+            return new Source(bid.key,bid.sound,p[0],p[1],p[2],bid.volume,bid.pitch);
+        }
+    }
 
     @Override public String name() {return "moving water";}
     @Override public double want(Air.State s) {return 0;}
@@ -73,8 +87,12 @@ final class WaterVoices implements AirEffect {
         falls(s);
         if(--surfGate<=0) {surfGate=SURF_GATE;surf=surf(s);}
         if(surf!=null) sources.add(surf);
-        if(--rapidGate<=0) {rapidGate=RAPID_GATE;rapid=rapids(s);}
-        if(rapid!=null) sources.add(rapid);
+        if(--rapidGate<=0||rapidEpoch!=s.levelEpoch) {
+            rapidGate=RAPID_GATE;rapidEpoch=s.levelEpoch;rapid=rapids(s);
+        }
+        // Drop an old reach on a wrap or a hop beyond hearing. Only a survey can start it again.
+        if(rapid!=null&&!rapid.inRange(s)) rapid=null;
+        if(rapid!=null) sources.add(rapid.bid);
         // Nearest and loudest first, then only the top few: a valley of falls is a few voices, not a wall of them.
         sources.sort((a,b)->Double.compare(cost(s,b),cost(s,a)));
         int keep=Math.min(VOICES,sources.size());
@@ -90,6 +108,8 @@ final class WaterVoices implements AirEffect {
         });
         for(int i=0;i<keep;i++) {
             var source=sources.get(i);
+            // At walking speed the six-block proxy can be behind us before the next survey.
+            if(rapid!=null&&source==rapid.bid) source=rapid.placed(s);
             var voice=live.get(source.key);
             if(voice==null) {
                 voice=new WaterVoice(AtmosphereContent.sound(source.sound).value(),source.x,source.y,source.z,
@@ -165,11 +185,15 @@ final class WaterVoices implements AirEffect {
      *  field and is what {@code gradlew rapidPreview} measures on R396's study reach, so what is heard here is what was
      *  measured there. This method only asks it, once every {@link #RAPID_GATE} ticks, and places the answer. On still
      *  water every cell fails the first compare and there is no voice at all. */
-    private Source rapids(Air.State s) {
+    private Rapid rapids(Air.State s) {
         var field=Surf.field(s.level,s.x,s.z);
         if(field==null) return null;
         var rapid=RapidVoice.of(field,s.x,s.z,RAPID_REACH,RAPID_STRIDE,
                 RapidVoice.LiveScale.ofSpeed(field,(x,z)->RiverFlow.sampleColumn(s.level,x,z)));
+        return survey(rapid,s);
+    }
+
+    static Rapid survey(RapidVoice rapid,Air.State s) {
         if(rapid==null) return null;
         double distance=s.distance(rapid.x(),rapid.y(),rapid.z());
         String sound=rapid.sound(distance);
@@ -178,7 +202,7 @@ final class WaterVoices implements AirEffect {
         // Voiced from along the line to it rather than at it when it is far: the game's own falloff would otherwise
         // make a rapid more than sixteen blocks off silent, which is exactly the one R396 asks to be heard.
         double[] at=rapid.placed(s.x,s.y,s.z);
-        return new Source("rapid",sound,at[0],at[1],at[2],volume,rapid.pitch(distance));
+        return new Rapid(rapid,new Source("rapid",sound,at[0],at[1],at[2],volume,rapid.pitch(distance)));
     }
 
     /** The loudest breaking water near the player, read off the surf field the renderer is already keeping. */

@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.92
+# Cheesefries’ World Generator 0.15.93
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -140,11 +140,19 @@ A brief rattle and a few loose grains can warn you of an approaching flash flood
 
 New Small and Medium planets created with Biomes can generate drowned karst towers and more varied ice fronts. Your existing terrain settings stay with your save.
 
+## Opening the Atlas and reading the landscape
+
+The Atlas sends explored terrain in fewer server ticks when compressed pages fit together. With controller support enabled, the client prepares the gamepad library during startup to avoid a pause when you open the book.
+
+Crouch and use the brass hand lens on a copper flower and a green or blue stain, in either order. Or try a wild zinc violet and rust. Cubic pits suggest lead, while spongy rust suggests zinc. Once you have both clues, hold a book or guide in your offhand and use the lens on a prospecting table to record the comparison. The lens can also tell you when halite has enough exposed faces for a salt lick. The pan’s first advancement explains where to try red sand. A copied silver find no longer points to a false source.
+
+The rain renderer filters out narrow columns that could form an isolated beam. Rapids are easier to locate by ear, and players on an exposed volcanic rim can hear a quiet warning before a volley. Canyon wrens can use more dry badlands ledges, and some bird burrows can now use suitable sites near chunk boundaries.
+
 ## Install
 
-Use Core 0.14.92. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.93. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.92.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.93.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -158,7 +166,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.92 · World Generator 0.15.92 · Biomes 0.6.92 · Mobs 0.62.92 · Weather & Effects 0.1.92
+Core 0.14.93 · World Generator 0.15.93 · Biomes 0.6.93 · Mobs 0.62.93 · Weather & Effects 0.1.93
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

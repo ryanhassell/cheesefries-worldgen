@@ -78,7 +78,9 @@ public final class PlanetBiomeSource extends BiomeSource {
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("malpais_claims",false)
                     .forGetter(s->s.malpaisClaims),
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("bubble_lake_claims",false)
-                    .forGetter(s->s.bubbleLakeClaims)
+                    .forGetter(s->s.bubbleLakeClaims),
+            com.mojang.serialization.Codec.BOOL.optionalFieldOf("delta_shallows",false)
+                    .forGetter(s->s.deltaShallows)
     ).apply(i,PlanetBiomeSource::new));
     public static final MapCodec<PlanetBiomeSource> CODEC=LegacyBiomeReferences.reading(FIELDS);
     final MultiNoiseBiomeSource delegate;
@@ -259,6 +261,8 @@ public final class PlanetBiomeSource extends BiomeSource {
     // A separate opt-in: r21 and r22 already placed moors and named malpais.
     private final boolean malpaisClaims;
     private final boolean bubbleLakeClaims;
+    // Saved moor/delta presets previously claimed only dry banks.
+    private final boolean deltaShallows;
     private volatile PlanetModel model;
     public PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules) {
         this(delegate,rules,Map.of());
@@ -268,10 +272,11 @@ public final class PlanetBiomeSource extends BiomeSource {
         this(delegate,rules,named,false);
     }
     PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,boolean moorDeltaClaims) {
-        this(delegate,rules,named,moorDeltaClaims,false,false);
+        this(delegate,rules,named,moorDeltaClaims,false,false,false);
     }
     private PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,
-                              boolean moorDeltaClaims,boolean malpaisClaims,boolean bubbleLakeClaims) {
+                              boolean moorDeltaClaims,boolean malpaisClaims,boolean bubbleLakeClaims,boolean deltaShallows) {
+        this.deltaShallows=deltaShallows;
         this.bubbleLakeClaims=bubbleLakeClaims;
         this.malpaisClaims=malpaisClaims;
         this.moorDeltaClaims=moorDeltaClaims;
@@ -365,7 +370,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         this.model=model;
     }
     public MultiNoiseBiomeSource baseClimateBiomes() { return delegate; }
-    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims,bubbleLakeClaims);}
+    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims,bubbleLakeClaims,deltaShallows);}
     public boolean hasGlowCaves() {return glowCaves.isPresent()||named(Named.GLOWWORM_LAKE).isPresent();}
     public boolean hasSaltFlats() {return saltFlats.isPresent();}
     public boolean hasSubterraneanRiver() {return subterraneanRiver.isPresent();}
@@ -585,6 +590,9 @@ public final class PlanetBiomeSource extends BiomeSource {
             // Split only generic lake water, after the oasis and before returning the river fallback.
             if(lake&&bubbleLakeClaimsEnabled()&&carved!=null&&carved.is(Biomes.RIVER)
                     &&BubbleLakes.of(p).claims(p,s,x*4,z*4)) return bubbleLakes.get();
+            // Only split ordinary channel water. Keep the main thread and the receiving lake.
+            if(deltaShallows&&moorDeltaClaims&&inlandDelta.isPresent()&&!lake&&carved!=null&&carved.is(Biomes.RIVER)
+                    &&MoorDeltaBiomes.shallows(p,x*4+2,y*4+2,z*4+2)) return inlandDelta.get();
             if(carved!=null) return carved;
         }
         double c=Noise.clamp((s.height()-p.config.seaLevel())/90-.15,-1,1);

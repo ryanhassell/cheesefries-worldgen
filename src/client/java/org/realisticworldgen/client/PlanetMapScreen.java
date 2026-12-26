@@ -1122,7 +1122,7 @@ public final class PlanetMapScreen extends Screen {
                     localWind=reading.wind().fit((int)(136/(float)preferences.uiScale),font::width);
                     if(!local.isEmpty()&&font.width(hover+"   "+local)<=mapSize-6) hover+="   "+local;
                 }
-                conditions=skyAt(world,localPhase);
+                conditions=skyAt(visibleSky,world,localPhase);
                 if(stormHover!=null&&!localPhase.isEmpty()) system="Here  "+localPhase;
                 else if(system!=null&&!localPhase.isEmpty()) system+="   "+localPhase;
                 if(sample!=null) hover+="  "+sample.biome().replace("minecraft:","")+"  Y "+sample.height()+
@@ -1292,8 +1292,11 @@ public final class PlanetMapScreen extends Screen {
         }
     }
 
-    private String skyAt(double[] point,String localPhase) {
-        return visibleSky==null||point==null?null:visibleSky.describe(point[0],point[1],localPhase);
+    static String skyAt(PlanetAtmosphereLayer.Frame sheet,double[] point,String localPhase) {
+        if(point==null) return null;
+        String reading=sheet==null?null:sheet.describe(point[0],point[1],localPhase);
+        // The local window can identify freezing rain before radar covers the pointer.
+        return reading==null&&!localPhase.isEmpty()?localPhase:reading;
     }
 
     // ---------------------------------------------------------------- R476: what is at a place

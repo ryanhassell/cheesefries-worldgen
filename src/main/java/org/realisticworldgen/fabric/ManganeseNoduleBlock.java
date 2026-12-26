@@ -17,12 +17,14 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** One loose specimen. Ordinary mining and block loot handle collection, including a placed specimen. */
 public final class ManganeseNoduleBlock extends Block implements SimpleWaterloggedBlock {
     static final BooleanProperty WATERLOGGED=BlockStateProperties.WATERLOGGED;
-    private static final VoxelShape SHAPE=Block.column(9,0,7.5);
+    // Fit the taller north stones and lower south cluster without catching water above the pile.
+    static final VoxelShape SHAPE=Shapes.or(Block.box(4,0,4,9,4,7),Block.box(4,0,7,12,3,12));
 
     ManganeseNoduleBlock(Properties properties) {
         super(properties);

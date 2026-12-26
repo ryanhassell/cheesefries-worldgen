@@ -187,10 +187,13 @@ final class PlanetMapClimate {
         if (event.kind() == WeatherEventState.Kind.HAIL) return "Hail " + Math.round(event.hailDiameterMm()) + " mm";
         if (Math.max(wet.rain(), wet.snow()) <= .01) return "";
         if (event.kind() == WeatherEventState.Kind.FREEZING_RAIN) return "Freezing rain";
-        if (wet.snow() > wet.rain() && point.sleet >= .5 * point.snowIntensity) return "Sleet";
+        boolean pellets = wet.snow() > 0 && point.sleet >= .5 * point.snowIntensity;
         double total = (double) point.rainMmPerTick + point.snowMmPerTick;
+        double liquid = total > 0 ? point.rainMmPerTick / total : 0;
+        // In the radar's mixed band, name the dominant solid even before it overtakes rain.
+        if (pellets && liquid >= 96 / 255.0 && liquid <= 160 / 255.0) return "Rain + sleet";
+        if (pellets && wet.snow() > wet.rain()) return "Sleet";
         if (!(total > 0)) return "";
-        double liquid = point.rainMmPerTick / total;
         return liquid < 96 / 255.0 ? "Snow" : liquid > 160 / 255.0 ? "Rain" : "Rain and snow";
     }
 

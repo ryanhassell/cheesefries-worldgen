@@ -15,6 +15,7 @@ import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.GlacialLakes;
+import org.realisticworldgen.planet.Glaciers;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 
@@ -66,5 +67,56 @@ class GlacialLakeLocatorTests {
         assertEquals(lakes.lakes().getFirst().id(),lakes.claimant(model.column(site.x(),site.z()),site.x(),site.z()));
         var denied=new PlanetSites.Query(model,0,0,radius,1,Long.MAX_VALUE,(x,y,z)->false);
         assertTrue(kind.search().find(denied).hits().isEmpty());
+    }
+
+    private static Glaciers.At tongue(double surface) {
+        return new Glaciers.At(null,Glaciers.Part.ICE,surface,70,0,0,0,8,0,false,false,0,false,Double.NaN,null);
+    }
+
+    @Test void buriedBankRedirectsWithoutRelaxingRadiusOrZoom() {
+        var mask=new PlanetSites.LakeClaim((x,y,z)->true,
+                (x,z)->x==-4864&&z==3648?tongue(85):null);
+        var q=new PlanetSites.Query(model,0,0,PlanetSites.wholePlanet(model),1,Long.MAX_VALUE,mask);
+        var hit=kind.search().find(q).hits().getFirst().site();
+        assertTrue(hit.x()!=-4864||hit.z()!=3648);
+        assertTrue(q.matches(hit.x(),hit.y(),hit.z()));
+        assertTrue(kind.search().find(new PlanetSites.Query(model,-4863.5,3648.5,0,1,Long.MAX_VALUE,mask)).hits().isEmpty());
+        assertFalse(new PlanetSites.LakeClaim((x,y,z)->false,(x,z)->null).atBlock(-4864,77,3648));
+    }
+
+    @Test void waterOnlyClaimNeverReturnsAShaftEvenWithOpenSky() {
+        var lakes=GlacialLakes.of(model);
+        var waterOnly=new PlanetSites.Claim() {
+            public boolean at(int x,int y,int z) {return true;}
+            public boolean atBlock(int x,int y,int z) {return lakes.water(model.column(x,z),x,z);}
+        };
+        for(var claim:List.of(waterOnly,new PlanetSites.LakeClaim(waterOnly,(x,z)->null))) {
+            var q=new PlanetSites.Query(model,0,0,PlanetSites.wholePlanet(model),1,Long.MAX_VALUE,claim);
+            assertTrue(kind.search().find(q).hits().isEmpty());
+        }
+    }
+
+    @Test void buriedAndIsolatedBanksFailWithinProbeBudget() {
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        var ice=new PlanetSites.LakeClaim(null,(x,z)->{
+            count.incrementAndGet();
+            return x==-4864&&z==3648?null:tongue(999);
+        });
+        var q=new PlanetSites.Query(model,-4863.5,3648.5,0,1,Long.MAX_VALUE,ice);
+        assertTrue(kind.search().find(q).hits().isEmpty());
+        assertTrue(count.get()>0);
+        assertTrue(count.get()<=256+3*4*5,"bounded retries per lake");
+        int before=count.get();
+        var expired=new PlanetSites.Query(model,0,0,PlanetSites.wholePlanet(model),1,Long.MIN_VALUE,ice);
+        assertFalse(kind.search().find(expired).complete());
+        assertEquals(before,count.get());
+    }
+
+    @Test void clearPhysicalBankKeepsAnUnnamedLake() {
+        var mask=new PlanetSites.LakeClaim(null,(x,z)->null);
+        var q=new PlanetSites.Query(model,-4863.5,3648.5,16,1,Long.MAX_VALUE,mask);
+        var hit=kind.search().find(q).hits().getFirst();
+        assertEquals(0,hit.distance());
+        assertFalse(hit.site().note().contains("silt"));
     }
 }

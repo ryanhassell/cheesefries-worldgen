@@ -8,10 +8,16 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.OceanFloor;
@@ -105,15 +111,15 @@ final class ManganeseNoduleTests {
             assertFalse(stone.has("rotation"));
             var from=stone.getAsJsonArray("from");
             var to=stone.getAsJsonArray("to");
-            // The selection is Block.column(9,0,7.5). Keep the full footprint on its sturdy support.
             assertEquals(0,from.get(1).getAsDouble());
             for(int axis=0;axis<3;axis++) {
                 double lo=from.get(axis).getAsDouble(),hi=to.get(axis).getAsDouble();
                 assertTrue(lo==Math.rint(lo)&&hi==Math.rint(hi)&&lo<hi,"Solid grid-aligned volume");
-                assertTrue(axis==1?hi<=7.5:lo>=3.5&&hi<=12.5,"Outside selection");
             }
             int x=from.get(0).getAsInt(),z=from.get(2).getAsInt();
             int w=to.get(0).getAsInt()-x,h=to.get(1).getAsInt(),d=to.get(2).getAsInt()-z;
+            assertFalse(Shapes.joinIsNotEmpty(Block.box(x,0,z,x+w,h,z+d),ManganeseNoduleBlock.SHAPE,
+                    BooleanOp.ONLY_FIRST),"Part of a stone lies outside the selection");
             heights.add(h);
             for(int i=x;i<x+w;i++)for(int j=z;j<z+d;j++)
                 assertTrue(footprint.add(new Point(i,j)),"Overlapping stones");
@@ -137,6 +143,23 @@ final class ManganeseNoduleTests {
             }
         }
         assertTrue(heights.size()>=3,"Distinct low shoulders and crowns");
+    }
+
+    @Test void outlineLeavesClearWaterAboveAndBesideThePile() {
+        var shape=ManganeseNoduleBlock.SHAPE;
+        assertFalse(Shapes.joinIsNotEmpty(shape,Block.column(8,0,4),BooleanOp.ONLY_FIRST));
+        // A standing player looking just over the crown, or down through the empty northeast corner.
+        assertNull(shape.clip(new Vec3(.5,1.62,2.5),new Vec3(.5,-.18,-.5),BlockPos.ZERO));
+        assertNull(shape.clip(new Vec3(11/16.0,1.62,5/16.0),new Vec3(11/16.0,-.25,5/16.0),BlockPos.ZERO));
+        // The overhead harvest and submerged side view should still pick the stone.
+        var above=shape.clip(new Vec3(.5,1.62,.5),new Vec3(.5,-.25,.5),BlockPos.ZERO);
+        assertNotNull(above);
+        assertEquals(Direction.UP,above.getDirection());
+        assertEquals(3/16.0,above.getLocation().y,1e-6);
+        var side=shape.clip(new Vec3(.5,.92692,1.86),new Vec3(.5,-.56308,-1.09),BlockPos.ZERO);
+        assertNotNull(side);
+        assertEquals(Direction.SOUTH,side.getDirection());
+        assertEquals(7/16.0,side.getLocation().z,1e-6);
     }
 
     @Test void aSingleSpecimenDropsOnceAndUnlocksTwoDye() throws IOException {

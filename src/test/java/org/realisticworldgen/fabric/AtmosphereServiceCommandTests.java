@@ -102,4 +102,56 @@ class AtmosphereServiceCommandTests {
         var parts = AtmosCodec.decode(restored.encodeFinal(), SOURCE).parts();
         assertEquals(open + 4, parts.journal().getFirst().applyStep);
     }
+
+    @Test void commandAfterJumpKeepsItsArrivalBeforeTheTickCallbackAndAcrossASave() {
+        var e = running();
+        long arrival = TICK + 48000;
+        assertTrue(e.inject(STORM, arrival).accepted());
+        // The worker is still at the old tick. Saving must not splice this into that old step.
+        byte[] bytes = e.encodeFinal();
+        var parts = AtmosCodec.decode(bytes, SOURCE).parts();
+        assertTrue(parts.next().newPerturbations().isEmpty());
+        assertEquals(arrival / 100 + 2, parts.journal().getFirst().applyStep);
+        var restored = engine(bytes);
+        settle(restored);
+        restored.offer(arrival, arrival, WeatherClock.Observation.JUMPED, 1000);
+        settle(restored);
+        assertTrue(restored.state().perturbations.isEmpty());
+        restored.offer(arrival + 100, arrival + 100, WeatherClock.Observation.NORMAL, 1100);
+        settle(restored);
+        assertEquals(1, restored.state().perturbations.size());
+        assertEquals(parts.journal().getFirst().id, restored.state().perturbations.getFirst().id);
+        assertTrue(restored.journalView().isEmpty());
+    }
+
+    @Test void commandsStayOnTheirOwnSidesOfTheSameTickJump() {
+        var e = running();
+        long after = TICK + 5300;
+        assertTrue(e.inject(STORM, TICK).accepted());
+        assertTrue(e.inject(STORM, after).accepted());
+        assertTrue(e.inject(STORM, after).accepted());
+        var journal = AtmosCodec.decode(e.encodeFinal(), SOURCE).parts().journal();
+        assertEquals(3, journal.size());
+        assertEquals(TICK / 100 + 2, journal.get(0).applyStep);
+        assertEquals(after / 100 + 2, journal.get(1).applyStep);
+        assertEquals(journal.get(1).applyStep, journal.get(2).applyStep);
+        assertTrue(journal.get(0).id < journal.get(1).id && journal.get(1).id < journal.get(2).id);
+    }
+
+    @Test void backwardTimeAndMidnightUseThePhysicalClock() {
+        var policy = WeatherClock.Policy.climatology(1280);
+        var source = new WeatherClock.Source(1, 2, 3, 4);
+        var start = WeatherClock.initial(policy, source, 23999, 1000);
+        var midnight = WeatherClock.advance(policy, source, start, 24000, 1001).state();
+        var rewind = WeatherClock.advance(policy, source, midnight, 100, 1001).state();
+        assertEquals(24000, rewind.targetWeatherTick());
+        var e = running();
+        assertTrue(e.inject(STORM, start.targetWeatherTick()).accepted());
+        assertTrue(e.inject(STORM, midnight.targetWeatherTick()).accepted());
+        assertTrue(e.inject(STORM, rewind.targetWeatherTick()).accepted());
+        var journal = AtmosCodec.decode(e.encodeFinal(), SOURCE).parts().journal();
+        assertEquals(241, journal.get(0).applyStep);
+        assertEquals(242, journal.get(1).applyStep);
+        assertEquals(242, journal.get(2).applyStep);
+    }
 }

@@ -22,6 +22,7 @@
         "old_growth_snags": true,
         "alpine_lake_beds": true,
         "tapered_sea_stacks": true,
+        "raised_shores": true,
         "planet": {
           "side": 65536,
           "sea_level": 63,

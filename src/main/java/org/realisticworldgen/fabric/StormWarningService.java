@@ -11,6 +11,7 @@ import org.realisticworldgen.planet.StormWarningPolicy;
 import org.realisticworldgen.planet.StormWarningPolicy.Decision;
 import org.realisticworldgen.planet.StormWarningPolicy.PlayerState;
 import org.realisticworldgen.planet.StormWarningPolicy.Threat;
+import org.realisticworldgen.planet.TornadoLiftPolicy;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 import org.realisticworldgen.planet.atmosphere.VortexView;
 
@@ -58,9 +59,10 @@ public final class StormWarningService {
         for (ServerPlayer p : level.players()) {
             Watch watch = states.computeIfAbsent(p.getUUID(), id -> new Watch());
             boolean live = enabled && p.isAlive() && !p.isRemoved();
-            Threat threat = live ? nearestThreat(storms, p, wrap) : null;
+            Scan scan = live ? scan(storms.vortices(p.getX(), p.getZ()), p.getX(), p.getZ(), wrap) : Scan.EMPTY;
+            Threat threat = scan.nearest();
             watch.record(threat, storms, now, p.getId(), p.blockPosition().asLong());
-            Decision d = StormWarningPolicy.decide(watch.pacing, live, threat, now);
+            Decision d = StormWarningPolicy.decide(watch.pacing, live, threat, now, scan.contact());
             if (d.action() == StormWarningPolicy.Action.NONE) continue;
             var m = d.message();
             p.sendOverlayMessage(Component.translatableWithFallback(m.template().key, m.template().english, m.args().toArray()));
@@ -111,15 +113,27 @@ public final class StormWarningService {
         }
     }
 
-    private static Threat nearestThreat(AtmosphereWeatherAdapter.FramePair storms, ServerPlayer p, double wrap) {
+    record Scan(Threat nearest, boolean contact) {
+        static final Scan EMPTY = new Scan(null, false);
+    }
+
+    static Scan scan(List<VortexView> vortices, double px, double pz, double wrap) {
+        if (vortices.isEmpty()) return Scan.EMPTY;
         List<Threat> threats = new ArrayList<>();
-        for (VortexView v : storms.vortices(p.getX(), p.getZ())) {
-            if (!(v.presence >= 0.5f)) continue;
-            double x = v.isCyclone() ? v.x : v.cx, z = v.isCyclone() ? v.z : v.cz;
-            threats.add(StormWarningPolicy.assess(v.kind, v.vmax, VortexEntityEffects.delta(x, p.getX(), wrap),
-                    VortexEntityEffects.delta(z, p.getZ(), wrap), v.vx, v.vz));
+        boolean contact = false;
+        for (VortexView v : vortices) {
+            // A wobbling touchdown can still overlap the player after its track turns away.
+            // Use the entity effects footprint even on fade-out, without inventing an approach ETA.
+            boolean down = (v.kind == StormWarningPolicy.KIND_TORNADO || v.kind == StormWarningPolicy.KIND_BAND_TORNADO)
+                    && v.touchdown && v.presence > 0.05f && v.radius > 0;
+            if (!down && !(v.presence >= 0.5f)) continue;
+            double dx = VortexEntityEffects.delta(v.isCyclone() ? v.x : v.cx, px, wrap);
+            double dz = VortexEntityEffects.delta(v.isCyclone() ? v.z : v.cz, pz, wrap);
+            if (down && Math.hypot(dx, dz) <= TornadoLiftPolicy.CAPTURE_RADIUS_RC * v.radius) contact = true;
+            if (v.presence >= 0.5f) threats.add(StormWarningPolicy.assess(v.kind, v.vmax, dx, dz, v.vx, v.vz));
         }
-        return StormWarningPolicy.nearest(threats);
+        Threat nearest = StormWarningPolicy.nearest(threats);
+        return nearest == null && !contact ? Scan.EMPTY : new Scan(nearest, contact);
     }
 
     /** The vanilla note-block chime to this player alone. */

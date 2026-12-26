@@ -54,6 +54,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("bounded_ice_fronts",false).forGetter(g->g.boundedIceFronts),
             // Old and custom generators without this field retain the original marine relief.
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("tapered_sea_stacks",false).forGetter(g->g.taperedSeaStacks),
+            com.mojang.serialization.Codec.BOOL.optionalFieldOf("raised_shores",false).forGetter(g->g.raisedShores),
             RegistryOps.<NormalNoise,PlanetChunkGenerator>retrieveGetter(Registries.NOISE),
             // R244: the caves are built from vanilla's registered cave functions (PlanetCaves), not from its final density.
             RegistryOps.<DensityFunction,PlanetChunkGenerator>retrieveGetter(Registries.DENSITY_FUNCTION)
@@ -118,6 +119,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private final boolean coastalKarst;
     private final boolean boundedIceFronts;
     private final boolean taperedSeaStacks;
+    private final boolean raisedShores;
     private final PlanetBiomeSource planetBiomes;
     private final Holder<NoiseGeneratorSettings> baseSettings;
     private final HolderGetter<NormalNoise> noises;
@@ -193,10 +195,10 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     public PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                 boolean subBiomes,boolean rockStrata,boolean glowCaveDetails,HolderGetter<NormalNoise> noises,
                                 HolderGetter<DensityFunction> functions) {
-        this(config,biomes,settings,subBiomes,rockStrata,glowCaveDetails,false,false,false,false,false,false,noises,functions);
+        this(config,biomes,settings,subBiomes,rockStrata,glowCaveDetails,false,false,false,false,false,false,false,noises,functions);
     }
     private PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
-                                 boolean subBiomes,boolean rockStrata,boolean glowCaveDetails,boolean galeSteppeRims,boolean oldGrowthSnags,boolean alpineLakeBeds,boolean coastalKarst,boolean boundedIceFronts,boolean taperedSeaStacks,
+                                 boolean subBiomes,boolean rockStrata,boolean glowCaveDetails,boolean galeSteppeRims,boolean oldGrowthSnags,boolean alpineLakeBeds,boolean coastalKarst,boolean boundedIceFronts,boolean taperedSeaStacks,boolean raisedShores,
                                  HolderGetter<NormalNoise> noises,HolderGetter<DensityFunction> functions) {
         // The planet's biome source hands out vanilla's own biomes as well as this mod's: their ore features come out here (OreFeatureFilter).
         super(biomes,OreFeatureFilter.of());this.config=config;this.planetBiomes=biomes;
@@ -210,6 +212,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         this.coastalKarst=coastalKarst;
         this.boundedIceFronts=boundedIceFronts;
         this.taperedSeaStacks=taperedSeaStacks;
+        this.raisedShores=raisedShores;
         this.baseSettings=settings;this.noises=noises;this.functions=functions;
         if (config.topology() != PlanetConfig.Topology.BOUNDED) {
             throw new IllegalArgumentException("This release only supports bounded planets.");
@@ -236,8 +239,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // model's stages and its coarse fields reach the screen as they are built. It logs exactly what the model logged.
         var progress=PlanetProgress.open(config,RealisticWorldgen.LOGGER::info);
         try {
-            model=manifestPath==null ? new PlanetModel(seed,config,progress,alpineLakeBeds,coastalKarst,taperedSeaStacks) :
-                    PlanetSnapshot.loadOrCreate(manifestPath,seed,config,progress,alpineLakeBeds,coastalKarst,taperedSeaStacks);
+            model=manifestPath==null ? new PlanetModel(seed,config,progress,alpineLakeBeds,coastalKarst,taperedSeaStacks,raisedShores) :
+                    PlanetSnapshot.loadOrCreate(manifestPath,seed,config,progress,alpineLakeBeds,coastalKarst,taperedSeaStacks,raisedShores);
         } catch(java.io.IOException e) {throw new java.io.UncheckedIOException("Cannot load planet; refusing to change saved terrain",e);}
         IceShelves.configureFront(model,boundedIceFronts);
         LoadingProgress.planetReady(progress,model);
@@ -308,7 +311,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         Runtime result=runtime;if(result==null) throw new IllegalStateException("Planet generator used before world seed initialization");return result;
     }
     public PlanetModel model() { return ready().model; }
-    public PlanetChunkGenerator withConfig(PlanetConfig replacement) {return new PlanetChunkGenerator(replacement,planetBiomes.unboundCopy(),baseSettings,subBiomes,rockStrata,glowCaveDetails,galeSteppeRims,oldGrowthSnags,alpineLakeBeds,coastalKarst,boundedIceFronts,taperedSeaStacks,noises,functions);}
+    public PlanetChunkGenerator withConfig(PlanetConfig replacement) {return new PlanetChunkGenerator(replacement,planetBiomes.unboundCopy(),baseSettings,subBiomes,rockStrata,glowCaveDetails,galeSteppeRims,oldGrowthSnags,alpineLakeBeds,coastalKarst,boundedIceFronts,taperedSeaStacks,raisedShores,noises,functions);}
     /** As NoiseBasedChunkGenerator decorates its biomes: old-chunk blending, then below-zero retrogeneration. */
     @Override protected NoiseBiomeResolver decorateBiomeResolver(Blender blender,ProtoChunk chunk,NoiseBiomeResolver resolver) {
         return RetroGen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk);

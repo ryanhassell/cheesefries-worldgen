@@ -144,4 +144,46 @@ class PlanetMapZoomTests {
         c.lookAt(-8140,65,false);
         assertSame(full,sky.request(pose(c),7).data());
     }
+
+    @Test void blankMarginBeyondThePlanetCannotReplaceLocalWeatherWithAnOlderOverview() {
+        for(int side:new int[]{262144,1048576}) {
+            int half=side/2;
+            var c=new MapCamera(MapProjection.bounded(side));
+            c.setMode(MapCamera.Mode.REGION,false);
+            var sky=new PlanetAtmosphereLayer();
+            var full=packet(side,0,0);
+            var local=packet(12288,half-4096,-half+4096);
+            sky.receive(full,c.surface(),0);
+            sky.receive(local,c.surface(),5_000_000_000L);
+            c.zoomTo(8192,false);
+            c.lookAt(half-4096,-half+4096,false);
+            var frame=sky.prepare(pose(c),local,5_000_000_000L);
+            c.drag(-126,126,336,1);
+            assertSame(local,sky.request(pose(c),5_100_000_000L).data());
+            assertTrue(sky.uploadable(frame,pose(c),pose(c),5_100_000_000L));
+            sky.uploaded(frame);
+            c.zoomTo(12288,false);
+            assertSame(local,sky.request(pose(c),5_200_000_000L).data());
+            c.setMode(MapCamera.Mode.GLOBE,false);
+            assertSame(full,sky.request(pose(c),5_300_000_000L).data());
+            assertNull(sky.select(pose(c),15_000_000_000L));
+        }
+    }
+
+    @Test void playableGapStillRequiresOverviewAndReturnInset() {
+        var c=new MapCamera(MapProjection.bounded(262144));
+        c.setMode(MapCamera.Mode.REGION,false);
+        c.zoomTo(8192,false);
+        var sky=new PlanetAtmosphereLayer();
+        var full=packet(262144,0,0);
+        var local=packet(12288,131072-4096,0);
+        sky.receive(full,c.surface(),0);
+        sky.receive(local,c.surface(),1);
+        c.lookAt(131072-1024,2048.25,false);
+        assertSame(full,sky.request(pose(c),2).data());
+        c.lookAt(131072-1024,2047,false);
+        assertSame(full,sky.request(pose(c),3).data());
+        c.lookAt(131072-1024,1920,false);
+        assertSame(local,sky.request(pose(c),4).data());
+    }
 }

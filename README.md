@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.98
+# Cheesefries’ World Generator 0.15.99
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -6,7 +6,7 @@ For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.17
 
 ## What’s new
 
-Look for small groups of dark manganese nodules on clay and gravel deep in the ocean. Collect one by hand and craft it into two black dyes. To read an exposed iron or copper deposit, hold a hand lens and a matching metal sample, then examine the rock beside the fleck. Warnings for a surge in a dry wash now wait until the surge is near. Overlapping volcanic blasts can share a sound when each nearby listener has already heard a closer one.
+Look for bumpy cream patches on the dry walls of limestone and karst caves. Mine one with a wooden pickaxe or better to collect saltpeter. Deep underwater, the selection outline now follows the two heights of a manganese nodule pile. Wet tidal mud no longer has hard stripes of packed mud at sea level. When a storm command follows a time change in the same tick, the storm starts where you requested it.
 
 ## Overview
 
@@ -172,9 +172,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.98. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.99. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.98.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.99.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -188,7 +188,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.98 · World Generator 0.15.98 · Biomes 0.6.98 · Mobs 0.62.98 · Weather & Effects 0.1.98
+Core 0.14.99 · World Generator 0.15.99 · Biomes 0.6.99 · Mobs 0.62.99 · Weather & Effects 0.1.99
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

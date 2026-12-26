@@ -54,7 +54,8 @@ public final class PlanetSites {
             var biome=net.minecraft.resources.Identifier.parse(kind.biome());
             if(kind.id().equals("glacial_flour_lakes")) {
                 // The Worldgen-only preset and older sources can have the lake without the silt biome.
-                if(!planet.hasGlacialFlourLakes()) return this;
+                if(!planet.hasGlacialFlourLakes()) return planet.hasGlaciers()
+                        ?new Query(model,x,z,radius,limit,deadline,new LakeClaim(null,(bx,bz)->Glaciers.of(model).at(bx,bz))):this;
                 Claim lake=sabkhaClaim((qx,qy,qz)->{
                     // A rejected quart must not build unrelated landforms just to name the losing biome.
                     // Pass eligible columns to the real source for priority and holder checks.
@@ -64,6 +65,7 @@ public final class PlanetSites {
                             ||GlacialLakes.of(model).claimant(s,bx,bz)<0) return null;
                     return planet.getNoiseBiome(qx,qy,qz,null);
                 },biome);
+                if(planet.hasGlaciers()) lake=new LakeClaim(lake,(bx,bz)->Glaciers.of(model).at(bx,bz));
                 return new Query(model,x,z,radius,limit,deadline,lake);
             }
             Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier"))
@@ -1537,8 +1539,27 @@ public final class PlanetSites {
     private static double glacialReach(PlanetModel m,GlacialLakes.Lake l) {
         return Math.max(48,Math.sqrt(l.cells())*m.config.cellWidth()*.9);
     }
-    /** SURFACE-1. On the pale silt shore of a flour lake, looking out over the water: the first dry bank column found walking out
-     *  from the nearest water column to the lake's middle, along the four axes; the water's surface where the lake has no bank. */
+    // Biome zoom alone cannot see the glacier built over the drainage surface.
+    record LakeClaim(Claim zoom,GlacierColumn ice) implements Claim {
+        public boolean at(int x,int y,int z) {return zoom==null||zoom.at(x,y,z);}
+        public boolean atBlock(int x,int y,int z) {return (zoom==null||zoom.atBlock(x,y,z))&&clear(x,y,z);}
+        boolean clear(int x,int y,int z) {
+            var a=ice.at(x,z);
+            return a==null||(a.part()!=Glaciers.Part.ICE&&a.part()!=Glaciers.Part.MORAINE)||a.surface()<y;
+        }
+    }
+    private static final int[][] LAKE_AXES={{1,0},{-1,0},{0,1},{0,-1}};
+    // An open water column can be the bottom of a vertical ice shaft. Only offer dry banks
+    // with a walk-out. No flood fill, chunk access or water fallback, even at small radii.
+    private static boolean bankExit(PlanetModel m,LakeClaim ice,int x,int y,int z) {
+        for(var d:LAKE_AXES) {
+            int bx=x+d[0],bz=z+d[1];
+            var s=m.column(bx,bz);
+            int by=s.top(m.config.seaLevel())+1;
+            if(Math.abs(by-y)<=1&&!(s.water()>s.height())&&(ice==null||ice.clear(bx,by,bz))) return true;
+        }
+        return false;
+    }
     private static List<Site> glacialLakeSite(Query q,GlacialLakes.Lake l) {
         var m=q.model();
         double reach=glacialReach(m,l);
@@ -1546,12 +1567,19 @@ public final class PlanetSites {
         var lakes=GlacialLakes.of(m);
         String note=String.format(Locale.ROOT,"fed by tongue %d, %.0f%% of its water the glacier's, %d cells",l.tongue(),100*l.share(),l.cells());
         int cx=(int)Math.floor(l.x()),cz=(int)Math.floor(l.z());
+        LakeClaim ice=q.claim() instanceof LakeClaim c?c:null;
+        boolean named=ice==null?q.claim()!=null:ice.zoom()!=null;
+        // Preserve the first walk. If it fails, try at most two exposed starts on
+        // the existing lattice, with a hard limit on extra samples and walk length.
+        int walks=0,remaining=256;
         for(double r=0;r<=reach;r+=8) for(int a=0;a<(r==0?1:16);a++) {
-            if(q.expired()) return List.of();
+            if(q.expired()||(walks>0&&remaining--==0)) return List.of();
             int x=(int)Math.floor(cx+r*Math.cos(a*Math.PI/8)),z=(int)Math.floor(cz+r*Math.sin(a*Math.PI/8));
             var s=m.column(x,z);
             if(!lakes.water(s,x,z)||lakes.lake(s,x,z)!=l.id()) continue;
-            for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) for(int k=1;k<=reach;k+=2) {
+            if(walks>0&&ice!=null&&!ice.clear(x,(int)Math.floor(s.water()),z)) continue;
+            double distance=walks==0?reach:Math.min(reach,256);
+            for(int[] d:LAKE_AXES) for(int k=1;k<=distance;k+=2) {
                 if(q.expired()) return List.of();
                 int bx=x+d[0]*k,bz=z+d[1]*k;
                 var t=m.column(bx,bz);
@@ -1560,12 +1588,11 @@ public final class PlanetSites {
                     continue;
                 }
                 int by=t.top(m.config.seaLevel())+1;
-                if(lakes.bankLake(t,bx,bz)==l.id()&&q.matches(bx,by,bz))
-                    return List.of(new Site(bx,by,bz,note+(q.claim()==null?", on its bank":", on its silt bank")));
+                if(lakes.bankLake(t,bx,bz)==l.id()&&q.matches(bx,by,bz)&&bankExit(m,ice,bx,by,bz))
+                    return List.of(new Site(bx,by,bz,note+(named?", on its silt bank":", on its bank")));
                 break;
             }
-            int y=(int)Math.floor(s.water())+1;
-            return q.matches(x,y,z)?List.of(new Site(x,y,z,note+", on its water")):List.of();
+            if(++walks==3) return List.of();
         }
         return List.of();
     }

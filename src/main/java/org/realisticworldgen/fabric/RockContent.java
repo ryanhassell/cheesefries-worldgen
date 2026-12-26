@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -10,9 +11,12 @@ import net.minecraft.util.ColorRGBA;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import org.realisticworldgen.planet.RockFamily;
 import java.util.EnumMap;
@@ -24,6 +28,13 @@ public final class RockContent {
     public static final net.minecraft.tags.TagKey<Block> ROCKS_TAG=net.minecraft.tags.TagKey.create(Registries.BLOCK,id("rocks"));
     /** This mod's own sands, beside its rocks and gravels: what a river lays on its bed where vanilla would lay sand. */
     public static final net.minecraft.tags.TagKey<Block> SANDS_TAG=net.minecraft.tags.TagKey.create(Registries.BLOCK,id("sands"));
+    // NO-18a. A mineral face in the wall. Picking it gives the existing sample, never a placeable ore.
+    static final Block SALTPETER_CRUST=new Block(properties("saltpeter_crust").mapColor(MapColor.SAND)
+            .sound(BlockSoundSets.CALCITE).strength(.8F,3F).requiresCorrectToolForDrops()) {
+        @Override protected ItemStack getCloneItemStack(LevelReader level,BlockPos pos,BlockState state,boolean includeData) {
+            return new ItemStack(NewOreItems.SALTPETER);
+        }
+    };
     private static final Map<RockFamily,Block> ROCKS=new EnumMap<>(RockFamily.class);
     private static final Map<RockFamily,Block> GRAVELS=new EnumMap<>(RockFamily.class);
     static {
@@ -68,6 +79,7 @@ public final class RockContent {
         item.registerBlocks(Item.BY_BLOCK,item);
     }
     public static void register() {
+        Registry.register(BuiltInRegistries.BLOCK,id("saltpeter_crust"),SALTPETER_CRUST);
         for(var family:RockFamily.values()) {
             if(family.newRock) register(family.id(),rock(family));
             register(family.id()+"_gravel",gravel(family));

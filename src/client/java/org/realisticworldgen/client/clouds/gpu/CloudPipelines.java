@@ -31,11 +31,13 @@ import org.realisticworldgen.client.clouds.PackedFace;
 
 import java.io.IOException;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * The cloud renderer's pipelines, vertex format and bind group layouts. None is registered in
@@ -265,10 +267,69 @@ public final class CloudPipelines {
     static final List<RenderPipeline> FOREGROUND = java.util.stream.Stream.concat(STANDBY.stream(),
             java.util.stream.Stream.of(COVERAGE_CAPTURE, COVERAGE_MESH, COVERAGE_BLEND)).toList();
 
+    // Only the first in-world request needs pacing. The title, diagnostic probe and a live
+    // shader replacement keep their existing full barrier and last-good pipeline.
+    private static final StandbyPreparation COLD = new StandbyPreparation();
+
+    static final class StandbyPreparation {
+        private int next;
+
+        boolean step(Consumer<RenderPipeline> resolve) {
+            if (!ready()) {
+                resolve.accept(STANDBY.get(next));
+                next++; // A remembered failure counts as an attempt. The usual fallback handles it.
+            }
+            return ready();
+        }
+
+        boolean ready() { return next == STANDBY.size(); }
+        void warmed() { next = STANDBY.size(); }
+        void discardPartial() { if (!ready()) next = 0; }
+    }
+
+    /** One cache lookup per prepare. Catch-up client ticks must not run several in one frame. */
+    public static boolean prepareStandby() {
+        return COLD.step(CloudPipelines::compiled);
+    }
+
     public static boolean coverageFailed() {
         return FAILED.contains(COVERAGE_CAPTURE) || FAILED.contains(COVERAGE_MESH) || FAILED.contains(COVERAGE_BLEND);
     }
 
+    // ShaderManager can replace the cache while our private march is still in the driver.
+    // Borrow only live handles from the barrier. Minecraft owns and closes them. A retry can
+    // also expose a missing sibling without replacing the cache.
+    static final class StandbyHandles {
+        private final Map<RenderPipeline, CompiledRenderPipeline> seen = new IdentityHashMap<>();
+
+        void remember(RenderPipeline pipeline, CompiledRenderPipeline handle) { seen.put(pipeline, handle); }
+        void clear() { seen.clear(); }
+        boolean empty() { return seen.isEmpty(); }
+
+        CompiledRenderPipeline live(RenderPipeline pipeline) {
+            var handle = seen.get(pipeline);
+            return handle == null || handle.isClosed() ? null : handle;
+        }
+
+        boolean blocked(RenderPipeline pipeline, boolean march, boolean reference, Set<RenderPipeline> failed) {
+            if ((!march && !reference) || failed.contains(pipeline)) return false;
+            if (pipeline == MARCH || pipeline == MARCH_REFERENCE) {
+                // A second job also runs the full foreground barrier before it can start.
+                if (!(pipeline == MARCH ? reference : march)) return false;
+                return needsWork(failed);
+            }
+            return STANDBY.contains(pipeline) && live(pipeline) == null;
+        }
+
+        boolean needsWork(Set<RenderPipeline> failed) {
+            for (var sibling : STANDBY) {
+                if (!failed.contains(sibling) && live(sibling) == null) return true;
+            }
+            return false;
+        }
+    }
+
+    private static final StandbyHandles BORROWED = new StandbyHandles();
     private static final Map<RenderPipeline, BackgroundPipeline> BACKGROUND = Map.of(
             MARCH, inBackground("Cloud march", MARCH),
             MARCH_REFERENCE, inBackground("Cloud reference march", MARCH_REFERENCE));
@@ -278,7 +339,8 @@ public final class CloudPipelines {
             // The first Soft frame needs the composite and may immediately draw either mesh fallback.
             // A cold Vulkan compile overlapping their first synchronous cache misses crashed the NVIDIA
             // driver. Resolve those short jobs on the render thread before starting either worker.
-            STANDBY.forEach(CloudPipelines::compiled);
+            for (var sibling : STANDBY) BORROWED.remember(sibling, compiled(sibling));
+            COLD.warmed();
             PipelineBuilder builder = RenderSystem.getPipelineBuilder();
             ShaderFiles files = ShaderFiles.read(Minecraft.getInstance().getResourceManager(), pipeline);
             try {
@@ -331,8 +393,11 @@ public final class CloudPipelines {
         }
         BackgroundPipeline background = BACKGROUND.get(pipeline);
         if (background != null) {
-            return background.get();
+            return blocked(pipeline) ? null : background.get();
         }
+        // Even a valid fallback handle may follow a miss in the primary cache.
+        // Never query that cache for a sibling while a march is outstanding.
+        if (!BORROWED.empty() && STANDBY.contains(pipeline) && working()) return BORROWED.live(pipeline);
         CompiledRenderPipeline compiled;
         try {
             compiled = RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_DEPTH.subpass(0));
@@ -345,20 +410,38 @@ public final class CloudPipelines {
         return compiled;
     }
 
-    /** Whether the pipeline is compiling in the background: after a null from {@link #compiled}, ask again next frame. */
+    private static boolean blocked(RenderPipeline pipeline) {
+        return !BORROWED.empty() && BORROWED.blocked(pipeline,
+                BACKGROUND.get(MARCH).compiling(), BACKGROUND.get(MARCH_REFERENCE).compiling(), FAILED);
+    }
+
+    private static boolean working() {
+        return BACKGROUND.get(MARCH).compiling() || BACKGROUND.get(MARCH_REFERENCE).compiling();
+    }
+
+    /** A fallback missing its siblings is still preparing. */
+    public static boolean standbyBlocked() {
+        return !BORROWED.empty() && working() && BORROWED.needsWork(FAILED);
+    }
+
+    /** A null from {@link #compiled} is temporary. Ask again next frame without holding a shader failure. */
     public static boolean compiling(RenderPipeline pipeline) {
+        if (pipeline == null) return false;
         BackgroundPipeline background = BACKGROUND.get(pipeline);
-        return background != null && background.compiling();
+        return (background != null && background.compiling()) || blocked(pipeline);
     }
 
     /** Finish jobs at the title screen too. Prewarm after the game's shader cache has been installed. */
     public static void poll(boolean marchWanted) {
+        if (!marchWanted && BORROWED.empty()) return;
         BACKGROUND.values().forEach(BackgroundPipeline::poll);
-        if (marchWanted) compiled(MARCH);
+        if (!BORROWED.empty() && !working()) BORROWED.clear();
+        if (marchWanted && (COLD.ready() || Minecraft.getInstance().level == null)) compiled(MARCH);
     }
 
     /** Forgets remembered failures, so the next request compiles again (a style retry). */
     public static void retryFailed() {
+        COLD.discardPartial();
         FAILED.clear();
         BACKGROUND.values().forEach(BackgroundPipeline::retry);
     }
@@ -368,6 +451,7 @@ public final class CloudPipelines {
      * A later tick or render picks up the new files. The probe stays lazy.
      */
     public static void reloaded() {
+        COLD.discardPartial();
         FAILED.clear();
         BACKGROUND.values().forEach(BackgroundPipeline::reload);
     }
@@ -375,6 +459,7 @@ public final class CloudPipelines {
     /** Game exit, before the graphics device goes: waits for a running compile and frees the marches. */
     public static void stop() {
         BACKGROUND.values().forEach(BackgroundPipeline::stop);
+        BORROWED.clear();
         noise = null;
     }
 

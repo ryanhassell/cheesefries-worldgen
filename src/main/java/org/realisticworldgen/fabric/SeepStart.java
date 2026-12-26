@@ -568,15 +568,36 @@ public final class SeepStart {
                 }
             }
             if (setback) continue;
+            boolean dryFall = !boxes.isEmpty() && "C".equals(plan.look) && notchExcluded(plan, puts, boxes, ox, oz);
             boolean plantsOk = plantsFit(c, plan, x, z, px, pz, puts, boxes);
             for (var p : puts) {
                 if (!plantsOk && isPlant(p)) continue;
-                c.set(x, p.y(), z, p.state());
+                // A face cuts the landing clear before adding the flow. Keep the cut and the pool.
+                boolean omit = dryFall && p.state().is(Blocks.WATER) && p.state().getValue(LiquidBlock.LEVEL) != 0;
+                c.set(x, p.y(), z, omit ? Blocks.AIR.defaultBlockState() : p.state());
             }
             for (var p : puts) {
                 if (isWater(p.state())) fill(c, x, z, p.y() - 1, p.y() - 8, puts, true);
             }
         }
+    }
+
+    /** SeepFace's level-1 lip needs its adjacent source. Mirror the notch column's two structure
+     *  exclusions from the plan and world-space boxes, even when the notch is in another chunk. */
+    private static boolean notchExcluded(Plan plan, List<Put> puts, List<BoundingBox> boxes, int ox, int oz) {
+        for (var lip : puts) {
+            if (!lip.state().is(Blocks.WATER) || lip.state().getValue(LiquidBlock.LEVEL) != 1) continue;
+            for (var side : SIDES) {
+                var column = plan.column(lip.x() + side[0], lip.z() + side[1]);
+                for (var p : column) {
+                    if (p.y() != lip.y() || !p.state().is(Blocks.WATER) || p.state().getValue(LiquidBlock.LEVEL) != 0) continue;
+                    int x = p.x() + ox, z = p.z() + oz;
+                    return RiverHeadDecoration.boxed(boxes, x, z, Integer.MIN_VALUE, Integer.MAX_VALUE)
+                            || facesStructure(boxes, x, z, column);
+                }
+            }
+        }
+        return false;
     }
 
     /** Use the gathered boxes in world coordinates. Never inspect the neighbouring chunk's terrain. */

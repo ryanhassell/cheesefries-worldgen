@@ -7,6 +7,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -75,6 +76,34 @@ class RiverHeadCoverTests {
             assertTrue(c.cells[1].is(Blocks.FERN));
             assertTrue(c.cells[2].isAir());
         }
+    }
+
+    @Test void snowHollowReadsShelterAcrossRillEvenAtChunkEdge() {
+        // Same seed, offset and radius. Only the immutable ground on either side changes.
+        var site=new RiverHeadDecoration.Site(847,1,RiverNetwork.Source.SNOWMELT,
+                RiverFeatures.Kind.SNOW_HOLLOW,false,8,12,7,100,1,0,0,
+                new double[]{1,8},new double[]{12,12},0,false,0,0,0,.23,.66,0);
+        int checked=0;
+        for(int x=4;x<=12;x++) {
+            var pocket=new Column(x,15,Blocks.AIR);
+            var ridge=new Column(x,15,Blocks.AIR);
+            var flat=new Column(x,15,Blocks.AIR);
+            var slope=new Column(x,15,Blocks.AIR);
+            RiverHeadDecoration.decorate(pocket,(a,z)->100+Math.abs(z-15),0,0,List.of(site),List.of());
+            RiverHeadDecoration.decorate(ridge,(a,z)->100-Math.abs(z-15),0,0,List.of(site),List.of());
+            RiverHeadDecoration.decorate(flat,(a,z)->100,0,0,List.of(site),List.of());
+            RiverHeadDecoration.decorate(slope,(a,z)->100+(z-15),0,0,List.of(site),List.of());
+            assertArrayEquals(flat.cells,slope.cells);
+            if(flat.cells[1].isAir()) {
+                assertArrayEquals(flat.cells,pocket.cells);
+                assertArrayEquals(flat.cells,ridge.cells);
+                continue;
+            }
+            assertEquals(3,pocket.cells[1].getValue(SnowLayerBlock.LAYERS).intValue());
+            assertEquals(1,ridge.cells[1].getValue(SnowLayerBlock.LAYERS).intValue());
+            checked++;
+        }
+        assertTrue(checked>0);
     }
 
     @Test void coldGrooveAtChunkEdgeRemovesOnlyTheNowUnsupportedCover() {

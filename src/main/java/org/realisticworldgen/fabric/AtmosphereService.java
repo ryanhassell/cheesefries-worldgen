@@ -413,7 +413,16 @@ public final class AtmosphereService {
      */
     public static Injected inject(ServerLevel level, Request request) {
         Engine e = engineOf(level);
-        return e == null ? Injected.refused(notRunning(level)) : e.inject(request);
+        if (e == null) return Injected.refused(notRunning(level));
+        // /time can change before the atmosphere's end-of-tick callback. Record the physical
+        // clock at issue so catch-up cannot age the new storm through time that already passed.
+        long arrivalTick;
+        try {
+            arrivalTick = WeatherClockService.observe(level).targetWeatherTick();
+        } catch (RuntimeException unavailable) {
+            return Injected.refused("the weather clock is unavailable");
+        }
+        return e.inject(request, arrivalTick);
     }
 
     /** {@code /weather reset}: empties the unapplied journal and ramps every active perturbation out. Server thread. */
@@ -1241,8 +1250,13 @@ public final class AtmosphereService {
         /** A queued command: an addition, or a reset. */
         private record Command(Request request, boolean reset, long arrivalTick) {}
 
-        /** Server thread. Queues the request (at most {@link #MAX_PENDING} wait at once); refused when the run failed. */
+        // Standalone engine drivers already supply their own clock through offer().
         Injected inject(Request request) {
+            return inject(request, latest.targetWeatherTick());
+        }
+
+        /** Server thread. Queues the request (at most {@link #MAX_PENDING} wait at once); refused when the run failed. */
+        Injected inject(Request request, long arrivalTick) {
             if (phase == Phase.FAILED) return Injected.refused("the atmosphere failed (" + status + ")");
             if (request == null || request.kind() == null) return Injected.refused("no command");
             int waiting = pendingCommands.incrementAndGet();
@@ -1250,7 +1264,7 @@ public final class AtmosphereService {
                 pendingCommands.decrementAndGet();
                 return Injected.refused(MAX_PENDING + " commands are already waiting for the atmosphere; try again in a moment");
             }
-            commands.add(new Command(request, false, latest.targetWeatherTick()));
+            commands.add(new Command(request, false, arrivalTick));
             return new Injected(true, "", activeCount + waiting > Perturbations.CAP, waiting);
         }
 

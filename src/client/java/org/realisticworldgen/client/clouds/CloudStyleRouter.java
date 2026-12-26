@@ -344,14 +344,19 @@ public final class CloudStyleRouter {
         long context = levelEpoch * 0x9E3779B97F4A7C15L ^ key;
         CloudStyle chosen = CloudOptions.STYLE.get();
         try {
+            // Resource pack screens can keep rendering even with no client ticks.
+            CloudPipelines.poll(false);
             CloudStyle before = SWITCH.activeStyle();
             long capsBefore = SWITCH.timedOut();
             if (recheckShaders) {
                 // The vanilla cache has replaced all mesh and composite shaders. Validate outside a render pass.
-                recheckShaders = false;
+                // If a private job still owns a snapshot, repeat validation when it retires.
+                recheckShaders = CloudPipelines.compiling(CloudPipelines.MARCH)
+                        || CloudPipelines.compiling(CloudPipelines.MARCH_REFERENCE);
                 GameBackends.recheck(before, SWITCH.active());
                 GameBackends.recheck(SWITCH.pendingStyle(), SWITCH.pending());
             }
+            GameBackends.preparingStandby = false;
             SWITCH.update(new CloudStyleSwitch.Inputs(planet, status == CloudStatus.FAST, chosen, context,
                     System.nanoTime() / 1_000_000L, device()));
             if (SWITCH.takeTornDown()) {
@@ -371,6 +376,10 @@ public final class CloudStyleRouter {
                 tell(notice);
             }
             Status now = planet ? SWITCH.status() : null;
+            // On a cold join every fallback can still be waiting. No shader has failed.
+            if (planet && SWITCH.active() == null && (GameBackends.preparingStandby || CloudPipelines.standbyBlocked())) {
+                now = Status.unchanged(chosen);
+            }
             if (!Objects.equals(now, published)) {
                 published = now;
                 CloudOptions.publish(now);
@@ -512,6 +521,7 @@ public final class CloudStyleRouter {
     /** Creates, asks and closes the real backends for {@link CloudStyleSwitch}. */
     private static final class GameBackends implements CloudStyleSwitch.Backends<CloudBackend> {
         private enum Shaders { READY, COMPILING, FAILED }
+        private static boolean preparingStandby;
 
         @Override
         public CloudStyleSwitch.Created<CloudBackend> create(CloudStyle style) {
@@ -519,6 +529,10 @@ public final class CloudStyleRouter {
             if (factory == null) {
                 return CloudStyleSwitch.Created.failed("it is not in this build yet");
             }
+            // A cold Soft request can visit all three factories in the same update. Do not
+            // let a fallback synchronously compile the remaining siblings in this frame.
+            if (style == CloudStyle.SOFT_VOLUMETRIC) preparingStandby = !CloudPipelines.prepareStandby();
+            if (preparingStandby) return CloudStyleSwitch.Created.notYet();
             return switch (check(style, factory)) {
                 case READY -> CloudStyleSwitch.Created.of(factory.create());
                 case COMPILING -> CloudStyleSwitch.Created.notYet();

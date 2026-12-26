@@ -138,6 +138,21 @@ public final class CaveDressing {
         return run.laid;
     }
 
+    // NO-18a. Use the cave humidity and drip fields, even under a humid surface.
+    static boolean dryForSaltpeter(CaveEnvironment.Seg passage) {
+        return passage.water()==CaveSolver.Water.AIR&&passage.cold()<CaveDecorDials.COLD_FROST
+                &&passage.humidity()<=.55&&passage.drip()<=.05;
+    }
+
+    // Features can add water after carving. Avoid an unknown neighbor at a chunk edge.
+    static boolean dryWall(Store store,int x,int y,int z,int lo,int hi) {
+        if((x&15)==0||(x&15)==15||(z&15)==0||(z&15)==15||y<=lo||y>=hi) return false;
+        for(var d:Direction.values()) {
+            if(!store.get(x+d.getStepX(),y+d.getStepY(),z+d.getStepZ()).getFluidState().isEmpty()) return false;
+        }
+        return true;
+    }
+
     private static final class Run {
         final CaveEnvironment env;final SolverCarve.Volume v;final CaveEnvironment.Context ctx;
         final int minX,minZ,lo,hi;final Reserve reserve;final Store store;final Kinds kinds;
@@ -677,6 +692,10 @@ public final class CaveDressing {
                         &&env.field(0x11C5L,wx,y,wz,4)<CaveDecorDials.LICHEN_SHARE*E.humidity()&&h(x,y,z,0x11C6L+d)<.7) {
                     var face=FACES[d];
                     store.set(x,y,z,Blocks.GLOW_LICHEN.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(face),true));laid[Kind.LICHEN.ordinal()]++;
+                } else if((wall==P.LIMESTONE||wall.is(SpeleoContent.KARST))&&dryForSaltpeter(E)
+                        &&y<=v.ground(wx,wz)-2&&h(wx,y,wz,0x4E49544552L)<1.0/40&&dryWall(store,wx,y,wz,lo,hi)) {
+                    // One draw per rock, even at corners. Keep the open passage and every other host intact.
+                    put(wx,y,wz,RockContent.SALTPETER_CRUST.defaultBlockState(),Kind.CRUST);
                 }
             }
         }

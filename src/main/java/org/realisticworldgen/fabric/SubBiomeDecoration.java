@@ -296,9 +296,15 @@ final class SubBiomeDecoration {
                 }
             }
             // Heightmaps can include trees and features. Only explicit natural substrates may be repainted.
-            if(!natural(level.getBlockState(base))) {
+            var substrate=level.getBlockState(base);
+            if(!natural(substrate)) {
+                // Only the exposed tidal skin. Do not make packed mud a general decoration substrate.
+                if(GroundCover.tidalSilt(model,s,bx,y,bz,substrate)&&!substrate.is(EruptionWritesLevel.PLAYER_BUILT)) {
+                    var cover=level.getBlockState(base.above());
+                    if(cover.isAir()||cover.is(Blocks.WATER)) set(level,base,Blocks.MUD.defaultBlockState());
+                }
                 // R230. A lake's own fine sediment is not repainted, but salt settles on it as on any bed.
-                if(Double.isFinite(s.water())&&lakeSediment(level.getBlockState(base))) drift(level,base,SodaDressing.drift(model,s,bx,bz));
+                if(Double.isFinite(s.water())&&lakeSediment(substrate)) drift(level,base,SodaDressing.drift(model,s,bx,bz));
                 continue;
             }
             double roll=SubBiomes.roll(model.seed,bx,bz,0x624DB913L);

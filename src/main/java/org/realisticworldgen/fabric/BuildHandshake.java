@@ -29,8 +29,8 @@ import java.util.function.Consumer;
  * disconnects. The join waits for the answer.
  */
 public final class BuildHandshake {
-    /** Hand-bumped wire and state-list generation. 6 adds dry and waterlogged manganese nodules. */
-    public static final int PROTOCOL=6;
+    /** Hand-bumped wire and state-list generation. 7 adds the saltpeter crust state. */
+    public static final int PROTOCOL=7;
     public static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"build_handshake");
     private BuildHandshake() {}
 

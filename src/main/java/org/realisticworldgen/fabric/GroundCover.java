@@ -6,7 +6,10 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import org.realisticworldgen.planet.Fumaroles;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.Sabkhas;
 import org.realisticworldgen.planet.Sands;
+import org.realisticworldgen.planet.Sediment;
+import org.realisticworldgen.planet.SubBiomes;
 import org.realisticworldgen.planet.Wetlands;
 import org.realisticworldgen.planet.Shores;
 import org.realisticworldgen.planet.Soil;
@@ -53,6 +56,13 @@ public final class GroundCover {
      *  can replace a submerged bed. Keep the channel and wetland exclusions of Sabkhas.holds. */
     static boolean sabkhaFringe(PlanetModel.Sample s) {
         return !Double.isFinite(s.water())&&s.channelDistance()>1.3&&s.wetland()<Wetlands.BIOME_BAR;
+    }
+    /** The sediment pass still lays a bed at exactly sea level. Let the actual sabkha's
+     *  wet grade continue across that last column, never a zoomed biome or a dry crust. */
+    static boolean tidalSilt(PlanetModel model,PlanetModel.Sample s,int x,int y,int z,BlockState top) {
+        int sea=model.config.seaLevel();
+        return top.is(Blocks.PACKED_MUD)&&s.sediment()==Sediment.SILT&&s.water()==sea&&s.height()<=sea
+                &&y==s.top(sea)&&SubBiomes.sabkha(model,s,x,z)&&Sabkhas.of(model).floor(s,x,z)==Sabkhas.Floor.MUD;
     }
     /** Keep a real pan. A neighbouring salt-flat quart can close a dry grass seam,
      *  but must respect the same wetland and channel margins as a zoomed sabkha. */

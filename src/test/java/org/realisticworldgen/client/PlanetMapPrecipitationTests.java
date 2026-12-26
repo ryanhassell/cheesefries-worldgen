@@ -90,4 +90,32 @@ class PlanetMapPrecipitationTests {
         assertEquals("", display.observe(valid, SIDE, null, 0, 0).phase());
         assertEquals("", display.observe(AtmosphereNow.EMPTY, SIDE, survey(64), 0, 0).phase());
     }
+
+    @Test void aWetTransitionNamesIcePelletsOnEitherSideOfTheRainSnowSplit() {
+        var sample = new WeatherSample();
+        // Most of the solid component is sleet. Rain can still be the larger component.
+        sample.rainMmPerTick = .002f;
+        sample.snowMmPerTick = .0015f;
+        sample.rainIntensity = .12f;
+        sample.snowIntensity = .09f;
+        sample.sleet = .07f;
+        assertEquals("Rain + sleet", PlanetMapClimate.phase(sample));
+        sample.hailMm = 10;
+        assertEquals("Hail 10 mm", PlanetMapClimate.phase(sample));
+        sample.hailMm = 0;
+        sample.freezingRain = .6f;
+        assertEquals("Freezing rain", PlanetMapClimate.phase(sample));
+        sample.freezingRain = 0;
+        sample.rainMmPerTick = .001f;
+        sample.rainIntensity = .06f;
+        assertEquals("Rain + sleet", PlanetMapClimate.phase(sample));
+        sample.sleet = .04f;
+        assertEquals("Rain and snow", PlanetMapClimate.phase(sample));
+        sample.sleet = .07f;
+        sample.rainMmPerTick = .0002f;
+        assertEquals("Sleet", PlanetMapClimate.phase(sample));
+        sample.rainMmPerTick = .004f;
+        sample.rainIntensity = .21f;
+        assertEquals("Rain", PlanetMapClimate.phase(sample));
+    }
 }

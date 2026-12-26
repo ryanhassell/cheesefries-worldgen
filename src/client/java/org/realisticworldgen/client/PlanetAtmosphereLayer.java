@@ -84,6 +84,16 @@ final class PlanetAtmosphereLayer implements AutoCloseable {
     }
 
     private static boolean covers(MapRaster.Camera view,AtmosphereMapPackets.State data,boolean returning) {
+        if(view.surface().bordered()) {
+            // A bounded camera can pan to the last block. Blank space beyond the
+            // planet needs no weather texels, even with the return-to-detail inset.
+            double half=view.side()*.5, reach=view.span()*.5+(returning?view.span()/64:0);
+            double radius=data.span()*.5;
+            return data.centerX()-radius<=Math.max(-half,view.centerX()-reach)
+                    &&data.centerX()+radius>=Math.min(half,view.centerX()+reach)
+                    &&data.centerZ()-radius<=Math.max(-half,view.centerZ()-reach)
+                    &&data.centerZ()+radius>=Math.min(half,view.centerZ()+reach);
+        }
         double margin=(data.span()-view.span())*.5-(returning?view.span()/64:0);
         return margin>=0&&Math.abs(offset(view,view.centerX()-data.centerX()))<=margin
                 &&Math.abs(offset(view,view.centerZ()-data.centerZ()))<=margin;

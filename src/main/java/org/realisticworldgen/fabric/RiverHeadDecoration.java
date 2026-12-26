@@ -410,7 +410,12 @@ public final class RiverHeadDecoration {
         }
         if(d>s.radius()||k.depth>=1||!solid(k.at(0))) return;
         if(free(k.at(1))&&k.r(2)<.8) {
-            int layers=Math.clamp((int)Math.round(3-2*d/s.radius()+(k.r(3)-.5)),1,3);
+            // Measure shelter across the rill. Opposite samples cancel a uniform slope.
+            // Ground is the immutable model, never the neighbouring chunk's decorated surface.
+            var across=dominant(-s.uz(),s.ux());
+            int dx=2*across.getStepX(),dz=2*across.getStepZ();
+            int relief=k.gd.top(k.x-dx,k.z-dz)+k.gd.top(k.x+dx,k.z+dz)-2*k.g;
+            int layers=Math.clamp((int)Math.round(1+.5*relief+k.r(3)),1,3);
             k.put(1,Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS,layers));
         }
     }

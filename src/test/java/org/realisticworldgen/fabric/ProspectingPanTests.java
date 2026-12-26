@@ -4,6 +4,9 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.Level;
@@ -97,6 +100,74 @@ class ProspectingPanTests {
         assertEquals(31,seeded.seed());
         assertEquals(PlacerLoot.LEAN,seeded.table());
         assertEquals(PlacerLoot.PAYSTREAK,GoldPanning.gildedSource(false,null,0,PlacerLoot.PAYSTREAK,pos).table());
+    }
+
+    @Test void copiedRiverLootKeepsExistingComponentsAndNeverMarksItsSource() {
+        var data=CustomData.EMPTY.update(tag->tag.putInt("unrelated",37));
+        var source=DataComponentMap.builder().set(DataComponents.CUSTOM_DATA,data)
+                .set(DataComponents.REPAIR_COST,12).build();
+        var copy=GildedBlock.River.markCopy(source);
+        assertFalse(GildedBlock.River.copied(DataComponentMap.EMPTY));
+        assertFalse(GildedBlock.River.copied(source));
+        assertTrue(GildedBlock.River.copied(copy));
+        assertTrue(GildedBlock.River.copied(GildedBlock.River.markCopy(copy)));
+        assertEquals(37,copy.get(DataComponents.CUSTOM_DATA).copyTag().getIntOr("unrelated",0));
+        assertEquals(12,copy.get(DataComponents.REPAIR_COST));
+    }
+
+    @Test void recoveredGildedGoldReadsOnlyOriginalRiverSediment() {
+        var pos=new BlockPos(-33,78,13);
+        class Reach extends Bar {
+            int cells,columns;
+            @Override public int reach(int cell) {return cells;}
+            @Override public PlanetModel.Sample column(int x,int z) {
+                assertEquals(-33,x);assertEquals(13,z);
+                columns++;
+                return super.column(x,z);
+            }
+        }
+        var bar=new Reach();
+        long seed=Noise.mix(bar.seed()^(-33L*31)^(78L*17)^13L);
+        var source=GoldPanning.gildedSource(false,PlacerLoot.LEAN,seed,PlacerLoot.LEAN,pos);
+        for(var unknown:java.util.List.of(
+                GoldPanning.gildedSource(true,PlacerLoot.LEAN,seed,PlacerLoot.LEAN,pos),
+                GoldPanning.gildedSource(false,null,seed,PlacerLoot.LEAN,pos),
+                GoldPanning.gildedSource(false,PlacerLoot.LEAN,0,PlacerLoot.LEAN,pos),
+                GoldPanning.gildedSource(false,PlacerLoot.LEAN,net.minecraft.util.Mth.getSeed(pos),PlacerLoot.LEAN,pos)))
+            assertNull(GoldPanning.gildedReading(unknown,pos,()->fail("unverifiable bed read the planet")));
+        assertNull(GoldPanning.gildedReading(source,pos.above(),()->bar));
+        assertEquals(0,bar.columns);
+        for(var reach:Map.of(6,"coarse",7,"fine",24,"fine",25,"flour").entrySet()) {
+            bar.cells=reach.getKey();
+            var read=GoldPanning.gildedReading(source,pos,()->bar);
+            var line=GoldPanning.gildedLine(read,pos,net.minecraft.world.item.ItemStack.EMPTY).toString();
+            assertTrue(line.contains("hand_lens."+reach.getValue()));
+            assertTrue(line.contains("gold_pan.trap.bar"));
+            assertFalse(line.contains("logged"));
+        }
+        assertEquals(4,bar.columns);
+        bar.boulder=true;
+        assertNull(GoldPanning.gildedReading(source,pos,()->bar));
+        bar.boulder=false;bar.gold=0;
+        assertNull(GoldPanning.gildedReading(source,pos,()->bar));
+    }
+
+    @Test void panningTheObservedFlecksRefinesOneNoteWithoutCompletingTheSurvey() {
+        // Component carrier as in GildedFindTests. The item and sneak check live at the call site.
+        ProspectorTests.setup();
+        var journal=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COMPASS);
+        var pos=new BlockPos(-33,80,13);
+        FieldSurvey.record(journal,new FieldSurvey.Sample(FieldSurvey.Clue.FLECKS,pos));
+        var read=GoldPanning.reading(new Bar(),pos.getX(),pos.getY(),pos.getZ());
+        assertTrue(GoldPanning.gildedLine(read,pos,journal).toString().contains("field_survey.logged"));
+        var notes=FieldSurvey.read(journal.copy());
+        assertEquals(FieldSurvey.Clue.PAN_GOLD,notes.first().clue());
+        assertEquals(FieldSurvey.Grain.COARSE,notes.first().grain());
+        assertNull(notes.second());
+        FieldSurvey.record(journal,new FieldSurvey.Sample(FieldSurvey.Clue.PAN_GOLD,pos.offset(7,0,0)));
+        assertNull(FieldSurvey.read(journal).second());
+        FieldSurvey.record(journal,new FieldSurvey.Sample(FieldSurvey.Clue.PAN_GOLD,pos.offset(8,0,0)));
+        assertTrue(FieldSurvey.read(journal).river());
     }
 
     @Test void targetCannotMoveChangeHandsOrCrossLogicalSides() {

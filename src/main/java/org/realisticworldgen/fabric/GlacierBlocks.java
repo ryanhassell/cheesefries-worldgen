@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.planet.Glaciers;
 import org.realisticworldgen.planet.Lithology;
 import org.realisticworldgen.planet.Noise;
+import org.realisticworldgen.planet.PlanetConfig;
 
 /** R270. The blocks of a valley glacier, laid after the surface pass: a translation of {@link Glaciers}' answers into
  *  block states over any block store, so the generator builds a glacier in a chunk and a test builds one in memory by
@@ -74,6 +75,16 @@ final class GlacierBlocks {
             if(top>=maxY-2) continue;
             switch(a.part()) {
                 case ICE->{
+                    // Wrapped copies use the trace's coordinates for drifts and veins.
+                    // The nearest trace node is within one width and a step of the ice,
+                    // well under half a planet. Keep all block access in this chunk.
+                    int sx=bx,sz=bz;
+                    if(layout.model.config.topology()==PlanetConfig.Topology.WRAPPED) {
+                        int side=layout.model.config.side();
+                        int node=Math.min(layout.nodes()-1,(int)(a.along()/Glaciers.NODE));
+                        sx+=(int)Math.round((layout.px[node]-bx)/side)*side;
+                        sz+=(int)Math.round((layout.pz[node]-bz)/side)*side;
+                    }
                     // Anything the surface pass grew on this column goes under the ice; the ice itself starts at the
                     // ground and is not allowed to float over whatever was standing there.
                     for(int y=surface+1;y<=Math.min(maxY-2,Math.max(top,surface+3));y++) {
@@ -113,9 +124,9 @@ final class GlacierBlocks {
                         // At or under the ground the ice keeps what is there (it is the ground), except water: the heightmap
                         // can stand a block or two over a hollow that still holds some, and ice does not float on that either.
                         if(y<=surface&&code!=Glaciers.Material.WATER&&!(wet&&code!=Glaciers.Material.AIR)) continue;
-                        store.set(bx,y,bz,state(code,seed,bx,y,bz,a));
+                        store.set(bx,y,bz,state(code,seed,sx,y,sz,a));
                     }
-                    GlacierSurface.valley(glaciers,a,bx,top,bz,surface,river,store);
+                    GlacierSurface.valley(glaciers,a,bx,top,bz,surface,river,store,sx,sz);
                 }
                 case MORAINE->{
                     for(int y=surface+1;y<=Math.min(maxY-2,top);y++) {

@@ -21,8 +21,8 @@ public final class Surf {
     /** How long an old field and its replacement are drawn crossfaded, in seconds. */
     static final float FADE_SECONDS=1.6F;
 
-    /** One build: the coast, the open sea round it, when it was handed over, and RL-13's spray emitters found in the
-     *  coast field on the same thread (so the spray, the foam and the voice are one measurement). */
+    /** The coast and its spray emitters always share a measurement. Only a sheet request also needs the open
+     *  sea and fluid corners. A coast-only build stays internal and is never handed out by sea() or fading(). */
     public record Sea(SurfField near,SurfFar far,long nanos,RapidSprayModel.Plan plan,SurfHeights heights) {
         public Sea(SurfField near,SurfFar far,long nanos,RapidSprayModel.Plan plan) {this(near,far,nanos,plan,null);}
     }
@@ -33,23 +33,53 @@ public final class Surf {
     private static volatile Sea current,previous;
     private static volatile Object owner;
     private static long built;
+    // Last client observation, including requests that arrive while a survey is running.
+    private static double latestX,latestZ;
+    private static LocalWeatherView.Wind latestWind;
     private static boolean windAuthorityKnown,lastLocalFresh;
     private static volatile boolean fallbackRefreshPending;
     /** The weather last built for, held to steps: a change smaller than a step keeps the step it had. */
     private static float heldAngle=Float.NaN,heldSpeed,heldSwell;
 
-    /** The coast field to read, or null when there is not one yet. Asks for a new one if this one has gone stale.
-     *  The renderer and anything else that wants the sea kept fresh calls this. */
+    /** Keep the coast fresh for sound, spray and underwater light without requesting an open-water sheet. */
     public static SurfField field(ClientLevel level,double camX,double camZ) {
-        var s=sea(level,camX,camZ);
+        var s=request(level,camX,camZ,false);
         return s==null?null:s.near;
     }
     /** The whole build to draw, or null. */
     public static Sea sea(ClientLevel level,double camX,double camZ) {
+        var s=request(level,camX,camZ,true);
+        return s==null||s.far==null?null:s;
+    }
+
+    // Keep a requested sheet complete across subsequent sound refreshes until the level changes.
+    static int sheetSide(Sea have,boolean sheet) {
+        return sheet||(have!=null&&have.far!=null)?farSize(WaveDistance.blocks()):0;
+    }
+
+    static boolean needsScan(Sea have,double camX,double camZ,int farSide) {
+        return have==null
+                ||Math.abs(camX-(have.near.originX+SIZE/2.))>DRIFT||Math.abs(camZ-(have.near.originZ+SIZE/2.))>DRIFT
+                ||(farSide!=0&&(have.far==null||have.far.size!=farSide));
+    }
+
+    private static boolean stale(Sea field,double x,double z,LocalWeatherView.Wind wind) {
+        return needsScan(field,x,z,0)
+                ||SurfWindAuthority.requiresRefresh(field.near.sea.windX(),field.near.sea.windZ(),wind);
+    }
+
+    // A reversal can make the resident coast valid again. Keep it in that case, but allow progress when
+    // the boat outruns both fields. Sheet size and age alone never disqualify an arriving coast.
+    static boolean superseded(Sea have,Sea next,double x,double z,LocalWeatherView.Wind wind) {
+        return !stale(have,x,z,wind)&&stale(next,x,z,wind);
+    }
+
+    private static synchronized Sea request(ClientLevel level,double camX,double camZ,boolean sheet) {
         var have=current;
         if(owner!=level) {current=null;previous=null;have=null;owner=level;heldAngle=Float.NaN;windAuthorityKnown=false;lastLocalFresh=false;fallbackRefreshPending=false;}
-        int distance=WaveDistance.blocks();
+        int farSide=sheetSide(have,sheet);
         var local=LocalWeatherView.wind(level);
+        latestX=camX;latestZ=camZ;latestWind=local;
         boolean localFresh=local!=null;
         boolean mismatchAtExpiry=false;
         if(windAuthorityKnown&&lastLocalFresh&&!localFresh&&have!=null) {
@@ -62,9 +92,7 @@ public final class Surf {
         fallbackRefreshPending=SurfWindAuthority.expiryPending(windAuthorityKnown,lastLocalFresh,localFresh,
             fallbackRefreshPending,mismatchAtExpiry);
         windAuthorityKnown=true;lastLocalFresh=localFresh;
-        boolean want=have==null
-                ||Math.abs(camX-(have.near.originX+SIZE/2.))>DRIFT||Math.abs(camZ-(have.near.originZ+SIZE/2.))>DRIFT
-                ||have.far==null||have.far.size!=farSize(distance)
+        boolean want=needsScan(have,camX,camZ,farSide)
                 // Do not leave a wind-driven surface pointing against a fresh authoritative reversal until the ordinary
                 // eight-second refresh. The normal field handoff still crossfades; swell keeps its own direction.
                 ||SurfWindAuthority.requiresRefresh(have.near.sea.windX(),have.near.sea.windZ(),local)
@@ -72,7 +100,7 @@ public final class Surf {
                 ||System.currentTimeMillis()-built>STALE_MILLIS;
         if(want&&BUILDING.compareAndSet(false,true)) {
             int ox=Math.floorDiv((int)Math.floor(camX)-SIZE/2,SNAP)*SNAP,oz=Math.floorDiv((int)Math.floor(camZ)-SIZE/2,SNAP)*SNAP;
-            int farSide=farSize(distance),fx=ox+SIZE/2-farSide/2,fz=oz+SIZE/2-farSide/2;
+            int fx=ox+SIZE/2-farSide/2,fz=oz+SIZE/2-farSide/2;
             int seaLevel=level.getSeaLevel();
             var weather=weather(level,ox+SIZE/2.,oz+SIZE/2.);
             boolean fallbackBuild=local==null&&fallbackRefreshPending;
@@ -80,14 +108,13 @@ public final class Surf {
             POOL.execute(()->{
                 try {
                     // At low wave distances the near field actually extends beyond the far field.
-                    var scan=new SurfHeights.Scan(Math.min(ox,fx),Math.min(oz,fz),Math.max(SIZE,farSide));
+                    var scan=farSide==0?null:new SurfHeights.Scan(Math.min(ox,fx),Math.min(oz,fz),Math.max(SIZE,farSide));
                     var sampler=new LevelSurfSampler(level,scan);
                     var near=SurfField.build(sampler,ox,oz,SIZE,seaLevel,weather);
-                    var far=SurfFar.build(sampler,fx,fz,farSide,near);
+                    var far=scan==null?null:SurfFar.build(sampler,fx,fz,farSide,near);
                     var plan=RapidSprayModel.plan(near);
-                    var heights=scan.finish(sampler::neighbourHeight);
-                    if(owner==level) handOver(new Sea(near,far,System.nanoTime(),plan,heights));
-                    built=System.currentTimeMillis();
+                    var heights=scan==null?null:scan.finish(sampler::neighbourHeight);
+                    handOver(level,new Sea(near,far,System.nanoTime(),plan,heights));
                 } catch(Throwable ignored) {
                     // A chunk going out from under the scan is normal and is not worth a log line a frame. The old
                     // field stands until the next attempt.
@@ -105,22 +132,24 @@ public final class Surf {
         return Math.max(0,t);
     }
 
-    private static void handOver(Sea next) {
+    // Serialize just publication with requests and disconnect. All terrain and lighting work stays outside.
+    private static synchronized void handOver(ClientLevel level,Sea next) {
         var was=current;
+        if(owner!=level||superseded(was,next,latestX,latestZ,latestWind)) return;
+        built=System.currentTimeMillis();
+        if(was!=null&&was.far==null) was=null; // Only a previous sheet can be drawn during the fade.
         // The same corner and the same weather is the same field, drawn the same: no fade.
         boolean same=was!=null&&was.near.originX==next.near.originX&&was.near.originZ==next.near.originZ
                 &&was.near.sea.equals(next.near.sea)&&java.util.Arrays.equals(was.near.dirX,next.near.dirX)
                 &&java.util.Arrays.equals(was.near.dirZ,next.near.dirZ);
-        previous=was==null||same?null:was;
+        previous=same?null:was;
         current=next;
     }
     static int farSize(int distance) {return (distance+DRIFT+SNAP)*2+SIZE%SNAP;}
 
     /** R370. The field already built for this level, WITHOUT asking for a new one.
      *
-     *  The renderer is what keeps the field fresh, from the camera, once a frame. Anything else that reads the surf -- a
-     *  burst of spray timed to a crest, a voice -- must read the SAME field the crests on the water were drawn from, or
-     *  the spray and the wave it came off would be two computations of one sea that could disagree by a rebuild. */
+     *  Read the same field that supplied the current voices and spray plan, without starting another survey. */
     public static SurfField current(ClientLevel level) {var s=current;return owner==level&&s!=null?s.near:null;}
 
     /** RL-13. The spray emitters of the field already built for this level, WITHOUT asking for a new one: where a rapid
@@ -129,7 +158,7 @@ public final class Surf {
     public static RapidSprayModel.Plan emitters(ClientLevel level) {var s=current;return owner==level&&s!=null?s.plan:null;}
 
     /** Forgets everything on leaving a world, so no coast is ever drawn over another one's water. */
-    public static void forget() {current=null;previous=null;owner=null;heldAngle=Float.NaN;windAuthorityKnown=false;lastLocalFresh=false;fallbackRefreshPending=false;}
+    public static synchronized void forget() {latestWind=null;current=null;previous=null;owner=null;heldAngle=Float.NaN;windAuthorityKnown=false;lastLocalFresh=false;fallbackRefreshPending=false;}
 
     /** The weather to build for, held to steps: the wind's direction to seven and a half degrees, its speed to half a
      *  metre a second, the swell to a twentieth of a block, each changing only once the real value is most of a step

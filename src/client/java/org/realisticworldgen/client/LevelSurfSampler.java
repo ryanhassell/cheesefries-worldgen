@@ -97,7 +97,7 @@ final class LevelSurfSampler implements SurfSampler {
             var fluid=state.getFluidState();
             if(fluid.is(FluidTags.WATER)) {
                 water=y;
-                heights.water(x,y,z,fluid.getOwnHeight());
+                if(heights!=null) heights.water(x,y,z,fluid.getOwnHeight());
                 break;
             }
             if(state.isAir()) break;

@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.88
+# Cheesefries’ World Generator 0.15.89
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -23,6 +23,8 @@ Set **Cloud Distance** in Video Settings to control how far you can see clouds i
 Look for cracked ice among the snowdrifts on newly generated ice shelves. The middle can give way on the first step and drop you into a deep, blue-bottomed hollow. Take the firm snow around the rim to cross safely. Existing chunks keep their original surfaces.
 
 ## Reading a planet
+
+The Atlas remembers where it drew waves at each survey resolution. If you zoom out and return to the same surveyed water, the waves settle back into place.
 
 The Atlas skips redundant redraws when nearby water and ice match the survey.
 
@@ -78,6 +80,8 @@ Keep the marked brick in your offhand. Sneak-use the lens on a matching outcrop 
 
 **Comparing a rubbing.** To compare a sample with a surface clue, mark a brick on loose ore fragments. Put that single brick in your offhand and use a Brass Hand Lens on patterned rust, copper stains or indicator flowers while standing. The lens points out possible matches. A planted flower can give the same clue as a wild one, so check the ground before you dig.
 
+**Reading gilded sediment.** Wade into a river with a gold pan in your main hand and a Brass Hand Lens in the other. Pan naturally gilded sediment under one or two blocks of water. When you recover gold, the lens reports the grain size and where the river trapped it. Sneak as you finish to log the find. Compare it with another bar 8–192 blocks away.
+
 **Tracing garnets upstream.** Hold a gold pan in your main hand and a compass in your offhand. In a flowing river, hold Use for four seconds on plain gravel beneath one or two blocks of water. Red grains or a garnet can give you the local upstream bearing. At a fork, pan each branch before choosing which way to go.
 
 **Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At a Prospecting Table, stand up and use the lens in your main hand with the purchased map in your offhand. One reading lets you compare minerals. A second clue lets you check the distance to X.
@@ -94,9 +98,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.87. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.89. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.88.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.89.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -110,7 +114,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.87 · World Generator 0.15.88 · Biomes 0.6.88 · Mobs 0.62.88 · Weather & Effects 0.1.88
+Core 0.14.89 · World Generator 0.15.89 · Biomes 0.6.89 · Mobs 0.62.89 · Weather & Effects 0.1.89
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

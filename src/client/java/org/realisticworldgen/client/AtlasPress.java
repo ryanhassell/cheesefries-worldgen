@@ -244,9 +244,11 @@ final class AtlasPress {
 
     private record Candidate(Stamp stamp,int rank) {}
     private record Anchor(double x,double z,int key,int kind) {}
-    // Screen-local only. One page of positions per visited band; no terrain
-    // or access is cached here. Recheck every anchor against the live mask.
-    private final java.util.Map<Integer,List<Anchor>> layouts=new java.util.HashMap<>();
+    // A zoom can print the old survey at the new span while its replacement
+    // travels. A partial coarse cell can hide a valid fine anchor. Keep those
+    // layouts separate and recheck every position against the live mask.
+    private record Layout(int band,int level) {}
+    private final java.util.Map<Layout,List<Anchor>> layouts=new java.util.HashMap<>();
     private List<Anchor> previous=List.of();
 
     // Rank the patch, not the whole viewport. A small meadow among peaks gets
@@ -306,7 +308,8 @@ final class AtlasPress {
         var chosen=new ArrayList<Stamp>();
         // Return to the exact old layout when zooming back out. On entering
         // a new band, keep existing ink first, then fill newly available space.
-        for(var a:layouts.getOrDefault((int)width,previous)) {
+        var layout=new Layout((int)width,c.level());
+        for(var a:layouts.getOrDefault(layout,previous)) {
             double u=n*.5+WrappedMap.offset(c,a.x-c.centerX())*n/c.span();
             double v=n*.5+WrappedMap.offset(c,a.z-c.centerZ())*n/c.span();
             int x=(int)Math.floor(u),y=(int)Math.floor(v);
@@ -393,7 +396,7 @@ final class AtlasPress {
             double z=c.centerZ()+(s.v-n*.5*scale)*width/n;
             anchors.add(new Anchor(x,z,s.key,s.kind));
         }
-        layouts.put((int)width,anchors);
+        layouts.put(layout,anchors);
         previous=anchors;
         return chosen;
     }

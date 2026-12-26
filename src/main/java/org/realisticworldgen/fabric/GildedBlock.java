@@ -2,6 +2,8 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -11,8 +13,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
@@ -39,6 +43,30 @@ public class GildedBlock extends BrushableBlock {
         River(Block host,SoundEvent brush,SoundEvent done,boolean settled,ResourceKey<LootTable> table,Properties properties) {
             super(host,brush,done,settled,table,properties);
             registerDefaultState(defaultBlockState().setValue(RICH,false));
+        }
+
+        // Creative pick-with-data carries the exact natural loot seed back to the original
+        // position. Keep that payout intact, but never use the copy as river evidence.
+        private static final String COPIED=RealisticWorldgen.ID+":copied_placer";
+
+        @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity by,ItemStack stack) {
+            super.setPlacedBy(level,pos,state,by,stack);
+            if(level instanceof ServerLevel&&stack.has(DataComponents.BLOCK_ENTITY_DATA)
+                    &&level.getBlockEntity(pos) instanceof BrushableBlockEntity entity) {
+                entity.setComponents(markCopy(entity.components()));
+                entity.setChanged();
+            }
+        }
+
+        static DataComponentMap markCopy(DataComponentMap components) {
+            var data=components.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY);
+            return DataComponentMap.builder().addAll(components).set(DataComponents.CUSTOM_DATA,
+                    data.update(tag->tag.putBoolean(COPIED,true))).build();
+        }
+
+        static boolean copied(DataComponentMap components) {
+            var data=components.get(DataComponents.CUSTOM_DATA);
+            return data!=null&&data.copyTag().getBooleanOr(COPIED,false);
         }
 
         @Override protected InteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,

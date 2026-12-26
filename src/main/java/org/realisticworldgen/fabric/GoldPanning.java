@@ -283,7 +283,9 @@ public final class GoldPanning {
 
     private static Result completeGilded(ServerLevel level,ServerPlayer player,BlockPos pos,GildedBlock gilded,ItemStack tool,Vec3 at) {
         ItemStack held=ItemStack.EMPTY;ResourceKey<LootTable> table=null;long seed=0L;
+        boolean copied=false;
         if(level.getBlockEntity(pos) instanceof BrushableBlockEntity entity) {
+            copied=GildedBlock.River.copied(entity.components());
             held=entity.getItem();
             var access=(BrushableBlockEntityAccess)entity;
             table=access.realisticWorldgen$lootTable();
@@ -300,8 +302,47 @@ public final class GoldPanning {
             var lens=player.isShiftKeyDown()?GildedFind.journal(level,player.getOffhandItem()):ItemStack.EMPTY;
             var line=GildedFind.recovered(gilded,find,pos,lens);
             if(line!=null) player.sendOverlayMessage(line);
+        } else if(!copied&&gilded instanceof GildedBlock.River&&!find.isEmpty()&&gold(find.getItem())
+                &&player.getOffhandItem().is(GoldPanContent.HAND_LENS)&&level.dimension()==Level.OVERWORLD
+                &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {
+            var reading=gildedReading(source,pos,()->{
+                var model=generator.model();
+                return model.deriveOnce(PlacerGold.Inputs.class,()->PlacerGold.Inputs.of(model));
+            });
+            if(reading!=null) player.sendOverlayMessage(gildedLine(reading,pos,
+                    player.isShiftKeyDown()?player.getOffhandItem():ItemStack.EMPTY));
         }
         return new Result(Kind.GILDED,find,null);
+    }
+
+    /** Only a recovered gold find with the original river seed can describe the bed.
+     *  Placed blocks use Mth.getSeed. Unpacked and legacy fallback finds lack provenance. */
+    static PlacerGold.Reading gildedReading(GildedSource source,BlockPos pos,Supplier<PlacerGold.Inputs> inputs) {
+        if(source.origin()!=Origin.ENTITY_TABLE||source.seed()==0||source.seed()==Mth.getSeed(pos)) return null;
+        var in=inputs.get();
+        int x=pos.getX(),y=pos.getY(),z=pos.getZ();
+        // DepositBlocks.gold stamps this seed on the brushable. Never rerun the lottery or loot.
+        if(source.seed()!=Noise.mix(in.seed()^x*31L^y*17L^z)) return null;
+        return reading(in,x,y,z);
+    }
+
+    /** Caller supplies the offhand lens only for a sneak finish. Empty means read without writing. */
+    static Component gildedLine(PlacerGold.Reading reading,BlockPos pos,ItemStack journal) {
+        var line=withTrap(grainLine(reading.fining()),reading);
+        if(journal.isEmpty()) return line;
+        var sample=new FieldSurvey.Sample(FieldSurvey.Clue.PAN_GOLD,pos.getX(),pos.getZ(),
+                FieldSurvey.Grain.of(reading.fining()));
+        var notes=FieldSurvey.read(journal);
+        if(notes!=null&&(notes.second()==null||notes.river())) {
+            // Refine one visual observation in place. It cannot corroborate its own pan.
+            if(notes.second()==null&&notes.first().clue()==FieldSurvey.Clue.FLECKS
+                    &&notes.first().within(pos.getX(),pos.getZ(),0)) {
+                FieldSurvey.save(journal,new FieldSurvey.Notes(sample,null));
+                return Component.translatable(FieldSurvey.KEY+"logged",line);
+            }
+            line=RiverSamples.compareBed(notes.river()?notes.second():notes.first(),sample,line);
+        }
+        return FieldSurvey.logPan(journal,sample,line);
     }
 
     /** The first stack of a roll (the brush keeps the first stack), or empty. */
@@ -333,13 +374,16 @@ public final class GoldPanning {
     static Component panLine(PanYield.Pan pan,PlacerGold.Reading reading,boolean lens) {
         var line=fieldLine(pan,reading);
         if(!lens||reading==null||pan.find()||pan.pannedOut()||pan.colour()==PanYield.Colour.NONE) return line;
-        String grain=switch(reading.fining()) {
+        return Component.translatable("message."+RealisticWorldgen.ID+".hand_lens.residue",line,grainLine(reading.fining()));
+    }
+
+    private static Component grainLine(PlacerGold.Fining fining) {
+        String grain=switch(fining) {
             case PROXIMAL -> "coarse";
             case MEDIAL -> "fine";
             case DISTAL -> "flour";
         };
-        return Component.translatable("message."+RealisticWorldgen.ID+".hand_lens.residue",line,
-                Component.translatable("message."+RealisticWorldgen.ID+".hand_lens."+grain));
+        return Component.translatable("message."+RealisticWorldgen.ID+".hand_lens."+grain);
     }
 
     /** Read only the local sediment trap. A reach model cannot guarantee an upstream vein.
@@ -347,6 +391,10 @@ public final class GoldPanning {
     static Component fieldLine(PanYield.Pan pan,PlacerGold.Reading reading) {
         var line=colourLine(pan);
         if(reading==null||pan.pannedOut()||pan.colour()==PanYield.Colour.NONE) return line;
+        return withTrap(line,reading);
+    }
+
+    private static Component withTrap(Component line,PlacerGold.Reading reading) {
         String key="message."+RealisticWorldgen.ID+".gold_pan.trap."
                 +reading.trap().name().toLowerCase(java.util.Locale.ROOT);
         return Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.field",line,Component.translatable(key));

@@ -20,14 +20,14 @@ final class GlacierSurface {
     private static final int DRY=Integer.MIN_VALUE;
 
     static void valley(Glaciers glaciers,Glaciers.At a,int x,int top,int z,int ground,
-                       IntBinaryOperator river,Store store) {
+                       IntBinaryOperator river,Store store,int sx,int sz) {
         if(top-ground<3) return;
         long seed=a.tongue().seed();
         if(a.crevasse()>0) {
             // Keep even a one-block snow bridge intact. Only colour the base of the slot.
             int bed=top-(int)Math.ceil(a.crevasse());
             if(bed>ground&&store.get(x,bed+1,z).isAir()&&ice(store.get(x,bed,z))
-                    &&vein(seed,x,z)>-.4) store.set(x,bed,z,Blocks.BLUE_ICE.defaultBlockState());
+                    &&vein(seed,sx,sz)>-.4) store.set(x,bed,z,Blocks.BLUE_ICE.defaultBlockState());
             return;
         }
         if(a.medial()||a.debris()>.55) return;
@@ -55,12 +55,12 @@ final class GlacierSurface {
         }
         // A small side chamber is possible only in a thick, dry, unbroken wall.
         // Its floor matches the nearby open slot; leave two blocks of solid roof.
-        recess&=solidSides==3&&top-ground>=7&&a.firn()&&field(seed^0xA1C0L,x,z,5)>.23;
+        recess&=solidSides==3&&top-ground>=7&&a.firn()&&field(seed^0xA1C0L,sx,sz,5)>.23;
         if(recess) {
             if(river.applyAsInt(x,z)>=top-4) recess=false;
             for(var d:SIDES) if(river.applyAsInt(x+d[0],z+d[1])>=top-4) recess=false;
         }
-        dress(seed,x,top,z,ground,new Rim(flat,a.firn(),drop,water,recess),store);
+        dress(seed,x,top,z,ground,new Rim(flat,a.firn(),drop,water,recess),store,sx,sz);
     }
 
     static void shelf(IceShelves shelves,IceShelves.At a,int x,int z,int ground,int sea,Store store) {
@@ -146,6 +146,10 @@ final class GlacierSurface {
     }
 
     static void dress(long seed,int x,int y,int z,int base,Rim rim,Store store) {
+        dress(seed,x,y,z,base,rim,store,x,z);
+    }
+
+    private static void dress(long seed,int x,int y,int z,int base,Rim rim,Store store,int sx,int sz) {
         if(y-base<3||!ice(store.get(x,y,z))||!store.get(x,y+1,z).isAir()) return;
         if(rim.recess&&y-base>=7&&rim.drop==4&&rim.water==DRY) {
             for(int h=y-1;h>=y-4;h--) if(!ice(store.get(x,h,z))) return;
@@ -153,7 +157,7 @@ final class GlacierSurface {
             store.set(x,y-3,z,Blocks.AIR.defaultBlockState());
             store.set(x,y-4,z,Blocks.BLUE_ICE.defaultBlockState());
         }
-        double blue=vein(seed,x,z);
+        double blue=vein(seed,sx,sz);
         if(blue>(rim.drop>0?-.48:rim.firn?.70:.44)) {
             // Continue a coloured patch down its exposed wall, stopping at the first
             // change of material. Never fill existing air, meltwater, rubble or rock.
@@ -163,23 +167,23 @@ final class GlacierSurface {
                 if(!ice(old)) break;
                 if(!old.is(Blocks.BLUE_ICE)) store.set(x,h,z,Blocks.BLUE_ICE.defaultBlockState());
             }
-        } else if(rim.flat&&rim.drop==0&&rim.water==DRY&&!firmLane(seed,x,z)
-                &&field(seed^0xD411L,x,z,8)+.35*field(seed^0xD412L,x,z,3)>(rim.firn?-.07:.43)
+        } else if(rim.flat&&rim.drop==0&&rim.water==DRY&&!firmLane(seed,sx,sz)
+                &&field(seed^0xD411L,sx,sz,8)+.35*field(seed^0xD412L,sx,sz,3)>(rim.firn?-.07:.43)
                 &&ice(store.get(x,y-1,z))&&ice(store.get(x,y-2,z))) {
             store.set(x,y,z,Blocks.POWDER_SNOW.defaultBlockState());
         }
         if(rim.water==DRY||rim.water>y||rim.water<=base) return;
-        double rock=field(seed^0xB01DL,x,z,3.5)+.28*field(seed^0xB02DL,x,z,1.75);
+        double rock=field(seed^0xB01DL,sx,sz,3.5)+.28*field(seed^0xB02DL,sx,sz,1.75);
         if(rock<.56) return;
         // At a shallow shore the erratic stands on the bank. In a deep crack
         // embed its crown in the wall beside the water, with an ice roof above.
         int h=y-rim.water<=2?y:rim.water;
         if(h-1<=base||!ice(store.get(x,h-1,z))||!ice(store.get(x,h,z))) return;
         if(h<y&&(!ice(store.get(x,h+1,z))||!ice(store.get(x,h+2,z)))) return;
-        var stone=field(seed^0xB03DL,x,z,6)>0?Blocks.ANDESITE:Blocks.COBBLESTONE;
+        var stone=field(seed^0xB03DL,sx,sz,6)>0?Blocks.ANDESITE:Blocks.COBBLESTONE;
         store.set(x,h,z,stone.defaultBlockState());
         if(h==y&&rock>.72&&store.get(x,h+2,z).isAir()) store.set(x,++h,z,stone.defaultBlockState());
-        if(field(seed^0xB04DL,x,z,3)>-.22)
+        if(field(seed^0xB04DL,sx,sz,3)>-.22)
             store.set(x,h+1,z,Blocks.PALE_MOSS_CARPET.defaultBlockState());
     }
 }

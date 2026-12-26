@@ -143,6 +143,56 @@ class SurfHeightTests {
         return sink.points;
     }
 
+    @Test void coastRequestsStayInsideTheNearFieldUntilASheetIsRequested() {
+        assertEquals(0,Surf.sheetSide(null,false));
+        assertTrue(Surf.needsScan(null,0,0,0));
+        var water = new SurfSampler() {
+            public int waterTop(int x,int z) {return 63;}
+            public int floorTop(int x,int z) {return 59;}
+            public int flags(int x,int z) {return 0;}
+        };
+        int half = Surf.SIZE/2;
+        var near = SurfField.build(water,-half,-half,Surf.SIZE,63,1,0,4);
+        var coast = new Surf.Sea(near,null,0,org.realisticworldgen.surf.RapidSprayModel.Plan.EMPTY);
+        int side = Surf.sheetSide(coast,false);
+        assertEquals(0,side);
+        assertFalse(Surf.needsScan(coast,0,0,side));
+        assertFalse(Surf.needsScan(coast,16,-16,side));
+        assertFalse(Surf.needsScan(coast,Surf.DRIFT,-Surf.DRIFT,side));
+        assertTrue(Surf.needsScan(coast,Surf.DRIFT+.01,0,side));
+        assertTrue(Surf.needsScan(coast,0,-Surf.DRIFT-.01,side));
+
+        int full = Surf.sheetSide(coast,true);
+        assertEquals(Surf.farSize(WaveDistance.blocks()),full);
+        assertEquals(full,Surf.sheetSide(null,true));
+        assertTrue(Surf.needsScan(coast,0,0,full));
+        var far = SurfFar.build(water,-full/2,-full/2,full,near);
+        var sheet = new Surf.Sea(near,far,0,coast.plan());
+        assertEquals(full,Surf.sheetSide(sheet,false));
+        assertFalse(Surf.needsScan(sheet,0,0,full));
+        assertTrue(Surf.needsScan(sheet,0,0,full+16));
+    }
+
+    @Test void lateSurveyMustNotReplaceAStillUsableCoastAfterATurn() {
+        var water = new SurfSampler() {
+            public int waterTop(int x,int z) {return 63;}
+            public int floorTop(int x,int z) {return 59;}
+            public int flags(int x,int z) {return 0;}
+        };
+        var plan = org.realisticworldgen.surf.RapidSprayModel.Plan.EMPTY;
+        int corner = -Surf.SIZE/2;
+        var here = new Surf.Sea(SurfField.build(water,corner,corner,Surf.SIZE,63,1,0,17),null,0,plan);
+        var west = new Surf.Sea(SurfField.build(water,corner-48,corner,Surf.SIZE,63,1,0,17),null,0,plan);
+        var reversed = new Surf.Sea(SurfField.build(water,corner,corner,Surf.SIZE,63,-1,0,17),null,0,plan);
+        var eastWind = new LocalWeatherView.Wind(.85,0);
+        assertTrue(Surf.superseded(here,west,-9,0,eastWind));
+        assertFalse(Surf.superseded(here,west,-16,0,eastWind)); // exact drift limit
+        assertFalse(Surf.superseded(here,west,-88,0,eastWind)); // both outside, retain progress
+        assertTrue(Surf.superseded(here,reversed,0,0,eastWind));
+        assertFalse(Surf.superseded(here,reversed,0,0,new LocalWeatherView.Wind(-.85,0)));
+        assertFalse(Surf.superseded(null,here,0,0,eastWind));
+    }
+
     @Test void nearAndFarScansUseTheSameGeometryAcrossTheFieldBoundary() {
         var f = field(true);
         var scan = new SurfHeights.Scan(-32,-32,160);

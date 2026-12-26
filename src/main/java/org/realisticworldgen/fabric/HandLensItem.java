@@ -102,8 +102,11 @@ final class HandLensItem extends Item {
             else if(sheet)
                 line=PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite"));
             else if(line==null) {
-                if(!JadeTrail.eligible(context,server,state)) return InteractionResult.PASS;
-                line=JadeTrail.bank(server,context.getItemInHand(),pos);
+                if(JadeTrail.eligible(context,server,state)) line=JadeTrail.bank(server,context.getItemInHand(),pos);
+                else {
+                    line=OutcropCheck.edge(server,pos,state,map);
+                    if(line==null) return InteractionResult.PASS;
+                }
             } else if(context.getHand()==InteractionHand.MAIN_HAND) {
                 if(pipe) line=PipeStudy.inspect(server,pos,state,line);
                 else if(!server.isShiftKeyDown()&&FossilStudy.equipped(map,state))
@@ -129,7 +132,9 @@ final class HandLensItem extends Item {
             if(RiverBearings.route(context,player,state)!=null) return InteractionResult.SUCCESS;
             if(!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state)) return InteractionResult.SUCCESS;
             if(observe(state,map,page->{})==null&&outcrop(context,player,state)==null
-                    &&!JadeTrail.eligible(context,player,state)) return InteractionResult.PASS;
+                    &&!JadeTrail.eligible(context,player,state)
+                    &&(player.getCooldowns().isOnCooldown(context.getItemInHand())
+                    ||OutcropCheck.edge(player,pos,state,map)==null)) return InteractionResult.PASS;
         }
         return InteractionResult.SUCCESS;
     }

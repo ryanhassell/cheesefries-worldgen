@@ -6,6 +6,10 @@ import org.realisticworldgen.planet.FlashFloodTrigger;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetGrid;
 import org.realisticworldgen.planet.PrecipitationRouter;
+import org.realisticworldgen.planet.PrecipitationSource;
+import org.realisticworldgen.planet.atmosphere.CellPrecipitation;
+import org.realisticworldgen.planet.atmosphere.LedgerDay;
+import org.realisticworldgen.planet.atmosphere.LedgerSlice;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,6 +42,35 @@ class DryWashWarningTests {
         assertEquals(1,count);
         assertEquals(1500L,last.longValue());
         assertTrue(firstPush>DryWashSurge.LAG&&firstPush<500);
+    }
+
+    @Test void onlyMeasuredRainCanEstablishTheWarningTime() {
+        int[] cells=DryWashSurge.catchment(GRID,0,0);
+        assertEquals(9,cells.length);
+        // Same water in every case. Three measured cells at .006 reach .002 over all
+        // nine. Two do not. Later fully timed rain must not certify an earlier estimate.
+        for(int measured:new int[]{0,2,3,9}) {
+            var router=PrecipitationRouter.ledgerFromZero(1);
+            router.bind(new PrecipitationSource.LedgerSource() {
+                public LedgerSlice slice(long tick) {return null;}
+                public LedgerDay day(int day) {return null;}
+                public long closedThrough() {return 0;}
+                public long ledgerTick() {return 400;}
+                public CellPrecipitation interval(int cell,long from,long to) {
+                    int i=java.util.Arrays.binarySearch(cells,cell);
+                    assertTrue(i>=0);
+                    return new CellPrecipitation(.006*(to-from),0,true,from>=100||i<measured);
+                }
+            });
+            var wash=DryWashFlood.ledgerWash(GRID,CONFIG,router,300).storm(0,0,7000);
+            assertEquals(0,wash.storm().began());
+            assertEquals(.006,wash.rate(),1e-12);
+            assertTrue(DryWashFlood.approaching(wash));
+            assertEquals(measured>=3,DryWashFlood.confirmedStart(router,GRID,0,0,wash.storm()));
+            assertTrue(DryWashFlood.confirmedStart(null,GRID,0,0,wash.storm()));
+            router.bind(null);
+            assertFalse(DryWashFlood.confirmedStart(router,GRID,0,0,wash.storm()));
+        }
     }
 
     @Test void noLateStaleOrEstimatedSignal() {

@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.EruptionWrites.Channel;
 import org.realisticworldgen.fabric.EruptionWrites.Verdict;
 import org.realisticworldgen.planet.Noise;
@@ -28,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 
 /**
  * VOLCANOES-V2 2.5, card VO-11: volcanic bombs. During a Strombolian burst (and the one burst in six that is a Vulcanian blast)
@@ -276,6 +278,53 @@ public final class VolcanicBombs {
         }
     }
 
+    /** Per volley, remember only the last audible impact and its packet recipients. */
+    static final class ImpactSounds {
+        private static final class Heard extends WeakReference<Object> {
+            final Vec3 position;
+
+            Heard(Object player, Vec3 position) {
+                super(player);
+                this.position = position;
+            }
+        }
+
+        private final List<Heard> heard = new ArrayList<>();
+        private Vec3 last;
+        private long tick;
+
+        <T> boolean repeats(long now, Vec3 hit, List<T> listeners, Function<T, Vec3> position) {
+            double separation = last == null ? Double.POSITIVE_INFINITY : last.distanceToSqr(hit);
+            if(tick == now && separation <= 32 * 32 && !heard.isEmpty()) {
+                boolean covered = true;
+                for(int i = 0; i < listeners.size(); i++) {
+                    T listener = listeners.get(i);
+                    Vec3 p = position.apply(listener);
+                    double d = p.distanceToSqr(hit);
+                    if(d >= 64 * 64) continue; // ServerLevel's strict packet range
+                    Heard previous = i < heard.size() ? heard.get(i) : null;
+                    // Fail open for movement, joins or a reordered audience. Keep close or opposite
+                    // impacts, and anything closer at feet or up to two blocks above.
+                    if(previous == null || !previous.refersTo(listener) || !previous.position.equals(p)
+                            || d <= 6 * 6 || separation > d
+                            || p.distanceToSqr(last) + 4 * Math.max(0, hit.y - last.y) > d) {
+                        covered = false;
+                        break;
+                    }
+                }
+                if(covered) return true;
+            }
+            heard.clear();
+            for(T listener : listeners) {
+                Vec3 p = position.apply(listener);
+                heard.add(p.distanceToSqr(hit) < 64 * 64 ? new Heard(listener, p) : null);
+            }
+            tick = now;
+            last = hit;
+            return false;
+        }
+    }
+
     /** The live {@link Env}: a bomb landing in a {@link ServerLevel}. */
     static final class LiveEnv implements Env {
         private final ServerLevel level;
@@ -400,11 +449,13 @@ public final class VolcanicBombs {
     }
 
     private static void throwAll(ServerLevel level, LevelState s, List<Launch> launches) {
+        var impacts = new ImpactSounds();
         for(var l : launches) {
             var bomb = new VolcanicBombEntity(VolcanicBombEntity.TYPE, level);
             bomb.setPos(l.x(), l.y(), l.z());
             bomb.setDeltaMovement(l.vx(), l.vy(), l.vz());
             bomb.setDamage(l.damage());
+            bomb.impacts = impacts;
             if(level.addFreshEntity(bomb)) s.live.add(new WeakReference<>(bomb));
         }
         var first = launches.get(0);

@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * VOLCANOES-V2 2.5, card VO-11: a volcanic bomb in flight. A custom entity, not a vanilla {@code FallingBlockEntity}: a falling
@@ -44,6 +45,13 @@ public final class VolcanicBombEntity extends Entity {
 
     private float damage = (VolcanicBombs.DAMAGE_MIN + VolcanicBombs.DAMAGE_MAX) / 2;
     private int age;
+    VolcanicBombs.ImpactSounds impacts; // server only, never saved or synced
+
+    public boolean repeatImpact(ServerLevel server, double x, double y, double z) {
+        return impacts != null && isRemoved() && level() == server
+                && impacts.repeats(server.getGameTime(), new Vec3(x, y, z),
+                        server.players(), Entity::position);
+    }
 
     public VolcanicBombEntity(EntityType<VolcanicBombEntity> type, Level level) {
         super(type, level);

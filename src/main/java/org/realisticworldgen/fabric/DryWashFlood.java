@@ -271,6 +271,23 @@ public final class DryWashFlood {
                 &&s.age()<DryWashSurge.LAG-40&&DryWashSurge.depth(wash.rate())>=DryWashSurge.SHALLOWEST;
     }
 
+    // A complete interval can still spread an unwatched slice uniformly across the ring.
+    // Keep that water in the hydrograph, but only announce a start that timed rain alone
+    // establishes over the same whole catchment. The legacy sampler tracks its own onset.
+    static boolean confirmedStart(PrecipitationRouter router,PlanetGrid grid,int x,int z,FlashFloodTrigger.Storm storm) {
+        if(router==null) return true;
+        int[] cells=DryWashSurge.catchment(grid,x,z);
+        long from=storm.began(),to=from+SlotCanyonFlood.RouterRingSource.STEP;
+        double liquid=0;
+        for(int cell:cells) {
+            var p=router.interval(cell,from,to,storm.now());
+            if(!p.complete()) return false;
+            if(p.timed()) liquid+=p.liquidMm();
+        }
+        var onset=new FlashFloodTrigger.Step(from,to,liquid/cells.length);
+        return FlashFloodTrigger.evaluate(java.util.List.of(onset),storm.now()).exists();
+    }
+
     static boolean recent(long now,Long last) {
         return last!=null&&now>=last&&now-last<FlashFloodTrigger.END_TICKS;
     }
@@ -288,6 +305,7 @@ public final class DryWashFlood {
         if(chunk==null) return;
         int floor=Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
         if(!exposed(player.getY(),floor,wash.rate())||!floods(model,desert,x,z)) return;
+        if(!confirmedStart(PrecipitationRouterService.router(level),model.grid,x,z,wash.storm())) return;
         // Use the same uphill axis as the later push. A flat bed has no current.
         var flow=DryWashSurge.downhill((a,b)->{
             var neighbor=level.getChunkSource().getChunkNow((int)a>>4,(int)b>>4);

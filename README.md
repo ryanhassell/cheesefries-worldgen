@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.97
+# Cheesefries’ World Generator 0.15.98
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -6,7 +6,7 @@ For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.17
 
 ## What’s new
 
-A salmon stuck beside a gravel lip can follow a short stretch of open water back to the current. Look for bright eggs among the stones as it guards the nest. A hand lens and compass can identify which end of a calcite vein has visible fluorite. Leaving a world clears its chart and sky. Smooth Transitions reduces speckling on some distant storm fronts. Wintering frogs keep their protection while a leash is loading, and checking a pond for frogspawn no longer loads an adjacent bank.
+Look for small groups of dark manganese nodules on clay and gravel deep in the ocean. Collect one by hand and craft it into two black dyes. To read an exposed iron or copper deposit, hold a hand lens and a matching metal sample, then examine the rock beside the fleck. Warnings for a surge in a dry wash now wait until the surge is near. Overlapping volcanic blasts can share a sound when each nearby listener has already heard a closer one.
 
 ## Overview
 
@@ -172,9 +172,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.97. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.98. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.97.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.98.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -188,7 +188,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.97 · World Generator 0.15.97 · Biomes 0.6.97 · Mobs 0.62.97 · Weather & Effects 0.1.97
+Core 0.14.98 · World Generator 0.15.98 · Biomes 0.6.98 · Mobs 0.62.98 · Weather & Effects 0.1.98
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -441,6 +441,9 @@ public final class WorldgenContent {
             // because the one thing it must NOT do is wall a body in.
             .forceSolidOn().isSuffocating((state,level,pos)->false).isViewBlocking((state,level,pos,box)->false)
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
+    public static final ManganeseNoduleBlock MANGANESE_NODULE=new ManganeseNoduleBlock(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK,id("manganese_nodule"))).mapColor(MapColor.COLOR_BLACK)
+            .noCollision().noOcclusion().instabreak().sound(BlockSoundSets.STONE).pushReaction(PushReaction.POPPED));
     /** R217. Seep mussels ({@link SeepMusselsBlock}): live mussels heaped on the bed and thinning out past it. */
     public static final SeepMusselsBlock SEEP_MUSSELS=new SeepMusselsBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("seep_mussels")))
             .mapColor(MapColor.COLOR_BLACK).sound(BlockSoundSets.CORAL_BLOCK).strength(.3F).noOcclusion().pushReaction(PushReaction.POPPED));
@@ -799,12 +802,13 @@ public final class WorldgenContent {
                 registerBlockItem("coral_sand",CORAL_SAND),registerBlockItem("pink_sand",PINK_SAND),
                 registerBlockItem("quartz_sand",QUARTZ_SAND),registerBlockItem("quartz_pebble_sand",QUARTZ_PEBBLE_SAND),
                 registerBlockItem("gypsum_sand",GYPSUM_SAND));
+        var nodule=registerBlockItem("manganese_nodule",MANGANESE_NODULE);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(PEAT_BRICK));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
             entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(frozenPeat);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(gypsumFlower);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
             entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
             entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(greyMud);entries.accept(driedMud);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);
-            entries.accept(sulfide);entries.accept(sulfideVent);entries.accept(tubeWorms);entries.accept(musselBed);entries.accept(mussels);
+            entries.accept(sulfide);entries.accept(sulfideVent);entries.accept(tubeWorms);entries.accept(musselBed);entries.accept(mussels);entries.accept(nodule);
             entries.accept(bandedObsidian);entries.accept(pumice);
             entries.accept(peat);entries.accept(sphagnum);entries.accept(redSphagnum);entries.accept(cottonGrass);entries.accept(suspiciousPeat);
             entries.accept(bulrush);entries.accept(floweringLily);

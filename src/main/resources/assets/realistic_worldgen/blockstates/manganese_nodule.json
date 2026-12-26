@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "waterlogged=false": {
+      "model": "realistic_worldgen:block/manganese_nodule"
+    },
+    "waterlogged=true": {
+      "model": "realistic_worldgen:block/manganese_nodule"
+    }
+  }
+}

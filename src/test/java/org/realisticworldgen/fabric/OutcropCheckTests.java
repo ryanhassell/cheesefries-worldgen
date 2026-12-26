@@ -5,6 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -12,6 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.Deposits.Ore;
@@ -63,10 +68,58 @@ class OutcropCheckTests {
         assertEquals(2,attempts.get());
     }
 
+    @Test void exposedEdgeGivesOneStepFromTheClickedHostOnAllSixSides() {
+        var host=new BlockPos(15,70,-16);
+        for(var side:Direction.values()) {
+            var ore=host.relative(side);
+            var eye=Vec3.atCenterOf(host).add(side.getAxis()==Direction.Axis.Y?new Vec3(0,0,-3):new Vec3(0,3,0));
+            var look=Vec3.atCenterOf(host).subtract(eye).normalize();
+            var reads=new AtomicInteger();
+            Function<BlockPos,BlockState> loaded=p->{
+                reads.incrementAndGet();
+                return (p.equals(ore)?Blocks.IRON_ORE:p.equals(host)?Blocks.STONE:Blocks.AIR).defaultBlockState();
+            };
+            var key=switch(side) {
+                case UP -> OutcropCheck.KEY+"above";
+                case DOWN -> OutcropCheck.KEY+"below";
+                default -> SalmonReading.KEY+side.getName();
+            };
+            assertEquals(Component.translatable(OutcropCheck.KEY+"edge",ProspectingMap.mineral(Ore.IRON),
+                    Blocks.STONE.getName(),Component.translatable(key)),OutcropCheck.edge(host,Blocks.STONE,Ore.IRON,
+                    Blocks.IRON_ORE,eye,look,4.5,loaded,p->{assertEquals(ore,p);return false;}));
+            assertTrue(reads.get()<=12);
+            assertEquals(Component.translatable(OutcropCheck.KEY+"placed"),OutcropCheck.edge(host,Blocks.STONE,Ore.IRON,
+                    Blocks.IRON_ORE,eye,look,4.5,loaded,p->true));
+        }
+    }
+
+    @Test void coveredAndUnloadedEdgesAreSilentUntilTheViewActuallyOpens() {
+        var host=new BlockPos(15,70,0);
+        var ore=host.east();
+        var eye=Vec3.atCenterOf(host).add(0,0,-3);
+        var look=new Vec3(0,0,1);
+        for(var mask:new BlockState[]{Blocks.STONE.defaultBlockState(),Blocks.OAK_LEAVES.defaultBlockState(),null}) {
+            Function<BlockPos,BlockState> loaded=p->p.equals(ore.north())?mask:
+                    (p.equals(ore)?Blocks.COPPER_ORE:Blocks.AIR).defaultBlockState();
+            assertNull(OutcropCheck.edge(host,Blocks.STONE,Ore.COPPER,Blocks.COPPER_ORE,eye,look,4.5,
+                    loaded,p->fail("placement read through cover")));
+        }
+        for(var block:new BlockState[]{null,Blocks.AIR.defaultBlockState(),Blocks.IRON_ORE.defaultBlockState(),
+                Blocks.DEEPSLATE_COPPER_ORE.defaultBlockState()})
+            assertNull(OutcropCheck.edge(host,Blocks.STONE,Ore.COPPER,Blocks.COPPER_ORE,eye,look,4.5,
+                    p->p.equals(ore)?block:Blocks.AIR.defaultBlockState(),p->fail("absent or wrong pair")));
+        Function<BlockPos,BlockState> open=p->(p.equals(ore)?Blocks.COPPER_ORE:Blocks.AIR).defaultBlockState();
+        assertNull(OutcropCheck.edge(host,Blocks.STONE,Ore.COPPER,Blocks.COPPER_ORE,eye,look,3,
+                open,p->fail("outside reach")));
+        assertNull(OutcropCheck.edge(host,Blocks.STONE,Ore.COPPER,Blocks.COPPER_ORE,eye,look.scale(-1),4.5,
+                open,p->fail("behind the player")));
+        assertNotNull(OutcropCheck.edge(host,Blocks.STONE,Ore.COPPER,Blocks.COPPER_ORE,eye,look,4.5,open,p->false));
+    }
+
     @Test void bothOffhandReferencesCanActuallyDropFromLooseFloat() throws Exception {
         var root=Path.of("src/main/resources");
         var lang=JsonParser.parseString(Files.readString(root.resolve("assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
-        for(var key:List.of("float","placed","different","fits","loose")) assertTrue(lang.has(OutcropCheck.KEY+key));
+        for(var key:List.of("float","placed","different","fits","loose","edge","above","below")) assertTrue(lang.has(OutcropCheck.KEY+key));
         assertTrue(lang.get(OutcropCheck.KEY+"float").getAsString().contains("offhand"));
         for(String metal:List.of("iron","copper")) {
             var table=root.resolve("data/realistic_worldgen/loot_table/blocks/ore_float_"+metal+".json");

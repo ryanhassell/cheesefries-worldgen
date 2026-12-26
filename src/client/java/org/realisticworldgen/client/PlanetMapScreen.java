@@ -361,7 +361,8 @@ public final class PlanetMapScreen extends Screen {
         // A repeated Delete must not erase the next pin under a stale banner.
         if(!waypointFile.writable()||!preferences.showWaypoints||drawnCamera==null||drawnRevision!=revision) return;
         double scale=textureSize/(double)mapSize;
-        int index=WrappedMap.nearestAt(waypoints,dimension(),drawnCamera,textureSize,
+        int index=pocket?atlasPinAt(drawnCamera,screenX,screenY)
+                :WrappedMap.nearestAt(waypoints,dimension(),drawnCamera,textureSize,
                 (screenX-mapX)*scale,(screenY-mapY)*scale,drawnChart);
         if(index>=0) {waypoints.remove(index);if(waypointFile.save()) invalidateRaster();}
     }
@@ -726,8 +727,12 @@ public final class PlanetMapScreen extends Screen {
         if(s!=null&&s.has(AtlasSample.WATERFALL))
             name=Component.translatable("gui.realistic_worldgen.atlas.falls").getString();
         if(inside(mx,my)&&preferences.showWaypoints) {
-            int hit=WrappedMap.nearestAt(waypoints,dimension(),cam,mapSize,mx-mapX,my-mapY);
-            if(hit>=0) name=waypoints.get(hit).name();
+            int hit=atlasPinAt(cam,mx,my);
+            if(hit>=0) {
+                var pin=waypoints.get(hit);
+                name=pin.name();
+                coords=pin.x()+"  /  "+pin.z();
+            }
         }
         var selected=hovered!=null?hovered:highlight;
         if(selected!=null) {
@@ -747,6 +752,10 @@ public final class PlanetMapScreen extends Screen {
     private static final Identifier WAYFINDERS=Identifier.fromNamespaceAndPath(
             "realistic_worldgen","textures/gui/atlas_wayfinders.png");
 
+    private int atlasPinAt(MapRaster.Camera cam,double x,double y) {
+        return book.pinAt(waypoints,dimension(),cam,x,y,AtlasInk.LIBRARY.get(minecraft.getResourceManager()).wayfinders());
+    }
+
     private void atlasPins(GuiGraphicsExtractor g,MapRaster.Camera cam) {
         for(var m:scene(view).markers()) {
             double[] p=WrappedMap.screen(mapSize,cam,m.x(),m.z());
@@ -755,8 +764,7 @@ public final class PlanetMapScreen extends Screen {
             if(book.underCompass(x,y)) continue;
             boolean flag=m.shape()==MapRaster.Marker.Shape.WAYPOINT;
             int cell=flag?2:m.shape()==MapRaster.Marker.Shape.SPAWN?3:1;
-            int left=Math.clamp(x-(flag?3:8),mapX,mapX+mapSize-16);
-            int top=Math.clamp(y-(flag?14:8),mapY,mapY+mapSize-16);
+            int left=book.markerLeft(x,flag),top=book.markerTop(y,flag);
             g.blit(GuiPipeline.TEXTURED,WAYFINDERS,left,top,cell*16,0,16,16,64,16);
         }
     }

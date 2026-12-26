@@ -5,6 +5,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import org.realisticworldgen.atlas.MapRaster;
+import org.realisticworldgen.atlas.Waypoints;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
 import org.realisticworldgen.atlas.BookBinding;
 import net.minecraft.resources.Identifier;
 
@@ -62,6 +66,66 @@ record AtlasBook(int x,int y,int size,int page) {
     boolean underCompass(int u,int v) {
         return Math.abs(u-compassX())<=radius()&&Math.abs(v-compassY())<=radius();
     }
+    int markerLeft(int u,boolean flag) {return Math.clamp(u-(flag?3:8),x,x+size-16);}
+    int markerTop(int v,boolean flag) {return Math.clamp(v-(flag?14:8),y,y+size-16);}
+
+    // Pocket flags use the third wayfinder cell, clamped wholly onto the page.
+    // A visible cloth pixel wins over a nearby anchor, in reverse paint order.
+    int pinAt(List<Waypoints.Waypoint> pins,String dimension,MapRaster.Camera cam,
+              double mouseX,double mouseY,int[] wayfinders) {
+        double px=mouseX-x,py=mouseY-y;
+        if(!(px>=0&&py>=0&&px<size&&py<size)||underCompass((int)mouseX,(int)mouseY)) return -1;
+        double radius=size*.04,limit=radius*radius;
+        record Flag(int index,int left,int top,double distance) {}
+        List<Flag> nearby=null;
+        int nearest=-1;
+        for(int i=pins.size()-1;i>=0;i--) {
+            var pin=pins.get(i);
+            if(!pin.dimension().equals(dimension)) continue;
+            var p=WrappedMap.screen(size,cam,pin.x(),pin.z());
+            if(p[3]<=0) continue;
+            double dx=p[0]-px,dy=p[1]-py,d=dx*dx+dy*dy;
+            // A flag up to two sprite widths beyond the click radius may hide a nearer one.
+            if(Math.abs(dx)>radius+32||Math.abs(dy)>radius+32) continue;
+            int u=x+(int)p[0],v=y+(int)p[1];
+            if(underCompass(u,v)) continue;
+            int left=markerLeft(u,true),top=markerTop(v,true);
+            int col=(int)mouseX-left,row=(int)mouseY-top;
+            if(wayfinders!=null&&col>=0&&col<16&&row>=0&&row<16
+                    &&(wayfinders[row*64+32+col]>>>24)!=0) return i;
+            if(d<limit||nearest<0&&d==limit) {nearest=i;limit=d;}
+            if(nearby==null) nearby=new ArrayList<>(4);
+            nearby.add(new Flag(i,left,top,d));
+        }
+        if(nearest<0||wayfinders==null||nearby.getFirst().index()==nearest) return nearest;
+
+        // On blank paper, clamping can leave the nearest foot behind another
+        // flag. Check only the area reachable by a nearby foot plus its sprite.
+        int reach=(int)Math.ceil(radius)+16, width=2*reach+1;
+        var covered=new BitSet(width*width);
+        limit=radius*radius;
+        int visible=-1;
+        for(var flag:nearby) {
+            int sx=flag.left()-(int)mouseX+reach,sy=flag.top()-(int)mouseY+reach;
+            boolean exposed=false;
+            for(int r=Math.max(0,-sy);r<16&&sy+r<width;r++) {
+                for(int c=Math.max(0,-sx);c<16&&sx+c<width;c++) {
+                    if((wayfinders[r*64+32+c]>>>24)==0||underCompass(flag.left()+c,flag.top()+r)) continue;
+                    int bit=(sy+r)*width+sx+c;
+                    if(!covered.get(bit)) exposed=true;
+                    covered.set(bit);
+                }
+            }
+            if(!exposed) continue;
+            if(flag.index()==nearest) return nearest;
+            if(flag.distance()<limit||visible<0&&flag.distance()==limit) {
+                visible=flag.index();
+                limit=flag.distance();
+            }
+        }
+        return visible;
+    }
+
     private void compass(GuiGraphicsExtractor g) {
         int diameter=radius()*2;
         g.blit(GuiPipeline.TEXTURED,TRIM,compassX()-radius(),compassY()-radius(),

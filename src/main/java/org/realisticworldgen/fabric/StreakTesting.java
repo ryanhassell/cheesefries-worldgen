@@ -13,6 +13,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.planet.Deposits.Ore;
+import org.realisticworldgen.fabric.FieldSurvey.Clue;
 import org.realisticworldgen.fabric.ProspectorGuide.Entry;
 
 /** A fired brick can hold one field rubbing. The visible fragment supplies the identification.
@@ -43,6 +44,34 @@ final class StreakTesting {
     static Component reading(Entry e) {return text("read."+e.ore.id());}
     static Component title(Entry e) {return text("title",e.nameLabel());}
 
+    private static String surfaceTip(Entry mark) {
+        return switch(mark) {
+            case LEAD,ZINC -> "surface.violet";
+            case GOLD,SILVER,IRON,TIN -> "surface.rust";
+            case COPPER -> "surface.copper";
+            case PLATINUM,JADE -> "surface.alyssum";
+            default -> null;
+        };
+    }
+
+    // A rubbing travels. Compare the visible sign only, without treating the brick as a local survey point.
+    static Component compare(ItemStack brick,Clue clue,Component ordinary) {
+        if(clue==null||brick.getCount()!=1) return ordinary;
+        var mark=sample(brick);
+        if(mark==null) return ordinary;
+        if(clue==Clue.VIOLET||clue==Clue.ALYSSUM||clue==Clue.FLOWER)
+            return clue.supports(mark.ore)?text("wild."+mark.ore.id()):ordinary;
+        if(clue.kind!=FieldSurvey.Kind.RUST&&clue!=Clue.STAIN) return ordinary;
+        if(clue.supports(mark.ore)) return text("fits",mark.nameLabel(),mark.hint());
+        if(clue==Clue.STAIN||OxideRockBlock.Boxwork.of(mark.ore)==OxideRockBlock.Boxwork.PLAIN) return ordinary;
+        var sign=ProspectingMap.mineral(clue.ore);
+        if(clue==Clue.WIRY&&mark==Entry.GOLD||clue==Clue.FLAKY&&mark==Entry.SILVER)
+            return text("vein",sign,mark.nameLabel());
+        if(clue==Clue.CUBIC&&mark==Entry.ZINC||clue==Clue.SPONGY&&mark==Entry.LEAD)
+            return text("pod",sign,mark.nameLabel());
+        return text("unlike",sign,mark.nameLabel());
+    }
+
     static void tooltip(ItemStack stack,List<Component> lines) {
         var mark=sample(stack);
         if(mark==null) {
@@ -54,6 +83,8 @@ final class StreakTesting {
                 PegmatiteStudy.mark(stack)==null?"use":"next");
         lines.add(2,study.copy().withStyle(ChatFormatting.GRAY));
         lines.add(3,text("clean").copy().withStyle(ChatFormatting.GRAY));
+        var tip=surfaceTip(mark);
+        if(tip!=null&&stack.getCount()==1) lines.add(4,text(tip).copy().withStyle(ChatFormatting.GRAY));
         if(HillsideStudy.of(mark.ore)!=null) {
             lines.add(4,text("first").copy().withStyle(ChatFormatting.GRAY));
             lines.add(5,text("outcrop."+mark.ore.id()).copy().withStyle(ChatFormatting.AQUA));

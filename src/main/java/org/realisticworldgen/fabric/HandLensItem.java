@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -78,6 +79,8 @@ final class HandLensItem extends Item {
                 if(!server.isShiftKeyDown()&&PipeStudy.reference(map)) line=PipeStudy.inspect(server,pos,state,line);
                 else if(!server.isShiftKeyDown()&&FossilStudy.equipped(map,state))
                     line=FossilStudy.inspect(server,pos,state,line);
+                else if(!server.isShiftKeyDown()&&!server.isSpectator()&&map.is(Items.BRICK))
+                    line=StreakTesting.compare(map,FieldSurvey.Clue.of(state),line);
                 else line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
             }
             MineralDiscoveries.specimen(server,pos,state,false);

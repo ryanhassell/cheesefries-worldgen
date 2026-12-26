@@ -153,6 +153,49 @@ class StyleCContinuityTests {
         assertEquals(reads, sky.reads, "shrinking the horizon can reuse the captured window");
     }
 
+    @Test void returningInsideTheDistanceMarginWhilePausedDoesNotOrderAnotherPack() {
+        Sky sky = pendingDistanceRefresh();
+        int reads = sky.reads;
+        sky.distance(127); // back inside the 512-block margin while the worker finishes
+        sky.jobs.removeFirst().run();
+        var shown = sky.plan(1020);
+        assertEquals(2032, shown.frame().fadeEnd);
+        assertSame(shown.pack(), sky.plan(1020).pack());
+        System.out.printf("paused 95 -> 128 -> 127: extra samples=%d jobs=%d%n", sky.reads - reads, sky.jobs.size());
+        assertEquals(reads, sky.reads);
+        assertTrue(sky.jobs.isEmpty());
+        sky.plan(1040);
+        assertEquals(1, sky.jobs.size(), "the next timed refresh still runs");
+    }
+
+    @Test void keepingTheWiderDistanceWhilePausedStillOrdersOneLargerPack() {
+        Sky sky = pendingDistanceRefresh();
+        int reads = sky.reads;
+        sky.jobs.removeFirst().run();
+        assertEquals(2048, sky.plan(1020).frame().fadeEnd);
+        assertTrue(sky.reads > reads);
+        assertEquals(1, sky.jobs.size());
+        sky.jobs.removeFirst().run();
+        sky.plan(1020 + StyleCDeckBlend.BLEND_TICKS);
+        assertEquals(3, sky.backend.packs(), "initial, timed and expanded");
+        assertTrue(sky.jobs.isEmpty());
+    }
+
+    private static Sky pendingDistanceRefresh() {
+        Sky sky = new Sky();
+        sky.distance(95);
+        var shown = sky.first().pack();
+        sky.backend.captureSliceNanos = 0; // one layer sample per frame, clock paused during refresh
+        for (int chunks = 95; chunks <= 128; chunks++) {
+            sky.distance(chunks);
+            assertSame(shown, sky.plan(1020).pack());
+        }
+        sky.backend.captureSliceNanos = Long.MAX_VALUE;
+        assertSame(shown, sky.plan(1020).pack());
+        assertEquals(1, sky.jobs.size());
+        return sky;
+    }
+
     @Test void expandingTheMinimumDistanceWhilePausedRetainsNearbyCumulus() {
         Sky sky = new Sky();
         sky.cover = 0;

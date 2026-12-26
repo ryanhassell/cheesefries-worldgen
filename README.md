@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.85
+# Cheesefries’ World Generator 0.15.87
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -16,11 +16,13 @@ River and Frozen River now follow the water temperature. Five former color varia
 
 Soft Volumetric compiles its large shader in the background. Puffy Voxel can appear briefly while it loads. If sustained rendering exceeds the GPU budget, the game can also fall back to Puffy Voxel. The style and distance controls stay in Video Settings.
 
-Set **Cloud Distance** in Video Settings to control how far you can see clouds in all three styles. Each chunk adds 16 blocks of horizontal range. The sky adjusts smoothly while the terrain render distance stays the same. Use **Clouds** to switch clouds off entirely.
+Set **Cloud Distance** in Video Settings to control how far you can see clouds in all three styles. Each chunk adds 16 blocks of horizontal range. The sky adjusts smoothly while the terrain render distance stays the same. Use **Clouds** to switch clouds off entirely. Moving the cloud distance slider out and back while Soft Volumetric is updating skips a redundant pass over the sky.
 
 Look for cracked ice among the snowdrifts on newly generated ice shelves. The middle can give way on the first step and drop you into a deep, blue-bottomed hollow. Take the firm snow around the rim to cross safely. Existing chunks keep their original surfaces.
 
 ## Reading a planet
+
+When two flags overlap in the pocket Atlas, hovering or deleting a flag now targets the visible one.
 
 **Anemometer.** Put a ruby or sapphire in the center of a crafting table and a brass ingot on each of its four sides. Place the block and use it to see wind speed, which way the wind blows and the peak gust. The local weather model reports outdoor wind even if you mount the instrument indoors. A comparator reads 1 in calm air and gains a step for each 2 m/s of peak wind, up to 15. A reading of 0 means the instrument has no current data. A comparator can also read the instrument through a solid supporting block.
 
@@ -68,6 +70,8 @@ On a Planet world, wait for a prospector to stand near their own prospecting tab
 
 Keep the marked brick in your offhand. Sneak-use the lens on a matching outcrop in another column within 32 blocks horizontally. Look for marble for ruby, basalt or smooth basalt for sapphire, and peridotite or serpentinite for platinum. A second clue helps narrow the search. Expose the ore to confirm the deposit.
 
+**Comparing a rubbing.** To compare a sample with a surface clue, mark a brick on loose ore fragments. Put that single brick in your offhand and use a Brass Hand Lens on patterned rust, copper stains or indicator flowers while standing. The lens points out possible matches. A planted flower can give the same clue as a wild one, so check the ground before you dig.
+
 **Tracing garnets upstream.** Hold a gold pan in your main hand and a compass in your offhand. In a flowing river, hold Use for four seconds on plain gravel beneath one or two blocks of water. Red grains or a garnet can give you the local upstream bearing. At a fork, pan each branch before choosing which way to go.
 
 **Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At a Prospecting Table, stand up and use the lens in your main hand with the purchased map in your offhand. One reading lets you compare minerals. A second clue lets you check the distance to X.
@@ -84,9 +88,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.85. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.87. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.85.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.87.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -100,7 +104,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.85 · World Generator 0.15.85 · Biomes 0.6.85 · Mobs 0.62.85 · Weather & Effects 0.1.85
+Core 0.14.87 · World Generator 0.15.87 · Biomes 0.6.87 · Mobs 0.62.87 · Weather & Effects 0.1.87
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

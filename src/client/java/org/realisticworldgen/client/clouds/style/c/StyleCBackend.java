@@ -274,11 +274,13 @@ public final class StyleCBackend implements CloudBackend {
         }
         lastSourceTick = sourceTick;
         if (finished.get() == null && (!inFlight.get() || captures.busy())
-                && (packDue(packTick, frame.gameTime(), packCamX, packCamZ, camX, camZ, pack == null && !captures.busy())
-                || (captureEnd > 0 && (distance <= 0 || distance > captureEnd + REPACK_BLOCKS)))) {
+                && packDue(packTick, frame.gameTime(), packCamX, packCamZ, camX, camZ, pack == null && !captures.busy())) {
             captures.request();
         }
-        if (!captures.busy() && !inFlight.get() && finished.get() == null && captures.takeQueued()) {
+        // Range is a live setting. A slider reversal during a sliced read can make a wider window unnecessary
+        // before the worker returns. Keep timed and travel requests queued independently.
+        boolean needsWiderCapture = captureEnd > 0 && (distance <= 0 || distance > captureEnd + REPACK_BLOCKS);
+        if (!captures.busy() && !inFlight.get() && finished.get() == null && (captures.takeQueued() || needsWiderCapture)) {
             startCapture(source, frame, values);
         }
         advanceCapture(frame.gameTime());

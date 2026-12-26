@@ -13,7 +13,7 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.realisticworldgen.fabric.FieldSurvey.Kind;
 import org.realisticworldgen.planet.Deposits.Ore;
 
-/** Compare two records at the table. Even a perfect overlap cannot identify the river's source. */
+/** Compare two records at the table. An overlap never proves that the signs came from the mapped body. */
 final class PanChart {
     private PanChart() {}
     static final String KEY="message."+RealisticWorldgen.ID+".pan_chart.";
@@ -24,6 +24,27 @@ final class PanChart {
         for(var clue:FieldSurvey.Clue.values()) if(clue.kind==Kind.PAN) PAN_ORES.add(clue.ore);
     }
     static boolean hasPanClue(Ore ore) {return PAN_ORES.contains(ore);}
+
+    // Cave readings also require a vertical match. The chart carries no exact specimen height.
+    static boolean landPair(FieldSurvey.Notes notes) {
+        if(notes==null||notes.second()==null) return false;
+        var a=notes.first();var b=notes.second();
+        return !a.drip()&&!b.drip()&&a.clue().kind!=Kind.PAN&&b.clue().kind!=Kind.PAN
+                &&MineralSurvey.District.forOre(notes.target())!=null;
+    }
+
+    // Orient the recorded survey anchor relative to the ink, never to unseen ore or the player's feet.
+    private static Component land(FieldSurvey.Notes notes,SurveyTable.Lead lead,SurveyNotes.Note note) {
+        if(notes.target()!=lead.ore())
+            return text("land_other",ProspectingMap.mineral(notes.target()),ProspectingMap.mineral(lead.ore()));
+        var anchor=notes.anchor();
+        if(!notes.local(new BlockPos(lead.x(),0,lead.z()))) return text("land_far",anchor.label());
+        int dx=anchor.x()-lead.x(),dz=anchor.z()-lead.z();
+        var where=dx==0&&dz==0?text("land_at",anchor.label()):text("land_side",anchor.label(),
+                Component.translatable(SalmonReading.KEY+PlanetCommands.direction(dx,dz)));
+        if(note==null) return text("land_check",where);
+        return text(note.first()==0?"land_surface":"land_buried",where);
+    }
 
     // Reverse the hands used to write a section. Never call SurveyTable.check or edit either stack.
     static boolean use(ItemStack lens,Player player,InteractionHand hand) {
@@ -47,6 +68,7 @@ final class PanChart {
         var note=SurveyNotes.read(map,lead);
         if(note!=null&&note.uncertain()) return SurveyNotes.text("uncertain");
         var notes=FieldSurvey.read(lens);
+        if(landPair(notes)) return land(notes,lead,note);
         var pan=notes==null?null:notes.first();
         if(pan!=null&&pan.clue().kind!=Kind.PAN) pan=notes.second();
         if(pan==null||pan.clue().kind!=Kind.PAN) {

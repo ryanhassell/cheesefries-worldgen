@@ -38,6 +38,42 @@ class StyleCBudgetTests {
         assertEquals(2, budget.lastMedianMs());
     }
 
+    @Test void waitingForReloadCannotTurnTwoSlowQuarterDrawsIntoSessionFailure() {
+        // At 60 fps the first two quarter results arrive at frames 390 and 420. The third is healthy.
+        assertEquals(-1, fallbackFrame(0, 4_000, false));
+    }
+
+    @Test void hiddenDrawsDoNotVoteAndReloadDoesNotEraseRealPressure() {
+        assertEquals(-1, fallbackFrame(240, 0, false));
+        assertEquals(510, fallbackFrame(0, 0, true));
+        assertEquals(510 + 240, fallbackFrame(240, 0, true));
+        assertEquals(510, fallbackFrame(0, 4_000, true));
+    }
+
+    private static int fallbackFrame(int hiddenFrames, long gapMs, boolean overloaded) {
+        StyleCBudget budget = new StyleCBudget(false);
+        budget.detail(CloudDetail.HIGH);
+        Tier[] ring = new Tier[4];
+        double[] costs = new double[4];
+        int slot = 0;
+        for (int frame = 0; frame <= 1000; frame++) {
+            boolean hidden = frame >= 330 && frame < 330 + hiddenFrames;
+            long now = frame * 1000L / 60 + (frame >= 440 ? gapMs : 0);
+            if (!budget.timeDraw(frame, now, hidden)) continue;
+            Tier planned = budget.tier();
+            if (ring[slot] != null) budget.readback(ring[slot], costs[slot]);
+            if (budget.fallbackReason() != null) return frame;
+            ring[slot] = planned;
+            boolean slow = overloaded || hidden || planned.resolution() == Resolution.HALF
+                    || (gapMs > 0 && (frame == 270 || frame == 300));
+            costs[slot] = slow ? 4.2 : 1;
+            slot = (slot + 1) % ring.length;
+        }
+        assertEquals(Resolution.QUARTER, budget.tier().resolution());
+        assertEquals(1, budget.lastMedianMs());
+        return -1;
+    }
+
     // Match the backend's four delayed timestamp pairs at 60 fps. It plans the draw before reading the old slot.
     private static StyleCBudget replay(ToDoubleFunction<Tier> costMs, boolean lowerDetail) {
         StyleCBudget budget = new StyleCBudget(false);

@@ -45,6 +45,8 @@ public final class StyleCBudget {
     private long settleUntil = Long.MIN_VALUE;
     private boolean unsupported;
     private int steps;
+    private long lastDrawMs = Long.MIN_VALUE, activeMs, hiddenFrames;
+    private boolean lastHidden;
 
     public StyleCBudget(boolean weakDevice) {
         this.weakDevice = weakDevice;
@@ -77,6 +79,30 @@ public final class StyleCBudget {
     /** Whether frame {@code frame} takes a timestamp pair. */
     public boolean sampleFrame(long frame) {
         return fallback == null && !unsupported && Math.floorMod(frame, SAMPLE_EVERY_FRAMES) == 0;
+    }
+
+    /**
+     * Advance only the visible march clock. Keep valid pending queries and votes across a reload,
+     * but never issue a query under the loading screen or count that wait as sustained GPU work.
+     * A gap spanning the entire window is only one frame, not sustained pressure. Credit at most
+     * one frame's share of that window so even continuously slow devices still reach a decision.
+     */
+    boolean timeDraw(long frame, long nowMs, boolean hidden) {
+        if (!lastHidden && lastDrawMs != Long.MIN_VALUE) {
+            long elapsed = nowMs - lastDrawMs;
+            activeMs += elapsed >= WINDOW_MS ? WINDOW_MS / SAMPLE_EVERY_FRAMES : elapsed;
+        }
+        lastDrawMs = nowMs;
+        lastHidden = hidden;
+        if (hidden) {
+            hiddenFrames++;
+            return false;
+        }
+        return sampleFrame(frame - hiddenFrames);
+    }
+
+    boolean readback(Tier measured, double marchMs) {
+        return sample(measured, marchMs, activeMs);
     }
 
     /** The device cannot time the march: nothing is judged any more. */

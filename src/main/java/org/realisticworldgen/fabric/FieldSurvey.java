@@ -324,6 +324,8 @@ final class FieldSurvey {
         if(notes==null) return;
         if(RiverBearings.active(notes))
             lines.set(3,RiverBearings.text("tip").copy().withStyle(ChatFormatting.GRAY));
+        else if(PanChart.landPair(notes))
+            lines.set(3,PanChart.text("land_tip").copy().withStyle(ChatFormatting.GRAY));
         var one=notes.second==null&&notes.first.pieces>0
                 ?Component.translatable(KEY+"pile.tip",notes.first.pieces,HillsideStudy.SPAN):notes.first.label();
         var signs=notes.second==null?one:Component.translatable(KEY+"pair",one,notes.second.label());
@@ -381,7 +383,13 @@ final class FieldSurvey {
         var level=player.level();
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return text("unsupported");
-        return inspect(lens,pos,state,ordinary,player.getOffhandItem(),ore->verify(generator,pos,state,ore),ore->grant(player,ore));
+        return inspect(lens,pos,state,ordinary,player.getOffhandItem(),ore->{
+            // A silk-touched replacement can have the correct host and exact body coordinates.
+            var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+            if(chunk==null||chunk.getBlockState(pos)!=state) return null;
+            if(MineralDiscoveries.wasPlaced(chunk,pos.asLong())) return false;
+            return verify(generator,pos,state,ore);
+        },ore->grant(player,ore));
     }
 
     static Component inspect(ItemStack lens,BlockPos pos,BlockState state,Component ordinary,
@@ -420,7 +428,7 @@ final class FieldSurvey {
         return Component.translatable(KEY+(first?"verified":"known"),ProspectingMap.mineral(ore));
     }
 
-    private static Boolean verify(PlanetChunkGenerator generator,BlockPos pos,BlockState state,Ore ore) {
+    static Boolean verify(PlanetChunkGenerator generator,BlockPos pos,BlockState state,Ore ore) {
         var model=generator.model();
         var deposits=model.derived(Deposits.class);
         if(deposits==null) return null;

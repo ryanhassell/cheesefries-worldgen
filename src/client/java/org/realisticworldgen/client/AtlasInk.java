@@ -200,6 +200,25 @@ final class AtlasInk {
         return new AtlasShores.Mask(water,ice);
     }
 
+    // Use the same pixel centres as MapRaster.unproject. Projecting each
+    // chunk's two edges independently can round a shared half-pixel in
+    // opposite directions, leaving a row of unexplored paper through water.
+    private static int[] blocks(int n,double center,double span) {
+        int[] axis=new int[n];
+        for(int i=0;i<n;i++) axis[i]=(int)Math.floor(center+((i+.5)/n-.5)*span);
+        return axis;
+    }
+
+    private static int first(int[] axis,int block) {
+        int lo=0,hi=axis.length;
+        while(lo<hi) {
+            int mid=(lo+hi)>>>1;
+            if(axis[mid]<block) lo=mid+1;
+            else hi=mid;
+        }
+        return lo;
+    }
+
     // Paint precisely the sample footprint used by the cursor. An incomplete coarse cell
     // only describes its one measured chunk, even where the page wraps at the date line.
     static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene) {
@@ -208,7 +227,7 @@ final class AtlasInk {
     static byte[] survey(int n,MapRaster.Camera c,MapRaster.Scene scene,Map<Long,AtlasShores.Mask> shores) {
         byte[] mask=new byte[n*n];
         int step=1<<c.level(),half=(c.side()+31)/32;
-        double scale=n/c.span();
+        int[] columns=blocks(n,c.centerX(),c.span()),rows=blocks(n,c.centerZ(),c.span());
         boolean wrap=c.surface().latitudeLongitude()&&c.surface().wrapsX()&&c.surface().wrapsZ();
         for(var cell:scene.points()) {
             var s=cell.sample();
@@ -220,10 +239,15 @@ final class AtlasInk {
             double u=WrappedMap.offset(c,x-c.centerX()),v=WrappedMap.offset(c,z-c.centerZ());
             int span=16*stride;
             int nx=wrap&&u+span>c.side()*.5?2:1,nz=wrap&&v+span>c.side()*.5?2:1;
+            // Keep the axes monotone across a seam by moving the chunk copy.
+            if(wrap) {
+                x=(int)Math.round(c.centerX()+u);
+                z=(int)Math.round(c.centerZ()+v);
+            }
             for(int j=0;j<nz;j++) for(int i=0;i<nx;i++) {
-                double left=n*.5+(u-i*c.side())*scale,top=n*.5+(v-j*c.side())*scale;
-                int l=Math.max(0,(int)Math.ceil(left-.5)),r=Math.min(n,(int)Math.ceil(left+span*scale-.5));
-                int t=Math.max(0,(int)Math.ceil(top-.5)),b=Math.min(n,(int)Math.ceil(top+span*scale-.5));
+                int left=x-i*c.side(),top=z-j*c.side();
+                int l=first(columns,left),r=first(columns,left+span);
+                int t=first(rows,top),b=first(rows,top+span);
                 if(l>=r||t>=b) continue;
                 byte k=kind(s,c.sea());
                 AtlasShores.Mask bits=c.level()==0&&!shores.isEmpty()?shores.get(AtlasShores.key(s)):null;
@@ -235,9 +259,9 @@ final class AtlasInk {
                     byte dry=k==WATER?grassland(s):(byte)(k&63);
                     byte wet=dry>=10&&dry!=PLAINS?(byte)(dry|64):water;
                     for(int row=t;row<b;row++) {
-                        int sampleRow=Math.clamp((int)((row+.5-top)/(2*scale)),0,7);
+                        int sampleRow=(rows[row]-top)>>1;
                         for(int col=l;col<r;col++) {
-                            int a=Math.clamp((int)((col+.5-left)/(2*scale)),0,7);
+                            int a=(columns[col]-left)>>1;
                             long bit=1L<<(sampleRow*8+a);
                             mask[row*n+col]=(bits.wet()&bit)==0?dry:(bits.ice()&bit)==0?wet:(byte)(wet|FROZEN);
                         }

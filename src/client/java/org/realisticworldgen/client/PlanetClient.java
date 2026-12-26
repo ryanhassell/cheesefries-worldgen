@@ -214,6 +214,7 @@ public final class PlanetClient implements ClientModInitializer {
         // inherit a river window, cave ambience or particles from the previous one.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client,level)->{
             PlanetMapScreen.cancelChartRequests();
+            AtmosphereView.levelChanged(level);
             org.realisticworldgen.client.clouds.CloudStyleRouter.levelChanged(level);
             RiverCurrentView.forget();
             BreathingCaves.forget();

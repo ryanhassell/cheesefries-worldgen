@@ -8,7 +8,9 @@ import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
 import org.realisticworldgen.planet.atmosphere.AtmosGrid;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
+import org.realisticworldgen.planet.atmosphere.WindowCodec;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 
 import java.util.List;
@@ -30,6 +32,38 @@ class CloudLightingWindowTests {
     }
 
     @AfterEach void clear() { AtmosphereView.forget(); }
+
+    @Test void portalRoundTripWithoutATickRetiresBothLightingAndHeldWindows() throws Exception {
+        var field = AtmosphereView.class.getDeclaredField("TIMELINE");
+        field.setAccessible(true);
+        var timeline = (AtmosphereTimeline) field.get(null);
+        var grid = frame(Topology.BOUNDED);
+        var old = WeatherFrame.packetWindow(grid, 16, 16);
+        var fresh = WeatherFrame.packetWindow(grid, 17, 16);
+        var clock = new WindowCodec.Clock(1200, old.tick(), 1);
+        Object start = new Object(), nether = new Object(), back = new Object();
+        AtmosphereView.levelChanged(start);
+        timeline.offerFrame(1200, old, null);
+        timeline.offerClock(clock);
+        publish(old, old, 0, .95f);
+        assertSame(old, AtmosphereView.newest());
+        assertEquals(.95f, AtmosphereFacade.skyDarkness());
+
+        AtmosphereView.levelChanged(nether);
+        assertNull(AtmosphereView.newest());
+        AtmosphereView.levelChanged(back);
+        assertFalse(AtmosphereView.ready());
+        assertNull(AtmosphereView.newest());
+        assertEquals(0, AtmosphereFacade.skyDarkness());
+
+        // Same source and weather tick, but the replacement level owns this window.
+        timeline.offerFrame(1200, fresh, null);
+        timeline.offerClock(clock);
+        publish(fresh, fresh, 0, .2f);
+        AtmosphereView.levelChanged(back);
+        assertSame(fresh, AtmosphereView.newest());
+        assertEquals(.2f, AtmosphereFacade.skyDarkness());
+    }
 
     @Test void onlyContributingWindowsMayDarkenTheCloudFrame() {
         var grid = frame(Topology.BOUNDED);

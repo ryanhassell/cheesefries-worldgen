@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.89
+# Cheesefries’ World Generator 0.15.90
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -96,11 +96,23 @@ To check the actual site, bring a Prospecting Table within 64 blocks of X. Swap 
 
 Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting table to record it in the Atlas. Unchecked leads stay off the map. Press **O** in the Atlas to cycle between element symbols, item pictures and hidden finds. Hover for the mineral and coordinates. Finds of the same mineral within 64 blocks share a mark. The Atlas keeps the latest 256 sites across dimensions.
 
+## Field notes
+
+- **Pocket Atlas** keeps surveyed water and ice aligned with the cursor while you pan. When a small grove borders a river, the Atlas looks for a dry spot to draw its trees. Crossing a wrapped edge preserves the painted shoreline.
+- **Clouds** discard the previous world's weather when you change dimensions. The automatic Soft cloud quality check ignores loading screens and minimized windows. Sustained GPU load can still reduce detail.
+- **Alpine lakebeds** follow the mountains beneath high ring lakes on new planets. Existing worlds continue to generate their original terrain.
+
+### Comparing a sample to a chart
+
+Hold a hand lens in your main hand and raw copper, raw iron or a nugget in your other hand. Use the lens on a matching ore face to check whether it fits a local deposit. This comparison leaves the ore and your field notes intact.
+
+To compare a field survey with a purchased Prospector chart, sneak and use the lens on copper float and green gossan, or on iron float and banded rust. With both clues recorded, stand normally, hold the chart in your offhand and use the lens on a prospecting table. A matching local chart tells you where the last clue lies relative to the X.
+
 ## Install
 
-Use Core 0.14.89. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.90. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.89.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.90.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -114,7 +126,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.89 · World Generator 0.15.89 · Biomes 0.6.89 · Mobs 0.62.89 · Weather & Effects 0.1.89
+Core 0.14.90 · World Generator 0.15.90 · Biomes 0.6.90 · Mobs 0.62.90 · Weather & Effects 0.1.90
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

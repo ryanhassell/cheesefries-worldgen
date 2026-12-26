@@ -121,7 +121,7 @@ final class AtlasPress {
     // Print a staircase of square pen marks. One block of dark ink sits on
     // dry ground, so even a one-mark stream keeps its blue centre. Light
     // catches north- and west-facing banks, not the full perimeter.
-    private static int coast(int[] edge,int p,int n,int x,int y,int fill,boolean ice,int ox,int oz) {
+    private static int coast(int[] edge,int p,int n,int x,int y,int fill,boolean ice,int u,int v) {
         int k=edge[p];
         if(k==0) return fill;
         int left=x>0?edge[p-1]:0,right=x+1<n?edge[p+1]:0;
@@ -129,7 +129,7 @@ final class AtlasPress {
         if(k==2) {
             if((top==1&&bottom==2)||(left==1&&right==2)) return ice?0xffd4e7d8:0xffa7c9aa;
             if(bottom==1||right==1) return ice?0xff7fa7ad:0xff57948b;
-            if(ice) return frozenInk(x+ox,y+oz);
+            if(ice) return frozenInk(u,v);
             return fill;
         }
         if(top==2||left==2) return 0xff385d55;
@@ -185,9 +185,8 @@ final class AtlasPress {
 
     // Sliding columns keep the cost linear even when the camera fills a page with a few
     // chunks. Quantize the blend in ink pixels. The two-by-two dither follows the world.
-    private void wash(int n,MapRaster.Camera c,byte[] mask,int radius) {
+    private void wash(int n,byte[] mask,int radius,int ox,int oz) {
         long[] columns=new long[n];
-        int ox=(int)Math.floor(c.centerX()*n/c.span()),oz=(int)Math.floor(c.centerZ()*n/c.span());
         for(int p=0;p<radius*n;p++) columns[p%n]+=WASH[mask[p]&127];
         for(int y=0,p=0;y<n;y++) {
             int add=(y+radius)*n,remove=(y-radius-1)*n;
@@ -244,10 +243,10 @@ final class AtlasPress {
 
     private record Candidate(Stamp stamp,int rank) {}
     private record Anchor(double x,double z,int key,int kind) {}
-    // A zoom can print the old survey at the new span while its replacement
-    // travels. A partial coarse cell can hide a valid fine anchor. Keep those
-    // layouts separate and recheck every position against the live mask.
-    private record Layout(int band,int level) {}
+    // Coarse previews and the broader river bends before local readings
+    // arrive can each hide fine anchors. Keep their layouts separate and
+    // recheck every position against the live mask.
+    private record Layout(int band,int level,boolean local) {}
     private final java.util.Map<Layout,List<Anchor>> layouts=new java.util.HashMap<>();
     private List<Anchor> previous=List.of();
 
@@ -292,7 +291,7 @@ final class AtlasPress {
         return count==0;
     }
 
-    private ArrayList<Stamp> plan(int n,MapRaster.Camera c,byte[] mask,List<AtlasStore.Cell> points) {
+    private ArrayList<Stamp> plan(int n,MapRaster.Camera c,byte[] mask,List<AtlasStore.Cell> points,boolean local) {
         double width=band(c.span()),scale=c.span()/width;
         double across=Math.min(density(width),n/7.5),pitch=n/across;
         double step=width/across;
@@ -308,7 +307,7 @@ final class AtlasPress {
         var chosen=new ArrayList<Stamp>();
         // Return to the exact old layout when zooming back out. On entering
         // a new band, keep existing ink first, then fill newly available space.
-        var layout=new Layout((int)width,c.level());
+        var layout=new Layout((int)width,c.level(),local);
         for(var a:layouts.getOrDefault(layout,previous)) {
             double u=n*.5+WrappedMap.offset(c,a.x-c.centerX())*n/c.span();
             double v=n*.5+WrappedMap.offset(c,a.z-c.centerZ())*n/c.span();
@@ -347,7 +346,17 @@ final class AtlasPress {
             for(;seen!=0;seen&=seen-1) {
                 int k=Long.numberOfTrailingZeros(seen),x=at[k]%n,y=at[k]/n;
                 int rank=rank(mask,n,x,y,k,stride);
-                if(!printable(n,mask,x,y,k)) continue;
+                if(!printable(n,mask,x,y,k)) {
+                    // A small grove can have just one grid cell. If the nearest
+                    // trunk is too close to the bank, try its dry side before
+                    // handing the space to peaks. Leave common stands alone.
+                    if(rank!=0||!wooded(k)) continue;
+                    int alt=treeSite(n,mask,k,ax,ay,l,t,r,b);
+                    if(alt<0) continue;
+                    x=alt%n;
+                    y=alt/n;
+                    rank=rank(mask,n,x,y,k,stride);
+                }
                 candidates.add(new Candidate(new Stamp(x,y,h,k,(x+.5)*scale,(y+.5)*scale),rank));
             }
         }
@@ -401,6 +410,21 @@ final class AtlasPress {
         return chosen;
     }
 
+    private int treeSite(int n,byte[] mask,int k,int ax,int ay,int l,int t,int r,int b) {
+        int at=-1,best=Integer.MAX_VALUE;
+        for(int y=t;y<b;y++) for(int x=l;x<r;x++) {
+            int p=y*n+x;
+            // The dry reading and the printed bank must agree.
+            if(mask[p]!=k||scratch[p]!=1) continue;
+            int dx=x-ax,dy=y-ay,d=dx*dx+dy*dy;
+            if(d<best&&printable(n,mask,x,y,k)) {
+                at=p;
+                best=d;
+            }
+        }
+        return at;
+    }
+
     private boolean printable(int n,byte[] mask,int x,int y,int k) {
         int p=y*n+x;
         if(k==0||scratch[p]==0||!room(n,x,y)) return false;
@@ -408,7 +432,9 @@ final class AtlasPress {
             if(!wet(mask[p])||wooded(k)) return false;
         } else if(k==WATER||k>=18&&k<=24) return false;
         if(k==WATER) return pools[p]!=ICE&&clear(x,y,n,TILE/2,2);
-        if(wooded(k)) return clear(x,y,n,10,1);
+        // The wash can smooth over a narrow inlet. Check the measured
+        // trunk as well as the painted canopy for both new and reused anchors.
+        if(wooded(k)) return !wet(mask[p])&&clear(x,y,n,10,1);
         return k>=10&&k!=AtlasInk.PLAINS||clear(x,y,n,7,1);
     }
 
@@ -594,13 +620,19 @@ final class AtlasPress {
         double to=(key(a+1,salt)&65535)/32768.0-1;
         return from+t*(to-from);
     }
-    private record Guide(int[] bend,int[] bank) {}
+    private record Guide(int[] bend,int[] bank,int[] ink) {}
     private static Guide guide(int n,MapRaster.Camera c,double centre,int salt,double weight) {
         double dots=n/c.span();
-        double offset=centre*dots-n*.5;
-        int[] bend=new int[n],bank=new int[n];
+        // Keep ink fixed to whole page pixels. An even period preserves the
+        // wash parity and gives both copies of a wrapped edge the same phase.
+        boolean wrap=c.surface().latitudeLongitude()&&c.surface().wrapsX()&&c.surface().wrapsZ();
+        int half=wrap?Math.max(1,(int)Math.round(c.side()*.5*dots)):0;
+        double grid=wrap?2.0*half/c.side():dots;
+        int origin=(int)Math.round(centre*grid);
+        int[] bend=new int[n],bank=new int[n],ink=new int[n];
         for(int i=0;i<n;i++) {
-            double b=(i+offset)/dots;
+            ink[i]=wrap?Math.floorMod(origin+i+half,2*half)-half:origin+i;
+            double b=WrappedMap.offset(c,(ink[i]-n*.5)/grid);
             // Alternate the side of the cut bank, but vary the length and
             // strength of each reach so tributaries do not look like rulers.
             double run=(b+stroke(b,71,salt)*12)/(salt==41?29:38);
@@ -610,10 +642,14 @@ final class AtlasPress {
             double a=4.5+(key(segment,salt)&255)/64.0;
             double z=4.5+(key(segment+1,salt)&255)/64.0;
             double bendAt=(a-(a+z)*t)*((segment&1)==0?1:-1);
-            bend[i]=(int)Math.round(dots*weight*(bendAt+stroke(b,17,salt+1)*1.6));
-            bank[i]=(int)Math.round(dots*weight*stroke(b,13,salt+2)*1.55);
+            // The two ends of a non-periodic stroke meet on the measured
+            // bank. Ease only the decorative displacement in the last chunk.
+            double gain=dots*weight;
+            if(wrap) gain*=Math.clamp((c.side()*.5-Math.abs(b))/16,0,1);
+            bend[i]=(int)Math.round(gain*(bendAt+stroke(b,17,salt+1)*1.6));
+            bank[i]=(int)Math.round(gain*stroke(b,13,salt+2)*1.55);
         }
-        return new Guide(bend,bank);
+        return new Guide(bend,bank,ink);
     }
 
     // A pool known from just one sample has no downstream course. Keep its
@@ -650,8 +686,10 @@ final class AtlasPress {
             var p=WrappedMap.screen(n,c,marker.x(),marker.z());
             if(p[3]<=0) continue;
             boolean flag=marker.shape()==MapRaster.Marker.Shape.WAYPOINT;
-            int x=Math.clamp((int)p[0]-(flag?3:8),0,n-16)+8;
-            int y=Math.clamp((int)p[1]-(flag?14:8),0,n-16)+8;
+            // The player heading is drawn at the nearest pixel, including at a seam.
+            boolean player=marker.shape()==MapRaster.Marker.Shape.PLAYER;
+            int x=Math.clamp((player?(int)Math.round(p[0]):(int)p[0])-(flag?3:8),0,n-16)+8;
+            int y=Math.clamp((player?(int)Math.round(p[1]):(int)p[1])-(flag?14:8),0,n-16)+8;
             int pad=switch(marker.shape()) {
                 case OTHER -> 5;
                 case PLAYER -> 10;
@@ -687,7 +725,6 @@ final class AtlasPress {
             int reach=Math.clamp(Math.round(cell*.70),2,Math.min(127,n-1));
             waterInk(mask,out,n,reach,false);
         }
-        int ox=(int)Math.floor(c.centerX()*n/c.span()),oz=(int)Math.floor(c.centerZ()*n/c.span());
         var east=guide(n,c,c.centerX(),41,weight);
         var south=guide(n,c,c.centerZ(),129,weight);
         for(int y=0,p=0;y<n;y++) for(int x=0;x<n;x++,p++) {
@@ -700,14 +737,14 @@ final class AtlasPress {
             // pigment before the wash reuses the coverage buffer.
             out[p]=scratch[p]==2?coverage[sample]:Math.clamp(v,y-sway,y+sway)*n+Math.clamp(u,x-sway,x+sway);
         }
-        wash(n,c,mask,washRadius);
+        wash(n,mask,washRadius,east.ink[0],south.ink[0]);
         for(int y=0,p=0;y<n;y++) for(int x=0;x<n;x++,p++) {
             if(mask[p]==0) {out[p]=0;continue;}
             int line=frontier(mask,p,n,x,y);
             boolean ice=out[p]<0&&scratch[p]==2;
             if(ice) pools[p]=ICE;
             int fill=scratch[p]==2?WATER_INKS[(out[p]>>>8)&255]:coverage[out[p]];
-            out[p]=line!=0?line:coast(scratch,p,n,x,y,fill,ice,ox,oz);
+            out[p]=line!=0?line:coast(scratch,p,n,x,y,fill,ice,east.ink[x],south.ink[y]);
         }
         reserve(n,c,markers);
         // A fall is a location, never a repeatable biome pattern. Give it priority over
@@ -719,7 +756,7 @@ final class AtlasPress {
             if(p[3]<=0) continue;
             stamp(n,out,mask,new Stamp((int)p[0],(int)p[1],0,AtlasInk.FALLS,0,0),sprites,special,fields,banks);
         }
-        for(var s:plan(n,c,mask,points)) stamp(n,out,mask,s,sprites,special,fields,banks);
+        for(var s:plan(n,c,mask,points,local)) stamp(n,out,mask,s,sprites,special,fields,banks);
         feather(n,mask,out);
     }
 }

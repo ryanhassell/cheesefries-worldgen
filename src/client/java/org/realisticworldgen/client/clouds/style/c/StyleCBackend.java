@@ -17,6 +17,8 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -656,7 +658,10 @@ public final class StyleCBackend implements CloudBackend {
         try (GpuBufferSlice.MappedView view = fieldUbo.currentBuffer().map(false, true)) {
             CloudMarchFieldUniform.write(view.data().order(ByteOrder.nativeOrder()), p.field());
         }
-        boolean timed = budget.sampleFrame(frames) && !timestampsBroken;
+        Minecraft client = Minecraft.getInstance();
+        boolean hidden = client.getWindow().isIconified() || client.gui.overlay() instanceof LoadingOverlay
+                || client.gui.screen() instanceof LevelLoadingScreen;
+        boolean timed = !timestampsBroken && budget.timeDraw(frames, System.nanoTime() / 1_000_000L, hidden);
         int slot = sampleIndex % TIMESTAMP_SLOTS;
         if (timed) {
             readTimestamp(slot);
@@ -731,7 +736,7 @@ public final class StyleCBackend implements CloudBackend {
             if (start.isPresent() && end.isPresent() && end.getAsLong() >= start.getAsLong()) {
                 double period = RenderSystem.getDevice().getDeviceInfo().timestampPeriod();
                 double ms = (end.getAsLong() - start.getAsLong()) * (period > 0 ? period : 1) / 1e6;
-                if (budget.sample(measured, ms, System.nanoTime() / 1_000_000L) && budget.fallbackReason() == null) {
+                if (budget.readback(measured, ms) && budget.fallbackReason() == null) {
                     RealisticWorldgen.LOGGER.info("Cloud style C: march median {} ms over budget at {}, now {}",
                             fmt(budget.lastMedianMs()), measured.resolution(), budget.tier().resolution());
                 }

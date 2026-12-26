@@ -20,6 +20,7 @@
         "rock_strata": true,
         "glow_cave_details": true,
         "old_growth_snags": true,
+        "alpine_lake_beds": true,
         "planet": {
           "side": 16384,
           "sea_level": 63,

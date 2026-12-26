@@ -46,7 +46,7 @@ public final class AtmosphereView {
     private static final AtmosphereTimeline TIMELINE = new AtmosphereTimeline();
     private static final CameraRain CAMERA_RAIN = new CameraRain();
     private static volatile AtmosphereNow now = AtmosphereNow.EMPTY;
-    private static String dimension = "";
+    private static Object owner;
     private static long lastLogTick = Long.MIN_VALUE;
     private static int dropped;
     private static final AtmosphereLagLog LAG_LOG = new AtmosphereLagLog();
@@ -77,7 +77,7 @@ public final class AtmosphereView {
     private static void receiveWindow(ClientLevel level, java.util.function.Supplier<WindowCodec.Window> decode) {
         try {
             WindowCodec.Window w = decode.get();
-            checkDimension(level);
+            levelChanged(level);
             HEALTH.acceptWindow(TIMELINE, level.getGameTime(), w);
         } catch (IllegalArgumentException e) {
             drop(level, "window", e);
@@ -88,7 +88,7 @@ public final class AtmosphereView {
     public static void receivePoint(AtmospherePackets.Point packet, ClientLevel level) {
         try {
             WindowCodec.Point p = WindowCodec.decodePoint(packet.data());
-            checkDimension(level);
+            levelChanged(level);
             HEALTH.acceptPoint(TIMELINE, level.getGameTime(), p);
         } catch (IllegalArgumentException e) {
             drop(level, "point", e);
@@ -105,16 +105,12 @@ public final class AtmosphereView {
         }
     }
 
-    private static void checkDimension(ClientLevel level) {
-        String dim = level.dimension().identifier().toString();
-        if (!dim.equals(dimension)) {
-            TIMELINE.forget();
-            CAMERA_RAIN.clear();
-            HEALTH.reset();
-            fade = precipitationFade = 1;
-            now = AtmosphereNow.EMPTY;
-            dimension = dim;
-        }
+    // A portal round trip can replace the level without an intervening tick or clock packet.
+    // Keep an early destination window if its packet beats the level callback.
+    static void levelChanged(Object level) {
+        if (owner == level) return;
+        forget();
+        owner = level;
     }
 
     /** Forgets everything: on disconnect (next to {@code LocalWeatherView.forget()}). */
@@ -124,7 +120,7 @@ public final class AtmosphereView {
         HEALTH.reset();
         fade = precipitationFade = 1;
         now = AtmosphereNow.EMPTY;
-        dimension = "";
+        owner = null;
         lastLogTick = Long.MIN_VALUE;
         dropped = 0;
         LAG_LOG.reset();
@@ -135,19 +131,19 @@ public final class AtmosphereView {
     /** Vanilla confirmed this game time, even if the local prediction matched it exactly. */
     public static void serverTime(ClientLevel level, long game) {
         ClientAtmosphereGuard.run("AtmosphereView.serverTime", () -> {
-            checkDimension(level);
+            levelChanged(level);
             HEALTH.observe(game);
         });
     }
 
     /** Once per client level tick. */
     public static void tick(ClientLevel level) {
+        levelChanged(level);
         var player = Minecraft.getInstance().player;
         if (player == null) {
             CAMERA_RAIN.clear();
             return;
         }
-        checkDimension(level);
         Vec3 eye = player.getEyePosition();
         double cx = eye.x, cz = eye.z;
         double ground = groundAt(level, cx, cz);

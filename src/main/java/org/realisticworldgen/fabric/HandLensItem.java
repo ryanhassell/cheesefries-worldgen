@@ -54,6 +54,13 @@ final class HandLensItem extends Item {
             if(!sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return InteractionResult.PASS;
             if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
+            // A metal comparison is read-only, including a mismatch or a placed decoy.
+            if(OutcropCheck.equipped(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),map,state)) {
+                if(OutcropCheck.silent(server.isCreative(),server.level().dimension())) return InteractionResult.PASS;
+                server.sendOverlayMessage(OutcropCheck.inspect(server.level(),pos,state,map));
+                server.getCooldowns().addCooldown(context.getItemInHand(),12);
+                return InteractionResult.SUCCESS;
+            }
             if(SpringStrike.eligible(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),state.getBlock(),map)) {
                 server.sendOverlayMessage(SpringStrike.inspect(server.level(),pos,context.getItemInHand(),map));
                 server.getCooldowns().addCooldown(context.getItemInHand(),12);
@@ -88,6 +95,11 @@ final class HandLensItem extends Item {
             server.getCooldowns().addCooldown(context.getItemInHand(),12);
         } else {
             var state=context.getLevel().getBlockState(pos);
+            if(OutcropCheck.equipped(context.getHand(),player.isShiftKeyDown(),player.isSpectator(),map,state)) {
+                if(OutcropCheck.silent(player.isCreative(),context.getLevel().dimension())
+                        ||player.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
+                return InteractionResult.SUCCESS;
+            }
             if(SpringStrike.eligible(context.getHand(),player.isShiftKeyDown(),player.isSpectator(),state.getBlock(),map))
                 return InteractionResult.SUCCESS;
             if(RiverBearings.route(context,player,state)!=null) return InteractionResult.SUCCESS;
@@ -149,6 +161,8 @@ final class HandLensItem extends Item {
             }
             if(block==OreFloatBlock.of(Ore.LAPIS)) return Component.translatable(KEY+"lapis_float");
             if(block==OreFloatBlock.of(Ore.GARNET)) return Component.translatable(KEY+"garnet_float");
+            if(block==OreFloatBlock.of(Ore.IRON)||block==OreFloatBlock.of(Ore.COPPER))
+                return Component.translatable(OutcropCheck.KEY+"float",block.getName());
             return Component.translatable(KEY+"float",block.getName());
         }
         if(block instanceof GildedBlock) {

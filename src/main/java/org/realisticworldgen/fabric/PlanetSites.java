@@ -52,18 +52,32 @@ public final class PlanetSites {
             }
             if(kind.biome()==null||!(source instanceof PlanetBiomeSource planet)) return this;
             var biome=net.minecraft.resources.Identifier.parse(kind.biome());
+            if(kind.id().equals("glacial_flour_lakes")) {
+                // The Worldgen-only preset and older sources can have the lake without the silt biome.
+                if(!planet.hasGlacialFlourLakes()) return this;
+                Claim lake=sabkhaClaim((qx,qy,qz)->{
+                    // A rejected quart must not build unrelated landforms just to name the losing biome.
+                    // Pass eligible columns to the real source for priority and holder checks.
+                    int bx=qx*4,by=qy*4,bz=qz*4;
+                    var s=model.column(bx,bz);
+                    if(by<s.height()-8||by>(Double.isFinite(s.water())&&s.water()>s.height()?s.water():s.height())+32
+                            ||GlacialLakes.of(model).claimant(s,bx,bz)<0) return null;
+                    return planet.getNoiseBiome(qx,qy,qz,null);
+                },biome);
+                return new Query(model,x,z,radius,limit,deadline,lake);
+            }
             Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier"))
                     ?sabkhaClaim(planet.createResolver(null),biome)
                     :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
             return new Query(model,x,z,radius,limit,deadline,check);
         }
-        /** A tidal flat or glacier margin can pass its own quart but land in a neighbouring biome.
+        /** A tidal flat, glacier margin or silt bank can pass its own quart but land in a neighbouring biome.
          *  Confirm the displayed waypoint before the probe stops trying this feature. */
         Claim sabkhaClaim(net.minecraft.world.level.biome.NoiseBiomeResolver source,net.minecraft.resources.Identifier id) {
             var zoom=new net.minecraft.world.level.biome.BiomeManager(source,
                     net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(model.seed));
             return new Claim() {
-                public boolean at(int x,int y,int z) {return source.getNoiseBiome(x,y,z).is(id);}
+                public boolean at(int x,int y,int z) {var h=source.getNoiseBiome(x,y,z);return h!=null&&h.is(id);}
                 @Override public boolean atBlock(int x,int y,int z) {
                     if(expired()||!Claim.super.atBlock(x,y,z)||expired()) return false;
                     if(model.config.topology()==PlanetConfig.Topology.WRAPPED) {
@@ -72,7 +86,7 @@ public final class PlanetSites {
                         x=(int)Math.floor(here[0]);
                         z=(int)Math.floor(here[1]);
                     }
-                    return zoom.getBiome(x,y,z).is(id);
+                    var h=zoom.getBiome(x,y,z);return h!=null&&h.is(id);
                 }
             };
         }
@@ -289,9 +303,10 @@ public final class PlanetSites {
                     cells((m,cell)->Deposits.of(m).hostCellSet(ore).get(cell),(m,cell)->depositSites(m,ore,cell),
                             m->"its rock holds none of the host this ore needs")));
         register(new Kind("glacial_flour_lakes","glacial-flour lakes","realistic_worldgen:glacial_flour_lakes",Ground.SURFACE,
-                sites(m->GlacialLakes.of(m).lakes(),(m,l)->new double[]{l.x(),l.z()},PlanetSites::glacialLakeSite,0,
+                q->checkedFootprints(m->GlacialLakes.of(m).lakes(),(m,l)->new double[]{l.x(),l.z()},PlanetSites::glacialLakeSite,
+                l->2*glacialReach(q.model(),l)+3, // radial probe plus bank walk and rounding
                 m->GlacialLakes.of(m).census().startsWith("0 flour")?"none of its glaciers drains into a lake whose water they can colour: "+GlacialLakes.of(m).census()
-                        :"its glacier meltwater reaches no lake in a large enough share: "+GlacialLakes.of(m).census())));
+                        :"its glacier meltwater reaches no lake in a large enough share: "+GlacialLakes.of(m).census()).find(q)));
         register(new Kind("block_field","block fields","realistic_worldgen:block_field",Ground.SURFACE,
                 PlanetSites::blockFieldSearch));
         register(new Kind("stony_desert","stony deserts","realistic_worldgen:stony_desert",Ground.SURFACE,
@@ -1519,25 +1534,38 @@ public final class PlanetSites {
         var s=m.column(bx,bz);
         return List.of(new Site(bx,s.top(sea)+1,bz,String.format(Locale.ROOT,"stony desert weight %.2f, %d m over the sea",best,(int)Math.round(s.height()-sea))));
     }
+    private static double glacialReach(PlanetModel m,GlacialLakes.Lake l) {
+        return Math.max(48,Math.sqrt(l.cells())*m.config.cellWidth()*.9);
+    }
     /** SURFACE-1. On the pale silt shore of a flour lake, looking out over the water: the first dry bank column found walking out
      *  from the nearest water column to the lake's middle, along the four axes; the water's surface where the lake has no bank. */
-    private static List<Site> glacialLakeSite(PlanetModel m,GlacialLakes.Lake l) {
+    private static List<Site> glacialLakeSite(Query q,GlacialLakes.Lake l) {
+        var m=q.model();
+        double reach=glacialReach(m,l);
+        if(q.distance(l.x(),l.z())>q.radius()+2*reach+3) return List.of();
         var lakes=GlacialLakes.of(m);
         String note=String.format(Locale.ROOT,"fed by tongue %d, %.0f%% of its water the glacier's, %d cells",l.tongue(),100*l.share(),l.cells());
-        double reach=Math.max(48,Math.sqrt(l.cells())*m.config.cellWidth()*.9);
         int cx=(int)Math.floor(l.x()),cz=(int)Math.floor(l.z());
         for(double r=0;r<=reach;r+=8) for(int a=0;a<(r==0?1:16);a++) {
+            if(q.expired()) return List.of();
             int x=(int)Math.floor(cx+r*Math.cos(a*Math.PI/8)),z=(int)Math.floor(cz+r*Math.sin(a*Math.PI/8));
             var s=m.column(x,z);
-            if(!lakes.water(s,x,z)) continue;
+            if(!lakes.water(s,x,z)||lakes.lake(s,x,z)!=l.id()) continue;
             for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) for(int k=1;k<=reach;k+=2) {
+                if(q.expired()) return List.of();
                 int bx=x+d[0]*k,bz=z+d[1]*k;
                 var t=m.column(bx,bz);
-                if(lakes.water(t,bx,bz)) continue;
-                if(lakes.bankLake(t,bx,bz)>=0) return List.of(new Site(bx,t.top(m.config.seaLevel())+1,bz,note+", on its silt bank"));
+                if(lakes.water(t,bx,bz)) {
+                    if(lakes.lake(t,bx,bz)!=l.id()) break;
+                    continue;
+                }
+                int by=t.top(m.config.seaLevel())+1;
+                if(lakes.bankLake(t,bx,bz)==l.id()&&q.matches(bx,by,bz))
+                    return List.of(new Site(bx,by,bz,note+(q.claim()==null?", on its bank":", on its silt bank")));
                 break;
             }
-            return List.of(new Site(x,(int)Math.floor(s.water())+1,z,note+", on its water"));
+            int y=(int)Math.floor(s.water())+1;
+            return q.matches(x,y,z)?List.of(new Site(x,y,z,note+", on its water")):List.of();
         }
         return List.of();
     }

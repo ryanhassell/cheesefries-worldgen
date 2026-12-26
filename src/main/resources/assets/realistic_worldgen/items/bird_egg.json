@@ -204,6 +204,19 @@
         }
       },
       {
+        "when": "ostrich",
+        "model": {
+          "type": "minecraft:model",
+          "model": "realistic_worldgen:item/bird_egg",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 15918793
+            }
+          ]
+        }
+      },
+      {
         "when": "penguin",
         "model": {
           "type": "minecraft:model",

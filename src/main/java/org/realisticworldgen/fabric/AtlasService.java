@@ -727,7 +727,8 @@ public final class AtlasService implements AutoCloseable {
                 if(task.cancelled) return;
                 var atlas=store(key);int lod=Math.min(request.level(),atlas.levels);
                 boolean wrapped=config.topology()==PlanetConfig.Topology.WRAPPED;
-                var recorded=atlas.view(request.centerX(),request.centerZ(),lod,wrapped);
+                var recorded=atlas.view(request.centerX(),request.centerZ(),lod,wrapped,
+                        revealPending.get()==0?revealPool:null);
                 // R248. What this viewer is granted beyond their exploration: every atlas, or their own grant with, while sharing,
                 // the shared atlas's. A viewer with no grant gets exactly the recorded view below.
                 var grant=everyone?AtlasReveal.everything():sharedView

@@ -59,6 +59,14 @@ public final class SupercellProfile {
         return t * t * (3 - 2 * t);
     }
 
+    // A deep rainy updraft spreads the feeder along both flanks of the wall.
+    // Fade back to the circular lobe below 1 m/s, where heading is unstable.
+    // Keep the existing compact shoulder under a low lid (100 blocks or less).
+    // At full spread its half-width is at most .81 * .30 * 1.55 of the radius.
+    double feederStretch(double speed, double height) {
+        return 1 + lift * Math.min(.55, 1.5 * shelf) * smooth(speed) * smooth((height - 100) / 100);
+    }
+
     public double maxDrop() { return depth; }
 
     /** One continuous lowering under the updraft. The thinner tail arcs back along the precipitation flank. */

@@ -125,7 +125,8 @@ public final class BirdEggs {
         MALEO("maleo",0xE3A879,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,8,1.05F,null),
         MACAW("macaw",0xF2EEDD,Marking.PLAIN,BirdNestBlock.Kind.HOLLOW,Young.NESTLINGS,40,.94F,null),
         /** Canary: pale green, freckled, in a scrape beside a mature erica. Never a tree hollow. */
-        CANARY("canary",0xC7DFD5,Marking.FRECKLED,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,6,1.4F,null);
+        CANARY("canary",0xC7DFD5,Marking.FRECKLED,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,6,1.4F,null),
+        OSTRICH("ostrich",0xF2E6C9,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,6,.85F,null);
 
         private final String name,entity;
         private final int shell,localCap;
@@ -154,7 +155,7 @@ public final class BirdEggs {
         public String entity() {return entity;}
         /** Whether the species is a value of {@code bird_nest}'s SPECIES property. */
         public boolean onNestBlock() {
-            return switch(this) {case HERON,PENGUIN,DUCK,CANYON_WREN,DIPPER,PTARMIGAN,SNOW_BUNTING,FLAMINGO,ROCK_DOVE,CANARY->true;default->false;};
+            return switch(this) {case HERON,PENGUIN,DUCK,CANYON_WREN,DIPPER,PTARMIGAN,SNOW_BUNTING,FLAMINGO,ROCK_DOVE,CANARY,OSTRICH->true;default->false;};
         }
         /** Whether the species may hold a clutch in a tree hollow (BN-7 puts exactly these on the hollow). */
         public boolean inHollow() {

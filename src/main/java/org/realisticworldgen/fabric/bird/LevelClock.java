@@ -63,6 +63,10 @@ public final class LevelClock {
     /** One random tick of a nest block. Other nest blocks (hollow, burrow, wall cup) add their own site here. */
     public static void tick(ServerLevel level,BlockPos pos,BlockState state,RandomSource random) {
         if(!state.is(BirdContent.BIRD_NEST)) return;
+        if(state.getValue(BirdNestBlock.SPECIES)==BirdEggs.Species.OSTRICH) {
+            OstrichClutch.tick(level,pos,state,random);
+            return;
+        }
         EggClock.tick(new LevelEnv(level,pos,random,state.getValue(BirdNestBlock.SPECIES)),new NestSite(level,pos,state));
     }
 
@@ -174,7 +178,8 @@ public final class LevelClock {
         @Override public boolean parentNear() {
             var box=new AABB(pos).inflate(1);
             return !level.getEntitiesOfClass(Mob.class,box,m->!m.isBaby()&&m.isAlive()
-                    &&m instanceof BirdBehaviour.Nester n&&(clutch==null||n.kind().species()==clutch)).isEmpty();
+                    &&(clutch==BirdEggs.Species.OSTRICH?m instanceof OstrichClutch.Bird b&&b.guarding(pos)
+                        :m instanceof BirdBehaviour.Nester n&&(clutch==null||n.kind().species()==clutch))).isEmpty();
         }
         @Override public boolean typeExists(BirdEggs.Species species) {return chickType(species)!=null;}
         @Override public int countNear(BirdEggs.Species species) {

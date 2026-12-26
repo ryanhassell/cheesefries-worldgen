@@ -4,7 +4,9 @@ import com.google.gson.JsonParser;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,6 +46,16 @@ class HandLensTests {
         assertTrue(HandLensItem.sees(pos,new BlockHitResult(at,Direction.UP,pos,false)));
         assertFalse(HandLensItem.sees(pos,new BlockHitResult(at,Direction.UP,pos.above(),false)));
         assertFalse(HandLensItem.sees(pos,BlockHitResult.miss(at,Direction.UP,pos)));
+    }
+
+    @Test void gemStudiesRejectAnIdenticalReplacementAndRequireTheSameLoadedFace() {
+        for(var ore:Set.of(Blocks.DIAMOND_ORE,Blocks.EMERALD_ORE)) {
+            var face=ore.defaultBlockState();
+            assertNull(HandLensItem.studyRefusal(face,face,false));
+            assertEquals(Component.translatable(OutcropCheck.KEY+"placed"),HandLensItem.studyRefusal(face,face,true));
+            assertEquals(FieldSurvey.text("unready"),HandLensItem.studyRefusal(face,null,false));
+            assertEquals(FieldSurvey.text("unready"),HandLensItem.studyRefusal(face,Blocks.AIR.defaultBlockState(),true));
+        }
     }
 
     @Test void failedPanCanShowTheGrainWithoutASecondDraw() {

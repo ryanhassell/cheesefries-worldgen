@@ -75,4 +75,72 @@ class StormContourTests {
             assertTrue(checked > 5);
         }
     }
+
+    private static CloudCell parent(double vx, double vz, double rain) {
+        // Recorded 6328_nearer parent in storm-local space, with its anvil along +X.
+        return new CloudCell(1639679184L, CloudCell.KIND_SUPERCELL, CloudGeometry.STAGE_MATURE,
+                0, 0, vx, vz, 1069, .470588237, 28.5, rain, 6.25, 256.3193664550781,
+                673.75, 673.75, 636.6499633789062, 673.75, 2149.842041015625, 1, 0);
+    }
+
+    private static boolean covered(StyleAEnvelope.Storm m, double x, double y, double z) {
+        int[] spans = m.spans((int) Math.floor(x / m.cellSize()), (int) Math.floor(z / m.cellSize()));
+        double layer = (y - m.originY()) / m.layerSize();
+        for (int i = 0; i < spans.length; i += 2) {
+            if (layer >= spans[i] && layer < spans[i + 1]) return true;
+        }
+        return false;
+    }
+
+    @Test void recordedWetFlankMeetsTheWallAtTheMovingJoin() {
+        var c = parent(1.2, 0, .00045754696475341916);
+        for (int level = 0; level <= 2; level++) {
+            var m = mesh(c, level);
+            // Axis relative to the cell at touchdown. Include the previous mesh 80 ticks behind.
+            for (double dx : new double[]{-275.07, -279.87}) {
+                assertTrue(covered(m, dx, 263, 311.13), "missing join at LOD " + level);
+            }
+            // Check the column path back to the tower, not just an isolated rim voxel.
+            for (int i = 0; i <= 64; i++) {
+                double t = i / 64.0;
+                assertTrue(covered(m, -275.07 * t, 281, 311.13 * t), "broken feeder at " + i);
+            }
+            assertFalse(covered(m, -275, 281, 470), "crosswind extent escaped the shaft flank");
+        }
+    }
+
+    @Test void aWetFeederRotatesWithTheShaftButNotIntoStillOrDryAir() {
+        double rate = .00045754696475341916;
+        var north = mesh(parent(0, -1.2, rate), 1);
+        assertTrue(covered(north, 311, 281, 275));
+        assertTrue(covered(north, -311, 281, 275));
+        assertFalse(covered(mesh(parent(1.2, 0, 0), 1), -275, 281, 311));
+        assertFalse(covered(mesh(parent(0, 0, rate), 1), -275, 281, 311));
+    }
+
+    @Test void terrainAboveTheSupercellBaseCannotLiftOffIndividualFlankCubes() {
+        var ridge = new CloudCell(4283540686L, CloudCell.KIND_SUPERCELL, CloudGeometry.STAGE_MATURE,
+                0, 0, 1.2f, .2f, 1370, .36078432f, 26.55f, .00045754696475341916, 5.625,
+                157.25729370117188, 561.1282348632812, 561.1282348632812, 525.1982421875,
+                561.1282348632812, 1098.8555908203125, .986393928527832, .16439898312091827);
+        var storm = parent(1.2f, 0, .00045754696475341916);
+        for (var c : new CloudCell[]{ridge, storm}) {
+            StormVolume v = StormVolume.ofAt(c, 0, 0);
+            var level = StyleAEnvelope.storm(v, c.baseY(), 0, SupercellProfile.of(c, v, c.baseY()), false);
+            for (double ground : c == ridge ? new double[]{159, 220} : new double[]{279, 317}) {
+                var high = StyleAEnvelope.storm(v, ground, 0, SupercellProfile.of(c, v, ground), false);
+                assertEquals(level.originY(), high.originY());
+                for (int k = high.gridK0(); k < high.gridK0() + high.gridNk(); k++) {
+                    for (int i = high.gridI0(); i < high.gridI0() + high.gridNi(); i++) {
+                        int[] col = high.spans(i, k);
+                        assertArrayEquals(level.spans(i, k), col);
+                        if (col.length > 0 && col[1] == col[0] + 1) {
+                            assertTrue(joins(col, high.spans(i - 1, k)) || joins(col, high.spans(i + 1, k))
+                                    || joins(col, high.spans(i, k - 1)) || joins(col, high.spans(i, k + 1)));
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

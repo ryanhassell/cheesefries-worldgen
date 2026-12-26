@@ -525,7 +525,7 @@ public abstract class StyleAEnvelope {
 
         /** The storm at true scale; {@code shaft} is {@link RainShaft#of} for the same storm and ground. */
         private final SupercellProfile profile;
-        private final double young, thermalDepth;
+        private final double young, thermalDepth, feederStretch;
 
         private static double origin(StormVolume s, RainShaft shaft, int lod, SupercellProfile profile) {
             double dry = s.baseY() - 15; // 14 blocks for the shelf plus one below it
@@ -567,7 +567,9 @@ public abstract class StyleAEnvelope {
             this.flatTop = s.anvilFlatTopY();
             this.anvilBase = s.anvilBaseY();
             this.overshoot = s.overshoot();
-            this.coreBase = shaft.baseCoreY;
+            // A ridge through the base stops the lowering. The shaft's ground
+            // clamp must not push a supercell's floor up through its thin flanks.
+            this.coreBase = profile == null ? shaft.baseCoreY : Math.min(baseY, shaft.baseCoreY);
             this.coreR = shaft.radius;
             this.shaftX = shaft.centreX;
             this.shaftZ = shaft.centreZ;
@@ -607,6 +609,7 @@ public abstract class StyleAEnvelope {
             // there is little free column below it. Never raise the sampled top.
             this.thermalDepth = profile != null && reach > 0 && s.towerTopY() >= anvilBase
                     ? Math.max(s.towerHeight(), Math.min(20, .75 * (s.topY() - baseY))) : s.towerHeight();
+            this.feederStretch = profile == null ? 1 : profile.feederStretch(ml, s.towerHeight());
             this.risingLobes = growing > 0 || profile != null ? buildRisingLobes(young) : null;
         }
 
@@ -740,7 +743,19 @@ public abstract class StyleAEnvelope {
             if (profile != null) {
                 if (feeder) {
                     double crown = 0;
-                    for (Lobe lobe : risingLobes) crown = Math.max(crown, lobe.height(x, z));
+                    for (int i = 0; i < risingLobes.length; i++) {
+                        Lobe lobe = risingLobes[i];
+                        if (i == 2 && feederStretch > 1) {
+                            // Spread the existing trailing bank across the shaft.
+                            // Reciprocal axes preserve its area, peak and volume.
+                            double lx = x - lobe.x, lz = z - lobe.z;
+                            double along = (lx * moveUnitX + lz * moveUnitZ) * feederStretch;
+                            double across = (lz * moveUnitX - lx * moveUnitZ) / feederStretch;
+                            crown = Math.max(crown, lobe.height(lobe.x + along, lobe.z + across));
+                        } else {
+                            crown = Math.max(crown, lobe.height(x, z));
+                        }
+                    }
                     // Keep an uninterrupted feeder underneath the downshear cap, including the overshoot.
                     double axis = Math.hypot(x - tierX[StormVolume.TIERS - 1], z - tierZ[StormVolume.TIERS - 1]) / (.52 * rb);
                     if (axis < 1) {

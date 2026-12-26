@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.93
+# Cheesefries’ World Generator 0.15.94
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -148,11 +148,17 @@ Crouch and use the brass hand lens on a copper flower and a green or blue stain,
 
 The rain renderer filters out narrow columns that could form an isolated beam. Rapids are easier to locate by ear, and players on an exposed volcanic rim can hear a quiet warning before a volley. Canyon wrens can use more dry badlands ledges, and some bird burrows can now use suitable sites near chunk boundaries.
 
+## Lake waypoints and field studies
+
+On planets with the Glacial Flour Lakes biome, `/planet locate glacial_flour_lakes` checks the biome at the destination before recommending a bank. Worlds without that biome can still point you to a physical lake. A hand lens still identifies ore you place yourself. The two deposit studies now require an untouched specimen to count a new observation.
+
+The first Atlas survey can share a worker with map discovery. In a thunderstorm, the narrow connection between the main cloud and its funnel holds together at a distance. This version also supplies the nest and egg support for wild ostriches in Mobs.
+
 ## Install
 
-Use Core 0.14.93. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.94. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.93.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.94.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -166,7 +172,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.93 · World Generator 0.15.93 · Biomes 0.6.93 · Mobs 0.62.93 · Weather & Effects 0.1.93
+Core 0.14.94 · World Generator 0.15.94 · Biomes 0.6.94 · Mobs 0.62.94 · Weather & Effects 0.1.94
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

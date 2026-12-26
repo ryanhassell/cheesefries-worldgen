@@ -72,6 +72,22 @@ final class HandLensItem extends Item {
                 server.getCooldowns().addCooldown(context.getItemInHand(),12);
                 return InteractionResult.SUCCESS;
             }
+            boolean sheet=!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state);
+            boolean pipe=!server.isShiftKeyDown()&&PipeStudy.reference(map);
+            // A silk-touched gem put back in its original cell still matches the deposit geometry.
+            // Reject it before either study awards credit. Keep ordinary rock and cap readings intact.
+            if((sheet||pipe&&PipeStudy.candidate(state))&&HostOreContent.oreOf(state.getBlock())!=null
+                    &&server.level().dimension()==Level.OVERWORLD
+                    &&server.level().getChunkSource().getGenerator() instanceof PlanetChunkGenerator) {
+                var chunk=server.level().getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+                var refusal=studyRefusal(state,chunk==null?null:chunk.getBlockState(pos),
+                        chunk!=null&&MineralDiscoveries.wasPlaced(chunk,pos.asLong()));
+                if(refusal!=null) {
+                    server.sendOverlayMessage(refusal);
+                    server.getCooldowns().addCooldown(context.getItemInHand(),12);
+                    return InteractionResult.SUCCESS;
+                }
+            }
             var route=RiverBearings.route(context,server,state);
             if(route==null&&RiverBearings.equipped(context.getHand(),map,server.isShiftKeyDown(),server.isSpectator())
                     &&RibBearing.rock(state.getBlock())) {
@@ -83,13 +99,13 @@ final class HandLensItem extends Item {
             var rock=line==null?outcrop(context,server,state):null;
             if(route!=null) line=RiverBearings.inspect(server.level(),pos,route);
             else if(rock!=null) line=FieldSurvey.compareRock(server,context.getItemInHand(),pos,rock);
-            else if(!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state))
+            else if(sheet)
                 line=PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite"));
             else if(line==null) {
                 if(!JadeTrail.eligible(context,server,state)) return InteractionResult.PASS;
                 line=JadeTrail.bank(server,context.getItemInHand(),pos);
             } else if(context.getHand()==InteractionHand.MAIN_HAND) {
-                if(!server.isShiftKeyDown()&&PipeStudy.reference(map)) line=PipeStudy.inspect(server,pos,state,line);
+                if(pipe) line=PipeStudy.inspect(server,pos,state,line);
                 else if(!server.isShiftKeyDown()&&FossilStudy.equipped(map,state))
                     line=FossilStudy.inspect(server,pos,state,line);
                 else if(!server.isShiftKeyDown()&&!server.isSpectator()&&map.is(Items.BRICK))
@@ -131,6 +147,11 @@ final class HandLensItem extends Item {
         if(criterion==null||criterion.trigger()!=CriteriaTriggers.IMPOSSIBLE) return;
         var book=player.getAdvancements();
         if(!book.getOrStartProgress(entry).isDone()) book.award(entry,OBSERVED);
+    }
+
+    static Component studyRefusal(BlockState hit,BlockState current,boolean placed) {
+        if(current!=hit) return FieldSurvey.text("unready");
+        return placed?Component.translatable(OutcropCheck.KEY+"placed"):null;
     }
 
     static boolean sees(BlockPos pos,HitResult hit) {

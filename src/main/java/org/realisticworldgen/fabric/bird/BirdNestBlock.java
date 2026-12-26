@@ -216,6 +216,7 @@ public final class BirdNestBlock extends Block {
     /** Whether an egg of this species can be laid into this nest by a hand: the block carries the species, it is not
      *  hatching nestlings, and it is empty or the same species'. */
     public static boolean fits(BlockState state,BirdEggs.Species species) {
+        if(species==BirdEggs.Species.OSTRICH&&state.getValue(KIND)!=Kind.SCRAPE) return false;
         if(!species.onNestBlock()||state.getValue(HATCH)==EggClock.NESTLINGS) return false;
         return state.getValue(EGGS)==0||state.getValue(SPECIES)==species;
     }
@@ -243,7 +244,7 @@ public final class BirdNestBlock extends Block {
      *  block does not carry, or another bird's clutch). Pure: the first egg of a clutch resets the stage to 0. */
     public static BlockState laid(BlockState state,BirdEggs.Species species) {
         int eggs=state.getValue(EGGS);
-        if(eggs>=CLUTCH||!species.onNestBlock()||state.getValue(HATCH)==EggClock.NESTLINGS) return null;
+        if(eggs>=CLUTCH||!fits(state,species)) return null;
         if(eggs==0) return state.setValue(EGGS,1).setValue(SPECIES,species).setValue(HATCH,0);
         return species==state.getValue(SPECIES)?state.setValue(EGGS,eggs+1):null;
     }
@@ -274,6 +275,7 @@ public final class BirdNestBlock extends Block {
         if(state.getValue(HATCH)==EggClock.NESTLINGS) return false;
         if(!(entity instanceof net.minecraft.world.entity.LivingEntity)||entity instanceof BirdBehaviour.Nester) return false;
         if(entity.getBbWidth()<.5F) return false;
+        if(state.getValue(SPECIES)==BirdEggs.Species.OSTRICH&&entity instanceof OstrichClutch.Bird) return false;
         // Match turtle egg protection at the nest, even if the player stands across the spawn boundary.
         if(entity instanceof Player player)
             return !player.isShiftKeyDown()&&!server.getServer().isUnderSpawnProtection(server,pos,player);

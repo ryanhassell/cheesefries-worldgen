@@ -15,6 +15,8 @@ import org.realisticworldgen.client.clouds.map.MapRules;
 final class MapTarget implements MapRules.Target {
     private final SceneSnapshot snapshot;
     private final LayerStack stack = new LayerStack();
+    private final SceneSnapshot.TileColumns.DeckSampler sampler = new SceneSnapshot.TileColumns.DeckSampler();
+    private SceneSnapshot.TileColumns columns;
 
     MapTarget(SceneSnapshot snapshot) {
         this.snapshot = snapshot;
@@ -22,12 +24,13 @@ final class MapTarget implements MapRules.Target {
 
     @Override
     public boolean sample(int group, int level, double x, double z, MapRules.Sample out) {
-        SceneSnapshot.TileColumns columns = snapshot.columns(new SkyTileGrid.TileKey(group,
-                (int) Math.floor(x / SkyTileGrid.TILE), (int) Math.floor(z / SkyTileGrid.TILE)));
-        if (columns == null) {
-            return false;
+        // A near tile can ask for 4096 cells in a row. Reuse its lookup only within this snapshot.
+        int tx = (int) Math.floor(x / SkyTileGrid.TILE), tz = (int) Math.floor(z / SkyTileGrid.TILE);
+        if (columns == null || columns.key().group() != group || columns.key().tx() != tx || columns.key().tz() != tz) {
+            columns = snapshot.columns(new SkyTileGrid.TileKey(group, tx, tz));
+            if (columns == null) return false;
         }
-        columns.sample(x, z, stack);
+        float rain = sampler.sample(columns, x, z, stack);
         double cover;
         if (group == CloudSource.GROUP_LOW) {
             if (stack.lowType != LayerStack.STRATUS && stack.lowType != LayerStack.STRATOCUMULUS) {
@@ -47,7 +50,7 @@ final class MapTarget implements MapRules.Target {
         out.cover = cover;
         out.baseY = d.undersideY(x, z);
         out.topY = d.topY;
-        out.scud = columns.rain(x, z) > StyleATileMesher.SCUD_INTENSITY + 1e-3;
+        out.scud = rain > StyleATileMesher.SCUD_INTENSITY + 1e-3;
         return true;
     }
 }

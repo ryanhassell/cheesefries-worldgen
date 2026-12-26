@@ -18,6 +18,52 @@ class AtlasShoresTests {
                 MapStyle.defaults(),lod,wrap?MapProjection.wrapped(4096):MapProjection.bounded(4096));
     }
 
+    @Test void movingWithinTheSameShoreWindowDoesNotRevisitTheSurvey() {
+        var page=new AbstractList<AtlasStore.Cell>() {
+            final List<AtlasStore.Cell> cells=new ArrayList<>();
+            int reads;
+            public int size() {return cells.size();}
+            public AtlasStore.Cell get(int i) {reads++;return cells.get(i);}
+        };
+        for(int z=-32;z<32;z++) for(int x=-32;x<32;x++) page.cells.add(cell(x,z));
+        var work=new AtlasShores();
+        var world=new Object();
+        var a=camera(8,512,0,true);
+        var b=camera(10,508,0,true);
+        var read=(AtlasShores.Read)(x,z)->water(1L);
+        for(int i=0;i<69;i++) work.tick(world,a,page,read);
+        var first=work.snapshot(world,a,page);
+        assertEquals(1089,first.size());
+        page.reads=0;
+        work.tick(world,b,page,read);
+        var next=work.snapshot(world,b,page);
+        assertEquals(0,page.reads);
+        assertSame(first,next);
+        // Centre 16 admits the touching column and row, then 17 evicts the opposite edges.
+        work.snapshot(world,camera(16,512,0,true),page);
+        assertTrue(page.reads>0);
+        var moved=work.snapshot(world,camera(17,512,0,true),page);
+        assertEquals(32*32,moved.size());
+        assertEquals(1089,first.size());
+    }
+
+    @Test void wrappedEdgeAndSurveyReplacementInvalidateOnlyTheAffectedMasks() {
+        var work=new AtlasShores();
+        var world=new Object();
+        var cells=List.of(cell(127,127),cell(-124,-124));
+        var inside=camera(1984,128,0,true);
+        var edge=camera(1984,256,0,true);
+        work.tick(world,inside,cells,(x,z)->water(1L));
+        var first=work.snapshot(world,inside,cells);
+        assertEquals(1,first.size());
+        work.tick(world,edge,cells,(x,z)->water(1L));
+        var both=work.snapshot(world,edge,cells);
+        assertEquals(2,both.size());
+        assertEquals(first,work.snapshot(world,edge,List.of(cells.getFirst())));
+        assertEquals(2,both.size());
+        assertTrue(work.snapshot(new Object(),edge,cells).isEmpty());
+    }
+
     @Test void coldPageIsBoundedAndConvergesToTheSameShorelines() {
         var c=camera(8,512,0,false);
         var cells=new ArrayList<AtlasStore.Cell>();

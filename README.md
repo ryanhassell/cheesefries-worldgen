@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.84
+# Cheesefries’ World Generator 0.15.85
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -68,6 +68,8 @@ On a Planet world, wait for a prospector to stand near their own prospecting tab
 
 Keep the marked brick in your offhand. Sneak-use the lens on a matching outcrop in another column within 32 blocks horizontally. Look for marble for ruby, basalt or smooth basalt for sapphire, and peridotite or serpentinite for platinum. A second clue helps narrow the search. Expose the ore to confirm the deposit.
 
+**Tracing garnets upstream.** Hold a gold pan in your main hand and a compass in your offhand. In a flowing river, hold Use for four seconds on plain gravel beneath one or two blocks of water. Red grains or a garnet can give you the local upstream bearing. At a fork, pan each branch before choosing which way to go.
+
 **Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At a Prospecting Table, stand up and use the lens in your main hand with the purchased map in your offhand. One reading lets you compare minerals. A second clue lets you check the distance to X.
 
 Take two matching pan readings 8–192 blocks apart. The search area extends 96 blocks from the coarser sample, or from the latest one if you can’t tell them apart. Pair a pan with a matching clue on land instead and the search area extends 48 blocks from that clue.
@@ -82,9 +84,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.84. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.85. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.84.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.85.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -98,7 +100,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.84 · World Generator 0.15.84 · Biomes 0.6.84 · Mobs 0.62.84 · Weather & Effects 0.1.84
+Core 0.14.85 · World Generator 0.15.85 · Biomes 0.6.85 · Mobs 0.62.85 · Weather & Effects 0.1.85
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

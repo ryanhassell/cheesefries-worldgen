@@ -20,6 +20,7 @@ final class AtlasShores {
     private final ArrayDeque<Long> queue=new ArrayDeque<>();
     private final Map<Long,Mask> water=new HashMap<>();
     private final Set<Long> surveyedWet=new HashSet<>();
+    private Map<Long,Mask> published;
     private Object level;
     private MapRaster.Camera camera;
     private List<AtlasStore.Cell> points;
@@ -37,10 +38,32 @@ final class AtlasShores {
         points=null;
         queue.clear();
         water.clear();
+        published=null;
         surveyedWet.clear();
         left=0;
         changed=submitted=false;
         nextPrint=nextSweep=0;
+    }
+
+    // The inclusive centre +/- (half span + 8) test below changes only when a
+    // page edge reaches a chunk boundary. Wrapped copies have the same 16-block pitch.
+    private boolean sameWindow(MapRaster.Camera c) {
+        if(c.equals(camera)) return true;
+        if(c.side()!=camera.side()||c.side()%16!=0||!c.surface().equals(camera.surface())) return false;
+        double a=camera.span()*.5,b=c.span()*.5;
+        // Close to a boundary, let the original inclusive test handle rounding at the seam.
+        double margin=4*Math.ulp((double)c.side());
+        return sameAxis(camera.centerX(),c.centerX(),a,b,margin)
+                &&sameAxis(camera.centerZ(),c.centerZ(),a,b,margin);
+    }
+
+    private static boolean sameAxis(double x,double y,double a,double b,double margin) {
+        return x==y&&a==b||sameChunk(x-a,y-b,margin)&&sameChunk(x+a,y+b,margin);
+    }
+
+    private static boolean sameChunk(double x,double y,double margin) {
+        double left=Math.floor(x/16)*16;
+        return Math.min(x,y)>left+margin&&Math.max(x,y)<left+16-margin;
     }
 
     // A page or camera can change between a tick and a frame submission.
@@ -53,7 +76,7 @@ final class AtlasShores {
             changed=repaint;
             level=world;
         }
-        if(world==null||points==cells&&c.equals(camera)) return;
+        if(world==null||points==cells&&sameWindow(c)) return;
         points=cells;
         camera=c;
         var visible=new LinkedHashSet<Long>();
@@ -69,7 +92,10 @@ final class AtlasShores {
                 if(s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE)) surveyedWet.add(id);
             }
         }
-        changed|=water.keySet().retainAll(visible);
+        if(water.keySet().retainAll(visible)) {
+            published=null;
+            changed=true;
+        }
         boolean removed=queue.removeIf(id->!visible.remove(id));
         if(removed||!visible.isEmpty()) {
             queue.addAll(visible);
@@ -95,10 +121,13 @@ final class AtlasShores {
             Mask bits=read.water((int)(id>>32),id.intValue());
             boolean wasEmpty=water.isEmpty();
             Mask old=bits==null?water.remove(id):water.put(id,bits);
+            if(Objects.equals(old,bits)) continue;
+            // Even a dry confirmation that needs no repaint belongs in the next worker snapshot.
+            published=null;
             // The first local mask changes the smoothing radius. Later dry
             // confirmations on already dry land leave every pixel identical.
-            if(!Objects.equals(old,bits)&&(wasEmpty!=water.isEmpty()||surveyedWet.contains(id)
-                    ||old!=null&&old.wet()!=0L||bits!=null&&bits.wet()!=0L)) changed=true;
+            if(wasEmpty!=water.isEmpty()||surveyedWet.contains(id)
+                    ||old!=null&&old.wet()!=0L||bits!=null&&bits.wet()!=0L) changed=true;
         }
         left-=count;
     }
@@ -120,6 +149,7 @@ final class AtlasShores {
         submitted|=changed;
         changed=false;
         nextPrint=tick+BATCH;
-        return water.isEmpty()?Map.of():Collections.unmodifiableMap(new HashMap<>(water));
+        if(published==null) published=water.isEmpty()?Map.of():Collections.unmodifiableMap(new HashMap<>(water));
+        return published;
     }
 }

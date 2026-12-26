@@ -188,7 +188,12 @@ public final class GoldPanning {
             var gem=gravel.sign().find();
             deliver(level,player,at,gem);
             if(!gem.isEmpty()) StreamGarnet.note(level,player);
-            player.sendOverlayMessage(Component.translatable(gravel.sign().key()));
+            // The pan has already paid out. Read only the water over this same, just-validated bed.
+            var line=Component.translatable(gravel.sign().key());
+            player.sendOverlayMessage(RiverBearings.pyrope(gravel.sign(),player.getOffhandItem(),
+                    level.dimension()==Level.OVERWORLD&&!player.isSpectator(),pos,
+                    n->SalmonRun.swimWater(level.getBlockState(pos.above(n))),
+                    ()->RiverFlow.sample(level,pos.getX(),pos.getY()+1,pos.getZ()),line));
             return new Result(Kind.PLAIN,gem,pan);
         }
         if(grey!=StreamPlatinum.Sign.NONE) {

@@ -55,6 +55,23 @@ final class RiverBearings {
         return Component.translatable(SalmonReading.KEY+PlanetCommands.direction(dx,dz));
     }
 
+    // A river garnet is a pipe indicator, separate from the hillside garnet survey.
+    // Give a direction for this current only. A loose garnet cannot trigger the reading.
+    static Component pyrope(StreamGarnet.Sign sign,ItemStack off,boolean allowed,BlockPos bed,
+                            IntPredicate water,Supplier<RiverFlowSample> current,Component ordinary) {
+        if(!allowed||(sign!=StreamGarnet.Sign.TRACE&&sign!=StreamGarnet.Sign.GEM)||!off.is(Items.COMPASS))
+            return ordinary;
+        int depth=PanAction.waterAbove(water);
+        if(depth<PanAction.MIN_WATER||depth>PanAction.MAX_WATER) return ordinary;
+        var up=upstreamAt(bed,depth,current.get());
+        return up==null?ordinary:Component.translatable(sign.key()+".upstream",up);
+    }
+
+    private static Component upstreamAt(BlockPos bed,int depth,RiverFlowSample flow) {
+        if(!SalmonReading.moving(flow,bed.getY()+1)||bed.getY()+depth>flow.maxY()) return null;
+        return compass(-flow.dirX(),-flow.dirZ());
+    }
+
     static Component read(Notes notes,BlockPos bed,IntPredicate water,Supplier<RiverFlowSample> current) {
         if(!active(notes)) return null;
         // Match the survey's horizontal spacing. The bearing starts at the clicked bar, not at the player.
@@ -62,10 +79,8 @@ final class RiverBearings {
         if(!anchor.within(bed.getX(),bed.getZ(),FieldSurvey.PAN_SPAN)) return text("far");
         int depth=PanAction.waterAbove(water);
         if(depth<PanAction.MIN_WATER||depth>PanAction.MAX_WATER) return text("depth");
-        var flow=current.get();
-        int y=bed.getY()+1;
-        if(!SalmonReading.moving(flow,y)||bed.getY()+depth>flow.maxY()) return text("quiet");
-        var upstream=compass(-flow.dirX(),-flow.dirZ());
+        var upstream=upstreamAt(bed,depth,current.get());
+        if(upstream==null) return text("quiet");
         int dx=anchor.x()-bed.getX(),dz=anchor.z()-bed.getZ();
         if(dx*dx+dz*dz<FieldSurvey.PAN_SPACING*FieldSurvey.PAN_SPACING) {
             if(notes.second()==null) return text("move",upstream);

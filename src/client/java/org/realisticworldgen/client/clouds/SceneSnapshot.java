@@ -526,7 +526,10 @@ public final class SceneSnapshot {
 
         /** The rain intensity at a cloud-space point, bilinear. */
         public float rain(double cloudX, double cloudZ) {
-            Weights w = weights(cloudX, cloudZ);
+            return rain(weights(cloudX, cloudZ, new Weights()));
+        }
+
+        private float rain(Weights w) {
             float r = 0;
             for (int k = 0; k < 4; k++) {
                 r += (float) (w.w[k] * data[w.n[k] * STRIDE + RAIN]);
@@ -541,21 +544,50 @@ public final class SceneSnapshot {
          * nearest node when none has.
          */
         public LayerStack sample(double cloudX, double cloudZ, LayerStack out) {
-            Weights w = weights(cloudX, cloudZ);
-            out.lowCover = (float) blend(w, LOW_COVER);
-            out.midCover = (float) blend(w, MID_COVER);
-            out.highCover = (float) blend(w, HIGH_COVER);
+            Weights w = weights(cloudX, cloudZ, new Weights());
+            low(w, out);
+            mid(w, out);
+            high(w, out);
             out.fogTopY = (float) blend(w, FOG_TOP);
-            out.lowBaseY = (float) slab(w, LOW_BASE, LOW_COVER);
-            out.lowTopY = (float) slab(w, LOW_TOP, LOW_COVER);
-            out.midBaseY = (float) slab(w, MID_BASE, MID_COVER);
-            out.midTopY = (float) slab(w, MID_TOP, MID_COVER);
-            out.highBaseY = (float) slab(w, HIGH_BASE, HIGH_COVER);
-            out.highTopY = (float) slab(w, HIGH_TOP, HIGH_COVER);
-            int low = heaviest(w, LOW_COVER);
-            out.lowType = lowType[low];
             out.nimbostratus = nimbostratus[heaviest(w, MID_COVER)];
             return out;
+        }
+
+        private void low(Weights w, LayerStack out) {
+            out.lowCover = (float) blend(w, LOW_COVER);
+            out.lowBaseY = (float) slab(w, LOW_BASE, LOW_COVER);
+            out.lowTopY = (float) slab(w, LOW_TOP, LOW_COVER);
+            out.lowType = lowType[heaviest(w, LOW_COVER)];
+        }
+
+        private void mid(Weights w, LayerStack out) {
+            out.midCover = (float) blend(w, MID_COVER);
+            out.midBaseY = (float) slab(w, MID_BASE, MID_COVER);
+            out.midTopY = (float) slab(w, MID_TOP, MID_COVER);
+        }
+
+        private void high(Weights w, LayerStack out) {
+            out.highCover = (float) blend(w, HIGH_COVER);
+            out.highBaseY = (float) slab(w, HIGH_BASE, HIGH_COVER);
+            out.highTopY = (float) slab(w, HIGH_TOP, HIGH_COVER);
+        }
+
+        /** One per cloud-map target, never shared by readers of the immutable snapshot. */
+        public static final class DeckSampler {
+            private final Weights w = new Weights();
+
+            /** Fills only the tile's layer and the shared nimbostratus flag. Returns rain at the same point. */
+            public float sample(TileColumns tile, double x, double z, LayerStack out) {
+                tile.weights(x, z, w);
+                switch (tile.key.group()) {
+                    case CloudSource.GROUP_LOW -> tile.low(w, out);
+                    case CloudSource.GROUP_MID -> tile.mid(w, out);
+                    default -> tile.high(w, out);
+                }
+                // A deep mid deck suppresses low stratus too, even when the low cover is unchanged.
+                out.nimbostratus = tile.nimbostratus[tile.heaviest(w, MID_COVER)];
+                return tile.rain(w);
+            }
         }
 
         private int index(int i, int j) {
@@ -565,9 +597,12 @@ public final class SceneSnapshot {
         }
 
         /** The four nodes around a point and their bilinear weights. */
-        private record Weights(int[] n, double[] w) {}
+        private static final class Weights {
+            final int[] n = new int[4];
+            final double[] w = new double[4];
+        }
 
-        private Weights weights(double cloudX, double cloudZ) {
+        private Weights weights(double cloudX, double cloudZ, Weights out) {
             double fx = (finite(cloudX, originX) - originX) / spacing;
             double fz = (finite(cloudZ, originZ) - originZ) / spacing;
             fx = Math.max(0, Math.min(nodes - 1, fx));
@@ -577,8 +612,15 @@ public final class SceneSnapshot {
             double tx = fx - i0;
             double tz = fz - j0;
             int n00 = j0 * nodes + i0;
-            return new Weights(new int[]{n00, n00 + 1, n00 + nodes, n00 + nodes + 1},
-                    new double[]{(1 - tx) * (1 - tz), tx * (1 - tz), (1 - tx) * tz, tx * tz});
+            out.n[0] = n00;
+            out.n[1] = n00 + 1;
+            out.n[2] = n00 + nodes;
+            out.n[3] = n00 + nodes + 1;
+            out.w[0] = (1 - tx) * (1 - tz);
+            out.w[1] = tx * (1 - tz);
+            out.w[2] = (1 - tx) * tz;
+            out.w[3] = tx * tz;
+            return out;
         }
 
         private double blend(Weights w, int field) {

@@ -1,6 +1,8 @@
 package org.realisticworldgen.client;
 
 import org.realisticworldgen.client.clouds.CloudCell;
+import org.realisticworldgen.client.clouds.CloudDistanceFade;
+import org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle;
 import org.realisticworldgen.client.clouds.FunnelGeometry;
 import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.VortexView;
@@ -35,6 +37,11 @@ public final class VortexFeed {
         void vortices(WeatherFrame a, WeatherFrame b, double x, double z, double radius, double tick, List<VortexView> out);
     }
 
+    // Soft packs the lowering into its own volume. Off has no deck to join.
+    static double collarEnd(CloudStyle style, double range) {
+        return style == CloudStyle.VANILLA_EVOLVED || style == CloudStyle.PUFFY_VOXEL ? range : 0;
+    }
+
     /** One tornado, waterspout or band tornado, copied from its view. */
     public static final class Item {
         public long id;
@@ -59,6 +66,30 @@ public final class VortexFeed {
         /** The lowest cloud-map deck base over the axis (NaN: no deck), smoothed; and where groundY came from: 0 loaded axis chunk, 1 nearest loaded chunk toward the camera, 2 the camera, 3 a guess. */
         public double deckBaseY = Double.NaN;
         public int groundSrc;
+        private double previousRise, rise = Double.NaN;
+
+        // The sampled sheet can come and go as its cover crosses the deck threshold.
+        // Track only a nearby shelf, never chase a high detached layer. Per axis, per tick.
+        void followCollar() {
+            // With no loaded axis, fillShape replaces a buried base by ground + 120.
+            // A rise measured from the old physical base would count the climb twice.
+            if (groundSrc != 0 && baseY <= groundY) {
+                previousRise = rise = 0;
+                return;
+            }
+            double gap = deckBaseY - baseY;
+            double target = kind == FunnelGeometry.KIND_TORNADO && gap > 0 && gap < 96
+                    ? Math.min(64, gap) * (1 - Math.max(0, gap - 64) / 32) : 0;
+            previousRise = Double.isNaN(rise) ? target : rise;
+            rise = previousRise + Math.clamp(target - previousRise, -3, 3);
+        }
+
+        double collar(float partial, double distance, double end) {
+            if (!(end > distance && rise >= 0) || kind != FunnelGeometry.KIND_TORNADO) return 0;
+            return (previousRise + (rise - previousRise) * partial)
+                    * CloudDistanceFade.opacity(distance, end);
+        }
+
         public int groundRgb = 0x976D4D;
         public final double[] ground8 = new double[8];
         public boolean seen;
@@ -78,20 +109,20 @@ public final class VortexFeed {
             p.rootZ = rootZ * hold * hold;
         }
 
-        private void matchRoot(List<CellView> cells) {
+        private void matchRoot(List<CellView> cells, double sx, double sz) {
             // The wire has no parent id. Only trust a single nearby shallow supercell
             // with matching base and motion. Leave developed towers alone.
             CellView parent = null;
             for (CellView c : cells) {
                 if (c.kind != CloudCell.KIND_SUPERCELL || c.topY <= c.baseY || c.topY - c.baseY > 64
                         || Math.abs(c.baseY - baseY) > 2 || Math.abs(c.vx - vx) > .5 || Math.abs(c.vz - vz) > .5
-                        || Math.hypot(c.x - ax, c.z - az) > Math.min(320, .55 * c.r)) continue;
+                        || Math.hypot(image(c.x, ax, sx) - ax, image(c.z, az, sz) - az) > Math.min(320, .55 * c.r)) continue;
                 if (parent != null) return;
                 parent = c;
             }
             if (parent != null) {
-                rootX = .8 * (parent.x - ax);
-                rootZ = .8 * (parent.z - az);
+                rootX = .8 * (image(parent.x, ax, sx) - ax);
+                rootZ = .8 * (image(parent.z, az, sz) - az);
             }
         }
 
@@ -105,6 +136,14 @@ public final class VortexFeed {
     private final List<Item> items = new ArrayList<>();
     private final List<VortexView> scratch = new ArrayList<>();
     private final List<CellView> birthCells = new ArrayList<>();
+    // Vortex sampling filters by wrapped distance but returns the planet's canonical
+    // coordinates. Draw the same image as the cloud source and interpolate locally.
+    private final double[] periods = new double[2];
+
+    private static double image(double value, double reference, double side) {
+        return side > 0 ? value - side * Math.rint((value - reference) / side) : value;
+    }
+
     private long lastTick = Long.MIN_VALUE;
     private int evaluations;
 
@@ -137,12 +176,14 @@ public final class VortexFeed {
             return;
         }
         evaluations++;
+        boolean wrapped = WeatherSampler.wrapSides(b != null ? b : a, periods);
+        double sx = wrapped ? periods[0] : 0, sz = wrapped ? periods[1] : 0;
         source.vortices(a, b, camX, camZ, RADIUS, weatherTick, scratch);
         for (Item it : byId.values()) it.seen = false;
         items.clear();
         for (VortexView v : scratch) {
             if (v.isCyclone()) continue;
-            double ax = v.cx, az = v.cz;
+            double ax = image(v.cx, camX, sx), az = image(v.cz, camZ, sz);
             Item it = byId.get(v.id);
             boolean fresh = it == null;
             if (fresh) {
@@ -153,8 +194,8 @@ public final class VortexFeed {
                 java.util.Arrays.fill(it.ground8, Double.NaN);
                 byId.put(v.id, it);
             } else {
-                it.prevAx = it.ax;
-                it.prevAz = it.az;
+                it.prevAx = image(it.ax, ax, sx);
+                it.prevAz = image(it.az, az, sz);
             }
             it.seen = true;
             it.kind = v.kind;
@@ -185,7 +226,7 @@ public final class VortexFeed {
                 if (it.kind == FunnelGeometry.KIND_TORNADO && it.stage == FunnelGeometry.FORMING
                         && !it.touchdown && it.reach < .125) {
                     WeatherSampler.cells(a, b, it.ax, it.az, 320, weatherTick, birthCells);
-                    it.matchRoot(birthCells);
+                    it.matchRoot(birthCells, sx, sz);
                     birthCells.clear();
                 }
             }

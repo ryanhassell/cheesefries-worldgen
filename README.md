@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.91
+# Cheesefries’ World Generator 0.15.92
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -120,11 +120,31 @@ A gold pan now follows the supply of the river at your feet through a bend. This
 
 For tin, silver or platinum, record two matching river observations with a Brass Hand Lens. Hold the lens in your main hand and one plain book or your guide in your offhand. Use the prospecting table while standing to add the reference. You keep both readings. Bring the host rock separately for a comparison.
 
+## Clouds and maps
+
+- When two players watch the same storm, their clouds now use the same world data for the shapes. Local wind history and viewing distance can still change the view.
+- Thin cloud streaks break up more naturally. Growing rain banks suppress short, detached columns and fade in as they fill. Distant tornadoes meet the cloud base more closely.
+- The Globe blends the edge of the precipitation layer across the closing meridian. The Atlas reuses unchanged survey data when you reopen it. First visits and changed areas still need a survey.
+
+## A lead on a new deposit
+
+At a claimed prospecting table with a Master nearby, stand upright and use a compass with your Prospector’s Guide in your offhand. The Master can suggest a map and its row in the trade list. Advice depends on the charts currently for sale and your own discoveries. You still have to buy the map and visit the site.
+
+To search for garnets, wade into the shallows near a river mouth. Keep your head above water and aim your gold pan at sand under one or two blocks of water. Hold Use for four seconds. A promising wash can yield garnet.
+
+## Dry washes
+
+A brief rattle and a few loose grains can warn you of an approaching flash flood in an exposed channel. Step up onto the bank. Sound and particles depend on your settings.
+
+## Terrain compatibility
+
+New Small and Medium planets created with Biomes can generate drowned karst towers and more varied ice fronts. Your existing terrain settings stay with your save.
+
 ## Install
 
-Use Core 0.14.91. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.92. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.91.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.92.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -138,7 +158,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.91 · World Generator 0.15.91 · Biomes 0.6.91 · Mobs 0.62.91 · Weather & Effects 0.1.91
+Core 0.14.92 · World Generator 0.15.92 · Biomes 0.6.92 · Mobs 0.62.92 · Weather & Effects 0.1.92
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

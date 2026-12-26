@@ -19,7 +19,7 @@ final class SoftDeckShape {
         this.cz = cz;
         ox = Math.round(originX / BLOCKS_PER_TEXEL);
         oz = Math.round(originZ / BLOCKS_PER_TEXEL);
-        seed = source.sourceId();
+        seed = source.geometrySeed();
     }
 
     void apply(int tx, int tz, double wx, double wz, LayerStack s) {

@@ -16,7 +16,7 @@ final class RainBank {
     }
 
     // A tile can change shape when a neighbour fills in. Hash only the read
-    // dependencies: the deep mask, and heights at the shared edge for joins.
+    // dependencies: the deep mask, fine-layer neighbours and heights at the shared edge for joins.
     // No timestamps, lighting or scud flags can invalidate the neighbour.
     static long border(CloudMap map, int level, int tx, int tz) {
         int n = CloudMap.tileCells(level);
@@ -31,7 +31,7 @@ final class RainBank {
                 boolean adjacent = (j == -1 || j == n) && i >= 0 && i < n
                         || (i == -1 || i == n) && j >= 0 && j < n;
                 int value = adjacent && MapLevels.isOn(w) ? 2 + MapLevels.base(w) * 256 + MapLevels.top(w)
-                        : deep(w) ? 1 : 0;
+                        : deep(w) ? 1 : level == 0 && MapLevels.isOn(w) ? 2 : 0;
                 h = (h ^ value) * 0x100000001b3L;
             }
         }
@@ -42,7 +42,7 @@ final class RainBank {
         return (int) Math.ceil(120 / CloudMap.cellSize(level));
     }
 
-    /** Changes only the private tile copy. Retain the on/off mask and the scud and age bits. */
+    /** Changes only the private tile copy. Never write back to the map or change its flip schedule. */
     static boolean shape(int[] words, CloudMap map, int level, int tx, int tz) {
         boolean any = false;
         for (int word : words) {
@@ -64,8 +64,26 @@ final class RainBank {
             for (int i = -pad; i < n + pad; i++) {
                 int word = i >= 0 && i < n && j >= 0 && j < n ? words[j * n + i]
                         : map.wordAt(MID, level, startX + i, startZ + j);
-                if (deep(word)) d[(j + pad) * side + i + pad] = 3 * pad;
+                int k = (j + pad) * side + i + pad;
+                if (deep(word)) d[k] = 3 * pad;
+                else if (level == 0 && MapLevels.isOn(word)) d[k] = -1;
             }
+        }
+        if (level == 0) {
+            // Staggered catch-up can expose a single-file island of full-depth
+            // rain. Do not mesh these needles until the bank reaches them.
+            // Read the unmodified halo so even a run across a tile edge is
+            // decided as a unit. A thin neighbour (-1) is also a real join.
+            for (int j = 0; j < n; j++) {
+                int row = (j + pad) * side + pad;
+                for (int i = 0; i < n; i++) {
+                    int p = row + i;
+                    if (d[p] > 0 && detached(d, p, side)) words[j * n + i] = 0;
+                }
+            }
+            // Detached runs have no cardinal contact with retained columns,
+            // so they cannot shorten the distance to a retained bank's edge.
+            for (int k = 0; k < d.length; k++) if (d[k] < 0) d[k] = 0;
         }
         sweep(d, side, 1);
         sweep(d, side, -1);
@@ -87,6 +105,13 @@ final class RainBank {
                 int trim = Math.min((top - base) / step - 1, (int) Math.round(lost / step));
                 int lift = (int) Math.round(trim * (.30 + .36 * lobe));
                 int lo = base + lift * step, hi = top - (trim - lift) * step;
+                // A one-cell spur on a supported bank should grow from a
+                // shallow lip, not start at the full height of a rolled edge.
+                int p = (j + pad) * side + i + pad;
+                if (level == 0 && d[p] == 3 && !backed(d, p, side)) {
+                    lo = (base + top) / 2 - 1;
+                    hi = lo + 2;
+                }
                 // Keep a common layer at every existing join, even across tiles.
                 // Always use original heights so traversal order cannot change it.
                 for (int dir = 0; dir < 4; dir++) {
@@ -105,6 +130,28 @@ final class RainBank {
             }
         }
         return true;
+    }
+
+    // Reject only detached straight runs of one to four fine cells. No
+    // erosion of bends, crossings, narrow bridges or the ends of larger arms.
+    private static boolean detached(int[] d, int p, int side) {
+        boolean x = d[p - 1] != 0 || d[p + 1] != 0;
+        if (x && (d[p - side] != 0 || d[p + side] != 0)) return false;
+        int axis = x ? 1 : side, cross = x ? side : 1;
+        int length = 1;
+        for (int step = -axis; step <= axis; step += 2 * axis) {
+            for (int q = p + step; d[q] != 0; q += step) {
+                if (++length > 4 || d[q] < 0 || d[q - cross] != 0 || d[q + cross] != 0) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean backed(int[] d, int p, int side) {
+        return d[p - 1] > 0 && (d[p - side] > 0 && d[p - side - 1] > 0
+                || d[p + side] > 0 && d[p + side - 1] > 0)
+                || d[p + 1] > 0 && (d[p - side] > 0 && d[p - side + 1] > 0
+                || d[p + side] > 0 && d[p + side + 1] > 0);
     }
 
     private static void sweep(int[] d, int side, int dir) {

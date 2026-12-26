@@ -1,10 +1,17 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import org.realisticworldgen.planet.DryWashSurge;
@@ -35,7 +42,8 @@ import java.util.function.Supplier;
  *  <li>Over a wash column, once the rule's level is over {@link DryWashSurge#SHALLOWEST}: white water (SPLASH) on wash
  *      columns within {@link DryWashSurge#SPLASH_REACH} blocks of a player, and the roar ({@link SoundEvents#WEATHER_RAIN}
  *      at pitch {@link DryWashSurge#ROAR_PITCH}) heard from {@link DryWashSurge#HEARD} blocks off, so a player on the
- *      pavement hears the wash fill before the water reaches them.</li>
+ *      pavement can hear the wash fill. On the wash itself a timed surge gets one soft upstream
+ *      rumble and a few grains shaken loose from the bed before the push.</li>
  *  <li>Anything alive standing in the sheet is carried down the wash, {@link DryWashSurge#PUSH_PER_DEPTH} a block of depth
  *      and at most {@link DryWashSurge#PUSH_MAX}. Creative and flying players and spectators are left alone, and
  *      {@link FloodToggles#pushEnabled} turns the push off (the roar and the spray stay). Nothing drowns: the sheet is a
@@ -45,7 +53,7 @@ import java.util.function.Supplier;
  *  </ul>
  *
  *  COST. A pass is every {@link #EVERY} ticks per player, and a player who is not near stony desert costs one 25-cell
- *  lookup. Spray, roar and push are only worked out while a flood is actually up. */
+ *  lookup. The warning reuses the local storm. Spray, roar and push follow the actual water level. */
 public final class DryWashFlood {
     private DryWashFlood() {}
 
@@ -209,8 +217,8 @@ public final class DryWashFlood {
         var rain=washRain(level,model.grid);
         // The level over a catchment, worked out once a pass for each catchment centre it is asked about.
         Map<Integer,Double> levels=new HashMap<>();
-        var levelAt=new LevelAt(rain,model.grid,tick,levels);
         int px=player.getBlockX(),pz=player.getBlockZ();
+        var levelAt=new LevelAt(rain,model.grid,tick,levels,model.grid.cellAt(px,pz));
         var random=level.getRandom();
         // The roar: the nearest flooding wash column within earshot, sampled.
         double nearest=Double.MAX_VALUE,roarLevel=0;
@@ -225,6 +233,7 @@ public final class DryWashFlood {
         float volume=DryWashSurge.roar(roarLevel,nearest);
         if(volume>0) FloodEffects.roar(level,player.blockPosition(),volume,(float)DryWashSurge.ROAR_PITCH);
         double flat=levelAt.at(px,pz);
+        if(approaching(levelAt.local)) warn(level,model,desert,player,levelAt.local,px,pz);
         if(flat<DryWashSurge.SHALLOWEST&&volume<=0) return;
         // The spray: wash columns within SPLASH_REACH of the player.
         int reach=(int)DryWashSurge.SPLASH_REACH;
@@ -252,13 +261,89 @@ public final class DryWashFlood {
         }
     }
 
+    // A personal warning, never a broadcast per nearby observer. The processed weather
+    // clock can pause or skip. Never announce an already arrived or slice-estimated surge.
+    private static final Map<ServerPlayer,Long> WARNED=new WeakHashMap<>();
+
+    static boolean approaching(WashStorm wash) {
+        var s=wash.storm();
+        return s.exists()&&s.timed()&&s.raining()&&s.age()>=DryWashSurge.LAG-120
+                &&s.age()<DryWashSurge.LAG-40&&DryWashSurge.depth(wash.rate())>=DryWashSurge.SHALLOWEST;
+    }
+
+    static boolean recent(long now,Long last) {
+        return last!=null&&now>=last&&now-last<FlashFloodTrigger.END_TICKS;
+    }
+
+    static boolean exposed(double feet,double floor,double rate) {
+        return feet>=floor&&feet<floor+DryWashSurge.depth(rate);
+    }
+
+    private static void warn(ServerLevel level,PlanetModel model,StonyDesert desert,ServerPlayer player,
+                             WashStorm wash,int x,int z) {
+        long now=wash.storm().now();
+        if(recent(now,WARNED.get(player))||player.isSpectator()||player.isCreative()||player.getAbilities().flying
+                ||player.isPassenger()||!FloodToggles.pushEnabled(level)||!StormGameRules.stormWarnings(level.getServer())) return;
+        var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
+        if(chunk==null) return;
+        int floor=Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+        if(!exposed(player.getY(),floor,wash.rate())||!floods(model,desert,x,z)) return;
+        // Use the same uphill axis as the later push. A flat bed has no current.
+        var flow=DryWashSurge.downhill((a,b)->{
+            var neighbor=level.getChunkSource().getChunkNow((int)a>>4,(int)b>>4);
+            return neighbor==null?Double.NaN:Heights.free(neighbor,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,(int)a,(int)b);
+        },x,z);
+        if(flow[0]==0&&flow[1]==0) return;
+        // Prefer a visible patch three blocks up the wash. Keep to this catchment and
+        // the player's own bed if the channel bends, climbs sharply or is not loaded.
+        int ax=x-(int)Math.round(3*flow[0]),az=z-(int)Math.round(3*flow[1]);
+        var ahead=level.getChunkSource().getChunkNow(ax>>4,az>>4);
+        if(ahead!=null&&model.grid.cellAt(ax,az)==model.grid.cellAt(x,z)&&floods(model,desert,ax,az)) {
+            int y=Heights.free(ahead,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,ax,az);
+            if(y>=floor&&y<=floor+1) {chunk=ahead;x=ax;z=az;floor=y;}
+        }
+        WARNED.put(player,now);
+        player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.WEATHER_RAIN),
+                SoundSource.WEATHER,x+.5,floor+.3,z+.5,.15F,(float)DryWashSurge.ROAR_PITCH,wash.storm().began()));
+        // Only disturb actual wash material. No spray before arrival or grit through a roof.
+        var bed=chunk.getBlockState(new BlockPos(x,floor-1,z));
+        if(!bed.is(WorldgenContent.DRIED_MUD)&&!bed.is(Blocks.SAND)) return;
+        // When the uphill line leaves a winding channel, grit at the player's feet is
+        // below a level view. Try just one point in the same wash. Keep the rumble fixed.
+        if(x==player.getBlockX()&&z==player.getBlockZ()&&useBend(player.getXRot())) {
+            double yaw=Math.toRadians(player.getYRot());
+            int bx=x-(int)Math.round(3*Math.sin(yaw)),bz=z+(int)Math.round(3*Math.cos(yaw));
+            var bend=level.getChunkSource().getChunkNow(bx>>4,bz>>4);
+            if(bend!=null&&model.grid.cellAt(bx,bz)==model.grid.cellAt(x,z)&&floods(model,desert,bx,bz)) {
+                int y=Heights.free(bend,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,bx,bz);
+                if(y>=floor&&y<=floor+1) {
+                    var grains=bend.getBlockState(new BlockPos(bx,y-1,bz));
+                    if(grains.is(WorldgenContent.DRIED_MUD)||grains.is(Blocks.SAND)) {
+                        x=bx;z=bz;floor=y;bed=grains;
+                    }
+                }
+            }
+        }
+        level.sendParticles(player,new BlockParticleOption(ParticleTypes.BLOCK,bed),false,false,
+                x+.5,floor+.12,z+.5,5,.32,.04,.32,.04);
+    }
+
+    static boolean useBend(float pitch) {
+        return pitch>=-25&&pitch<=45;
+    }
+
     /** The level over the catchment of a column at this pass, remembered per catchment centre for the pass. */
     private static final class LevelAt {
         private final WashRain rain;private final PlanetGrid grid;private final int tick;private final Map<Integer,Double> memo;
-        LevelAt(WashRain rain,PlanetGrid grid,int tick,Map<Integer,Double> memo) {this.rain=rain;this.grid=grid;this.tick=tick;this.memo=memo;}
+        private final int localCell;
+        private WashStorm local;
+        LevelAt(WashRain rain,PlanetGrid grid,int tick,Map<Integer,Double> memo,int localCell) {
+            this.rain=rain;this.grid=grid;this.tick=tick;this.memo=memo;this.localCell=localCell;
+        }
         double at(int bx,int bz) {
             return memo.computeIfAbsent(grid.cellAt(bx,bz),cell->{
                 var w=rain.storm(bx,bz,tick);
+                if(cell==localCell) local=w;
                 var s=w.storm();
                 return s.exists()?DryWashSurge.level(w.rate(),s.age(),s.raining(),s.since()):0.0;
             });

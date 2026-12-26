@@ -252,7 +252,7 @@ public final class CloudMap {
         }
     }
 
-    private long sourceId;
+    private long sourceId, geometrySeed;
     private Axis ax;
     private Axis az;
     private final Level[] levels = new Level[GROUPS * LEVELS];
@@ -291,6 +291,7 @@ public final class CloudMap {
 
     public CloudMap(long sourceId, double wrapSideX, double wrapSideZ) {
         this.sourceId = sourceId;
+        this.geometrySeed = sourceId;
         this.ax = new Axis(wrapSideX);
         this.az = new Axis(wrapSideZ);
         for (int i = 0; i < levels.length; i++) {
@@ -311,6 +312,7 @@ public final class CloudMap {
     public static int tilesPerWindow(int level) { return N / tileCells(level); }
 
     public long sourceId() { return sourceId; }
+    public long geometrySeed() { return geometrySeed; }
 
     public double wrapSideX() { return ax.side; }
 
@@ -370,10 +372,16 @@ public final class CloudMap {
 
     /** A new source id clears the sky; the same id keeps it (a style switch keeps the sky). */
     public void ensureSource(long id) {
-        if (id != sourceId) {
-            sourceId = id;
-            clear();
-        }
+        if (id != sourceId) ensureSource(id, id);
+    }
+
+    /** Even a reconnect to the same sky must discard the previous level's history. */
+    public boolean ensureSource(long id, long seed) {
+        if (id == sourceId && seed == geometrySeed) return false;
+        sourceId = id;
+        geometrySeed = seed;
+        clear();
+        return true;
     }
 
     /** Forgets every cell, window, tile state and dirty key. */
@@ -736,7 +744,7 @@ public final class CloudMap {
         if (present == 0) {
             return;
         }
-        long tie = MapHash.cell(sourceId, group, lvl + 1, ax.canon(px, lvl + 1), az.canon(pz, lvl + 1), MapHash.PURPOSE_TIE);
+        long tie = MapHash.cell(geometrySeed, group, lvl + 1, ax.canon(px, lvl + 1), az.canon(pz, lvl + 1), MapHash.PURPOSE_TIE);
         int derived = MapLevels.derive(kids, present, lvl + 1, tie);
         int ps = slotOf(lvl + 1, px, pz);
         if (anySeeded) {

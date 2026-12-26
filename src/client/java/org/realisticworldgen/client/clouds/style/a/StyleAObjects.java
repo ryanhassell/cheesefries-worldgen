@@ -342,6 +342,9 @@ public final class StyleAObjects<B> {
     /** True while the source is live (CR22): every same-level rebuild cross-fades and a rebuild during a fade is dropped. */
     private boolean live;
     private boolean withoutShells;
+    // A newly visible live tile is immediate. An already surveyed, empty
+    // mid tile developing rain is a weather change, even with no old buffer.
+    private final java.util.HashSet<Long> clearBanks = new java.util.HashSet<>();
 
     /** Sets whether the cloud source is {@link org.realisticworldgen.client.clouds.CloudSource#live() live}; call before {@link #accept}. */
     public void live(boolean live) {
@@ -350,6 +353,7 @@ public final class StyleAObjects<B> {
     }
 
     private void resetMotion() {
+        clearBanks.clear();
         withoutShells = false;
         lastWeather = beforeJump = afterJump = Double.NaN;
     }
@@ -409,6 +413,11 @@ public final class StyleAObjects<B> {
         }
         accepted++;
         if (live && retain(build)) return;
+        boolean forming = false;
+        if (live && withoutShells && (build.key() >>> 62) == CloudSource.GROUP_MID) {
+            if (build.parts().isEmpty()) clearBanks.add(build.key());
+            else forming = clearBanks.remove(build.key());
+        }
         Obj tower = null, foot = null;
         boolean[] present = new boolean[StyleAPart.KINDS];
         for (StyleAPart part : build.parts()) {
@@ -431,7 +440,7 @@ public final class StyleAObjects<B> {
                 obj.lod = part.lod();
                 // A newly visible live tile has no predecessor to blend with. Draw it
                 // on the first upload, including when the camera outruns the worker.
-                obj.fadingIn = !live;
+                obj.fadingIn = !live || forming;
                 obj.fadeTicks = CloudSmoothing.FADE_IN_TICKS;
                 obj.lastSwap = clock;
                 objects.put(key, obj);
@@ -764,6 +773,7 @@ public final class StyleAObjects<B> {
 
     /** Frees every object of a job the worker forgot (it left the range). */
     public void expire(long key, TileStore<B> store, TileStore.Gpu<B> gpu) {
+        clearBanks.remove(key);
         for (int kind = 0; kind < StyleAPart.KINDS; kind++) {
             retire(new Key(key, kind), store, gpu, null);
         }

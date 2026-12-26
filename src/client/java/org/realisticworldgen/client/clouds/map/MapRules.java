@@ -14,7 +14,7 @@ import java.util.List;
  * order (level, tile z, tile x), so the order in which a caller lists the tiles does not decide who flips; {@link #pass} is
  * the one-tile form and, called tile after tile, is order dependent. Heights are re-checked against the live neighbours when
  * applied, so two neighbours stepping in opposite directions in one pass can never break the one-layer rule. Randomness is a
- * hash of {@code (sourceId, group, level, canonical cell, purpose)}. A cell is written by exactly one rule pass: cells derived
+ * hash of {@code (geometrySeed, group, level, canonical cell, purpose)}. A cell is written by exactly one rule pass: cells derived
  * from a finer level (any representative of a child inside the finer window, so also across a wrap seam) and the cells beyond
  * the period of a full wrapped axis are skipped. Thread-confined: the passes of a map share one scratch.
  *
@@ -168,8 +168,8 @@ public final class MapRules {
      */
     public static double theta(CloudMap map, int group, int level, int cx, int cz) {
         double x = map.centreX(level, cx), z = map.centreZ(level, cz);
-        double r = rank(noise(map.sourceId(), group, x, z, map.wrapSideX(), map.wrapSideZ()));
-        long h = MapHash.cell(map.sourceId(), group, level, map.canonX(level, cx), map.canonZ(level, cz), MapHash.PURPOSE_JITTER);
+        double r = rank(noise(map.geometrySeed(), group, x, z, map.wrapSideX(), map.wrapSideZ()));
+        long h = MapHash.cell(map.geometrySeed(), group, level, map.canonX(level, cx), map.canonZ(level, cz), MapHash.PURPOSE_JITTER);
         return Math.max(0, Math.min(1, r + 0.02 * (MapHash.unit(h) - 0.5)));
     }
 
@@ -269,7 +269,7 @@ public final class MapRules {
         int edgeTicks = Math.max(5, EDGE_EVAL_TICKS[level] >> (catchUp ? 1 : 0));
         int nonEdgeTicks = Math.max(5, NON_EDGE_EVAL_TICKS >> (catchUp ? 1 : 0));
         int holdHalf = 2 * (catchUp ? CATCHUP_HOLD_SECONDS : NUCLEATION_HOLD_SECONDS);
-        long sourceId = map.sourceId();
+        long geometrySeed = map.geometrySeed();
         // Cells derived from a finer level are written by its cascade only; cells beyond a full axis' period are the first
         // cells of tile 0 and belong to that tile.
         boolean[] derivedX = d.derivedX, derivedZ = d.derivedZ;
@@ -294,7 +294,7 @@ public final class MapRules {
                 int ccx = map.canonX(level, cx), ccz = map.canonZ(level, cz);
                 if (seeded) {
                     int e = edge ? edgeTicks : nonEdgeTicks;
-                    int phase = (int) Long.remainderUnsigned(MapHash.cell(sourceId, group, level, ccx, ccz, MapHash.PURPOSE_PHASE), e);
+                    int phase = (int) Long.remainderUnsigned(MapHash.cell(geometrySeed, group, level, ccx, ccz, MapHash.PURPOSE_PHASE), e);
                     if (Math.floorDiv(tick + phase, e) <= Math.floorDiv(last + phase, e)) {
                         continue;
                     }
@@ -302,7 +302,7 @@ public final class MapRules {
                 evaluated++;
                 boolean has = target.sample(group, level, map.centreX(level, cx), map.centreZ(level, cz), s);
                 double th = !has ? 1 : s.sculpted
-                        ? CloudForms.threshold(map.sourceId(), group, map.centreX(level, cx), map.centreZ(level, cz),
+                        ? CloudForms.threshold(map.geometrySeed(), group, map.centreX(level, cx), map.centreZ(level, cz),
                                 map.wrapSideX(), map.wrapSideZ())
                         : theta(map, group, level, cx, cz);
                 boolean on = MapLevels.isOn(word);
@@ -374,7 +374,7 @@ public final class MapRules {
                 boolean scudOnly = on && tOn;
                 int need;
                 if (edge) {
-                    need = (int) (MapHash.cell(sourceId, group, level, ccx, ccz, MapHash.PURPOSE_DELAY) % EDGE_DELAY_HALF_SECONDS);
+                    need = (int) (MapHash.cell(geometrySeed, group, level, ccx, ccz, MapHash.PURPOSE_DELAY) % EDGE_DELAY_HALF_SECONDS);
                     need = Math.floorMod(need, EDGE_DELAY_HALF_SECONDS);
                 } else {
                     need = holdHalf;

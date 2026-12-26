@@ -11,6 +11,7 @@ import org.realisticworldgen.planet.PanStock;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 
 /** GOLD-PANNING 2.3: the per-column stock of the panned river beds of one level (schema 1), on the {@link RainPuddleSavedData} codec
  *  pattern. The maths is {@link PanStock}; this class is only the file.
@@ -24,7 +25,7 @@ public final class GoldPanSavedData extends SavedData {
 
     /** One column's stored record. */
     public record Row(int x,int z,float stock,long lastTick,short wetTicks) {}
-    private record Raw(int schema,List<Row> columns,long sweepCursor) {}
+    private record Raw(int schema,List<Row> columns,long sweepCursor,List<Integer> beaches) {}
 
     private static final Codec<Row> ROW_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.INT.fieldOf("x").forGetter(Row::x),
@@ -37,11 +38,21 @@ public final class GoldPanSavedData extends SavedData {
             Codec.INT.fieldOf("schema").forGetter(Raw::schema),
             ROW_CODEC.listOf(0,PanStock.CAP).fieldOf("columns").forGetter(Raw::columns),
             // Schema 1 saves without a cursor start at the original beginning of the sweep.
-            Codec.LONG.optionalFieldOf("sweep_cursor",Long.MIN_VALUE).forGetter(Raw::sweepCursor)
+            Codec.LONG.optionalFieldOf("sweep_cursor",Long.MIN_VALUE).forGetter(Raw::sweepCursor),
+            Codec.INT.listOf().optionalFieldOf("garnet_beaches",List.of()).forGetter(Raw::beaches)
     ).apply(i,Raw::new));
     public static final Codec<GoldPanSavedData> CODEC=RAW_CODEC.flatXmap(GoldPanSavedData::decode,d->DataResult.success(d.raw()));
     public static final SavedDataType<GoldPanSavedData> TYPE=new SavedDataType<>(
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"gold_pan"),GoldPanSavedData::new,CODEC,DataFixTypes.LEVEL);
+
+    // At most one entry per productive coastal grid cell. Independent of renewable river
+    // stock, flood sweeps and evictions. Old saves have no such claims.
+    private final TreeSet<Integer> beaches=new TreeSet<>();
+    boolean takeBeachGarnet(int cell) {
+        if(cell<0||!beaches.add(cell)) return false;
+        setDirty();
+        return true;
+    }
 
     private final PanStock stock=new PanStock();
     /** The latest game time this file has seen (a pan or a sweep), which a save prunes against. */
@@ -62,7 +73,7 @@ public final class GoldPanSavedData extends SavedData {
             var v=e.getValue();
             rows.add(new Row(PanStock.keyX(e.getKey()),PanStock.keyZ(e.getKey()),v.stock(),v.lastTick(),v.wetTicks()));
         }
-        return new Raw(SCHEMA,rows,stock.sweepCursor());
+        return new Raw(SCHEMA,rows,stock.sweepCursor(),List.copyOf(beaches));
     }
 
     /** The rows of a save, for tests. */
@@ -71,6 +82,7 @@ public final class GoldPanSavedData extends SavedData {
     private static DataResult<GoldPanSavedData> decode(Raw raw) {
         var data=new GoldPanSavedData();
         if(raw.schema()!=SCHEMA) return DataResult.success(data);
+        data.beaches.addAll(raw.beaches());
         for(var row:raw.columns()) {
             float s=row.stock();
             if(Float.isNaN(s)||Float.isInfinite(s)) continue;

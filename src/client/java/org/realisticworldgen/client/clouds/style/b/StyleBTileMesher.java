@@ -97,6 +97,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
     private final Map<Long, DeckRecord> deckRecords = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, Integer> levels = new HashMap<>();
     private CumulusField field;
+    private long fieldOwner;
     /** CM-4: the drawn shape of every cumulus by id, and the puffy surface last built for each id. */
     private final CumulusShapes cumulusShapes = new CumulusShapes();
     private final java.util.Map<Long, PuffyShapes.Cumulus> inners = new java.util.concurrent.ConcurrentHashMap<>();
@@ -304,7 +305,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
             if (world == null) {
                 world = new ArrayList<>();
                 List<CumulusInstance> raw = new ArrayList<>();
-                field(snapshot.sourceId()).collect(snapshot.asSource(CloudSource.GROUP_LOW), Double.NaN, x0, z0,
+                field(snapshot).collect(snapshot.asSource(CloudSource.GROUP_LOW), Double.NaN, x0, z0,
                         x0 + SkyTileGrid.TILE, z0 + SkyTileGrid.TILE, drift.x(), drift.z(), snapshot.tick(), raw);
                 for (CumulusInstance c : raw) {
                     world.add(new CumulusInstance(c.id(), c.x() - drift.x(), c.z() - drift.z(), c.radius(), c.depth(),
@@ -395,7 +396,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
 
         // Cumulus: owned by the tile holding the centre, in cloud space (as style A).
         if (group == CloudSource.GROUP_LOW && horizontal <= view.fieldRange()) {
-            CumulusField f = field(snapshot.sourceId());
+            CumulusField f = field(snapshot);
             List<CumulusInstance> world = new ArrayList<>();
             f.collect(snapshot.asSource(group), Double.NaN, x0, z0, x1, z1, drift.x(), drift.z(), snapshot.tick(), world);
             List<CumulusShapes.Shape> kept = cumulusShapes.ofTile(tileId);
@@ -743,10 +744,11 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         return StyleAMesher.Frame.at(dayTime, rain, camX, camY, camZ).forStyleB();
     }
 
-    private CumulusField field(long seed) {
+    private CumulusField field(SceneSnapshot snapshot) {
         synchronized (lock) {
-            if (field == null || field.seed() != seed) {
-                field = new CumulusField(seed);
+            if (field == null || fieldOwner != snapshot.sourceId() || field.seed() != snapshot.geometrySeed()) {
+                fieldOwner = snapshot.sourceId();
+                field = new CumulusField(snapshot.geometrySeed());
                 cumulusShapes.clear();
                 inners.clear();
             }

@@ -154,6 +154,13 @@ public final class GoldPanning {
                 cell->Deposits.of(model).placerReach(Deposits.Ore.TIN,cell));
         if(reading==null&&grade==0&&platinum==0&&tinSample.tin()==null&&!grains.present()) {
             var empty=PanYield.pan(null,host,1,0,0);
+            var beach=BeachGarnet.wash(level,player,model,pos,state,tool);
+            if(beach!=null) {
+                var gem=beach.find();
+                deliver(level,player,at,gem);
+                player.sendOverlayMessage(beach.line());
+                return new Result(Kind.PLAIN,gem,empty);
+            }
             deliver(level,player,at,ItemStack.EMPTY);
             // No supplies and no stock row. Keep this exit free of draws and saved-data lookups.
             player.sendOverlayMessage(PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,

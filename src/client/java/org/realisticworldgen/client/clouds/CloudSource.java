@@ -23,6 +23,9 @@ public interface CloudSource {
     /** Changes when the world, dimension or atmosphere source changes. A change clears every cached tile. */
     long sourceId();
 
+    /** Physical cloud variation. Live feeds exclude client-local cache ownership from this seed. */
+    default long geometrySeed() { return sourceId(); }
+
     /** Identity of the held weather window, for callers sampling across frames. Null for static sources. */
     default Object windowIdentity() {
         return null;

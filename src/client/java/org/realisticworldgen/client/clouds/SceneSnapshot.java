@@ -80,7 +80,7 @@ public final class SceneSnapshot {
         }
     }
 
-    private final long sourceId;
+    private final long sourceId, geometrySeed;
     private final double tick;
     private final boolean ready;
     private final View view;
@@ -94,15 +94,16 @@ public final class SceneSnapshot {
 
     private SceneSnapshot(long sourceId, double tick, boolean ready, View view, float cameraRain, double[] wind,
                          List<CloudCell> cells, GroundSnapshot ground, Map<SkyTileGrid.TileKey, TileColumns> columns) {
-        this(sourceId, tick, ready, view, cameraRain, wind, cells, ground, columns, 0, 0);
+        this(sourceId, tick, ready, view, cameraRain, wind, cells, ground, columns, 0, 0, sourceId);
     }
 
     private SceneSnapshot(long sourceId, double tick, boolean ready, View view, float cameraRain, double[] wind,
                          List<CloudCell> cells, GroundSnapshot ground, Map<SkyTileGrid.TileKey, TileColumns> columns,
-                         double wrapX, double wrapZ) {
+                         double wrapX, double wrapZ, long geometrySeed) {
         this.wrapX = wrapX;
         this.wrapZ = wrapZ;
         this.sourceId = sourceId;
+        this.geometrySeed = geometrySeed;
         this.tick = tick;
         this.ready = ready;
         this.view = view;
@@ -177,7 +178,7 @@ public final class SceneSnapshot {
                 && Double.isFinite(wrap[0]) && Double.isFinite(wrap[1]);
         return new SceneSnapshot(source.sourceId(), tick, source.ready(), v, rain, wind,
                 Collections.unmodifiableList(kept), g, Collections.unmodifiableMap(map),
-                wrapped ? wrap[0] : 0, wrapped ? wrap[1] : 0);
+                wrapped ? wrap[0] : 0, wrapped ? wrap[1] : 0, source.geometrySeed());
     }
 
     /** The planet's wrap period in x at capture (0: cloud space does not wrap), CLOUD-MAP.md 2.10. */
@@ -194,6 +195,8 @@ public final class SceneSnapshot {
     public long sourceId() {
         return sourceId;
     }
+
+    public long geometrySeed() { return geometrySeed; }
 
     /** The source's interpolated tick at capture. */
     public double tick() {
@@ -286,6 +289,9 @@ public final class SceneSnapshot {
             public long sourceId() {
                 return sourceId;
             }
+
+            @Override
+            public long geometrySeed() { return geometrySeed; }
 
             @Override
             public double tick() {

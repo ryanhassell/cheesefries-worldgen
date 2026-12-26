@@ -14,6 +14,7 @@ final class MapHash {
     static final int PURPOSE_TIE = 4;
     static final int PURPOSE_NOISE_COARSE = 5;
     static final int PURPOSE_NOISE_FINE = 6;
+    static final int PURPOSE_SHEAR = 7;
 
     private MapHash() {}
 

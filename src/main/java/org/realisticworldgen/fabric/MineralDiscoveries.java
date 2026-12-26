@@ -39,7 +39,7 @@ public final class MineralDiscoveries {
         });
     }
 
-    private static ProspectingLog history(ServerPlayer player) {
+    static ProspectingLog history(ServerPlayer player) {
         return ((AttachmentTarget)player).getAttachedOrElse(history,ProspectingLog.EMPTY);
     }
     private static void send(ServerPlayer player,ProspectingLog log) {
@@ -66,6 +66,12 @@ public final class MineralDiscoveries {
         if(HostOreContent.oreOf(block)==null) return;
         var chunk=loaded(level,pos);
         if(chunk!=null&&chunk.getBlockState(pos).is(block)) edit(chunk,pos,true);
+    }
+
+    /** The same chunk-local exclusion covers replacement sand at the two possible surf depths.
+     * No terrain query on a placement. Mining and rebuilding a beach cannot restore a natural sample. */
+    public static void placedSand(LevelChunk chunk,BlockPos pos,int sea) {
+        if(pos.getY()>=sea-2&&pos.getY()<sea) edit(chunk,pos,true);
     }
 
     // The same saved exclusion applies to an inspected specimen and a merchant's survey.

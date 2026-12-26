@@ -34,10 +34,14 @@ public final class CloudSources {
 
     /** The atmosphere source id the feed reports: the view's source id mixed with the dimension and the level. */
     public static long atmosphereSourceId(long viewSourceId, String dimension, int levelIdentity) {
+        return atmosphereGeometrySeed(viewSourceId, dimension) + levelIdentity;
+    }
+
+    /** The server's 64-bit world and atmosphere key, scoped to the dimension on every client. */
+    static long atmosphereGeometrySeed(long viewSourceId, String dimension) {
         long h = viewSourceId;
         h = h * 0x9E3779B97F4A7C15L + dimension.hashCode();
-        h = h * 0x9E3779B97F4A7C15L + levelIdentity;
-        return h;
+        return h * 0x9E3779B97F4A7C15L;
     }
 
     /**

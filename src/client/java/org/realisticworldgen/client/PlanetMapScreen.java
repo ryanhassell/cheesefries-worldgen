@@ -34,7 +34,7 @@ public final class PlanetMapScreen extends Screen {
     // A public chart can arrive while the map is closed. Keep its request tied to
     // the originating dimension, and never recycle its token on reconnect.
     private static final ChartRequests charts=new ChartRequests();
-    static void clearCharts() {charts.clear();}
+    static void clearCharts() {charts.clear();WaypointFile.clearParsed();}
     static void cancelChartRequests() {charts.cancelPending();}
     static void receiveChart(GlobeChartPackets.Reply reply) {charts.receive(reply);}
 
@@ -104,6 +104,8 @@ public final class PlanetMapScreen extends Screen {
     // The worker checks packet identity before painting a queued sheet. All other inputs are captured.
     private final MapAtlasPages incoming=new MapAtlasPages();
     private int expectedPage;
+    static final MapAtlasReopen REOPEN=new MapAtlasReopen();
+    private AtlasPackets.Check checking;
     private final Map<Integer,String> pendingKeys=new HashMap<>();
     private String shownKey,requestedKey,candidateKey;
     private MapSurveyWindow requestedWindow;
@@ -247,6 +249,7 @@ public final class PlanetMapScreen extends Screen {
     public void receive(AtlasPackets.View packet) {
         if(closed||packet.token()!=token||minecraft.level==null||!minecraft.level.dimension().identifier().toString().equals(packet.dimension())) return;
         if(packet.page()==0) {
+            checking=null;
             expectedPage=0;
             // Revoke an old scientific or shared view as soon as the server announces changed access.
             if(view!=null&&(view.debug()!=packet.debug()||view.shared()!=packet.shared())) {
@@ -269,12 +272,25 @@ public final class PlanetMapScreen extends Screen {
         }
         if(!packet.last()) return;
         // Only complete atlas pages replace the last complete map. Zooming must not briefly erase its terrain.
-        var complete=incoming.finish(view,packet);
+        commitSurvey(incoming.finish(view,packet));
+    }
+    void receiveUnchanged(AtlasPackets.Unchanged reply) {
+        var packet=reply.header();
+        if(closed||checking==null||packet.token()!=token||minecraft.level==null
+                ||!minecraft.level.dimension().identifier().toString().equals(packet.dimension())) return;
+        String key=pendingKeys.get(token);
+        if(key==null) return;
+        var complete=REOPEN.restore(checking,reply,VIEWS.get(key));
+        if(complete==null) return; // No partial view. The normal retry sends a plain v2 request.
+        checking=null;
+        commitSurvey(complete);
+    }
+    private void commitSurvey(AtlasPackets.View complete) {
         if(view!=null&&(view.debug()!=complete.debug()||view.shared()!=complete.shared())) {
             VIEWS.clear();view=terrain=null;shownKey=null;invalidateAccess();
         }
         boolean first=view==null,topologyChanged=first||view.side()!=complete.side()||view.topology()!=complete.topology();
-        String key=pendingKeys.remove(packet.token());
+        String key=pendingKeys.remove(complete.token());
         // A late reply may populate the cache, but must not undo a newer cached selection.
         if(!topologyChanged&&key!=null&&!key.equals(candidateKey)&&!key.equals(shownKey)) {
             // The ground is no longer requested, but this is the latest accepted
@@ -286,7 +302,8 @@ public final class PlanetMapScreen extends Screen {
         showView(complete,key);
         if(topologyChanged) {adoptTopology(complete);sky.reset();stormReplies.retire();stormRequestSpan=-1;}
         if(key!=null) VIEWS.put(key,complete);
-        if(!packet.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
+        if(pocket) REOPEN.follow(complete);
+        if(!complete.debug()&&layer.scientific) {layer=MapRaster.Layer.RELIEF;layerButton.setMessage(Component.literal(layerLabel()));}
         if(!pocket) focusGlobeOnce();
     }
     public void receiveStorms(AtmosphereMapPackets.State packet) {
@@ -392,7 +409,10 @@ public final class PlanetMapScreen extends Screen {
             // cannot invalidate the work already producing this exact view; moving or changing mode still gets a new one.
             if(changed) {pendingKeys.clear();pendingKeys.put(++token,key);}
             else pendingKeys.putIfAbsent(token,key);
-            ClientPlayNetworking.send(new AtlasPackets.Request(token,cx,cz,level,true,requestMode));
+            var request=new AtlasPackets.Request(token,cx,cz,level,true,requestMode);
+            if(changed) checking=pocket&&view==null&&requestMode==AtlasPackets.VIEW
+                    &&ClientPlayNetworking.canSend(AtlasPackets.Check.TYPE)?REOPEN.offer(request,VIEWS.get(key)):null;
+            ClientPlayNetworking.send(changed&&checking!=null?checking:request);
             SURVEY_GATE.sent(now);
             requestMode=AtlasPackets.VIEW;requestedKey=key;requestedWindow=window;
         }
@@ -569,7 +589,10 @@ public final class PlanetMapScreen extends Screen {
                     if(!cam.regional()) rotationPace.record(lastRaster,upload);
                     if(!rendered) firstFrame=System.nanoTime()-opened;
                     uploadedChart=finished.chart();
-                    if(pocket) shorelines.uploaded();
+                    if(pocket) {
+                        shorelines.uploaded();
+                        if(ClientPlayNetworking.canSend(AtlasPackets.Check.TYPE)) REOPEN.prepare(view,worker);
+                    }
                     uploaded=finished.source();shownCamera=pendingPreview.handoff(uploaded.camera(),cam);
                     lastUpload=now;rendered=true;frames++;
                 }
@@ -1497,7 +1520,7 @@ public final class PlanetMapScreen extends Screen {
             var connection=minecraft.getConnection();
             if(connection!=null&&connection.getConnection().isConnected()&&ClientPlayNetworking.canSend(AtlasPackets.Cancel.TYPE))
                 ClientPlayNetworking.send(new AtlasPackets.Cancel(token));
-            token++;requestedKey=null;
+            token++;requestedKey=null;checking=null;
         }
         if(openingSettings) {
             openingSettings=false;

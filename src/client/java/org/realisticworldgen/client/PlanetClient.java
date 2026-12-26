@@ -143,6 +143,9 @@ public final class PlanetClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.View.TYPE,(packet,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receive(packet);
         });
+        ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.Unchanged.TYPE,(packet,context)->{
+            if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receiveUnchanged(packet);
+        });
         ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.Batch.TYPE,(batch,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen)
                 for(var page:batch.pages()) screen.receive(page);
@@ -237,6 +240,7 @@ public final class PlanetClient implements ClientModInitializer {
             WeatherLoggedCoverRenderer.forget();
             WeatherSurfaceCoatingRenderer.forget();
             PlanetMapScreen.clearCharts();
+            PlanetMapScreen.REOPEN.clear();
             PlanetMapScreen.VIEWS.clear();Surf.forget();BreathingCaves.forget();VolcanicDepthsAmbience.forget();CaveDrips.forget();BlueGrottoLight.forget();RiverCurrentView.forget();LocalWeatherView.forget();ClientAtmosphereGuard.reset();AtmosphereView.forget();AtmosphereFacade.forget();AtmosphereFlashes.forget();AtmosphereSky.forget();DistantStormView.forget();AeolianDustView.forget();VolcanoStates.forget();
             // R367, R377. A storm's light and a fog bank are the only things in this lane held outside the tick, so
             // they are the only ones that could follow a player out of one world and into the next.

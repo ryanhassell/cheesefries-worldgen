@@ -30,6 +30,12 @@ final class WaypointFile {
         final String title,detail;
         Notice(String title,String detail) {this.title=title;this.detail=detail;}
     }
+    // Keep at most one clean parse each for flags and landmark names. Never
+    // retain an editor, its notice, legacy ownership or any survey data.
+    private record Parsed(Path path,String text,List<Waypoints.Waypoint> points) {}
+    private static Parsed flags,names;
+    static void clearParsed() {flags=names=null;}
+
     private final Path target;
     private final List<Waypoints.Waypoint> points;
     private List<Waypoints.Waypoint> committed;
@@ -130,6 +136,12 @@ final class WaypointFile {
     static WaypointFile read(Path file,Consumer<String> warn) throws IOException {
         if(Files.notExists(file)) return new WaypointFile(file,List.of(),null,null);
         String data=Files.readString(file);
+        // Always read the file: an external edit can preserve both size and
+        // timestamp. Each screen still gets a fresh, independently editable list.
+        boolean labels=file.getFileName().toString().endsWith(".landmarks");
+        var prior=labels?names:flags;
+        if(prior!=null&&prior.path.equals(file)&&prior.text.equals(data))
+            return new WaypointFile(file,prior.points,data,null);
         var lines=data.lines().toList();
         var warnings=new ArrayList<String>();
         var points=Waypoints.parse(lines,warnings::add);
@@ -146,6 +158,9 @@ final class WaypointFile {
             long records=lines.stream().map(String::strip)
                     .filter(l->!l.isEmpty()&&!l.startsWith("#")&&!l.startsWith("format=")).count();
             if(records!=points.size()) return new WaypointFile(null,points,null,Notice.DAMAGED);
+        } else if(data.length()<=32768&&!points.isEmpty()) {
+            var parsed=new Parsed(file,data,List.copyOf(points));
+            if(labels) names=parsed; else flags=parsed;
         }
         return new WaypointFile(file,points,data,null);
     }

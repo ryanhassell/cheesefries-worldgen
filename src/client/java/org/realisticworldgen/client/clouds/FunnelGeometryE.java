@@ -309,8 +309,30 @@ public final class FunnelGeometryE {
 
     // ---------------------------------------------------------------------------------------------------- build
 
+    /** The far proxy is flat. During its range fade use the identical e_flat
+     * texture on the blended wisp layer, so the depth cutout cannot pop at 35%.
+     * No extra geometry. Keep other tornadoes in this scene on their own layers. */
+    public static void build(FunnelGeometry.Params p, FunnelGeometry.Scene s, boolean fading) {
+        if (!fading || p.tier != 3 || !(p.alpha > 0)) {
+            build(p, s);
+            return;
+        }
+        var solid = s.layers[FunnelGeometry.WALL];
+        s.layers[FunnelGeometry.WALL] = s.layers[WISP];
+        try {
+            build(p, s);
+        } finally {
+            s.layers[FunnelGeometry.WALL] = solid;
+        }
+    }
+
     /** Appends one tornado's quads to {@code s} (look E). Nothing for tier 4, a fully faded tornado or beyond 15 km. */
     public static void build(FunnelGeometry.Params p, FunnelGeometry.Scene s) {
+        build(p, s, 0);
+    }
+
+    /** Join the rotating lowering to a higher local deck without stretching a mature funnel. */
+    public static void build(FunnelGeometry.Params p, FunnelGeometry.Scene s, double rise) {
         if (p.tier > 3 || !(p.alpha > 0)) return;
         double dist = Math.hypot(p.cx - p.camX, p.cz - p.camZ);
         double fade = FunnelGeometry.distanceFade(dist) * p.alpha;
@@ -345,6 +367,12 @@ public final class FunnelGeometryE {
         if (growth < 1) join = p.baseY + growth * (join - p.baseY);
         // Exaggeration above the storm base must never stretch the neck up through it.
         yF = Math.min(p.baseY, join - NECK_DROP * drop * growth);
+        // A forming knot starts under the sheet. As it descends, transfer the
+        // lift into the upper terraces, leaving the full-length neck and foot alone.
+        if (p.kind != FunnelGeometry.KIND_TORNADO || tier >= 3) rise = 0;
+        double knot = rise * (1 - growth);
+        join += knot;
+        yF += knot;
         hh = Math.max(10, yF - p.groundY);
         double sp = Math.hypot(p.vx, p.vz);
         ux = sp > 1e-6 ? p.vx / sp : 1;
@@ -355,7 +383,7 @@ public final class FunnelGeometryE {
                 ? Math.min(.26 * rcv(p), .04 * hh) * sp / Math.hypot(sp, 2) : 0;
         sLo = Math.max(0, 1 - reach);
         double wallAlpha = growth < 1 ? .6 + .4 * growth : Math.min(1, reach * 8);
-        if (reach >= 0.02 && growth > 0) mound(p, s, drop, fade * wallAlpha, tier, growth, join);
+        if (reach >= 0.02 && growth > 0) mound(p, s, drop, fade * wallAlpha, tier, growth, join, rise * growth);
         if (tier == 3) {
             far(p, s, fade);
         } else {
@@ -441,7 +469,7 @@ public final class FunnelGeometryE {
         // by both the parent cloud and the visible column, including during formation.
         // The radius cap keeps narrow, fast-spinning funnels from flicking up and down.
         double lift = layer == FunnelGeometry.BAND && p.kind == FunnelGeometry.KIND_TORNADO
-                ? Math.min(p.baseY - yF, Math.min(.075 * hh * (1 - s0), .36 * Math.max(0, p.rc))) : 0;
+                ? Math.min(Math.max(0, p.baseY - yF), Math.min(.075 * hh * (1 - s0), .36 * Math.max(0, p.rc))) : 0;
         int lipRing = lift > 0 ? seg : -1;
         // The upper band meets the hanging folds at 48% of the wall drop. Sample
         // their light once, including the same flash and haze as the mound.
@@ -621,6 +649,14 @@ public final class FunnelGeometryE {
         return out;
     }
 
+    // Ease the lowest terraces into the flank below the sheet. Equal levels
+    // in neighbouring columns must still meet exactly, even at a T junction.
+    private static double underside(int level, int max, double step, double lift) {
+        if (lift == 0) return -level * step;
+        double t = Math.max(0, 1 - 2.0 * level / max);
+        return t * t * (3 - 2 * t) * lift - level * step;
+    }
+
     // A common slope keeps each shared column edge straight, even where a
     // neighbouring terrace cuts across the middle of the edge.
     private static void wallPoint(FunnelGeometry.Scene s, double cx, double cz, double anchor, double slope,
@@ -634,7 +670,7 @@ public final class FunnelGeometryE {
      * whole terraces toward the axis, never a one-layer plate), a ragged rim tucked into the deck, and, near the camera, a sparse
      * shelf of one-layer scud round it that fades into the storm base. Coloured from the storm base (fog) colour, never lit like the funnel.
      */
-    private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double drop, double fade, int tier, double growth, double yTop) {
+    private static void mound(FunnelGeometry.Params p, FunnelGeometry.Scene s, double drop, double fade, int tier, double growth, double yTop, double rise) {
         double rw = moundRadius(p) * MOUND_SCALE[tier];
         int dd = new int[] {19, 13, 8, 5}[tier];
         double q = 2 * rw / dd, lh = Math.min(q, drop) / 3;
@@ -723,7 +759,16 @@ public final class FunnelGeometryE {
         }
         // Scale after choosing terraces so the rotating folds keep their identity.
         double anchor = yTop - .55 * drop * neckGrowth;
-        double slope = shoulder ? .42 / drop : 0;
+        // Limit lateral growth over a low ceiling. A deep existing crown
+        // already provides some of the overlap under a taller storm.
+        double overlap = umax * lh * neckGrowth + growth * (FunnelDeck.joinY(p) - p.baseY - 4);
+        rise = Math.max(0, rise - Math.max(0, overlap));
+        double slope = shoulder ? .42 / Math.max(drop, .4 * rise) : 0;
+        // Keep the deep core locked to the neck. Raise the outer shelf and
+        // spread the rest of the climb across the folded crown.
+        double shelfLift = .78 * rise;
+        double rim = yTop + shelfLift;
+        double upperStep = lh * neckGrowth + (rise - shelfLift) / umax;
         q *= growth;
         lh *= neckGrowth;
         for (int a = -half; a <= half; a++) {
@@ -735,12 +780,13 @@ public final class FunnelGeometryE {
                         && COLS[a + 20][b + 19] <= 0 && COLS[a + 20][b + 21] <= 0) continue;
                 double lx = a * q, lz = b * q;
                 double wx = cx + lx * cr - lz * sr, wz = cz + lx * sr + lz * cr;
-                double yb = scud ? (shoulder ? yTop : p.baseY) - (0.5 + hash(seed, a, b, 33)) * lh : yTop - L * lh;
-                double yt = scud ? yTop : yTop + COLU[a + 20][b + 20] * lh;
+                double yb = scud ? (shoulder ? rim : p.baseY) - (0.5 + hash(seed, a, b, 33)) * lh
+                        : yTop + underside(L, lmax, lh, shelfLift);
+                double yt = scud ? rim : rim + COLU[a + 20][b + 20] * upperStep;
                 double h2 = q / 2;
                 if (!s.open(FunnelGeometry.WALL)) return;
                 double deep = scud ? 0.0 : (double) L / Math.max(1, lmax);
-                double fill = FunnelDeck.ambientFill(yTop - yb, drop);
+                double fill = FunnelDeck.ambientFill(scud || rise == 0 ? rim - yb : L * lh, drop);
                 // Keep hanging folds readable against the already shaded neck.
                 double down = CloudPalette.faceFactor(CloudPalette.FACE_DOWN) * (1 - (shoulder ? .16 : .30) * deep);
                 int cu = argb(scud ? 0.5 * fade : fade, baseShade(p, down, fill));
@@ -759,7 +805,8 @@ public final class FunnelGeometryE {
                 int[] da = {1, 0, -1, 0}, db = {0, 1, 0, -1};
                 for (int e = 0; e < 4; e++) {
                     int Ln = Math.max(0, COLS[a + da[e] + 20][b + db[e] + 20]);
-                    double ybn = Ln > 0 ? yTop - Ln * lh : yTop, ytn = Ln > 0 ? yTop + COLU[a + da[e] + 20][b + db[e] + 20] * lh : yTop;
+                    double ybn = Ln > 0 ? yTop + underside(Ln, lmax, lh, shelfLift) : rim;
+                    double ytn = Ln > 0 ? rim + COLU[a + da[e] + 20][b + db[e] + 20] * upperStep : rim;
                     double nlx = da[e], nlz = db[e];
                     double nxx = nlx * cr - nlz * sr, nzz = nlx * sr + nlz * cr;
                     double fx = wx + nxx * h2, fz = wz + nzz * h2;

@@ -26,6 +26,9 @@ public final class AtmosphereCloudSource implements CloudSource {
         /** The atmosphere's source id mixed with the dimension and the level: changes on a re-spin, a world or a dimension change. */
         long sourceId();
 
+        /** Stable across clients observing the same atmosphere. */
+        default long geometrySeed() { return sourceId(); }
+
         /** The weather tick of the current render frame, with partial ticks. */
         double tick();
 
@@ -122,7 +125,7 @@ public final class AtmosphereCloudSource implements CloudSource {
     /** A replacement window can arrive without the weather clock advancing. */
     private Object cacheWindow;
     private double cacheTick = Double.NaN, cacheDx, cacheDz;
-    private long cacheId;
+    private long cacheId, cacheSeed;
     private boolean cacheHaveNear;
     private double lastPrune = Double.NEGATIVE_INFINITY, driftNowX, driftNowZ, queryX, queryZ, queryCover;
     private long clamped;
@@ -180,7 +183,15 @@ public final class AtmosphereCloudSource implements CloudSource {
 
     @Override
     public long sourceId() {
-        long h = feed.sourceId();
+        return tagged(feed.sourceId());
+    }
+
+    @Override
+    public long geometrySeed() {
+        return tagged(feed.geometrySeed());
+    }
+
+    private static long tagged(long h) {
         h ^= h >>> 33;
         h *= 0xFF51AFD7ED558CCDL;
         h ^= h >>> 29;
@@ -228,7 +239,7 @@ public final class AtmosphereCloudSource implements CloudSource {
         if (!Double.isFinite(dx) || !Double.isFinite(dz) || !Double.isFinite(x) || !Double.isFinite(z)) {
             return 1;
         }
-        return WeatherSampler.staticTextureMultiplier(cacheId, x - dx, z - dz, cacheWrapped ? wrapBuf[0] : 0,
+        return WeatherSampler.staticTextureMultiplier(cacheSeed, x - dx, z - dz, cacheWrapped ? wrapBuf[0] : 0,
                 cacheWrapped ? wrapBuf[1] : 0);
     }
 
@@ -258,6 +269,7 @@ public final class AtmosphereCloudSource implements CloudSource {
             cacheDx = feed.driftX();
             cacheDz = feed.driftZ();
             cacheId = feed.sourceId();
+            cacheSeed = feed.geometrySeed();
             cacheHaveNear = feed.nearExtent(ext);
             cacheWrapped = feed.wrapSides(wrapBuf);
         } else if (window == null) {

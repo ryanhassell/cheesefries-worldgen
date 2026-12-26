@@ -1,5 +1,7 @@
 package org.realisticworldgen.client.clouds;
 
+import java.util.List;
+
 /**
  * Where the funnel ends under the cloud deck (TL-r3). The funnel is drawn from the ground to the cell base the simulation holds, but the
  * deck the map draws near a tornado is the GRID deck ({@code CloudGeometry.layers}), whose base the rain lowers (lclEff) and whose lumps
@@ -15,6 +17,61 @@ public final class FunnelDeck {
     public static final double INTO_DECK = 2.0;
 
     private FunnelDeck() {}
+
+    /** Never fade an approach inside look E's full-body range, even with a tiny cloud slider. */
+    public static final double KEEP_DISTANCE = 3_000;
+
+    /** A distant tornado has no parent id on the wire. Only taper a convincing supercell
+     * match. No cell data, ambiguous neighbours and independent spouts retain their warning. */
+    public static double distantCoverage(FunnelGeometry.Params p, double distance, double end, List<CloudCell> cells) {
+        if (!(end > 0 && distance > KEEP_DISTANCE) || p.kind != FunnelGeometry.KIND_TORNADO) return 1;
+        CloudCell parent = null;
+        double best = 0, second = 0;
+        for (int i = 0; i < cells.size(); i++) {
+            CloudCell c = cells.get(i);
+            if (c.kind() != CloudCell.KIND_SUPERCELL || !(c.topY() > c.baseY() && c.r() > 0)) continue;
+            // Normal touchdown lies 0.39 radii off centre. A growing or dying
+            // neighbour must not switch the whole funnel on as its rim passes.
+            double offset = Math.hypot(c.x() - p.cx, c.z() - p.cz) / c.r();
+            if (!(offset < 1)) continue;
+            double t = Math.min(1, 2 * (1 - offset));
+            double velocity = Math.hypot(c.vx() - p.vx, c.vz() - p.vz);
+            double score = t * t * (3 - 2 * t) * CloudDistanceFade.opacity(velocity, 1);
+            if (score > best) {
+                second = best;
+                best = score;
+                parent = c;
+            } else if (score > second) second = score;
+        }
+        if (parent == null || best == second) return 1;
+        // Equal candidates are ambiguous. Fade the suppression to zero before a swap.
+        double match = best - second;
+        double edge = nearest(parent, p.camX, p.camZ);
+        if (!Double.isFinite(edge + match)) return 1;
+        // Ease over 3/8 of the maximum cloud range after the 3 km tier
+        // change. A low slider must not cut from full to zero on that step.
+        double t = Math.min(1, (distance - KEEP_DISTANCE) / 768);
+        return 1 - match * (t * t * (3 - 2 * t)) * (1 - CloudDistanceFade.opacity(edge, end));
+    }
+
+    // Horizontal distance to the union used by CloudWorker.outsideFade, including
+    // the widened, downshear anvil. The axis may be outside while the parent is in view.
+    static double nearest(CloudCell c, double x, double z) {
+        double dx = c.x() - x, dz = c.z() - z, d = Math.hypot(dx, dz);
+        double reach = c.anvilRadius();
+        double edge = d - Math.max(c.r(), reach);
+        if (!(reach > 0)) return edge;
+        double width = FarStormScale.horizontalFactor(FarStormScale.factor(d));
+        double shift = .5 * (StormVolume.ANVIL_DOWNSHEAR - StormVolume.ANVIL_UPWIND) * reach * width;
+        double radius = (.60 * reach + Math.max(136, .08 * c.r() + 16)) * width;
+        double ax = c.anvilDirX(), az = c.anvilDirZ(), length = Math.hypot(ax, az);
+        if (!(length > 1e-12) || !Double.isFinite(length)) {
+            ax = 1;
+            az = 0;
+            length = 1;
+        }
+        return Math.min(edge, Math.hypot(dx + ax * (shift / length), dz + az * (shift / length)) - radius);
+    }
 
     /** Embed the broad rim a little way in the actual deck, even over a distant, projected foot. */
     static double joinY(FunnelGeometry.Params p) {

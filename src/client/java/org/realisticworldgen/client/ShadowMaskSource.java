@@ -23,6 +23,7 @@ final class ShadowMaskSource {
     private static ClientLevel level;
     private static CloudSource source;
     private static CumulusField field;
+    private static long fieldOwner;
 
     private ShadowMaskSource() {}
 
@@ -43,7 +44,7 @@ final class ShadowMaskSource {
 
     private static boolean matches(ClientLevel world, CloudSource active) {
         return active != null && world == level && active == source && field != null
-                && field.seed() == active.sourceId();
+                && fieldOwner == active.sourceId() && field.seed() == active.geometrySeed();
     }
 
     /** Terrain tiles must never outlive the mask they were sampled from. */
@@ -62,7 +63,8 @@ final class ShadowMaskSource {
             forget();
             level = s.level;
             source = active;
-            field = new CumulusField(active.sourceId());
+            fieldOwner = active.sourceId();
+            field = new CumulusField(active.geometrySeed());
         }
         if (mask != null && !ShadowMask.due(builtAt, s.time)) {
             return mask;

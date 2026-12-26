@@ -25,6 +25,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.client.clouds.CloudCell;
+import org.realisticworldgen.client.clouds.CloudDistanceFade;
+import org.realisticworldgen.client.clouds.CloudStyleRouter;
+import org.realisticworldgen.client.clouds.source.AtmosphereCloudSource;
 import org.realisticworldgen.client.clouds.FarPlane;
 import org.realisticworldgen.client.clouds.CloudPalette;
 import org.realisticworldgen.client.clouds.FunnelDeck;
@@ -66,6 +70,7 @@ public final class StormFunnelRenderer {
     private static final int[] E_ORDER = {FunnelGeometry.WALL, FunnelGeometryE.CORE, FunnelGeometry.BAND, FunnelGeometryE.WISP, FunnelGeometry.ROPE,
             FunnelGeometryE.SHEATH, FunnelGeometry.SKIRT, FunnelGeometry.DEBRIS, FunnelGeometryE.PUFF, FunnelGeometry.RAIN};
     private static final String[] PLAIN = {null, null, "wall_cloud", "debris_base", "dust_skirt", "rain_wrap"};
+    private static final List<CloudCell> PARENTS = new ArrayList<>();
     private static final VortexFeed FEED = new VortexFeed();
     private static final FunnelGeometry.Scene SCENE = new FunnelGeometry.Scene();
     private static final FunnelGeometry.Params P = new FunnelGeometry.Params();
@@ -204,6 +209,7 @@ public final class StormFunnelRenderer {
         long now = world.getGameTime();
         if (now == ticked) return;
         ticked = now;
+        PARENTS.clear();
         if (!AtmosphereView.ready()) {
             FEED.clear();
             return;
@@ -212,6 +218,18 @@ public final class StormFunnelRenderer {
         double weatherTick = AtmosphereView.weatherTick(0);
         FEED.update(now, pair.a(), pair.b(), camX, camZ, weatherTick, WeatherSampler::vortices);
         if (FEED.items().isEmpty()) return;
+        // At most one snapshot per tick, only for a distant tornado. Use the source's
+        // wrapped positions, never backend upload state (a replacement may be in flight).
+        for (int i = 0; i < FEED.items().size(); i++) {
+            var it = FEED.items().get(i);
+            if (it.kind != FunnelGeometry.KIND_TORNADO || it.distance <= FunnelDeck.KEEP_DISTANCE) continue;
+            if (CloudStyleRouter.owns() && CloudDistanceFade.fadeEnd() > 0
+                    && CloudStyleRouter.activeStyle() != null && !CloudStyleRouter.probeActive()
+                    && CloudSources.active() instanceof AtmosphereCloudSource source && source.ready()) {
+                source.cells(camX, camZ, AtmosphereCloudSource.CELL_RADIUS, PARENTS);
+            }
+            break;
+        }
         darkness = AtmosphereView.sampleAt(camX, Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getY() : 64,
                 camZ, 0, SAMPLE).skyDarkness;
         int sampled = 0, deckStack = 0;
@@ -230,6 +248,7 @@ public final class StormFunnelRenderer {
             } else {
                 it.deckBaseY = Double.NaN;
             }
+            it.followCollar();
             if (it.distance < 700) {
                 POS.set(it.ax, it.groundY - 1, it.az);
                 if (world.hasChunkAt(POS)) {
@@ -349,6 +368,9 @@ public final class StormFunnelRenderer {
         if (VANILLA_FOG) depthFar = fogFar(depthFar, minecraft.options.getEffectiveRenderDistance());
         double night = Math.max(0, Math.min(1, world.getSkyDarken() / 11F));
         double fade = AtmosphereView.healthFade();
+        double range = CloudStyleRouter.owns() ? CloudDistanceFade.fadeEnd() : 0;
+        double end = PARENTS.isEmpty() ? 0 : range;
+        double collarEnd = CloudStyleRouter.probeActive() ? 0 : VortexFeed.collarEnd(CloudStyleRouter.activeStyle(), range);
         SCENE.clear();
         for (int i = 0; i < n && SCENE.total < FunnelGeometry.MAX_QUADS; i++) {
             if (tiers[i] > 3) continue;
@@ -375,7 +397,8 @@ public final class StormFunnelRenderer {
             p.camY = camera.y();
             p.camZ = camera.z();
             p.depthFar = depthFar;
-            p.alpha = it.alpha * fade;
+            double coverage = FunnelDeck.distantCoverage(p, dist[i], end, PARENTS);
+            p.alpha = it.alpha * fade * coverage;
             p.rain = it.rain;
             p.darkness = darkness;
             p.night = night;
@@ -388,7 +411,8 @@ public final class StormFunnelRenderer {
             p.pxRad = pxRad;
             if (lookE) lightE(p, world, it, dayTime, camera.y());
             System.arraycopy(it.ground8, 0, p.ground8, 0, 8);
-            if (lookE) FunnelGeometryE.build(p, SCENE);
+            if (lookE && p.tier < 3) FunnelGeometryE.build(p, SCENE, it.collar(partial, dist[i], collarEnd));
+            else if (lookE) FunnelGeometryE.build(p, SCENE, coverage < 1);
             else FunnelGeometry.build(p, SCENE);
         }
         long buildNs = System.nanoTime() - t0;

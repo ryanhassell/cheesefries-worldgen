@@ -323,7 +323,7 @@ public final class PlanetWeatherRaster {
             float ice = wholeGlobe ? billow
                     : fine > 0 ? fine * noise(3*x + 5*z - 6*w, 5*z - 3*x - 4*w, frequency) : 0;
             float texture = .08f * flow + .14f * billow + .12f * detail + .11f * grain;
-            float height;
+            float height, radarWeight = 1;
             int cloud;
             if (wholeGlobe) {
                 // Broad scallops on the lower bank and lighter streaks above. The
@@ -340,7 +340,25 @@ public final class PlanetWeatherRaster {
                 float light = .66f + .16f * depth + .18f * detail + .14f * grain + 2.4f * slope + .09f * billow;
                 // A foreshortened neighbour can darken the lee, never enlarge it.
                 if (cast > height) light -= Math.min(.34f, (cast - height) * 1.25f);
-                float dense = smooth((low - .50f) * 2.70f) * (1 - smooth(rate / .012f));
+                float dry = 1 - smooth(rate / .012f);
+                // A bounded globe puts unrelated weather side by side at the closing
+                // meridian. Feather unmatched radar ink over the final 1/192 turn
+                // (less than one packet cell). Never add rain or alter cursor data.
+                if (!wrapX && rate > 0 && .5 - Math.abs(u) < 1.0 / 192) {
+                    int opposite = (b * stride + (u < 0 ? n + 2 : 2)) * 4;
+                    float other = read(opposite + 2, 0, fz);
+                    float frozen = read(opposite + 3, 0, fz);
+                    float local = read(cell + 3, fx, fz);
+                    float shared = Math.min(local, frozen) + Math.min(rate - local, other - frozen);
+                    float edge = 1 - smooth((float) ((.5 - Math.abs(u)) * 192));
+                    // When there is no visible bank the rain or snow is the entire
+                    // observation. Keep it on its own side, even at the last pixel.
+                    edge *= smooth((depth + veil) * 4);
+                    radarWeight -= edge * (1 - unit(shared / rate));
+                    // Otherwise a dense cloud still steps down abruptly under the fading radar.
+                    dry += edge * Math.max(0, 1 - smooth(other / .012f) - dry);
+                }
+                float dense = smooth((low - .50f) * 2.70f) * dry;
                 float alpha = (.625f + .245f * dense) * depth + .47f * veil * (1 - depth);
                 int a8 = channel(255 * alpha);
                 // Fine steps make translucent fringes read as pixels at the
@@ -385,7 +403,7 @@ public final class PlanetWeatherRaster {
                     radar = lerp(radar, lerp(0x78bef3, 0xf4ffff, unit(.19f + .36f * r + fleck)), snow);
                     wet = unit(wet + coverage * snow * .28f * fleck);
                 }
-                out = over(out, radar, wet);
+                out = over(out, radar, wet * radarWeight);
             }
             // Limit the whole weather sheet once, before compositing over terrain.
             // Straight RGB stays unchanged so radar colours survive the opacity limit.

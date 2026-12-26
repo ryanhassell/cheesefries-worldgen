@@ -50,14 +50,25 @@ public final class AtlasService implements AutoCloseable {
     private final Map<StoreKey,Long> lastRebuild=new HashMap<>();
     private final Map<UUID,Visit> lastVisit=new HashMap<>();
     private final Map<UUID,Long> lastRequest=new HashMap<>();
+    // A confirmation can be sent on publication, but must not share
+    // a player's tick with a previous survey's last (possibly full) batch.
+    private final Map<UUID,Integer> sentTick=new HashMap<>();
+    static boolean claimSend(Map<UUID,Integer> ticks,UUID id,int tick) {
+        if(ticks.getOrDefault(id,-1)==tick) return false;
+        ticks.put(id,tick);
+        return true;
+    }
     static final class Delivery {
         final ServerPlayer player;final AtlasPackets.View view;int page;
         private final AtlasPackets.Batch[] batches;
         Delivery(ServerPlayer player,AtlasPackets.View view) {this(player,view,false);}
-        Delivery(ServerPlayer player,AtlasPackets.View view,boolean compact) {
+        final AtlasPackets.Unchanged confirmation;
+        Delivery(ServerPlayer player,AtlasPackets.View view,boolean compact) {this(player,view,compact,null);}
+        Delivery(ServerPlayer player,AtlasPackets.View view,boolean compact,AtlasPackets.Stamp offered) {
             this.player=player;this.view=view;
+            confirmation=AtlasPackets.Unchanged.confirm(view,offered);
             int count=Math.ceilDiv(view.points().size(),AtlasPackets.PAGE_POINTS);
-            batches=compact&&count>2?AtlasPackets.Batch.prepare(count,this::at):null;
+            batches=confirmation==null&&compact&&count>2?AtlasPackets.Batch.prepare(count,this::at):null;
         }
 
         // Capability may disappear while the worker prepares the view. Resume v2
@@ -252,9 +263,12 @@ public final class AtlasService implements AutoCloseable {
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler,server)->{
             var service=active;
-            if(service!=null) {var id=handler.player.getUUID();service.lastVisit.remove(id);service.lastRequest.remove(id);service.cancelView(id);}
+            if(service!=null) {var id=handler.player.getUUID();service.lastVisit.remove(id);service.lastRequest.remove(id);service.sentTick.remove(id);service.cancelView(id);}
         });
-        ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Request.TYPE,(request,context)->{var service=active;if(service!=null) service.request(context.player(),request);});
+        ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Request.TYPE,(request,context)->{var service=active;if(service!=null) service.request(context.player(),request,null);});
+        ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Check.TYPE,(check,context)->{
+            var service=active;if(service!=null) service.request(context.player(),check.request(),check.stamp());
+        });
         ServerPlayNetworking.registerGlobalReceiver(AtlasPackets.Cancel.TYPE,(packet,context)->{
             var service=active;
             if(service!=null) closeSurvey(context.player().getUUID(),packet.token(),service.activeRequests,service.deliveries);
@@ -500,10 +514,15 @@ public final class AtlasService implements AutoCloseable {
         while(iterator.hasNext()) {
             var delivery=iterator.next();var player=delivery.player;var p=delivery.view;
             if(player.hasDisconnected()) {iterator.remove();continue;}
+            if(!claimSend(sentTick,player.getUUID(),server.getTickCount())) continue;
             var batch=delivery.takeBatch(delivery.batches!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE));
             for(int left=batch==null?delivery.pagesThisTick():1;left>0;left--) {
                 if(player.hasDisconnected()||shared!=p.shared()||!player.level().dimension().identifier().toString().equals(p.dimension())||
                         (p.debug()&&!debugAllowed(player))) {iterator.remove();break;}
+                if(delivery.confirmation!=null&&delivery.page==0&&ServerPlayNetworking.canSend(player,AtlasPackets.Unchanged.TYPE)) {
+                    ServerPlayNetworking.send(player,delivery.confirmation);
+                    iterator.remove();break;
+                }
                 if(batch!=null) {
                     ServerPlayNetworking.send(player,batch);
                     if(batch.pages().getLast().last()) iterator.remove();
@@ -660,7 +679,7 @@ public final class AtlasService implements AutoCloseable {
     }
     private static boolean debugAllowed(ServerPlayer player) {return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());}
     private record Candidate(String name,int x,int z,double distance) {}
-    private void request(ServerPlayer player,AtlasPackets.Request request) {
+    private void request(ServerPlayer player,AtlasPackets.Request request,AtlasPackets.Stamp offered) {
         if(!ServerPlayNetworking.canSend(player,AtlasPackets.View.TYPE)||request.level()>16) return;
         var level=player.level();if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return;
         var id=player.getUUID();var queued=deliveries.get(id);var running=activeRequests.get(id);
@@ -688,6 +707,7 @@ public final class AtlasService implements AutoCloseable {
         int token=request.token();var task=new ViewTask(token);activeRequests.put(id,task);
         boolean everyone=revealAll;
         boolean compact=ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE);
+        var proof=offered!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Unchanged.TYPE)?offered:null;
         var terrain=revealed.compute(dimension,(d,old)->old!=null&&old.generator()==generator?old:new RevealedTerrain(generator,d));
         maxRequestNanos.accumulateAndGet(System.nanoTime()-now,Math::max);requests.incrementAndGet();
         boolean accepted=submit(()->{
@@ -718,12 +738,16 @@ public final class AtlasService implements AutoCloseable {
                     var packet=new AtlasPackets.View(token,dimension,config.side(),config.topology().ordinal(),config.seaLevel(),lod,debug,sharedView,
                             explored,px,pz,spawnKnown?spawn.getX():0,spawnKnown?spawn.getZ():0,spawnKnown,others,0,true,points);
                     if(task.cancelled) return;
-                    var delivery=new Delivery(player,packet,compact);
+                    // Never bypass grants, observations or the final waterfall/public filter.
+                    var delivery=new Delivery(player,packet,compact,proof);
                     server.execute(()->{
                         try {
                             if(player.hasDisconnected()||shared!=sharedView||!player.level().dimension().identifier().toString().equals(dimension)||
                                     (debug&&!debugAllowed(player))||task.cancelled) return;
-                            deliveries.put(id,delivery);
+                            if(delivery.confirmation!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Unchanged.TYPE)
+                                    &&claimSend(sentTick,id,server.getTickCount())) {
+                                ServerPlayNetworking.send(player,delivery.confirmation);
+                            } else deliveries.put(id,delivery);
                         } finally {activeRequests.remove(id,task);}
                     });
                 };

@@ -43,16 +43,25 @@ final class AtmosphereCloudFeed implements AtmosphereCloudSource.Feed {
 
     @Override
     public long sourceId() {
+        if (!identifyLevel()) return 0;
+        return CloudSources.atmosphereSourceId(AtmosphereView.sourceId(), idDimension, idIdentity);
+    }
+
+    @Override
+    public long geometrySeed() {
+        if (!identifyLevel()) return 0;
+        return CloudSources.atmosphereGeometrySeed(AtmosphereView.sourceId(), idDimension);
+    }
+
+    private boolean identifyLevel() {
         ClientLevel level = level();
-        if (level == null) {
-            return 0;
-        }
+        if (level == null) return false;
         if (level != idLevel) {
             idLevel = level;
             idDimension = level.dimension().identifier().toString();
             idIdentity = System.identityHashCode(level);
         }
-        return CloudSources.atmosphereSourceId(AtmosphereView.sourceId(), idDimension, idIdentity);
+        return true;
     }
 
     @Override

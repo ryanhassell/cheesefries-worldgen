@@ -42,32 +42,38 @@ final class SurveyOrder {
     }
 
     static Ore sample(ItemStack stack,ItemStack offhand,InteractionHand hand) {
-        if(hand!=InteractionHand.MAIN_HAND||!stack.is(Items.COMPASS)) return null;
+        if(hand!=InteractionHand.MAIN_HAND||!stack.is(Items.COMPASS)||offhand.is(Items.WRITTEN_BOOK)) return null;
         var entry=ProspectorGuide.sample(offhand);
         return entry==null?null:entry.ore;
     }
 
     static boolean use(ItemStack stack,Player player,InteractionHand hand,BlockPos pos) {
         if(player==null) return false;
-        var ore=sample(stack,player.getOffhandItem(),hand);
-        if(ore==null) return false;
+        var off=player.getOffhandItem();
+        boolean guide=MasterCharts.accepts(stack,off,hand);
+        var ore=sample(stack,off,hand);
+        if(!guide&&ore==null) return false;
         if(player instanceof ServerPlayer server&&!server.isSpectator()&&!server.getCooldowns().isOnCooldown(stack)) {
-            server.sendOverlayMessage(request(server.level(),pos,ore).line(ore));
+            server.sendOverlayMessage(guide?MasterCharts.consult(server,pos,off):request(server.level(),pos,ore).line(ore));
             server.getCooldowns().addCooldown(stack,10);
         }
         return true;
     }
 
-    private static Result request(ServerLevel world,BlockPos pos,Ore ore) {
-        if(world.dimension()!=Level.OVERWORLD||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator gen))
-            return Result.UNAVAILABLE;
+    static Villager owner(ServerLevel world,BlockPos pos) {
         var site=GlobalPos.of(world.dimension(),pos);
         var owners=new ArrayList<Villager>(2);
         world.getEntities(EntityTypeTest.forClass(Villager.class),new AABB(pos).inflate(4),
                 v->v.isAlive()&&!v.isBaby()&&v.getVillagerData().profession().is(ProspectorContent.PROFESSION)
                         &&v.getBrain().getMemory(MemoryModuleType.JOB_SITE).filter(site::equals).isPresent(),owners,2);
-        if(owners.size()!=1) return Result.OWNER;
-        var trader=owners.getFirst();
+        return owners.size()==1?owners.getFirst():null;
+    }
+
+    private static Result request(ServerLevel world,BlockPos pos,Ore ore) {
+        if(world.dimension()!=Level.OVERWORLD||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator gen))
+            return Result.UNAVAILABLE;
+        var trader=owner(world,pos);
+        if(trader==null) return Result.OWNER;
         var district=MineralSurvey.District.forOre(ore);
         int level=district.ordinal()+2;
         var denied=denied(trader.getTradingPlayer()!=null,trader.getVillagerData().level(),ore);

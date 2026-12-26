@@ -98,6 +98,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
             new java.util.concurrent.atomic.AtomicLongArray(CloudMap.GROUPS);
     private final AtomicLong dirtyRebuilds = new AtomicLong();
     private CumulusField field;
+    private long fieldOwner;
     /** CM-4: the drawn shape of every cumulus by id, and the level each tile's cumulus part was last meshed at. */
     private final CumulusShapes shapes = new CumulusShapes();
     private final java.util.Map<Long, Integer> fairLods = new ConcurrentHashMap<>();
@@ -254,7 +255,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         int group = key.group();
         if (group == CloudSource.GROUP_LOW && horizontal <= view.fieldRange()) {
             SceneSnapshot.Drift drift = view.drift(group);
-            CumulusField f = field(snapshot.sourceId());
+            CumulusField f = field(snapshot);
             List<CumulusInstance> world = new ArrayList<>();
             f.collect(snapshot.asSource(group), Double.NaN, x0, z0, x1, z1, drift.x(), drift.z(), snapshot.tick(), world);
             for (CumulusInstance c : world) {
@@ -385,8 +386,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
     private void runMap(SceneSnapshot snapshot) {
         long t0 = System.nanoTime();
         collectedClouds.clear();
-        if (map.sourceId() != snapshot.sourceId()) {
-            map.ensureSource(snapshot.sourceId());
+        if (map.ensureSource(snapshot.sourceId(), snapshot.geometrySeed())) {
             mapForget();
         }
         if (map.ensureWrap(snapshot.wrapX(), snapshot.wrapZ())) {
@@ -572,23 +572,33 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         boolean rainBank = lighting == STYLE_A_LIGHT && key.group() == CloudSource.GROUP_MID && lod < CloudMap.LEVELS
                 && RainBank.shape(words, map, lod, key.tx(), key.tz());
         StyleAEnvelope env = MapEnvelope.of(words, cells, lod, x0, z0, rainBank);
-        if (env == null) {
-            deckLods.remove(tileId);
-            return -1;
-        }
-        out.add(env);
+        // Even a wholly deferred tile can reappear solely because a neighbouring
+        // tile filled in. Keep its halo dependency until the next map pass.
         deckLods.put(tileId, new DeckLevel(lod, dv, rainBank ? RainBank.border(map, lod, key.tx(), key.tz()) : 0));
+        if (env == null) return -1;
+        out.add(env);
         return lod;
     }
-    /** Packs a tile part on its level's absolute grid, with the origin at the mesh's west-north-bottom cell corner. */
+    /** Packs a tile part on its level's absolute grid, with a stable origin for retreating fine mid decks. */
     private void addTilePart(int kind, StyleAMesh mesh, int lod, SkyTileGrid.TileKey key, List<StyleAPart> parts) {
         if (mesh.count() == 0) {
             return;
         }
         double cell = StyleAMesher.cellSize(lod), layer = StyleAMesher.layerSize(lod);
-        double[] b = StyleAPacker.bounds(mesh);
-        double ox = StyleAPacker.gridFloor(b[0], 0, cell), oy = StyleAPacker.gridFloor(b[1], 0, layer);
-        double oz = StyleAPacker.gridFloor(b[2], 0, cell);
+        double ox, oy, oz;
+        if (kind == StyleAPart.DECK && lighting == STYLE_A_LIGHT && lod == 0 && key.group() == CloudSource.GROUP_MID) {
+            // A receding bank can move the mesh minimum past outgoing faces.
+            // Negative packed indices lose those faces before the dissolve.
+            // Reserve the whole tile and the same scud margin as MapEnvelope.
+            ox = key.tx() * (double) SkyTileGrid.TILE;
+            oz = key.tz() * (double) SkyTileGrid.TILE;
+            oy = StyleAPacker.gridFloor(CloudMap.Y0 - 24, 0, layer);
+        } else {
+            double[] b = StyleAPacker.bounds(mesh);
+            ox = StyleAPacker.gridFloor(b[0], 0, cell);
+            oy = StyleAPacker.gridFloor(b[1], 0, layer);
+            oz = StyleAPacker.gridFloor(b[2], 0, cell);
+        }
         StyleAPacker.Result r = StyleAPacker.pack(mesh, lod, ox, oy, oz, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
         add(kind, r, lod, key, ox, oy, oz, cell, layer, false, false, 0, 0, 0, 0, 0, parts);
     }
@@ -702,10 +712,11 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         }
     }
 
-    private CumulusField field(long seed) {
+    private CumulusField field(SceneSnapshot snapshot) {
         synchronized (lock) {
-            if (field == null || field.seed() != seed) {
-                field = new CumulusField(seed);
+            if (field == null || fieldOwner != snapshot.sourceId() || field.seed() != snapshot.geometrySeed()) {
+                fieldOwner = snapshot.sourceId();
+                field = new CumulusField(snapshot.geometrySeed());
                 shapes.clear();
             }
             return field;

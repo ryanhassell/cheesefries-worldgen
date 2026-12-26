@@ -36,6 +36,55 @@ public final class AtlasPackets {
         });
         @Override public Type<Request> type() {return TYPE;}
     }
+    // Optional conditional read. Only the immutable terrain is reusable. Even
+    // a hit returns the current player, company, spawn and exploration count.
+    public record Stamp(long a,long b,long c,long d) {
+        public static boolean worthwhile(View v) {return v.last && v.points.size()>Batch.PAGES*PAGE_POINTS;}
+
+        // Worker only. Hash the ordered, access-filtered v2 wire values, not
+        // store revisions, sample identities or a client-selected subset.
+        public static Stamp of(View v) {
+            try {
+                var digest=java.security.MessageDigest.getInstance("SHA-256");
+                var out=new DataOutputStream(new BufferedOutputStream(
+                        new java.security.DigestOutputStream(OutputStream.nullOutputStream(),digest)));
+                out.writeUTF(v.dimension);out.writeInt(v.side);out.writeByte(v.topology);out.writeInt(v.seaLevel);
+                out.writeByte(v.level);out.writeBoolean(v.debug);out.writeBoolean(v.shared);
+                out.writeInt(v.points.size());
+                for(var cell:v.points) {out.writeLong(cell.explored());cell.sample().write(out);}
+                out.flush();
+                var b=java.nio.ByteBuffer.wrap(digest.digest());
+                return new Stamp(b.getLong(),b.getLong(),b.getLong(),b.getLong());
+            } catch(IOException e) {throw new UncheckedIOException(e);}
+            catch(java.security.NoSuchAlgorithmException e) {throw new IllegalStateException(e);}
+        }
+        private void write(RegistryFriendlyByteBuf buf) {buf.writeLong(a).writeLong(b).writeLong(c).writeLong(d);}
+        private static Stamp read(RegistryFriendlyByteBuf buf) {
+            return new Stamp(buf.readLong(),buf.readLong(),buf.readLong(),buf.readLong());
+        }
+    }
+    public record Check(Request request,Stamp stamp) implements CustomPacketPayload {
+        public Check {if(request.mode()!=VIEW) throw new IllegalArgumentException("Not a survey read");}
+        public static final Type<Check> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_check_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,Check> CODEC=StreamCodec.of(
+                (b,p)->{Request.CODEC.encode(b,p.request);p.stamp.write(b);},
+                b->new Check(Request.CODEC.decode(b),Stamp.read(b)));
+        @Override public Type<Check> type() {return TYPE;}
+    }
+    public record Unchanged(View header,Stamp stamp) implements CustomPacketPayload {
+        public Unchanged {
+            if(!header.last||header.page!=0||!header.points.isEmpty()) throw new IllegalArgumentException("Invalid atlas confirmation");
+        }
+        static Unchanged confirm(View fresh,Stamp offered) {
+            return offered!=null&&Stamp.worthwhile(fresh)&&offered.equals(Stamp.of(fresh))
+                    ?new Unchanged(fresh.withPage(0,true,List.of()),offered):null;
+        }
+        public static final Type<Unchanged> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_unchanged_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,Unchanged> CODEC=StreamCodec.of(
+                (b,p)->{View.CODEC.encode(b,p.header);p.stamp.write(b);},
+                b->new Unchanged(View.CODEC.decode(b),Stamp.read(b)));
+        @Override public Type<Unchanged> type() {return TYPE;}
+    }
     /** Optional stop signal for an unfinished survey. Version 2 request and view layouts stay unchanged. */
     public record Cancel(int token) implements CustomPacketPayload {
         public static final Type<Cancel> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_cancel_v1"));
@@ -177,6 +226,8 @@ public final class AtlasPackets {
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE,Request.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Check.TYPE,Check.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Unchanged.TYPE,Unchanged.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Cancel.TYPE,Cancel.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE,View.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Batch.TYPE,Batch.CODEC);

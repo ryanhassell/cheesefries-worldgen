@@ -224,11 +224,12 @@ public final class StyleCScene {
         }
         public final List<CloudCell> cells;
         public final long sourceId;
+        private final long geometrySeed;
         public final boolean ready;
 
         Capture(short[] layers, float[] low, double layerOriginX, double layerOriginZ, double cameraX, double cameraZ,
                 double groundY,
-                double tick, double groundShade, double rain, List<CloudCell> cells, long sourceId, boolean ready) {
+                double tick, double groundShade, double rain, List<CloudCell> cells, long sourceId, long geometrySeed, boolean ready) {
             this.layers = layers;
             this.low = low;
             this.layerOriginX = layerOriginX;
@@ -241,6 +242,7 @@ public final class StyleCScene {
             this.rain = rain;
             this.cells = cells;
             this.sourceId = sourceId;
+            this.geometrySeed = geometrySeed;
             this.ready = ready;
         }
     }
@@ -396,7 +398,7 @@ public final class StyleCScene {
             double shade = Math.max(0, Math.min(1, Math.max(finite(here.lowCover, 0), finite(here.midCover, 0))));
             double rain = Math.max(0, Math.min(1, finite(source.rainIntensity(cx, cz), 0)));
             Capture cap = new Capture(layers, low, lox, loz, cx, cz, ground, finite(source.tick(), 0), shade, rain,
-                    List.copyOf(cells), source.sourceId(), source.ready());
+                    List.copyOf(cells), source.sourceId(), source.geometrySeed(), source.ready());
             cap.cameraY = camY;
             return cap;
         }
@@ -479,6 +481,11 @@ public final class StyleCScene {
         @Override
         public long sourceId() {
             return s.sourceId();
+        }
+
+        @Override
+        public long geometrySeed() {
+            return s.geometrySeed();
         }
 
         @Override
@@ -594,7 +601,7 @@ public final class StyleCScene {
 
     /**
      * Packs one window (worker thread, every {@link #PACK_TICKS} ticks) from a capture: the cumulus of
-     * {@link CumulusField} (seeded by the source id, as every style is, so switching style keeps every cloud in place)
+     * {@link CumulusField} (seeded by the geometry seed, as every style is, so switching style keeps every cloud in place)
      * with the low group's drift, fair-cumulus cells as records, the skip flags, and the cells to draw as storms. Each
      * record's voxel tier comes from {@code tiers} (the backend's book, kept across packs on the worker; null decides
      * every record afresh), a hand-over phase lasting one pack ({@link #PACK_TICKS}).
@@ -619,7 +626,7 @@ public final class StyleCScene {
         double gx0 = recordOrigin(cx, dx);
         double gz0 = recordOrigin(cz, dz);
         List<CumulusInstance> list = new ArrayList<>();
-        new CumulusField(id).collect(new LayerMapSource(cap.low, lox, loz, id), ground, gx0 - dx, gz0 - dz,
+        new CumulusField(cap.geometrySeed).collect(new LayerMapSource(cap.low, lox, loz, id), ground, gx0 - dx, gz0 - dz,
                 gx0 - dx + SoftMarchScene.INSTANCE_SPAN_BLOCKS, gz0 - dz + SoftMarchScene.INSTANCE_SPAN_BLOCKS, dx, dz, t,
                 list);
         List<CloudCell> cells = cap.cells;

@@ -10,13 +10,14 @@ import java.util.function.*;
 
 /** Every map preference in one place, each with a tooltip. Changes apply immediately and are saved on Done. */
 public final class PlanetMapSettingsScreen extends Screen {
-    private final Screen parent;
+    private final PlanetMapScreen parent;
+    private boolean returning;
     private final MapPreferences preferences;
     private final Runnable changed;
     /** Named ground colours for unexplored terrain; any other hex value can be set in the file. */
     private static final int[] UNEXPLORED={0,0xff344754,0xffc9d3d8,0xff000000,0xff4a3d5c};
     private static final String[] UNEXPLORED_NAMES={"palette","slate","fog","black","dusk"};
-    PlanetMapSettingsScreen(Screen parent,MapPreferences preferences,Runnable changed) {
+    PlanetMapSettingsScreen(PlanetMapScreen parent,MapPreferences preferences,Runnable changed) {
         super(Component.translatable("gui.realistic_worldgen.map_settings"));this.parent=parent;this.preferences=preferences;this.changed=changed;
     }
     @Override protected void init() {
@@ -81,5 +82,15 @@ public final class PlanetMapSettingsScreen extends Screen {
         g.text(font,title,width/2-155,10,0xffa0e6d5,false);
         super.extractRenderState(g);
     }
-    @Override public void onClose() {preferences.save();changed.run();minecraft.gui.setScreen(parent);}
+    @Override public void onClose() {
+        preferences.save();changed.run();
+        returning=true;
+        try {minecraft.gui.setScreen(parent);}
+        finally {returning=false;}
+    }
+    @Override public void removed() {
+        // The map kept its textures and worker for Done. A level change or
+        // disconnect can replace settings directly without calling onClose.
+        if(!returning) parent.releaseMap();
+    }
 }

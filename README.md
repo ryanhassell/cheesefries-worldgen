@@ -1,6 +1,14 @@
-# Cheesefries’ World Generator 0.15.95
+# Cheesefries’ World Generator 0.15.96
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
+
+[Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
+
+## What’s new
+
+Closing a server dialog can return you to the same Atlas. That page can now draw again. As you explore, a small meadow can claim its spot on the page even if the Atlas drew nearby peaks first. Leaving the globe’s settings during a world change also releases the old map and weather textures. When large hail hits hard, dry ground, you may see it bounce once.
+
+## Overview
 
 Create a planet with a coastline, river network and its own seasons. The terrain model links tectonic plates to mountains and basins, then follows water downhill through rivers, lakes and caves.
 
@@ -164,9 +172,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.95. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.96. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.95.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.96.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -180,7 +188,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.95 · World Generator 0.15.95 · Biomes 0.6.95 · Mobs 0.62.95 · Weather & Effects 0.1.95
+Core 0.14.96 · World Generator 0.15.96 · Biomes 0.6.96 · Mobs 0.62.96 · Weather & Effects 0.1.96
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

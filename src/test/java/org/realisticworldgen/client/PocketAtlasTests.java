@@ -205,6 +205,68 @@ class PocketAtlasTests {
         assertTrue(AtlasPress.density(1440)>AtlasPress.density(4096));
     }
 
+    @Test void zoomAloneKeepsTheSummitNextToAnAlreadyPrintedMeadow() {
+        int n=216;
+        var cells=new java.util.ArrayList<AtlasStore.Cell>();
+        for(int z=-10;z<=10;z++) for(int x=-10;x<=10;x++)
+            cells.add(cell(x,z,x==1&&z==2?"minecraft:meadow":"minecraft:jagged_peaks",0,1));
+        var scene=new MapRaster.Scene(cells,List.of());
+        int[] peaks=new int[112*16],fields=new int[64*16];
+        peaks[8*112+8]=0xffcc2244;
+        fields[8*64+8]=0xff22cc44;
+        var press=new AtlasPress();
+        for(double span:new double[]{128,128.01,128}) {
+            var c=page(0,span);
+            var out=new int[n*n];
+            press.print(n,c,AtlasInk.survey(n,c,scene),out,peaks,null,fields,null,false,List.of(),cells);
+            // The surveyed meadow is already visible. Crossing the band by
+            // less than a pixel must not replace the adjacent summit.
+            assertEquals(1,java.util.Arrays.stream(out).filter(p->p==0xff22cc44).count());
+            assertEquals(0xffcc2244,out[177*n+162]);
+        }
+    }
+
+    @Test void lateMeadowGetsItsFirstPickEvenAfterPeaksWerePrinted() {
+        int n=AtlasBook.fit(720,420).size();
+        var known=new java.util.ArrayList<AtlasStore.Cell>();
+        for(int z=-10;z<=10;z++) for(int x=-10;x<=10;x++)
+            if(x!=4||z!=-3) known.add(cell(x,z,"minecraft:jagged_peaks",0,1));
+        var complete=new java.util.ArrayList<>(known);
+        complete.add(cell(4,-3,"minecraft:meadow",0,1));
+        var player=new MapRaster.Marker(0,0,0,MapRaster.Marker.Shape.PLAYER,0);
+        var partial=new MapRaster.Scene(known,List.of(player));
+        var full=new MapRaster.Scene(complete,List.of(player));
+        var pin=new MapRaster.Marker(72,-40,0,MapRaster.Marker.Shape.WAYPOINT,0);
+        var pinned=new MapRaster.Scene(complete,List.of(player,pin));
+        int[] peaks=new int[112*16],fields=new int[64*16];
+        peaks[8*112+8]=0xffcc2244;
+        fields[8*64+8]=0xff22cc44;
+        for(double span:new double[]{384,640,Math.nextUp(640.0)}) {
+            var c=page(0,span);
+            var press=new AtlasPress();
+            var before=new int[n*n];
+            var mask=AtlasInk.survey(n,c,full);
+            press.print(n,c,AtlasInk.survey(n,c,partial),before,peaks,null,fields,null,false,partial.markers(),known);
+            assertTrue(java.util.Arrays.stream(before).anyMatch(p->p==0xffcc2244));
+            assertFalse(java.util.Arrays.stream(before).anyMatch(p->p==0xff22cc44));
+            var after=new int[n*n];
+            press.print(n,c,mask,after,peaks,null,fields,null,false,full.markers(),complete);
+            var fresh=new int[n*n];
+            new AtlasPress().print(n,c,mask,fresh,peaks,null,fields,null,false,full.markers(),complete);
+            int at=java.util.stream.IntStream.range(0,n*n).filter(i->fresh[i]==0xff22cc44).findFirst().orElseThrow();
+            assertEquals(8,mask[at]);
+            assertEquals(fresh[at],after[at],"cached peaks hid the meadow at span "+span);
+            for(int i=0;i<before.length;i++) if(before[i]==0xffcc2244
+                    &&Math.max(Math.abs(i%n-at%n),Math.abs(i/n-at/n))*span/AtlasPress.band(span)>=16)
+                assertEquals(before[i],after[i],"unrelated summit moved");
+            var repeat=new int[n*n];
+            press.print(n,c,mask,repeat,peaks,null,fields,null,false,full.markers(),complete);
+            assertArrayEquals(after,repeat);
+            press.print(n,c,mask,repeat,peaks,null,fields,null,false,pinned.markers(),complete);
+            assertFalse(java.util.Arrays.stream(repeat).anyMatch(p->p==0xff22cc44));
+        }
+    }
+
     @Test void tinyMeadowKeepsItsOwnMarkAmongRepeatedPeaks() {
         int n=256;
         byte peak=AtlasInk.kind(cell(0,0,"minecraft:jagged_peaks",0,1).sample(),63);

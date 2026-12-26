@@ -75,7 +75,10 @@ public final class PlanetMapScreen extends Screen {
     public record FrameStats(int frames,long openToFirstFrameNanos,long maxRasterNanos,long maxUploadNanos,long lastRasterNanos) {}
     private final Screen parent;
     private final MapPreferences preferences=new MapPreferences();
-    private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"planet-map-mesh");t.setDaemon(true);return t;});
+    private static ExecutorService newWorker() {
+        return Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"planet-map-mesh");t.setDaemon(true);return t;});
+    }
+    private ExecutorService worker=newWorker();
     private final long opened=System.nanoTime();
     private PlanetTexture texture;
     private int textureSize;
@@ -161,12 +164,12 @@ public final class PlanetMapScreen extends Screen {
             lettering=new AtlasLettering(waypointFile,dimension());
             waypoints=waypointFile.points();
             if(pocket) {
-                ink=new AtlasInk(minecraft.getResourceManager());
                 camera.setMode(MapCamera.Mode.REGION,false);
                 openPage();
             } else focusGlobeOnce();
         }
         if(pocket) {
+            if(ink==null) ink=new AtlasInk(minecraft.getResourceManager());
             book=AtlasBook.fit(width,height);
             mapX=book.x();mapY=book.y();mapSize=book.size();
         } else {
@@ -626,9 +629,12 @@ public final class PlanetMapScreen extends Screen {
         pendingPreview.begin(cam);
         int[] transfer=sparePixels;
         sparePixels=null;
+        // A retired raster can finish after a dialog returns us to a new worker.
+        // Its press owns mutable scratch arrays, so keep it with that job.
+        var pageInk=ink;
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
-            var pixels=pocket?ink.render(size,cam,scene,transfer,shores)
+            var pixels=pocket?pageInk.render(size,cam,scene,transfer,shores)
                     :WrappedMap.render(size,cam,scene,transfer,reliefChart);
             if(glow) GlobeHalo.paint(pixels,size,cam);
             MapFramePolicy.nativePixels(pixels);
@@ -1526,11 +1532,20 @@ public final class PlanetMapScreen extends Screen {
             if(stormReplies.pending()) {stormReplies.retire();stormRequestSpan=-1;}
             return;
         }
+        releaseMap();
+    }
+    void releaseMap() {
         shorelines.clear();
         placeIndex.clear();
-        sparePixels=null;
+        frame=null;forecast=null;sparePixels=null;ink=null;
+        view=terrain=null;shownKey=requestedKey=null;incoming.begin(null);
+        stormReplies.retire();stormRequestSpan=-1;
         worker.shutdownNow();sky.close();if(texture!=null) {texture.close();texture=null;}
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }
-    @Override public void added() {closed=false;}
+    @Override public void added() {
+        // Vanilla dialogs can restore the exact screen that removed() shut down.
+        if(worker.isShutdown()) {worker=newWorker();token++;}
+        closed=false;
+    }
 }

@@ -35,7 +35,9 @@ final class AtlasPress {
     private byte[] pools;
     // x/y are the printed centre. u/v are unrounded coordinates at the
     // widest view of this detail band, used for all spacing decisions.
-    private record Stamp(int x,int y,int key,int kind,double u,double v) {}
+    private record Stamp(int x,int y,int key,int kind,double u,double v,boolean restored) {
+        Stamp(int x,int y,int key,int kind,double u,double v) {this(x,y,key,kind,u,v,false);}
+    }
 
     // Low channel is water, high channel is measured area. Keep the layers
     // separate so an unexplored coast never gains an invented shoreline.
@@ -242,14 +244,16 @@ final class AtlasPress {
     private static boolean water(int contour) {return (contour&255)*255>=(contour>>>16)*121;}
 
     private record Candidate(Stamp stamp,int rank) {}
-    private record Anchor(double x,double z,int key,int kind) {}
+    private record Anchor(double x,double z,int key,int kind,boolean restored) {}
     // Coarse previews and the broader river bends before local readings
     // arrive can each hide fine anchors. Keep their layouts separate and
     // recheck every position against the live mask.
     private record Layout(int band,int level,boolean local) {}
-    private record Page(MapRaster.Camera view,int size,List<Anchor> incoming,List<Anchor> printed) {}
+    private record Impressions(int surveyed,List<Anchor> marks) {}
+    private static final Impressions EMPTY=new Impressions(0,List.of());
+    private record Page(MapRaster.Camera view,int size,Impressions incoming,Impressions printed) {}
     private final java.util.Map<Layout,Page> layouts=new java.util.HashMap<>();
-    private List<Anchor> previous=List.of();
+    private Impressions previous=EMPTY;
     private boolean previousLocal;
 
     // Rank the patch, not the whole viewport. A small meadow among peaks gets
@@ -314,19 +318,28 @@ final class AtlasPress {
         // hide a valid anchor, even when another zoom interrupts the sweep.
         // Revalidate the same incoming list on every refinement and return.
         var page=layouts.get(layout);
-        List<Anchor> retained;
+        Impressions retained;
         if(local&&page!=null&&page.size==n&&c.equals(page.view)) retained=page.incoming;
         else if(page!=null) retained=page.printed;
         // A preview may or may not have printed before the first local reading.
-        else retained=local&&!previousLocal?List.of():previous;
-        for(var a:retained) {
+        else retained=local&&!previousLocal?EMPTY:previous;
+        // A new grid on zoom must not demote old peaks. Allow a correction
+        // when the survey grows, or if the last correction failed to reproject.
+        boolean grew=!retained.marks.isEmpty()&&points.size()>retained.surveyed;
+        ArrayList<Stamp> lost=null;
+        for(var a:retained.marks) {
             double u=n*.5+WrappedMap.offset(c,a.x-c.centerX())*n/c.span();
             double v=n*.5+WrappedMap.offset(c,a.z-c.centerZ())*n/c.span();
             int x=(int)Math.floor(u),y=(int)Math.floor(v);
             if(x<TILE/2||y<TILE/2||x>n-TILE/2||y>n-TILE/2) continue;
-            if((mask[y*n+x]&63)!=a.kind||!printable(n,mask,x,y,a.kind)) continue;
-            var s=new Stamp(x,y,a.key,a.kind,u*scale,v*scale);
-            if(space(chosen,0,s,0)) chosen.add(s);
+            boolean valid=(mask[y*n+x]&63)==a.kind&&printable(n,mask,x,y,a.kind);
+            if(!valid&&!a.restored) continue;
+            var s=new Stamp(x,y,a.key,a.kind,u*scale,v*scale,a.restored);
+            if(valid&&space(chosen,0,s,0)) chosen.add(s);
+            else if(a.restored) {
+                if(lost==null) lost=new ArrayList<>();
+                lost.add(s);
+            }
         }
         var candidates=new ArrayList<Candidate>();
         int[] at=new int[64],score=new int[64];
@@ -387,8 +400,17 @@ final class AtlasPress {
                     :grass?Math.max(19,1.55*pitch):s.kind==WATER?Math.max(44,3.1*pitch)
                     :Math.max(19,1.65*pitch);
             int start=chosen.size();
-            if(!space(chosen,start,s,gap)) continue;
-            chosen.add(s);
+            boolean restore=candidate.rank==-1&&lost!=null&&!space(lost,0,s,0);
+            if(!space(chosen,start,s,gap)) {
+                // A partial survey can print a ridge beside an unread meadow.
+                // Honour the same first pick as a fresh page, yielding only the
+                // conflicting ridge ink. Keep all other reservations.
+                if(candidate.rank!=-1||!(grew||restore)||!space(chosen,start,s,gap,true)) continue;
+                if(!chosen.removeIf(a->ridge(a.kind)&&overlaps(a.u-s.u,a.v-s.v))) continue;
+                restore=true;
+                start=chosen.size();
+            }
+            chosen.add(restore?new Stamp(s.x,s.y,s.key,s.kind,s.u,s.v,true):s);
             if(!chain&&!trees&&!grass) continue;
             // Grow both ways from the summit even if one end hits the bank.
             // Trees stay within one short step of their shared centre.
@@ -414,11 +436,11 @@ final class AtlasPress {
         for(var s:chosen) {
             double x=c.centerX()+(s.u-n*.5*scale)*width/n;
             double z=c.centerZ()+(s.v-n*.5*scale)*width/n;
-            anchors.add(new Anchor(x,z,s.key,s.kind));
+            anchors.add(new Anchor(x,z,s.key,s.kind,s.restored));
         }
-        layouts.put(layout,new Page(local?c:null,n,local?retained:List.of(),anchors));
+        previous=new Impressions(points.size(),anchors);
+        layouts.put(layout,new Page(local?c:null,n,local?retained:EMPTY,previous));
         previousLocal=local;
-        previous=anchors;
         return chosen;
     }
 
@@ -477,11 +499,20 @@ final class AtlasPress {
         }
     }
 
+    private static boolean overlaps(double dx,double dy) {
+        return Math.abs(dx)<TILE-1e-7&&Math.abs(dy)<TILE-1e-7;
+    }
+
     private static boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap) {
+        return space(chosen,start,s,gap,false);
+    }
+
+    private static boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap,boolean ignoreRidges) {
         for(int i=0;i<chosen.size();i++) {
             var prior=chosen.get(i);
+            if(ignoreRidges&&ridge(prior.kind)) continue;
             double dx=s.u-prior.u,dy=s.v-prior.v;
-            if(Math.abs(dx)<TILE-1e-7&&Math.abs(dy)<TILE-1e-7) return false;
+            if(overlaps(dx,dy)) return false;
             if(i>=start) continue;
             double distance=prior.kind==s.kind?gap:16;
             if(dx*dx+dy*dy<distance*distance) return false;

@@ -50,6 +50,8 @@ final class LocalHail implements AirEffect {
         var shower=shower(s);
         return shower==null?0:16*Math.clamp(shower.intensity(),0,1);
     }
+    private final HailLandings landings=new HailLandings();
+
     @Override public void emit(Air.State s,double share) {
         var shower=shower(s);
         if(shower==null)return;
@@ -72,6 +74,7 @@ final class LocalHail implements AirEffect {
             if(particle!=null) {
                 particle.scale(pellet.scale);
                 particle.setParticleSpeed(pellet.dx,pellet.dy,pellet.dz);
+                landings.watch(particle,pellet.diameterMm,pellet.dy);
             }
         }
     }
@@ -81,6 +84,8 @@ final class LocalHail implements AirEffect {
      *  a small splash on water. Under a roof, the stones strike the roof block just over the player's head instead.
      *  It has its own limiter ({@link HailAudio#MAX_PER_TICK}) and never speaks through the ambient gate. */
     @Override public void voice(Air.State s) {
+        // This hook runs once per level tick, even after the last shower.
+        landings.tick(s);
         var shower=shower(s);
         if(shower==null)return;
         if(!s.skyOpen) {roofHits(s);return;}

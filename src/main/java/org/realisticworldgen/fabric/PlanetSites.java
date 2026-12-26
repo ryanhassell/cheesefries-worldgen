@@ -154,17 +154,6 @@ public final class PlanetSites {
             register(new Kind(PlanetSites.RIVER_TYPE+type.name().toLowerCase(Locale.ROOT),type.name().toLowerCase(Locale.ROOT).replace('_',' ')+" river",null,Ground.SURFACE,
                     sites(m->m.riverTypes().sites(type),PlanetSites::riverTypePoint,PlanetSites::riverTypeSite,0,
                             m->"none of its river stations is classified "+type.name().toLowerCase(Locale.ROOT).replace('_',' '))));
-        // RIVER-TYPES-V2 RT-22: /planet locate biome realistic_worldgen:<class>_river, one kind per water-colour river biome, found from the type store's class bytes.
-        for(var water:org.realisticworldgen.planet.riverform.RiverType.WaterClass.values()) {
-            var named=RiverWaterClasses.biomeOf(water);
-            if(named==null) continue;
-            register(new Kind(named.field,water.name().toLowerCase(Locale.ROOT)+" rivers","realistic_worldgen:"+named.field,Ground.SURFACE,
-                    sites(m->waterClassSites(m,water),(m,s)->{var p=m.rivers.point(s.cell(),s.t());return m.grid.block(m.grid.face(s.cell()),p.x(),p.z());},
-                            (m,s)->{var p=m.rivers.point(s.cell(),s.t());
-                                return List.of(surface(m,m.grid.block(m.grid.face(s.cell()),p.x(),p.z()),String.format(Locale.ROOT,"%s water, %s reach, %.0f m wide",
-                                        water.name().toLowerCase(Locale.ROOT),s.type().name().toLowerCase(Locale.ROOT).replace('_',' '),2*m.rivers.width(s.cell(),s.t(),0))));},0,
-                            m->"none of its river stations carries "+water.name().toLowerCase(Locale.ROOT)+" water")));
-        }
         register(new Kind("frozen_waterfall","frozen waterfalls",null,Ground.SURFACE,sites(m->FrozenFalls.of(m).falls(),(m,f)->new double[]{f.x()+.5,f.z()+.5},
                 PlanetSites::frozenFallSite,0,m->"none of its waterfalls stands where the winter freezes moving water")));
         register(new Kind("wonder","great landforms",null,Ground.SURFACE,sites(m->m.wonders,(m,w)->cellCentre(m,w.cell()),
@@ -812,17 +801,6 @@ public final class PlanetSites {
                 site.type().name().toLowerCase(Locale.ROOT).replace('_',' '),width)));
     }
 
-    /** RT-22: one site per reach that holds the class: the middle one of the reach's stations of that class. */
-    private static List<org.realisticworldgen.planet.RiverTypes.Site> waterClassSites(PlanetModel m,org.realisticworldgen.planet.riverform.RiverType.WaterClass wanted) {
-        var store=m.riverTypes();var out=new ArrayList<org.realisticworldgen.planet.RiverTypes.Site>();
-        for(int slot=0;slot<store.reachCount();slot++) {
-            int first=-1,last=-1;
-            for(int k=0;k<org.realisticworldgen.planet.RiverTypes.STATIONS;k++)
-                if(store.station(slot,k)!=null&&store.waterClass(store.cell(slot),k/16.0)==wanted) {if(first<0) first=k;last=k;}
-            if(first>=0) out.add(new org.realisticworldgen.planet.RiverTypes.Site(store.cell(slot),(first+last)/32.0,store.station(slot,(first+last)/2)));
-        }
-        return out;
-    }
     // ---- Waterfalls. ----
     private static double[] fall(PlanetModel m,RiverNetwork.Waterfall f) {return m.grid.block(m.grid.face(f.from()),f.x(),f.z());}
     private static List<Site> fallSite(PlanetModel m,RiverNetwork.Waterfall f) {

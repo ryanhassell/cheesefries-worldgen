@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.82
+# Cheesefries’ World Generator 0.15.83
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -8,7 +8,13 @@ Create a planet with a coastline, river network and its own seasons. The terrain
 - Explore layered rock, mineral deposits, volcanoes and local weather.
 - Play with the vanilla biome palette or add Biomes. Add Mobs separately for wildlife.
 
+## Rivers and shores
+
+River and Frozen River now follow the water temperature. Five former color variants load as River when an existing pack no longer supplies the old biome. The sediment still comes from the terrain. Open water takes precedence over a patch of land in the same sampling area, and marshes keep a solid bed below the water.
+
 ## Clouds and ice shelves
+
+Soft Volumetric compiles its large shader in the background. Puffy Voxel can appear briefly while it loads. If sustained rendering exceeds the GPU budget, the game can also fall back to Puffy Voxel. The style and distance controls stay in Video Settings.
 
 Set **Cloud Distance** in Video Settings to control how far you can see clouds in all three styles. Each chunk adds 16 blocks of horizontal range. The sky adjusts smoothly while the terrain render distance stays the same. Use **Clouds** to switch clouds off entirely.
 
@@ -74,9 +80,9 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 ## Install
 
-Use Core 0.14.82. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.83. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.82.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.83.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -90,7 +96,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.82 · World Generator 0.15.82 · Biomes 0.6.82 · Mobs 0.62.82 · Weather & Effects 0.1.82
+Core 0.14.83 · World Generator 0.15.83 · Biomes 0.6.83 · Mobs 0.62.83 · Weather & Effects 0.1.83
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

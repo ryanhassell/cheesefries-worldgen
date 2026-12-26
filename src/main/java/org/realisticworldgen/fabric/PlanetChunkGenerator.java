@@ -1398,6 +1398,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 // Frozen falls and other pre-surface features never enter the filter.
                 if(chunk.getBlockState(pos.set(x,y,z))!=defaultBlock)return null;
                 var selected=inner.tryApply(x,y,z);
+                if(selected!=null&&selected.is(Blocks.WATER)&&context.stoneDepthAbove()==1)
+                    return GroundCover.waterOnFloor(context.getBiome(),defaultBlock,selected,context.waterHeight()!=Integer.MIN_VALUE);
                 // A cliff can reach deep enough to overlap an Ice Caves band. The mountain
                 // snow filter must never turn the vanilla cave's packed ice back into stone.
                 if(!GroundCover.frozenSurface(selected)||context.getBiome().is(Biomes.ICE_CAVES))return selected;
@@ -2836,6 +2838,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                         context.updateXZ(worldX,worldZ,0,0);
                         context.updateY(1,1,state.getFluidState().isEmpty()?Integer.MIN_VALUE:worldY+1,worldY-1);
                         var top=rule.tryApply(worldX,worldY-1,worldZ);
+                        if(top!=null&&top.is(Blocks.WATER))
+                            top=GroundCover.waterOnFloor(context.getBiome(),chunk.getBlockState(helperPos),top,!state.getFluidState().isEmpty());
                         if(top!=null) {
                             chunk.setBlockState(helperPos,top);
                             if(!top.getFluidState().isEmpty()) chunk.markPosForPostProcessing(helperPos);

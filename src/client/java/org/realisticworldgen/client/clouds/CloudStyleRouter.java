@@ -6,11 +6,17 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.DeviceType;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.realisticworldgen.client.AtmosphereFacade;
@@ -27,7 +33,6 @@ import org.realisticworldgen.client.clouds.gpu.GpuTileBuffers;
 import org.realisticworldgen.client.clouds.gpu.TileStore;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -51,10 +56,9 @@ import java.util.function.Supplier;
  * at the next prepare, warmed up behind the old one, and takes over after its first uploads. A style with
  * no registered factory counts as failed, so it falls back like any other.
  *
- * <p><b>Precompile and teardown.</b> Creating a backend first compiles its pipelines ({@link BackendFactory#pipelines}),
- * so the blocking compile happens on the first planet frame after a world join (or at a switch), never at a first draw;
- * a pipeline that does not compile is the fallback signal. A new level or a new cloud source id tears every backend down
- * and frees the shared store; disconnect ({@link #forget}) frees everything.
+ * <p><b>Precompile and teardown.</b> Backends start once their pipelines are ready. The slow volumetric march compiles
+ * on a worker while the current sky stays visible. A level or source change tears down the backends and shared store.
+ * The compiled marches live across disconnects and are closed before the graphics device at game exit.
  *
  * <p>Render thread only, except {@link #requestStyle}, {@link #requestProbe} and {@link #requestProbeOff}, which only
  * post a request. Nothing here throws out of a hook: a failure of the probe or a backend is logged and that part switched
@@ -136,6 +140,8 @@ public final class CloudStyleRouter {
     private static Status published;
     private static CloudStyleSwitch.Device device;
     private static boolean warned, fast;
+    private static boolean recheckShaders;
+    private static final String SHADER_FAILURE = "its shaders did not compile on this graphics card";
     /** Diagnostics for the real-client fixtures: how often vanilla's cloud hooks reached the router (render thread writes). */
     public static volatile long diagPrepareCalls, diagRenderCalls;
 
@@ -146,6 +152,23 @@ public final class CloudStyleRouter {
     public static void init(LongSupplier cloudSourceKey) {
         sourceKey = cloudSourceKey == null ? () -> 0L : cloudSourceKey;
         CloudOptions.onStyleChanged(CloudStyleRouter::requestStyle);
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+                Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "cloud_pipelines"),
+                (ResourceManagerReloadListener) resources -> shadersReloaded());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> CloudPipelines.poll(
+                client.isGameLoadFinished() && client.gui.overlay() == null
+                && CloudOptions.STYLE.get() == CloudStyle.SOFT_VOLUMETRIC
+                && client.options.getCloudStatus() == CloudStatus.FANCY));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CloudPipelines.stop());
+    }
+
+    private static void shadersReloaded() {
+        CloudPipelines.reloaded();
+        // A pack can fix a broken shader. Budget and rendering failures still require an explicit retry.
+        for (CloudStyle style : CloudStyle.values()) {
+            if (SHADER_FAILURE.equals(SWITCH.failure(style))) SWITCH.retry(style);
+        }
+        recheckShaders = true;
     }
 
     /** Registers the backend of a style (client start). A style without one falls back as if it failed to compile. */
@@ -301,6 +324,12 @@ public final class CloudStyleRouter {
         try {
             CloudStyle before = SWITCH.activeStyle();
             long capsBefore = SWITCH.timedOut();
+            if (recheckShaders) {
+                // The vanilla cache has replaced all mesh and composite shaders. Validate outside a render pass.
+                recheckShaders = false;
+                GameBackends.recheck(before, SWITCH.active());
+                GameBackends.recheck(SWITCH.pendingStyle(), SWITCH.pending());
+            }
             SWITCH.update(new CloudStyleSwitch.Inputs(planet, status == CloudStatus.FAST, chosen, context,
                     System.nanoTime() / 1_000_000L, device()));
             if (SWITCH.takeTornDown()) {
@@ -379,7 +408,7 @@ public final class CloudStyleRouter {
         return probe != null || probeRequest != null;
     }
 
-    private static void applyRequests() {
+    private static void closeBrokenProbe() {
         if (brokenProbe != null) {
             CloudProbe broken = brokenProbe;
             brokenProbe = null;
@@ -390,6 +419,10 @@ public final class CloudStyleRouter {
             }
             STORE.release(GPU, CloudProbe.PROBE_KEY);
         }
+    }
+
+    private static void applyRequests() {
+        closeBrokenProbe();
         if (probeOffRequest) {
             probeOffRequest = false;
             closeProbe();
@@ -428,6 +461,7 @@ public final class CloudStyleRouter {
         clearTilesOnPrepare = false;
         probeRequest = null;
         probeOffRequest = false;
+        closeBrokenProbe();
         closeProbe();
         try {
             SWITCH.forget();
@@ -454,24 +488,38 @@ public final class CloudStyleRouter {
 
     /** Creates, asks and closes the real backends for {@link CloudStyleSwitch}. */
     private static final class GameBackends implements CloudStyleSwitch.Backends<CloudBackend> {
+        private enum Shaders { READY, COMPILING, FAILED }
+
         @Override
         public CloudStyleSwitch.Created<CloudBackend> create(CloudStyle style) {
             BackendFactory factory = FACTORIES.get(style);
             if (factory == null) {
                 return CloudStyleSwitch.Created.failed("it is not in this build yet");
             }
-            // The blocking compile happens here, at world join or at a switch, never at a first draw (spike 2.0).
-            List<String> broken = new ArrayList<>();
+            return switch (check(style, factory)) {
+                case READY -> CloudStyleSwitch.Created.of(factory.create());
+                case COMPILING -> CloudStyleSwitch.Created.notYet();
+                case FAILED -> CloudStyleSwitch.Created.failed(SHADER_FAILURE);
+            };
+        }
+
+        private static void recheck(CloudStyle style, CloudBackend backend) {
+            if (backend != null && check(style, FACTORIES.get(style)) == Shaders.FAILED) {
+                SWITCH.fail(backend, SHADER_FAILURE);
+            }
+        }
+
+        private static Shaders check(CloudStyle style, BackendFactory factory) {
+            boolean waiting = false;
             for (RenderPipeline pipeline : factory.pipelines()) {
-                if (CloudPipelines.compiled(pipeline) == null) {
-                    broken.add(String.valueOf(pipeline.getLocation()));
+                if (CloudPipelines.compiled(pipeline) != null) continue;
+                if (!CloudPipelines.compiling(pipeline)) {
+                    RealisticWorldgen.LOGGER.error("Cloud style {} failed to compile {}", style.key, pipeline.getLocation());
+                    return Shaders.FAILED;
                 }
+                waiting = true;
             }
-            if (!broken.isEmpty()) {
-                RealisticWorldgen.LOGGER.error("Cloud style {}: pipeline(s) failed to compile: {}", style.key, broken);
-                return CloudStyleSwitch.Created.failed("its shaders did not compile on this graphics card");
-            }
-            return CloudStyleSwitch.Created.of(factory.create());
+            return waiting ? Shaders.COMPILING : Shaders.READY;
         }
 
         @Override

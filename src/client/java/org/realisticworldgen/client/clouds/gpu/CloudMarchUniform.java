@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *  64     CameraPos     xyz camera world position modulo 65536 (precision); w march step cap
  *  80     FieldOrigin   xy world XZ of layer-map texel (0, 0); z blocks per texel; w texels across
  *  96     DriftAndTier  xy drift (reference mode: the cumulus noise offset; game mode: the deck noise drift,
- *                       wrapped); z march mode (0 reference, 1 game, CR18); w game-mode density scale 0..1
+ *                       wrapped); z reserved (the pipeline selects the mode); w game-mode density scale 0..1
  * </pre>
  *
  * <p>{@link #precisionOrigin} gives the modulo-65536 value for both the camera and the field origin, so the two stay in

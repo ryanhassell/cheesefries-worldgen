@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *  16     Slab          x lowest Y a ray marches from; y field yMin; z field yMax; w ground shade 0..1
  *  32     SkyZenith     rgb zenith sky colour (linear); a 1 when the key light is the sun, 0 for the moon
  *  48     SkyHorizon    rgb horizon sky colour (linear); a sunrise and sunset glow weight
- *  64     GlowColour    rgb glow colour (linear); a noise mode (0 the reference's value noise, 1 the atlas)
+ *  64     GlowColour    rgb glow colour (linear); a noise mode for the reference build only (0 value noise, 1 atlas)
  *  80     DeckSeedLow   the low deck slab's 64-bit seed as four 16-bit chunks, low first
  *  96     DeckSeedMid   the mid deck slab's seed, the same way
  * 112     AnchorPos     xyz the voxel walk's anchor in CameraPos's frame: multiples of 128 (X, Z) and 64 (Y); w (CR18)

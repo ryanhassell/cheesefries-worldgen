@@ -42,12 +42,12 @@ import java.util.OptionalLong;
  * <ol>
  *   <li>three style-A cubes at 100 m, 1.5 km and 20 km (the last at Y 1,000) with {@code MESH_OPAQUE};</li>
  *   <li>one style-B rim cube with {@code MESH_RIM};</li>
- *   <li>a test sphere marched at 300 m by {@code MARCH} into two half-resolution targets in {@code prepare}, drawn by
+ *   <li>a test sphere marched at 300 m by {@code MARCH_REFERENCE} into two half-resolution targets in {@code prepare}, drawn by
  *       {@code COMPOSITE} with a written depth. The sphere is one cumulus record marched in reference mode
  *       ({@link CloudProbeMarch}, which a test renders through the style C mirror).</li>
  * </ol>
  *
- * <p>It logs once, 200 frames after it starts: the backend name and device type, the compile status of all seven
+ * <p>After 200 frames and once both marches have finished compiling, it logs the backend, device and status of all seven
  * pipelines, the face-buffer upload count (must be 1) and the march time from GPU timestamps. Render thread only. A
  * failure switches the probe off with one log line; it never takes the frame down.
  */
@@ -60,9 +60,8 @@ public final class CloudProbe {
     private static final int TIMESTAMP_SLOTS = 4;
 
     private final CloudProbeScene scene;
-    private Map<String, Boolean> compileStatus;
     private boolean started, reported;
-    private int frames;
+    private int frames, marchFrames;
     private int textureUploads;
     private GpuTexture layerMap, noise, marchColor, marchHit, records, bubbles, storms;
     private GpuTextureView layerMapView, noiseView, marchColorView, marchHitView, recordsView, bubblesView, stormsView;
@@ -91,7 +90,7 @@ public final class CloudProbe {
                         Matrix4f viewRotationProjection) {
         if (!started) {
             started = true;
-            compileStatus = CloudPipelines.precompile();
+            CloudPipelines.precompile();
             store.offer(new PackedTile(PROBE_KEY, new PackedTile.Faces(scene.faces(), allRange(scene.faceCount())), null,
                     scene.anchorX(), scene.anchorY(), scene.anchorZ(), 1, 1, 1));
             uploadTextures();
@@ -99,7 +98,6 @@ public final class CloudProbe {
         march(frame, cameraX, cameraY, cameraZ, viewRotationProjection);
         frames++;
         if (!reported && frames >= REPORT_FRAME) {
-            reported = true;
             report(store);
         }
     }
@@ -265,7 +263,7 @@ public final class CloudProbe {
 
     private void march(CloudGpuFrame frame, double cameraX, double cameraY, double cameraZ, Matrix4f viewRotationProjection) {
         marched = false;
-        CompiledRenderPipeline pipeline = CloudPipelines.compiled(CloudPipelines.MARCH);
+        CompiledRenderPipeline pipeline = CloudPipelines.compiled(CloudPipelines.MARCH_REFERENCE);
         GpuBuffer frameUbo = frame.current();
         if (pipeline == null || frameUbo == null || layerMapView == null || probeRecords == null) {
             return;
@@ -299,7 +297,8 @@ public final class CloudProbe {
         GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         GpuSampler repeat = RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST);
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-        int slot = frames % TIMESTAMP_SLOTS;
+        // Frames spent waiting for the reference shader have no GPU queries to read.
+        int slot = marchFrames % TIMESTAMP_SLOTS;
         readTimestamp(slot);
         writeTimestamp(encoder, slot * 2);
         var descriptor = RenderPassDescriptor.builder(() -> "rwg cloud probe march", CloudPipelines.MARCH_LAYOUT);
@@ -318,6 +317,7 @@ public final class CloudProbe {
             pass.draw(3, 1, 0, 0);
         }
         writeTimestamp(encoder, slot * 2 + 1);
+        marchFrames++;
         marched = true;
     }
 
@@ -338,7 +338,7 @@ public final class CloudProbe {
 
     /** Reads the slot written {@value #TIMESTAMP_SLOTS} frames ago, if the GPU has finished it. */
     private void readTimestamp(int slot) {
-        if (timestamps == null || timestampsUnsupported || frames < TIMESTAMP_SLOTS) {
+        if (timestamps == null || timestampsUnsupported || marchFrames < TIMESTAMP_SLOTS) {
             return;
         }
         try {
@@ -378,6 +378,14 @@ public final class CloudProbe {
     }
 
     private void report(TileStore<GpuBuffer> store) {
+        Map<String, Boolean> compileStatus = CloudPipelines.precompile();
+        if (CloudPipelines.compiling(CloudPipelines.MARCH) || CloudPipelines.compiling(CloudPipelines.MARCH_REFERENCE)) {
+            return;
+        }
+        if (compileStatus.get("MARCH_REFERENCE") && !timestampsUnsupported && marchFrames <= TIMESTAMP_SLOTS) {
+            return;
+        }
+        reported = true;
         DeviceInfo info = RenderSystem.getDevice().getDeviceInfo();
         TileStore.Entry<GpuBuffer> entry = store.get(PROBE_KEY);
         int uploads = entry == null ? 0 : entry.version();

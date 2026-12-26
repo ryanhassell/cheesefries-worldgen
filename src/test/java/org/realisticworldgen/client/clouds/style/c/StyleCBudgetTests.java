@@ -10,16 +10,17 @@ import java.util.function.ToDoubleFunction;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StyleCBudgetTests {
-    @Test void slowReferenceDoesNotForceAHealthyAtlasToQuarterResolution() {
-        StyleCBudget budget = replay(t -> t.noiseMode() == SoftMarchReference.NOISE_ANALYTIC ? 9 : 2, false);
-        assertEquals(1, budget.steps());
+    @Test void fourMillisecondsIsStillWithinBudget() {
+        StyleCBudget budget = replay(t -> 4, false);
+        assertEquals(0, budget.steps());
         assertEquals(Resolution.HALF, budget.tier().resolution());
-        assertEquals(2, budget.atlasMs());
+        assertEquals(4, budget.lastMedianMs());
+        assertNull(budget.fallbackReason());
     }
 
     @Test void slowHalfResolutionDoesNotForceAHealthyQuarterToFallback() {
         StyleCBudget budget = replay(t -> t.resolution() == Resolution.HALF ? 9 : 1, false);
-        assertEquals(2, budget.steps());
+        assertEquals(1, budget.steps());
         assertEquals(Resolution.QUARTER, budget.tier().resolution());
         assertEquals(1, budget.lastMedianMs());
         assertNull(budget.fallbackReason());
@@ -27,14 +28,14 @@ class StyleCBudgetTests {
 
     @Test void sustainedOverloadStillTriggersFallback() {
         StyleCBudget budget = replay(t -> 9, false);
-        assertEquals(3, budget.steps());
+        assertEquals(2, budget.steps());
         assertNotNull(budget.fallbackReason());
     }
 
     @Test void highDetailTimingsDoNotCountAgainstMedium() {
         StyleCBudget budget = replay(t -> t.airLight() ? 9 : 2, true);
         assertEquals(0, budget.steps());
-        assertEquals(2, budget.analyticMs());
+        assertEquals(2, budget.lastMedianMs());
     }
 
     // Match the backend's four delayed timestamp pairs at 60 fps. It plans the draw before reading the old slot.

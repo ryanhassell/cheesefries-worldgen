@@ -65,7 +65,7 @@ public final class CloudProbeCommand {
         where.append(String.format("C sphere 300 m at %.0f %.0f %.0f.", scene.sphereX(), scene.sphereY(), scene.sphereZ()));
         source.sendFeedback(Component.literal("Cloud probe on: " + where
                 + " The report is written to latest.log after " + org.realisticworldgen.client.clouds.gpu.CloudProbe.REPORT_FRAME
-                + " frames."));
+                + " frames and once the shaders have compiled."));
         if (source.getClient().options.getCloudStatus() == CloudStatus.OFF) {
             source.sendError(Component.literal("Clouds are OFF in Video Settings, so the game calls no cloud hook: set Fast or Fancy."));
         }

@@ -129,6 +129,8 @@ class StyleCContinuityTests {
             var plan = sky.first();
             System.out.printf("RD32 source samples=%d mirror fade end=%.0f%n", sky.reads, plan.frame().fadeEnd);
             assertEquals(sky.values.fadeEnd, plan.frame().fadeEnd);
+            assertEquals(SoftMarchReference.NOISE_ATLAS, plan.frame().noiseMode);
+            assertEquals(1f, plan.field().v[CloudMarchFieldUniform.OFFSET_GLOW_COLOUR / 4 + 3]);
             assertTrue(sky.reads < 8192);
         } finally {
             CloudDistanceFade.set(old);

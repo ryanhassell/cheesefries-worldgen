@@ -33,15 +33,14 @@ public final class StyleCBudget {
     }
 
     /** One frame's march settings. */
-    public record Tier(Resolution resolution, int stepCap, boolean airLight, boolean rain, int noiseMode) {}
+    public record Tier(Resolution resolution, int stepCap, boolean airLight, boolean rain) {}
 
     private final boolean weakDevice;
     private final Deque<long[]> samples = new ArrayDeque<>();
     private CloudDetail detail = CloudDetail.MEDIUM;
     private boolean quarterForced;
-    private int noiseMode = SoftMarchReference.NOISE_ANALYTIC;
     private Tier current;
-    private double analyticMs = Double.NaN, atlasMs = Double.NaN, lastMedianMs = Double.NaN;
+    private double lastMedianMs = Double.NaN;
     private String fallback;
     private long settleUntil = Long.MIN_VALUE;
     private boolean unsupported;
@@ -52,7 +51,7 @@ public final class StyleCBudget {
         current = chooseTier();
     }
 
-    /** Sets the chosen Cloud Detail (null is Medium). A change resets the resolution step, not the noise decision. */
+    /** A detail change resets the resolution step. The live march always uses the noise atlas. */
     public void detail(CloudDetail d) {
         CloudDetail next = d == null ? CloudDetail.MEDIUM : d;
         if (next != detail) {
@@ -72,7 +71,7 @@ public final class StyleCBudget {
         boolean quarter = weakDevice || quarterForced || detail == CloudDetail.LOW;
         int cap = quarter ? CAP_LOW : (detail == CloudDetail.HIGH ? CAP_HIGH : CAP_MEDIUM);
         boolean air = detail == CloudDetail.HIGH && !quarter;
-        return new Tier(quarter ? Resolution.QUARTER : Resolution.HALF, cap, air, true, noiseMode);
+        return new Tier(quarter ? Resolution.QUARTER : Resolution.HALF, cap, air, true);
     }
 
     /** Whether frame {@code frame} takes a timestamp pair. */
@@ -114,22 +113,12 @@ public final class StyleCBudget {
         while (!samples.isEmpty() && nowMs - samples.peekFirst()[0] > WINDOW_MS) {
             samples.removeFirst();
         }
-        if (noiseMode == SoftMarchReference.NOISE_ANALYTIC) {
-            analyticMs = median;
-        } else {
-            atlasMs = median;
-        }
         if (median <= BUDGET_MS) {
             return false;
         }
         samples.clear();
         settleUntil = nowMs + SETTLE_MS;
         steps++;
-        if (noiseMode == SoftMarchReference.NOISE_ANALYTIC) {
-            noiseMode = SoftMarchReference.NOISE_ATLAS;
-            current = chooseTier();
-            return true;
-        }
         if (tier().resolution() == Resolution.HALF) {
             quarterForced = true;
             current = chooseTier();
@@ -153,16 +142,6 @@ public final class StyleCBudget {
     /** Non-null once style C gives up for the session. */
     public String fallbackReason() {
         return fallback;
-    }
-
-    /** The median of the reference noise's march, or NaN before one was judged. */
-    public double analyticMs() {
-        return analyticMs;
-    }
-
-    /** The median of the atlas noise's march, or NaN before one was judged. */
-    public double atlasMs() {
-        return atlasMs;
     }
 
     /** The last median judged, or NaN. */

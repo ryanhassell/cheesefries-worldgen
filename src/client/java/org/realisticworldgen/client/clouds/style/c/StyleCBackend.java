@@ -67,8 +67,8 @@ import java.util.function.Supplier;
  *       textures, the noise atlas once, and the two uniform blocks.</li>
  *   <li><b>March</b>: one full-screen pass of {@code MARCH} into an RGBA16F colour target and an R32F hit-distance target
  *       at half or quarter resolution ({@link StyleCBudget#tier}). Every {@link StyleCBudget#SAMPLE_EVERY_FRAMES} frames
- *       GPU timestamps bracket it; their medians drive {@link StyleCBudget} (the reference noise, then the atlas noise,
- *       then quarter resolution, then {@link #fallbackReason()}).</li>
+ *       GPU timestamps bracket the atlas-based march. Their medians drive {@link StyleCBudget} from half to quarter
+ *       resolution and finally to {@link #fallbackReason()}.</li>
  * </ol>
  *
  * <p>Both modes composite into the vanilla cloud pass with premultiplied alpha and
@@ -303,7 +303,8 @@ public final class StyleCBackend implements CloudBackend {
                     ParticleSettings.tornadoLook() == 4);
         }
         StyleCBudget.Tier tier = budget.tier();
-        StyleCScene.Quality quality = new StyleCScene.Quality(tier.stepCap(), tier.rain(), tier.airLight(), tier.noiseMode());
+        StyleCScene.Quality quality = new StyleCScene.Quality(tier.stepCap(), tier.rain(), tier.airLight(),
+                SoftMarchReference.NOISE_ATLAS);
         SceneSnapshot.Drift mid = environment.drift(CloudSource.GROUP_MID);
         SoftMarchReference.Frame fr = StyleCScene.frame(values, environment.dayTime(partial), pack.rain, pack, st, quality,
                 StyleCScene.densityScale(environment.intro()), StyleCScene.deckNoiseShift(mid.x(), camX),
@@ -653,15 +654,14 @@ public final class StyleCBackend implements CloudBackend {
         marched = true;
         if (!loggedStart) {
             loggedStart = true;
-            RealisticWorldgen.LOGGER.info("Cloud style C marching at {} resolution, {} steps, {} noise{}",
+            RealisticWorldgen.LOGGER.info("Cloud style C marching at {} resolution, {} steps, atlas noise{}",
                     p.tier().resolution(), p.tier().stepCap(),
-                    p.tier().noiseMode() == SoftMarchReference.NOISE_ATLAS ? "atlas" : "reference",
                     p.tier().airLight() ? ", air light" : "");
         }
         if (budget.fallbackReason() != null && !warnedFallback) {
             warnedFallback = true;
-            RealisticWorldgen.LOGGER.warn("Cloud style C over its 4 ms budget: {} (reference noise {} ms, atlas noise {} ms)",
-                    budget.fallbackReason(), fmt(budget.analyticMs()), fmt(budget.atlasMs()));
+            RealisticWorldgen.LOGGER.warn("Cloud style C over its 4 ms budget at quarter resolution: {}",
+                    budget.fallbackReason());
         }
     }
 
@@ -697,12 +697,9 @@ public final class StyleCBackend implements CloudBackend {
             if (start.isPresent() && end.isPresent() && end.getAsLong() >= start.getAsLong()) {
                 double period = RenderSystem.getDevice().getDeviceInfo().timestampPeriod();
                 double ms = (end.getAsLong() - start.getAsLong()) * (period > 0 ? period : 1) / 1e6;
-                if (budget.sample(measured, ms, System.nanoTime() / 1_000_000L)) {
-                    RealisticWorldgen.LOGGER.info("Cloud style C: march median {} ms over budget at {} {}; now {} {}",
-                            fmt(budget.lastMedianMs()), measured.resolution(),
-                            measured.noiseMode() == SoftMarchReference.NOISE_ATLAS ? "atlas" : "reference",
-                            budget.tier().resolution(),
-                            budget.tier().noiseMode() == SoftMarchReference.NOISE_ATLAS ? "atlas" : "reference");
+                if (budget.sample(measured, ms, System.nanoTime() / 1_000_000L) && budget.fallbackReason() == null) {
+                    RealisticWorldgen.LOGGER.info("Cloud style C: march median {} ms over budget at {}, now {}",
+                            fmt(budget.lastMedianMs()), measured.resolution(), budget.tier().resolution());
                 }
             }
             slotTier[slot] = null;

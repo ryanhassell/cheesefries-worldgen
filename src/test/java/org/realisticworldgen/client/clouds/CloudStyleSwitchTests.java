@@ -19,10 +19,16 @@ import static org.realisticworldgen.client.clouds.CloudOptionValues.CloudStyle.*
 
 class CloudStyleSwitchTests {
     private final List<CloudStyle> closed = new ArrayList<>();
+    private CloudStyleSwitch.Created<CloudStyle> volumetric = CloudStyleSwitch.Created.of(SOFT_VOLUMETRIC);
+    private int volumetricRequests;
     private boolean ready;
     private int checks;
     private final CloudStyleSwitch<CloudStyle> router = new CloudStyleSwitch<>(new CloudStyleSwitch.Backends<>() {
-        public CloudStyleSwitch.Created<CloudStyle> create(CloudStyle s) { return CloudStyleSwitch.Created.of(s); }
+        public CloudStyleSwitch.Created<CloudStyle> create(CloudStyle s) {
+            if (s != SOFT_VOLUMETRIC) return CloudStyleSwitch.Created.of(s);
+            volumetricRequests++;
+            return volumetric;
+        }
         public boolean nearReady(CloudStyle s) { checks++; return ready; }
         public String fallbackReason(CloudStyle s) { return null; }
         public void close(CloudStyle s) { closed.add(s); }
@@ -30,6 +36,81 @@ class CloudStyleSwitchTests {
 
     private void select(CloudStyle style, long ms) {
         router.update(new CloudStyleSwitch.Inputs(true, false, style, 1, ms, CloudStyleSwitch.Device.DISCRETE));
+    }
+
+    @Test void joinRendersPuffyUntilTheMarchAndItsFirstUploadAreReady() {
+        volumetric = CloudStyleSwitch.Created.notYet();
+        select(SOFT_VOLUMETRIC, 0);
+        select(SOFT_VOLUMETRIC, 30_000);
+        assertSame(PUFFY_VOXEL, router.active());
+        assertNull(router.pending());
+        assertEquals(1, router.switches());
+        assertEquals(CloudOptionValues.Reason.PREPARING, router.status().reason());
+        assertSame(PUFFY_VOXEL, router.status().effective());
+        assertEquals("options.realistic_worldgen.cloudStyle.preparing", router.status().suffixKey());
+        assertEquals("options.realistic_worldgen.cloudStyle.reason.preparing", router.status().reasonKey());
+        assertNull(router.failure(SOFT_VOLUMETRIC));
+        assertTrue(router.takeNotices().isEmpty());
+
+        volumetric = CloudStyleSwitch.Created.of(SOFT_VOLUMETRIC);
+        select(SOFT_VOLUMETRIC, 31_000);
+        select(SOFT_VOLUMETRIC, 31_001);
+        assertSame(SOFT_VOLUMETRIC, router.pending());
+        assertSame(PUFFY_VOXEL, router.active());
+        assertTrue(closed.isEmpty());
+        ready = true;
+        select(SOFT_VOLUMETRIC, 31_002);
+        assertEquals(2, router.lastSwitchMillis());
+        assertEquals(0, router.timedOut());
+        assertSame(SOFT_VOLUMETRIC, router.active());
+        assertEquals(List.of(PUFFY_VOXEL), closed);
+        assertEquals(CloudOptionValues.Reason.NONE, router.status().reason());
+    }
+
+    @Test void switchingAwayCancelsTheRequestWithoutRetiringTheOldSky() {
+        select(VANILLA_EVOLVED, 0);
+        volumetric = CloudStyleSwitch.Created.notYet();
+        select(SOFT_VOLUMETRIC, 1);
+        assertSame(VANILLA_EVOLVED, router.active());
+        assertEquals(CloudOptionValues.Reason.PREPARING, router.status().reason());
+        select(VANILLA_EVOLVED, 2);
+        volumetric = CloudStyleSwitch.Created.of(SOFT_VOLUMETRIC);
+        select(VANILLA_EVOLVED, 3);
+        assertEquals(1, volumetricRequests);
+        assertNull(router.pending());
+        assertTrue(closed.isEmpty());
+        assertTrue(router.takeNotices().isEmpty());
+        assertEquals(CloudOptionValues.Reason.NONE, router.status().reason());
+    }
+
+    @Test void integratedDeviceUsesEvolvedWhileCompilingAndFastCloudsStopPolling() {
+        volumetric = CloudStyleSwitch.Created.notYet();
+        var integrated = CloudStyleSwitch.Device.INTEGRATED;
+        router.update(new CloudStyleSwitch.Inputs(true, false, SOFT_VOLUMETRIC, 1, 1, integrated));
+        assertSame(VANILLA_EVOLVED, router.active());
+        router.update(new CloudStyleSwitch.Inputs(true, true, SOFT_VOLUMETRIC, 1, 2, integrated));
+        assertEquals(CloudOptionValues.Reason.FAST_CLOUDS, router.status().reason());
+        assertEquals(1, volumetricRequests);
+        assertTrue(router.takeNotices().isEmpty());
+    }
+
+    @Test void genuineCompileFailureIsHeldOnceAndCanBeRetried() {
+        volumetric = CloudStyleSwitch.Created.notYet();
+        select(SOFT_VOLUMETRIC, 0);
+        volumetric = CloudStyleSwitch.Created.failed("invalid shader");
+        select(SOFT_VOLUMETRIC, 1);
+        select(SOFT_VOLUMETRIC, 2);
+        assertEquals(2, volumetricRequests);
+        assertEquals("invalid shader", router.failure(SOFT_VOLUMETRIC));
+        assertEquals(CloudOptionValues.Reason.FALLBACK, router.status().reason());
+        assertSame(PUFFY_VOXEL, router.active());
+        assertEquals(1, router.takeNotices().size());
+        volumetric = CloudStyleSwitch.Created.notYet();
+        router.retry(SOFT_VOLUMETRIC);
+        select(SOFT_VOLUMETRIC, 3);
+        assertNull(router.failure(SOFT_VOLUMETRIC));
+        assertEquals(CloudOptionValues.Reason.PREPARING, router.status().reason());
+        assertTrue(router.takeNotices().isEmpty());
     }
 
     @Test void twoSecondsCannotPromoteAnUnreadyReplacement() {

@@ -1,15 +1,21 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// CLOUD-RENDERER.md CR17: style C march, a port of the reference SoftCloudField and SoftCloudRenderer (branch
-// clouds/style-c), function for function with the Java mirror SoftMarchReference, which matches the reference's
-// cloud-only picture within 2/255 (SoftMarchGoldenTests). No check executes this GLSL: it is compiled by
-// CloudShaderCheckMain, and SoftMarchGoldenTests checks that it carries the mirror's constants and structure.
-// The shader computes in 32-bit floats where the mirror uses doubles, and keeps 24 bits of each lattice hash.
+// CLOUD-RENDERER.md CR17: style C march, a port of the reference SoftCloudField and SoftCloudRenderer, function for
+// function with the Java mirror SoftMarchReference. The shader computes in 32-bit floats where the mirror uses doubles,
+// and keeps 24 bits of each lattice hash.
+//
+// Two builds of this file, one mode each (CloudPipelines). MARCH is the game's. MARCH_REFERENCE defines
+// RWG_REFERENCE_MARCH and is the probe's: the reference's own noise and deck body, no per-object tiers and no jumps.
+//
+// Keep it small. A driver expands every function at every call, so a second call to a heavy function doubles it and all it
+// calls. With eight copies of the light rays this file took over three minutes to compile on an RTX 3080 and froze the game
+// at world join. shade, tau_along, view_density, storm_gap and cap_fill have one call each for that reason; tiered keeps two
+// calls to part_at because it draws at half the speed without them. CloudMarchShaderTests fails if the shader grows again.
 //
 // Runs in CloudRenderer.prepare (no render pass open) into an RGBA16F colour target (encoded colour, premultiplied by
 // its opacity through the blend) and an R32F target holding the first opaque-hit distance in blocks (0 = none).
-// Vertex stage is vanilla minecraft:core/screenquad. GLSL 330: texelFetch and textureLod, no textureGather, no bitfieldExtract,
+// Vertex stage is vanilla minecraft:core/screentriangle. GLSL 330: texelFetch and textureLod, no textureGather, no bitfieldExtract,
 // no 64-bit integers (the reference's 64-bit hash runs on uvec2(lo, hi) with 16-bit-half products).
 //
 // Inputs (one set per 20 ticks, packed by SoftFieldPack, SoftCloudRecords and SoftStormPack):
@@ -24,10 +30,10 @@
 //                  anvilTop, overshoot), t2 (reach, towerR, hs, flank count), t3 (ax, az, mx, mz), t4 + 12k flank k,
 //                  t40 (shaft x, z, radius, intensity), t41 (shaft ground Y, core top Y, hidden steps, noise seed),
 //                  t42 (tower tier, anvil tier, wall drop, wall radius). If drop > 0, t3.zw is the offset to the tornado.
-//   CloudNoise     1024 x 512 R8 tiling noise atlas, read only in noise mode 1 (GlowColour.a), which is cheaper and
-//                  is not the reference's noise.
+//   CloudNoise     1024 x 512 R8 tiling noise atlas: the game's noise. The reference build has its own value noise and
+//                  reads this one only when GlowColour.a is 1.
 //
-// CR18 game mode (DriftAndTier.z = 1; the reference parity scenes leave it 0 and are CR17's march exactly): every noise
+// CR18 game mode (the MARCH build; the reference build is CR17's march exactly): every noise
 // relative to its own object (record centre and base, storm centre and base with the storm's own seed), deck noise
 // periodic on DECK_PERIOD blocks at the point plus DriftAndTier.xy, stepped per-object opacity (records: the fraction
 // of the puff count; storms: t41.z), the deck window's smooth edge fade, DriftAndTier.w as a global density scale, storms evaluated only inside the ray's
@@ -46,7 +52,7 @@ layout(std140) uniform CloudMarch {
     vec4 FieldOrigin;     // xy: world XZ of layer-map texel (0, 0); z: blocks per texel; w: texels across (256)
     vec4 DriftAndTier;    // xy: reference mode the cumulus noise offset; game mode the deck noise shift (the camera
                           // frame offset minus the mid drift, wrapped on DECK_PERIOD, plus one period: always in
-                          // [DECK_PERIOD, 2 DECK_PERIOD)); z: mode (0 reference, 1 game); w: game mode density scale
+                          // [DECK_PERIOD, 2 DECK_PERIOD)); z: not read here, the build sets the mode; w: game mode density scale
 };
 
 layout(std140) uniform CloudMarchField {
@@ -54,7 +60,7 @@ layout(std140) uniform CloudMarchField {
     vec4 Slab;            // x: lowest Y a ray marches from; y: field yMin; z: field yMax; w: ground shade 0..1
     vec4 SkyZenith;       // rgb: zenith sky colour (linear); a: 1 when the key light is the sun, 0 for the moon
     vec4 SkyHorizon;      // rgb: horizon sky colour (linear); a: sunrise and sunset glow weight
-    vec4 GlowColour;      // rgb: glow colour (linear); a: noise mode (0 the reference's value noise, 1 the atlas)
+    vec4 GlowColour;      // rgb: glow colour (linear); a: reference build only, 0 its value noise, 1 the atlas
     vec4 DeckSeedLow;     // the low deck slab's 64-bit seed as four 16-bit chunks, low first
     vec4 DeckSeedMid;     // the mid deck slab's seed
     vec4 AnchorPos;       // xyz: the voxel walk's anchor, in CameraPos's frame: multiples of 128 (X, Z) and 64 (Y);
@@ -62,7 +68,7 @@ layout(std140) uniform CloudMarchField {
     vec4 CameraLocal;     // xyz: the camera relative to the anchor (CameraPos.xyz - AnchorPos.xyz, exact on the CPU);
                           // w: game mode effects, bit 1 rain shafts, bit 2 air light
     vec4 Bands;           // game mode: x, y the cumulus' lowest base and highest top; z, w the decks' lowest and highest
-                          // density (base - 40, top + 12); band_skip widens them per voxel; x > y is empty
+                          // density (base - 40, top + 12); band_skip widens them per voxel, light rays do not; x > y is empty
     vec4 Tiers;           // game mode (CR18 fix round 1): x the cumulus tier map, for each walk width 4..128 (3 bits each,
                           // lowest first) the widest record tier it can meet; y, z for each walk width (8 bits each, three
                           // per value) the ray distance in walk voxels from which it can (255: never); w storm rows + 1, 0 for probes
@@ -109,8 +115,28 @@ const float WINDOW_FADE_FRACTION = 0.15;
 const float DECK_PERIOD = 63000.0;
 const int CAP_FILL_PROBES = 64;
 
+// What the walk stopped at, and the voxel to shade: centre, width, density and the face the ray entered through.
+const int NOTHING = 0;
+const int CLOUD = 1;
+const int RAIN = 2;
+const int CAPPED_DECK = 3;
+
+struct Voxel {
+    vec3 centre;
+    float width;
+    float rho;
+    int axis;
+    float face;
+};
+
+#ifdef RWG_REFERENCE_MARCH
+const bool GAME = false;
+#else
+const bool GAME = true;
+#endif
+
 bool game_mode() {
-    return DriftAndTier.z >= 0.5;
+    return GAME;
 }
 
 bool effect_on(int bit) {
@@ -118,6 +144,24 @@ bool effect_on(int bit) {
 }
 
 // ------------------------------------------------------------------------- 64-bit integers as uvec2(lo, hi) ---
+
+// A 64-bit value plus an unsigned 32-bit one.
+uvec2 add64(uvec2 a, uint b) {
+    uint lo = a.x + b;
+    return uvec2(lo, a.y + (lo < a.x ? 1u : 0u));
+}
+
+// A 64-bit seed from its four 16-bit chunks (SoftNoise64.chunks16).
+uvec2 seed_of(vec4 c) {
+    return uvec2(uint(c.x) | (uint(c.y) << 16u), uint(c.z) | (uint(c.w) << 16u));
+}
+
+// ----------------------------------------------------------------------------------------------- noise ---
+
+#ifdef RWG_REFERENCE_MARCH
+float fade(float t) {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
 
 // The full 64-bit product of two unsigned 32-bit values, through 16-bit halves (SoftNoise64.mul32x32).
 uvec2 mul32x32(uint a, uint b) {
@@ -149,19 +193,6 @@ uvec2 mul64(uvec2 a, uvec2 b) {
     return p;
 }
 
-// A 64-bit value plus an unsigned 32-bit one.
-uvec2 add64(uvec2 a, uint b) {
-    uint lo = a.x + b;
-    return uvec2(lo, a.y + (lo < a.x ? 1u : 0u));
-}
-
-// A 64-bit seed from its four 16-bit chunks (SoftNoise64.chunks16).
-uvec2 seed_of(vec4 c) {
-    return uvec2(uint(c.x) | (uint(c.y) << 16u), uint(c.z) | (uint(c.w) << 16u));
-}
-
-// ----------------------------------------------------------------------------------------------- noise ---
-
 // The reference's Noise3.lattice, keeping the top 24 bits (SoftNoise64.latticeTop24ViaU32).
 float lattice(uvec2 seed, ivec3 p) {
     uvec2 h = seed ^ mul_signed(p.x, 0x8DA6B343u) ^ mul_signed(p.y, 0xD8163841u) ^ mul_signed(p.z, 0xCB1AB31Fu);
@@ -170,10 +201,6 @@ float lattice(uvec2 seed, ivec3 p) {
     h = mul64(h, uvec2(0x1CE4E5B9u, 0xBF58476Du));
     h.x ^= h.y;
     return float(h.y >> 8u) * (1.0 / 16777216.0);
-}
-
-float fade(float t) {
-    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
 // The reference's Noise3.value: trilinear value noise with the quintic fade.
@@ -199,8 +226,9 @@ float value_noise(uvec2 seed, vec3 p) {
     float y1 = x01 + (x11 - x01) * fy;
     return y0 + (y1 - y0) * fz;
 }
+#endif
 
-// The atlas: nearest texel of the 128-unit period, as SoftNoiseAtlas.noise3 (noise mode 1 only).
+// The atlas: nearest texel of the 128-unit period, as SoftNoiseAtlas.noise3.
 float atlas_noise3(vec3 p) {
     vec3 q = fract(p / 128.0) * vec3(128.0, 32.0, 128.0);
     int slice = clamp(int(floor(q.y)), 0, 31);
@@ -210,13 +238,15 @@ float atlas_noise3(vec3 p) {
     return texelFetch(CloudNoise, texel, 0).r;
 }
 
-// One noise sample in the frame's noise mode (SoftMarchReference.noise).
+// One noise sample (SoftMarchReference.noise).
 float noise(uvec2 seed, vec3 p) {
-    if (GlowColour.a >= 0.5) {
-        vec3 off = vec3(float(seed.x & 0xFFFFu), float(seed.x >> 16u), float(seed.y & 0xFFFFu)) * (128.0 / 65536.0);
-        return atlas_noise3(p + off);
+#ifdef RWG_REFERENCE_MARCH
+    if (!(GlowColour.a >= 0.5)) {
+        return value_noise(seed, p);
     }
-    return value_noise(seed, p);
+#endif
+    vec3 off = vec3(float(seed.x & 0xFFFFu), float(seed.x >> 16u), float(seed.y & 0xFFFFu)) * (128.0 / 65536.0);
+    return atlas_noise3(p + off);
 }
 
 // The reference's Noise3.billow, three octaves; an octave whose prefilter weight is 0 is not sampled.
@@ -354,32 +384,35 @@ float puff_density(int src, ivec2 at, vec2 origin, vec2 noiseOffset, vec3 p, flo
         float q = 1.0 - ((e.x * e.x + e.y * e.y) / (puff.z * puff.z) + ey * ey);
         s = max(s, q);
     }
-    if (s < -0.9) {
+    float hf = (p.y - base) / height;
+    float w = 0.30 + 0.70 * min(1.0, hf * 1.8);
+    // billow() is 0..1, so it moves s by -0.725 w to 0.525 w. Read it only where that decides something.
+    if (s <= -0.53 * w) {
         return 0.0;
     }
+    float soft = 0.16 + 1.2 * v / radius;
+    float spread = v > radius ? min(1.0, 1.6 * radius * radius / (v * v)) : 1.0;
+    bool rounded = src == 0 && game_mode() && hf < 0.14;
+    if (!rounded && s - 0.73 * w >= soft) {
+        return spread * fade;
+    }
     uvec2 seed = seed_of(record_texel(src, at, 2));
-    float hf = (p.y - base) / height;
     float lambda = 0.36 * radius;
-    float w = 0.30 + 0.70 * min(1.0, hf * 1.8);
     vec3 np = game_mode()
             ? vec3(d.x / lambda, (p.y - base) / (0.85 * lambda), d.y / lambda)
             : vec3((p.x - noiseOffset.x) / lambda, p.y / (0.85 * lambda), (p.z - noiseOffset.y) / lambda);
     float b = billow(seed, np, 1.5 * v / lambda);
     s += 1.25 * (b - 0.58) * w;
-    float soft = 0.16 + 1.2 * v / radius;
     float rho = clamp(s / soft, 0.0, 1.0);
     // Round the lower edges of live fair cumulus inward. The puff field already
     // describes each lobe's rim, and the existing billow breaks up the low shelf.
-    if (src == 0 && game_mode() && hf < 0.14) {
+    if (rounded) {
         float roll = min(12.0, min(0.14 * height, 0.12 * radius));
         float rim = clamp(1.0 - 1.25 * s, 0.0, 1.0);
         float lip = 0.60 * rim * rim + 0.12 * clamp(1.0 - b, 0.0, 1.0);
         rho *= smoothstep(lip, lip + 0.28, (p.y - base) / roll);
     }
-    if (v > radius) {
-        rho *= min(1.0, 1.6 * radius * radius / (v * v));
-    }
-    return rho * fade;
+    return rho * spread * fade;
 }
 
 // The 3 by 3 record cells around the point (the reference's cumulusDensity).
@@ -387,16 +420,8 @@ float cumulus_density(vec3 p, float v) {
     ivec2 c0 = ivec2(floor((p.xz - RecordGrid.xy) / RecordGrid.z));
     int side = int(RecordGrid.w);
     float best = 0.0;
-    for (int dz = -1; dz <= 1; dz++) {
-        int iz = c0.y + dz;
-        if (iz < 0 || iz >= side) {
-            continue;
-        }
-        for (int dx = -1; dx <= 1; dx++) {
-            int ix = c0.x + dx;
-            if (ix < 0 || ix >= side) {
-                continue;
-            }
+    for (int iz = max(c0.y - 1, 0); iz <= min(c0.y + 1, side - 1); iz++) {
+        for (int ix = max(c0.x - 1, 0); ix <= min(c0.x + 1, side - 1); ix++) {
             ivec2 at = ivec2(ix * RECORD_TEXELS, iz);
             if (!(texelFetch(CloudRecords, at, 0).z > 0.0)) {
                 continue;
@@ -415,33 +440,7 @@ float wrap_cell(float c, float period) {
 
 // CR18: value noise with its X and Z lattice wrapped every 'period' cells (SoftMarchReference.wrappedNoise).
 float wrapped_noise(uvec2 seed, vec3 p, float period) {
-    if (GlowColour.a >= 0.5) {
-        return noise(seed, vec3(wrap_cell(p.x, period), p.y, wrap_cell(p.z, period)));
-    }
-    vec3 i = floor(p);
-    int x0 = int(wrap_cell(i.x, period));
-    int x1 = int(wrap_cell(i.x + 1.0, period));
-    int y0 = int(i.y);
-    int z0 = int(wrap_cell(i.z, period));
-    int z1 = int(wrap_cell(i.z + 1.0, period));
-    float fx = fade(p.x - i.x);
-    float fy = fade(p.y - i.y);
-    float fz = fade(p.z - i.z);
-    float c000 = lattice(seed, ivec3(x0, y0, z0));
-    float c100 = lattice(seed, ivec3(x1, y0, z0));
-    float c010 = lattice(seed, ivec3(x0, y0 + 1, z0));
-    float c110 = lattice(seed, ivec3(x1, y0 + 1, z0));
-    float c001 = lattice(seed, ivec3(x0, y0, z1));
-    float c101 = lattice(seed, ivec3(x1, y0, z1));
-    float c011 = lattice(seed, ivec3(x0, y0 + 1, z1));
-    float c111 = lattice(seed, ivec3(x1, y0 + 1, z1));
-    float x00 = c000 + (c100 - c000) * fx;
-    float x10 = c010 + (c110 - c010) * fx;
-    float x01 = c001 + (c101 - c001) * fx;
-    float x11 = c011 + (c111 - c011) * fx;
-    float yy0 = x00 + (x10 - x00) * fy;
-    float yy1 = x01 + (x11 - x01) * fy;
-    return yy0 + (yy1 - yy0) * fz;
+    return noise(seed, vec3(wrap_cell(p.x, period), p.y, wrap_cell(p.z, period)));
 }
 
 // CR18: the game deck's fbm, lacunarity exactly 2, X and Z repeating every 'period' units (SoftMarchReference.deckFbm).
@@ -465,28 +464,52 @@ float deck_fbm(uvec2 seed, vec3 p, int octaves, float period) {
 // CR18 game mode's deck (SoftMarchReference.deckDensityGame): the reference's deck on noise periodic on DECK_PERIOD
 // blocks, sampled at the point plus DriftAndTier.xy (the frame offset minus the mid drift, wrapped, plus a period).
 float deck_density_game(float base, float top, uvec2 seed, vec3 p, float v) {
-    vec2 q = p.xz + DriftAndTier.xy;
-    float broad = deck_fbm(seed, vec3(q.x / 420.0, 0.5, q.y / 420.0), 3, DECK_PERIOD / 420.0) - 0.5;
-    float lump = deck_fbm(seed ^ uvec2(0x77u, 0u), vec3(q.x / 90.0, 0.5, q.y / 90.0), 2, DECK_PERIOD / 90.0) - 0.5;
-    float lumpAmp = min(1.0, 90.0 / (1.5 * v));
-    float baseHere = base - 14.0 * broad - 7.0 * lump * lumpAmp;
-    float topHere = top + 8.0 * (deck_fbm(seed ^ uvec2(0x99u, 0u), vec3(q.x / 600.0, 0.5, q.y / 600.0), 2,
-            DECK_PERIOD / 600.0) - 0.5);
-    float d = 0.0;
-    if (p.y >= baseHere && p.y <= topHere) {
-        float into = min(p.y - baseHere, topHere - p.y);
-        d = clamp(0.45 + into / max(6.0, v), 0.0, 1.0);
+    // The noise moves the base by at most 10.5 blocks and the top by 4, and 0.55 'soft' inside both the deck is solid.
+    // So most heights leave only one of the noises open, or none.
+    float soft = max(6.0, v);
+    if (p.y > max(top + 4.1, base + 10.6)) {
+        return 0.0;
     }
-    if (p.y < baseHere && p.y > baseHere - 36.0) {
-        float amp = min(1.0, 45.0 / (1.5 * v));
-        if (amp > 0.1) {
-            float n = deck_fbm(seed ^ uvec2(0x5C0Du, 0u), vec3(q.x / 45.0, p.y / 18.0, q.y / 45.0), 2, DECK_PERIOD / 45.0);
-            float depthBelow = (baseHere - p.y) / 36.0;
-            float s = (n - 0.60 - 0.25 * depthBelow) * 5.0 * amp;
-            d = max(d, clamp(s, 0.0, 1.0));
+    bool pastBase = p.y - base - 10.6 >= 0.55 * soft;
+    bool underTop = top - 4.1 - p.y >= 0.55 * soft;
+    if (pastBase && underTop) {
+        return 1.0;
+    }
+    vec2 q = p.xz + DriftAndTier.xy;
+    float amp = min(1.0, 45.0 / (1.5 * v));
+    float below = base - 10.6 - p.y;
+    float scud = -1.0;
+    if (below > 0.0) {
+        // Under any base there is only scud, and it needs its own noise above 0.60, more with depth.
+        if (!(amp > 0.1)) {
+            return 0.0;
+        }
+        scud = deck_fbm(seed ^ uvec2(0x5C0Du, 0u), vec3(q.x / 45.0, p.y / 18.0, q.y / 45.0), 2, DECK_PERIOD / 45.0);
+        if (scud <= 0.599 + 0.25 * below / 36.0) {
+            return 0.0;
         }
     }
-    return d;
+    float baseHere = -1e9;
+    if (!pastBase) {
+        float broad = deck_fbm(seed, vec3(q.x / 420.0, 0.5, q.y / 420.0), 3, DECK_PERIOD / 420.0) - 0.5;
+        float lump = deck_fbm(seed ^ uvec2(0x77u, 0u), vec3(q.x / 90.0, 0.5, q.y / 90.0), 2, DECK_PERIOD / 90.0) - 0.5;
+        baseHere = base - 14.0 * broad - 7.0 * lump * min(1.0, 90.0 / (1.5 * v));
+    }
+    if (p.y >= baseHere) {
+        float topHere = 1e9;
+        if (!underTop) {
+            topHere = top + 8.0 * (deck_fbm(seed ^ uvec2(0x99u, 0u), vec3(q.x / 600.0, 0.5, q.y / 600.0), 2,
+                    DECK_PERIOD / 600.0) - 0.5);
+        }
+        return p.y <= topHere ? clamp(0.45 + min(p.y - baseHere, topHere - p.y) / soft, 0.0, 1.0) : 0.0;
+    }
+    if (p.y > baseHere - 36.0 && amp > 0.1) {
+        if (scud < 0.0) {
+            scud = deck_fbm(seed ^ uvec2(0x5C0Du, 0u), vec3(q.x / 45.0, p.y / 18.0, q.y / 45.0), 2, DECK_PERIOD / 45.0);
+        }
+        return clamp((scud - 0.60 - 0.25 * ((baseHere - p.y) / 36.0)) * 5.0 * amp, 0.0, 1.0);
+    }
+    return 0.0;
 }
 
 // The reference's deckDensity: a deck slab with a ragged, mottled base, a rolling top and scud below.
@@ -494,9 +517,9 @@ float deck_density(float base, float top, uvec2 seed, vec3 p, float v) {
     if (p.y < base - 40.0 || p.y > top + 12.0) {
         return 0.0;
     }
-    if (game_mode()) {
-        return deck_density_game(base, top, seed, p, v);
-    }
+#ifndef RWG_REFERENCE_MARCH
+    return deck_density_game(base, top, seed, p, v);
+#else
     float broad = fbm2(seed, p.xz / 420.0, 3) - 0.5;
     float lump = fbm2(seed ^ uvec2(0x77u, 0u), p.xz / 90.0, 2) - 0.5;
     float lumpAmp = min(1.0, 90.0 / (1.5 * v));
@@ -517,10 +540,12 @@ float deck_density(float base, float top, uvec2 seed, vec3 p, float v) {
         }
     }
     return d;
+#endif
 }
 
 // The reference's Storm.bubbles: the largest ellipsoid value of a slot's bubbles at a point.
-float storm_bubbles(int slot, vec3 p) {
+// Values up to 'least' may be left out, and any value from 'enough' on will do.
+float storm_bubbles(int slot, vec3 p, float least, float enough) {
     float best = -1e9;
     for (int k = 0; k < BUBBLES_PER_STORM; k++) {
         vec4 b0 = texelFetch(CloudBubbles, ivec2(1 + 2 * k, slot), 0);
@@ -528,11 +553,17 @@ float storm_bubbles(int slot, vec3 p) {
         if (!(r0 > 0.0)) {
             break;
         }
-        float halfH = texelFetch(CloudBubbles, ivec2(2 + 2 * k, slot), 0).r;
         float dx = p.x - b0.r;
         float dz = p.z - b0.b;
-        float dy = (p.y - b0.g) / halfH;
-        best = max(best, 1.0 - ((dx * dx + dz * dz) / (r0 * r0) + dy * dy));
+        float side = (dx * dx + dz * dz) / (r0 * r0);
+        if (1.0 - side <= least) {
+            continue;
+        }
+        float dy = (p.y - b0.g) / texelFetch(CloudBubbles, ivec2(2 + 2 * k, slot), 0).r;
+        best = max(best, 1.0 - (side + dy * dy));
+        if (best >= enough) {
+            break;
+        }
     }
     return best;
 }
@@ -611,14 +642,20 @@ float storm_tower(int slot, vec3 pr, float v) {
     float dl = length(d);
     float best = lower;
     if (dl < (3.2 * towerR + v) * hs) {
-        float sT = storm_bubbles(slot, vec3(c.x + d.x / hs, pr.y, c.y + d.y / hs));
-        if (sT > -0.9) {
+        // billow() is 0..1, so it moves sT by -0.464 wgt to 0.336 wgt.
+        float wgt = 0.40 + 0.60 * min(1.0, hf * 4.0);
+        float soft = 0.16 + 1.2 * v / towerR;
+        float least = -0.34 * wgt;
+        float enough = soft + 0.47 * wgt;
+        float sT = storm_bubbles(slot, vec3(c.x + d.x / hs, pr.y, c.y + d.y / hs), least, enough);
+        if (sT >= enough) {
+            best = 1.0;
+        } else if (sT > least) {
             float lambda = 0.40 * towerR;
-            float wgt = 0.40 + 0.60 * min(1.0, hf * 4.0);
             float b = billow(towerSeed, vec3((pr.x - no.x) / lambda, (pr.y - no.y) / (0.8 * lambda), (pr.z - no.z) / lambda),
                     1.5 * v / lambda);
             sT += 0.8 * (b - 0.58) * wgt;
-            best = max(best, clamp(sT / (0.16 + 1.2 * v / towerR), 0.0, 1.0));
+            best = max(best, clamp(sT / soft, 0.0, 1.0));
         }
     }
     for (int k = 0; k < STORM_FLANKS; k++) {
@@ -670,6 +707,11 @@ float storm_anvil(int slot, vec3 pr, float v) {
     float hw = 1.5 * towerR * hs + 0.48 * max(0.0, u);
     float g = abs(w) / hw;
     float fp = 1.0 - pow(fu * fu * fu + g * g * g, 1.0 / 3.0);
+    float lambda = 0.5 * towerR;
+    float amp = min(1.0, lambda / (1.5 * v));
+    if (fp * 3.2 <= -0.31 * amp) {
+        return 0.0;
+    }
     float uf = clamp(u / front, 0.0, 1.0);
     float thick = aTop - anvilBase;
     float bottom = anvilBase + thick * 0.55 * uf;
@@ -678,8 +720,6 @@ float storm_anvil(int slot, vec3 pr, float v) {
             * max(0.0, fbm2(uvec2(0x3A33u, 0u), vec2(pr.x - no.x, pr.z - no.z) / (0.22 * towerR), 2) - 0.45);
     bottom -= sag;
     float sv = min(y - bottom, aTop - y) / max(4.0, max(v * 0.5, thick * 0.18));
-    float lambda = 0.5 * towerR;
-    float amp = min(1.0, lambda / (1.5 * v));
     float n = fbm3(uvec2(0xA411u, 0u), vec3(u / (3.0 * lambda), (pr.y - no.y) / (0.12 * lambda), w / lambda), 2) - 0.5;
     float sa = min(fp * 3.2, sv) + 0.6 * amp * n;
     return clamp(sa / (0.2 + 0.8 * v / towerR), 0.0, 1.0) * (0.5 - 0.25 * uf) * fade * spread;
@@ -744,15 +784,19 @@ float shape_density(vec3 p, float v, bool storms, out float coverage) {
         return 0.0;
     }
     float scale = game_mode() ? DriftAndTier.w : 1.0;
-    float d = cumulus_density(p, v);
+    bool game = game_mode();
+    float d = !game || p.y >= Bands.x - 0.01 && p.y <= Bands.y + v + 0.01 ? cumulus_density(p, v) : 0.0;
     if (d >= 1.0) {
         return d * scale;
     }
-    vec4 low;
-    vec4 mid;
-    float edge;
-    layer_slabs(p.xz, low, mid, edge);
-    float slab = deck_shape(low, mid, edge, p, v, coverage);
+    float slab = 0.0;
+    if (!game || p.y >= Bands.z - 0.01 && p.y <= Bands.w + 0.01) {
+        vec4 low;
+        vec4 mid;
+        float edge;
+        layer_slabs(p.xz, low, mid, edge);
+        slab = deck_shape(low, mid, edge, p, v, coverage);
+    }
     if (storms) {
         d = max(d, storm_density(p, v));
     }
@@ -812,27 +856,24 @@ float part_at(int kind, ivec2 at, int slot, vec3 q, float w) {
 // voxel. Returns the density, the dominant voxelisation's width and centre.
 float tiered(float code, int kind, ivec2 at, int slot, vec3 p, float v, out float width, out vec3 centre) {
     float wNew = tier_width(code, false);
-    if (!(wNew > 0.0)) {
-        width = v;
-        centre = p;
-        return part_at(kind, at, slot, p, v);
-    }
-    float wn = max(wNew, v);
-    vec3 cn = snap_voxel(p, wn);
-    float rn = part_at(kind, at, slot, cn, wn);
+    bool own = wNew > 0.0;
+    width = own ? max(wNew, v) : v;
+    centre = own ? snap_voxel(p, width) : p;
+    float rn = part_at(kind, at, slot, centre, width);
     int phase = tier_phase(code);
     float wOld = tier_width(code, true);
-    if (phase == 0 || !(wOld > 0.0)) {
-        width = wn;
-        centre = cn;
+    if (!own || phase == 0 || !(wOld > 0.0)) {
         return rn;
     }
     float wo = max(wOld, v);
     vec3 co = snap_voxel(p, wo);
+    // Leave this as a second call: one call in a two-pass loop makes the whole march draw at half the speed.
     float ro = part_at(kind, at, slot, co, wo);
     float k = phase == 1 ? 2.0 / 3.0 : 1.0 / 3.0;
-    width = k > 0.5 ? wo : wn;
-    centre = k > 0.5 ? co : cn;
+    if (k > 0.5) {
+        width = wo;
+        centre = co;
+    }
     return k * ro + (1.0 - k) * rn;
 }
 
@@ -842,9 +883,9 @@ float view_density(vec3 p, float v, bool storms, out float width, out vec3 centr
     width = v;
     centre = p;
     coverage = 1.0;
-    if (!game_mode()) {
-        return shape_density(p, v, storms, coverage);
-    }
+#ifdef RWG_REFERENCE_MARCH
+    return shape_density(p, v, storms, coverage);
+#else
     if (p.y < Slab.y - 64.0 || p.y > Slab.z + 64.0) {
         return 0.0;
     }
@@ -853,16 +894,8 @@ float view_density(vec3 p, float v, bool storms, out float width, out vec3 centr
     vec3 c;
     ivec2 c0 = ivec2(floor((p.xz - RecordGrid.xy) / RecordGrid.z));
     int side = int(RecordGrid.w);
-    for (int dz = -1; dz <= 1; dz++) {
-        int iz = c0.y + dz;
-        if (iz < 0 || iz >= side) {
-            continue;
-        }
-        for (int dx = -1; dx <= 1; dx++) {
-            int ix = c0.x + dx;
-            if (ix < 0 || ix >= side) {
-                continue;
-            }
+    for (int iz = max(c0.y - 1, 0); iz <= min(c0.y + 1, side - 1); iz++) {
+        for (int ix = max(c0.x - 1, 0); ix <= min(c0.x + 1, side - 1); ix++) {
             ivec2 at = ivec2(ix * RECORD_TEXELS, iz);
             if (!(texelFetch(CloudRecords, at, 0).z > 0.0)) {
                 continue;
@@ -916,6 +949,7 @@ float view_density(vec3 p, float v, bool storms, out float width, out vec3 centr
         }
     }
     return best * DriftAndTier.w;
+#endif
 }
 
 // The opacity a walk voxel of width v takes from an object voxel of width w whose own opacity is a (SoftMarchReference.subAlpha).
@@ -1014,46 +1048,6 @@ float quant_alpha(float a) {
         return 2.0 / 3.0;
     }
     return 1.0;
-}
-
-// One voxel, the reference's shadeVoxel (cloud branch): light march, phase, leak, face factors, sky-dome ambient,
-// ground bounce, aerial haze toward the sky colour of the ray, bands. Alpha is 0 when the voxel is clear.
-vec3 shade_voxel(vec3 c, float v, float rho, int faceAxis, float faceSign, vec3 dir, vec3 skyHere, out float alpha) {
-    alpha = quant_alpha(1.0 - exp(-SIGMA_VIEW * rho * v * 0.75));
-    if (alpha <= 0.0) {
-        return vec3(0.0);
-    }
-    vec3 L = LightDirFlash.xyz;
-    vec3 lightCol = LightColorRim.rgb;
-    vec3 skyAmbient = (0.55 * SkyZenith.rgb + 0.45 * SkyHorizon.rgb) * 0.85;
-    float lf = max(3.0 * v, 20.0);
-    float tauS = tau_along(c, L, lf, 26);
-    float tauU = tau_along(c, vec3(0.0, 1.0, 0.0), lf, 20);
-    float cosT = dot(dir, L);
-    float hg = 0.62 * hg_norm(cosT, 0.62) + 0.38 * hg_norm(cosT, -0.22);
-    float single = exp(-tauS) * hg;
-    float leak = (0.50 * exp(-0.22 * tauS) + 0.12 / (1.0 + 0.10 * tauS)) * (0.8 + 0.2 * min(hg, 2.0));
-    vec3 n = vec3(faceAxis == 0 ? faceSign : 0.0, faceAxis == 1 ? faceSign : 0.0, faceAxis == 2 ? faceSign : 0.0);
-    float ndl = dot(n, L);
-    float faceL = 0.50 + 0.50 * max(0.0, ndl);
-    float ny = n.y;
-    float faceA = ny > 0.0 ? 1.0 : (ny < 0.0 ? 0.70 : (n.x != 0.0 ? 0.90 : 0.80));
-    float open = ny > 0.0 ? 1.0 : (ny < 0.0 ? 0.25 : 0.75);
-    float tUp = 1.0 / (1.0 + 0.18 * tauU);
-    float up = max(0.0, L.y);
-    vec3 col;
-    for (int i = 0; i < 3; i++) {
-        float direct = lightCol[i] * single * faceL;
-        float diffuseLight = lightCol[i] * leak * (0.8 + 0.2 * faceA);
-        float sky = skyAmbient[i] * open * faceA * (0.35 + 0.65 * tUp);
-        float groundIrr = (lightCol[i] * up * 0.75 * (1.0 - 0.85 * Slab.w) + skyAmbient[i]) * GROUND_ALBEDO[i];
-        float bounce = groundIrr * (ny < 0.0 ? 0.55 : 0.15);
-        col[i] = 0.96 * (direct + diffuseLight + sky + bounce);
-    }
-    vec3 off = c - CameraPos.xyz;
-    float haze = cloud_haze(off, length(off));
-    col = col * (1.0 - haze) + skyHere * haze;
-    return cloud_band(col, TimeStyle.z);
 }
 
 // The composite's encoding: hue-preserving shoulder above 0.8, then sRGB, quantised to 8 bits.
@@ -1195,7 +1189,8 @@ float box_distance(vec3 g) {
 // How far p may move before a voxel up to v wide can find storm density, or rain when it is drawn
 // (SoftMarchReference.stormGap): per part, the distance to its bounding shape grown by the widest voxel it is sampled at,
 // less 0.75 of that width; the tower's gate and grown bubbles, the anvil's box, the flanks' and shafts' cylinders.
-float storm_gap(vec3 p, float v, bool rain) {
+// A gap of at most 'need' is no use to the caller, so any value up to it will do then.
+float storm_gap(vec3 p, float v, bool rain, float need) {
     float best = 1e30;
     for (int slot = 0; slot < storm_slots(); slot++) {
         vec4 s0 = texelFetch(CloudStorms, ivec2(0, slot), 0);
@@ -1226,22 +1221,6 @@ float storm_gap(vec3 p, float v, bool rain) {
             float bound = length(s3.zw) + 1.15 * tier.w;
             storm = box_distance(vec3(dl - bound, abs(p.y - baseY) - tier.z, -1.0));
         }
-        float gate = max(max(baseY - p.y, p.y - (baseY + (topY + wide - baseY) * exag)), dl - (3.2 * towerR + wide) * hs);
-        float bubble = 1e30;
-        for (int k = 0; k < BUBBLES_PER_STORM; k++) {
-            vec4 b0 = texelFetch(CloudBubbles, ivec2(1 + 2 * k, slot), 0);
-            if (!(b0.a > 0.0)) {
-                break;
-            }
-            float ra = 1.156 * b0.a * hs;
-            float rb = 1.156 * texelFetch(CloudBubbles, ivec2(2 + 2 * k, slot), 0).r;
-            vec2 bxz = p.xz - (c + (b0.rb - c) * hs);
-            float by = p.y - b0.g;
-            float hb = length(bxz);
-            float kk = sqrt(hb * hb / (ra * ra) + by * by / (rb * rb));
-            bubble = min(bubble, max((kk - 1.0) * min(ra, rb), box_distance(vec3(hb - ra, abs(by) - rb, -1.0))));
-        }
-        storm = min(storm, max(gate, bubble));
         float u = e.x * s3.x + e.y * s3.y;
         float w = -e.x * s3.y + e.y * s3.x;
         float back = 1.6 * towerR * hs;
@@ -1271,6 +1250,32 @@ float storm_gap(vec3 p, float v, bool rain) {
             float ry = max(sh1.x - p.y, p.y - sh1.y);
             best = min(best, box_distance(vec3(rr, ry, -1.0)) - 0.75 * v);
         }
+        // The bubbles last: the tower's gate bounds their gap from below.
+        float gate = max(max(baseY - p.y, p.y - (baseY + (topY + wide - baseY) * exag)), dl - (3.2 * towerR + wide) * hs);
+        if (best > need && gate - 0.75 * wide < best) {
+            float close = max(gate, need + 0.75 * wide);
+            float bubble = 1e30;
+            for (int k = 0; k < BUBBLES_PER_STORM; k++) {
+                vec4 b0 = texelFetch(CloudBubbles, ivec2(1 + 2 * k, slot), 0);
+                if (!(b0.a > 0.0)) {
+                    break;
+                }
+                float ra = 1.156 * b0.a * hs;
+                float rb = 1.156 * texelFetch(CloudBubbles, ivec2(2 + 2 * k, slot), 0).r;
+                vec2 bxz = p.xz - (c + (b0.rb - c) * hs);
+                float by = p.y - b0.g;
+                float hb = length(bxz);
+                float kk = sqrt(hb * hb / (ra * ra) + by * by / (rb * rb));
+                bubble = min(bubble, max((kk - 1.0) * min(ra, rb), box_distance(vec3(hb - ra, abs(by) - rb, -1.0))));
+                if (bubble <= close) {
+                    break;
+                }
+            }
+            best = min(best, max(gate, bubble) - 0.75 * wide);
+        }
+        if (best <= need) {
+            return best;
+        }
     }
     return best;
 }
@@ -1289,10 +1294,19 @@ float voxel_size(float t) {
 // How far the march may jump from t inside the storm envelope (SoftMarchReference.stormSkip); t itself for no gain.
 float storm_skip(float t, float v, vec3 o, vec3 dir, bool rain) {
     vec3 p = o + dir * t;
-    float g = storm_gap(p, v, rain) - 1.0;
-    float vEnd = voxel_size(t + max(0.0, g));
-    if (vEnd > v) {
-        g = min(g, storm_gap(p, vEnd, rain) - 1.0);
+    float g = 1e30;
+    float width = v;
+    for (int look = 0; look < 2; look++) {
+        // The march takes no jump of 2 voxels or less.
+        g = min(g, storm_gap(p, width, rain, 2.0 * v + 1.0) - 1.0);
+        if (g <= 2.0 * v) {
+            return t;
+        }
+        float vEnd = voxel_size(t + max(0.0, g));
+        if (!(vEnd > width)) {
+            break;
+        }
+        width = vEnd;
     }
     return g > 0.0 ? t + g : t;
 }
@@ -1521,16 +1535,54 @@ float quant_rain(float a) {
     return 0.35;
 }
 
-// The reference's rain voxel (SoftMarchReference.shadeRain).
-vec3 shade_rain(vec3 c, float v, float rho, vec3 skyHere, out float alpha) {
-    alpha = quant_rain(1.0 - exp(-RAIN_SIGMA * rho * v));
+// One voxel of cloud (the reference's shadeVoxel: light march, phase, leak, face factors, sky-dome ambient, ground bounce,
+// aerial haze toward the sky colour of the ray, bands) or of rain (SoftMarchReference.shadeRain: the upward ray alone).
+// Alpha is 0 when the voxel is clear.
+vec3 shade(bool rain, Voxel x, vec3 dir, vec3 skyHere, out float alpha) {
+    vec3 c = x.centre;
+    float v = x.width;
+    alpha = rain ? quant_rain(1.0 - exp(-RAIN_SIGMA * x.rho * v)) : quant_alpha(1.0 - exp(-SIGMA_VIEW * x.rho * v * 0.75));
     if (alpha <= 0.0) {
         return vec3(0.0);
     }
+    vec3 L = LightDirFlash.xyz;
+    vec3 lightCol = LightColorRim.rgb;
     vec3 skyAmbient = (0.55 * SkyZenith.rgb + 0.45 * SkyHorizon.rgb) * 0.85;
-    float tauU = tau_along(c, vec3(0.0, 1.0, 0.0), max(v * 0.5, 8.0), 20);
-    float tdiff = 1.0 / (1.0 + 0.18 * tauU);
-    vec3 col = RAIN_COLOUR * (skyAmbient + LightColorRim.rgb * max(0.0, LightDirFlash.y) * 0.35) * (0.25 + 0.75 * tdiff);
+    float lf = rain ? max(v * 0.5, 8.0) : max(3.0 * v, 20.0);
+    float tauS = 0.0;
+    float tauU = 0.0;
+    for (int ray = rain ? 1 : 0; ray < 2; ray++) {
+        bool key = ray == 0;
+        float tau = tau_along(c, key ? L : vec3(0.0, 1.0, 0.0), lf, key ? 26 : 20);
+        if (key) {
+            tauS = tau;
+        } else {
+            tauU = tau;
+        }
+    }
+    float tUp = 1.0 / (1.0 + 0.18 * tauU);
+    float up = max(0.0, L.y);
+    vec3 col;
+    if (rain) {
+        col = RAIN_COLOUR * (skyAmbient + lightCol * up * 0.35) * (0.25 + 0.75 * tUp);
+    } else {
+        float cosT = dot(dir, L);
+        float hg = 0.62 * hg_norm(cosT, 0.62) + 0.38 * hg_norm(cosT, -0.22);
+        float single = exp(-tauS) * hg;
+        float leak = (0.50 * exp(-0.22 * tauS) + 0.12 / (1.0 + 0.10 * tauS)) * (0.8 + 0.2 * min(hg, 2.0));
+        vec3 n = vec3(x.axis == 0 ? x.face : 0.0, x.axis == 1 ? x.face : 0.0, x.axis == 2 ? x.face : 0.0);
+        float ndl = dot(n, L);
+        float faceL = 0.50 + 0.50 * max(0.0, ndl);
+        float ny = n.y;
+        float faceA = ny > 0.0 ? 1.0 : (ny < 0.0 ? 0.70 : (n.x != 0.0 ? 0.90 : 0.80));
+        float open = ny > 0.0 ? 1.0 : (ny < 0.0 ? 0.25 : 0.75);
+        vec3 direct = lightCol * single * faceL;
+        vec3 diffuseLight = lightCol * leak * (0.8 + 0.2 * faceA);
+        vec3 sky = skyAmbient * open * faceA * (0.35 + 0.65 * tUp);
+        vec3 groundIrr = (lightCol * up * 0.75 * (1.0 - 0.85 * Slab.w) + skyAmbient) * GROUND_ALBEDO;
+        vec3 bounce = groundIrr * (ny < 0.0 ? 0.55 : 0.15);
+        col = 0.96 * (direct + diffuseLight + sky + bounce);
+    }
     vec3 off = c - CameraPos.xyz;
     float haze = cloud_haze(off, length(off));
     col = col * (1.0 - haze) + skyHere * haze;
@@ -1599,17 +1651,18 @@ float deck_shape_at(vec3 p, float v, out float coverage) {
 }
 
 // A ray that ran out of steps inside a deck's band finishes with the deck (SoftMarchReference.capFill): the walk goes on
-// for at most CAP_FILL_PROBES voxels reading the decks alone, and the first voxel with deck density (or one at the
-// deck's body) is shaded and finishes only the remaining covered share. Returns the new transmittance.
-float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, float T, inout vec3 acc, inout float hit,
-               float t1, float rayHorizontal) {
+// for at most CAP_FILL_PROBES voxels reading the decks alone, and stops at the first voxel with deck density, or at the
+// deck's body. The march shades that voxel and finishes only the remaining covered share. False in no deck's band.
+bool cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, float t1, out Voxel x, out float tq, out float fillCoverage) {
+    x = Voxel(vec3(0.0), 0.0, 0.0, 1, 0.0);
+    tq = t;
     float py = o.y + dir.y * t;
     vec4 low;
     vec4 mid;
     float edge;
     layer_slabs(o.xz + dir.xz * t, low, mid, edge);
     float target = -1e30;
-    float fillCoverage = 0.0;
+    fillCoverage = 0.0;
     bool found = false;
     for (int k = 1; k >= 0; k--) {
         vec4 slab = k == 1 ? mid : low;
@@ -1624,13 +1677,10 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
         found = true;
     }
     if (!found) {
-        return T;
+        return false;
     }
     int axis = entry_axis(t, voxel_size(t), oL, dir);
     float tt = t;
-    float tq = t;
-    float a = 0.0;
-    vec3 col = vec3(0.0);
     vec4 last = vec4(0.0);
     for (int n = 0; n < CAP_FILL_PROBES; n++) {
         if (!(tt < min(MAX_DIST, t1))) {
@@ -1659,9 +1709,9 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
         if (rho > 0.01) {
             fillCoverage = weight;
             float faceSign = axis == 0 ? (dir.x > 0.0 ? -1.0 : 1.0) : (axis == 1 ? (dir.y > 0.0 ? -1.0 : 1.0) : (dir.z > 0.0 ? -1.0 : 1.0));
-            col = shade_voxel(cen, v, max(0.45, rho), axis, faceSign, dir, skyHere, a);
+            x = Voxel(cen, v, max(0.45, rho), axis, faceSign);
             tq = tt;
-            break;
+            return true;
         }
         float tx = dir.x > 0.0 ? ((ix + 1.0) * v - oL.x) / dir.x : (dir.x < 0.0 ? (ix * v - oL.x) / dir.x : 1e30);
         float ty = dir.y > 0.0 ? ((iy + 1.0) * vy - oL.y) / dir.y : (dir.y < 0.0 ? (iy * vy - oL.y) / dir.y : 1e30);
@@ -1670,27 +1720,13 @@ float cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, vec3 skyHere, fl
         axis = tExit == tx ? 0 : (tExit == ty ? 1 : 2);
         tt = max(tExit, tt + eps);
     }
-    if (!(a > 0.0)) {
-        tq = abs(dir.y) > 1e-6 ? t + (target - py) / dir.y : t;
-        float v = voxel_size(tq);
-        vec3 qp = o + dir * tq;
-        float weight;
-        float rho = deck_shape_at(qp, v, weight);
-        col = shade_voxel(qp, v, max(0.45, rho * weight), 1, dir.y > 0.0 ? -1.0 : 1.0, dir, skyHere, a);
-    }
-    if (!(a > 0.0)) {
-        return T;
-    }
-    // The distance fade at the fill point: the deck finishes the ray only as strongly as it shows there.
-    float f = visible_share(T, fillCoverage) * cloud_distance_fade(tq * rayHorizontal);
-    if (!(f > 0.0)) {
-        return T;
-    }
-    acc += T * f * col;
-    if (hit == 0.0 && f >= 0.99) {
-        hit = tq;
-    }
-    return T * (1.0 - f);
+    tq = abs(dir.y) > 1e-6 ? t + (target - py) / dir.y : t;
+    float v = voxel_size(tq);
+    vec3 qp = o + dir * tq;
+    float weight;
+    float rho = deck_shape_at(qp, v, weight);
+    x = Voxel(qp, v, max(0.45, rho * weight), 1, dir.y > 0.0 ? -1.0 : 1.0);
+    return true;
 }
 
 // ------------------------------------------------------------------------------------------ the march ---
@@ -1761,93 +1797,126 @@ void main() {
         storm_envelope(o, dir, tower, shaft, anvil);
         stormWalk = storm_walk();
     }
-    for (int i = 0; i < MARCH_LOOP_LIMIT; i++) {
-        if (!(t < t1 && T > 0.015 && steps < cap)) {
-            break;
+    // One pass more than the step limit, so a ray that shades on its every step still finishes a capped deck.
+    for (int i = 0; i <= MARCH_LOOP_LIMIT; i++) {
+        // Walk to the next voxel that shows, then shade it below. Cloud, rain and a capped deck share that one call, so the
+        // light rays are in the shader once (see the note at the top).
+        int kind = NOTHING;
+        Voxel x = Voxel(vec3(0.0), 0.0, 0.0, 1, 0.0);
+        float v = 0.0;
+        float share = 0.0;
+        float fadeAt = 0.0;
+        float tHere = t;
+        float tExit = t;
+        while (kind == NOTHING && t < t1 && T > 0.015 && steps < cap) {
+            steps++;
+            tHere = t;
+            v = game ? walk_width(t, o, dir, tower, shaft, anvil, stormWalk) : voxel_size(t);
+            float vy = v * 0.5;
+            float eps = 1e-4 * v;
+            vec3 q = oL + dir * (t + eps);
+            float ix = floor(q.x / v);
+            float iy = floor(q.y / vy);
+            float iz = floor(q.z / v);
+            if (last.w == v && last.x == ix && last.y == iy && last.z == iz) {
+                // The nudge past the boundary rounded back into the voxel just left (a ray nearly parallel to the
+                // boundary's axis, in 32-bit floats even in the local frame): step across the boundary the last step exited
+                // through instead of shading the same voxel twice.
+                if (axis == 0) {
+                    ix += dir.x > 0.0 ? 1.0 : -1.0;
+                } else if (axis == 1) {
+                    iy += dir.y > 0.0 ? 1.0 : -1.0;
+                } else {
+                    iz += dir.z > 0.0 ? 1.0 : -1.0;
+                }
+            }
+            last = vec4(ix, iy, iz, v);
+            vec3 cen = anchor + vec3((ix + 0.5) * v, (iy + 0.5) * vy, (iz + 0.5) * v);
+            float tx = dir.x > 0.0 ? ((ix + 1.0) * v - oL.x) / dir.x : (dir.x < 0.0 ? (ix * v - oL.x) / dir.x : 1e30);
+            float ty = dir.y > 0.0 ? ((iy + 1.0) * vy - oL.y) / dir.y : (dir.y < 0.0 ? (iy * vy - oL.y) / dir.y : 1e30);
+            float tz = dir.z > 0.0 ? ((iz + 1.0) * v - oL.z) / dir.z : (dir.z < 0.0 ? (iz * v - oL.z) / dir.z : 1e30);
+            tExit = min(tx, min(ty, tz));
+            int exitAxis = tExit == tx ? 0 : (tExit == ty ? 1 : 2);
+            float faceSign = axis == 0 ? (dir.x > 0.0 ? -1.0 : 1.0) : (axis == 1 ? (dir.y > 0.0 ? -1.0 : 1.0) : (dir.z > 0.0 ? -1.0 : 1.0));
+            bool inStorm = in_storm(t, tower, shaft, anvil);
+            // The distance fade at the middle of the ray's stay in this voxel (smooth along the ray, never stepped by the voxel width).
+            fadeAt = cloud_distance_fade(0.5 * (t + min(tExit, t1)) * rayHorizontal);
+            float objWidth;
+            vec3 objCentre;
+            float coverage;
+            float rho = view_density(cen, v, inStorm, objWidth, objCentre, coverage);
+            share = visible_share(T, coverage);
+            if (rho > 0.01 && share > 0.0) {
+                // The object's voxel: its centre and width light and haze it, and its opacity is shared out over the walk
+                // voxels inside it (CR18 fix round 1: one object, one voxel size).
+                kind = CLOUD;
+                x = Voxel(objCentre, objWidth, rho, axis, faceSign);
+            } else if (rain && inStorm) {
+                float rr = rain_density(cen, v) * DriftAndTier.w * fadeAt;
+                if (rr > 0.01) {
+                    kind = RAIN;
+                    x = Voxel(cen, v, rr, axis, faceSign);
+                }
+            }
+            if (game && !(rho > 0.01)) {
+                // Both jumps cross only empty air of the cumulus and the decks from t; the farther one wins. Outside the storm
+                // envelope the jump stops where it begins; inside it, short of the nearest storm part (storm_skip).
+                float tSkip = max(skip_to(t, v, o, dir, t1), band_skip(t, v, o, dir, t1));
+                if (!inStorm) {
+                    tSkip = storm_clamp(t, tSkip, tower, shaft, anvil);
+                } else if (tSkip > t + 2.0 * v) {
+                    tSkip = min(tSkip, storm_skip(t, v, o, dir, rain));
+                }
+                if (tSkip > t + 2.0 * v) {
+                    // Every voxel before tSkip has no density at its centre: jump, then enter the voxel holding tSkip
+                    // through the face the ray crossed last.
+                    t = tSkip;
+                    axis = entry_axis(t, walk_width(t, o, dir, tower, shaft, anvil, stormWalk), oL, dir);
+                    last = vec4(0.0);
+                    continue;
+                }
+            }
+            axis = exitAxis;
+            t = max(tExit, t + eps);
         }
-        steps++;
-        float v = game ? walk_width(t, o, dir, tower, shaft, anvil, stormWalk) : voxel_size(t);
-        float vy = v * 0.5;
-        float eps = 1e-4 * v;
-        vec3 q = oL + dir * (t + eps);
-        float ix = floor(q.x / v);
-        float iy = floor(q.y / vy);
-        float iz = floor(q.z / v);
-        if (last.w == v && last.x == ix && last.y == iy && last.z == iz) {
-            // The nudge past the boundary rounded back into the voxel just left (a ray nearly parallel to the boundary's
-            // axis, in 32-bit floats even in the local frame): step across the boundary the last step exited through
-            // instead of shading the same voxel twice.
-            if (axis == 0) {
-                ix += dir.x > 0.0 ? 1.0 : -1.0;
-            } else if (axis == 1) {
-                iy += dir.y > 0.0 ? 1.0 : -1.0;
-            } else {
-                iz += dir.z > 0.0 ? 1.0 : -1.0;
+        if (kind == NOTHING && game && steps >= cap && t < t1 && T > 0.015) {
+            if (cap_fill(t, o, oL, anchor, dir, t1, x, tHere, share)) {
+                kind = CAPPED_DECK;
             }
         }
-        last = vec4(ix, iy, iz, v);
-        vec3 cen = anchor + vec3((ix + 0.5) * v, (iy + 0.5) * vy, (iz + 0.5) * v);
-        float tx = dir.x > 0.0 ? ((ix + 1.0) * v - oL.x) / dir.x : (dir.x < 0.0 ? (ix * v - oL.x) / dir.x : 1e30);
-        float ty = dir.y > 0.0 ? ((iy + 1.0) * vy - oL.y) / dir.y : (dir.y < 0.0 ? (iy * vy - oL.y) / dir.y : 1e30);
-        float tz = dir.z > 0.0 ? ((iz + 1.0) * v - oL.z) / dir.z : (dir.z < 0.0 ? (iz * v - oL.z) / dir.z : 1e30);
-        float tExit = min(tx, min(ty, tz));
-        int exitAxis = tExit == tx ? 0 : (tExit == ty ? 1 : 2);
-        float faceSign = axis == 0 ? (dir.x > 0.0 ? -1.0 : 1.0) : (axis == 1 ? (dir.y > 0.0 ? -1.0 : 1.0) : (dir.z > 0.0 ? -1.0 : 1.0));
-        bool inStorm = in_storm(t, tower, shaft, anvil);
-        // The distance fade at the middle of the ray's stay in this voxel (smooth along the ray, never stepped by the voxel width).
-        float fadeAt = cloud_distance_fade(0.5 * (t + min(tExit, t1)) * rayHorizontal);
-        float objWidth;
-        vec3 objCentre;
-        float coverage;
-        float rho = view_density(cen, v, inStorm, objWidth, objCentre, coverage);
-        float share = visible_share(T, coverage);
-        if (rho > 0.01 && share > 0.0) {
-            // The object's voxel: its centre and width light and haze it, and its opacity is shared out over the walk
-            // voxels inside it (CR18 fix round 1: one object, one voxel size).
-            float a;
-            vec3 c = shade_voxel(objCentre, objWidth, rho, axis, faceSign, dir, skyHere, a);
-            a = sub_alpha(a, v, objWidth) * share;
-            if (a > 0.0) {
-                float visible = a * fadeAt;
+        if (kind == NOTHING) {
+            break;
+        }
+        float a;
+        vec3 c = shade(kind == RAIN, x, dir, skyHere, a);
+        if (kind == CAPPED_DECK) {
+            // The distance fade at the fill point: the deck finishes the ray only as strongly as it shows there.
+            float f = a > 0.0 ? visible_share(T, share) * cloud_distance_fade(tHere * rayHorizontal) : 0.0;
+            if (f > 0.0) {
+                acc += T * f * c;
+                if (hit == 0.0 && f >= 0.99) {
+                    hit = tHere;
+                }
+                T *= 1.0 - f;
+            }
+            break;
+        }
+        if (kind == CLOUD) {
+            a = sub_alpha(a, v, x.width) * share;
+        }
+        if (a > 0.0) {
+            float visible = kind == CLOUD ? a * fadeAt : a;
+            if (kind == CLOUD) {
                 faded += T * (a - visible);
                 cloudAlpha += T * visible;
                 if (cloudAlpha >= 0.985) opaqueDepth = min(tExit, t1);
-                acc += T * visible * c;
                 if (hit == 0.0 && visible >= 0.99) {
-                    hit = t;
-                }
-                T *= 1.0 - a;
-            }
-        } else if (rain && inStorm) {
-            float rr = rain_density(cen, v) * DriftAndTier.w * fadeAt;
-            if (rr > 0.01) {
-                float a;
-                vec3 c = shade_rain(cen, v, rr, skyHere, a);
-                if (a > 0.0) {
-                    acc += T * a * c;
-                    T *= 1.0 - a;
+                    hit = tHere;
                 }
             }
+            acc += T * visible * c;
+            T *= 1.0 - a;
         }
-        if (game && !(rho > 0.01)) {
-            // Both jumps cross only empty air of the cumulus and the decks from t; the farther one wins. Outside the storm
-            // envelope the jump stops where it begins; inside it, short of the nearest storm part (storm_skip).
-            float tSkip = max(skip_to(t, v, o, dir, t1), band_skip(t, v, o, dir, t1));
-            tSkip = inStorm ? min(tSkip, storm_skip(t, v, o, dir, rain)) : storm_clamp(t, tSkip, tower, shaft, anvil);
-            if (tSkip > t + 2.0 * v) {
-                // Every voxel before tSkip has no density at its centre: jump, then enter the voxel holding tSkip
-                // through the face the ray crossed last.
-                t = tSkip;
-                axis = entry_axis(t, walk_width(t, o, dir, tower, shaft, anvil, stormWalk), oL, dir);
-                last = vec4(0.0);
-                continue;
-            }
-        }
-        axis = exitAxis;
-        t = max(tExit, t + eps);
-    }
-    if (game && steps >= cap && t < t1 && T > 0.015) {
-        T = cap_fill(t, o, oL, anchor, dir, skyHere, T, acc, hit, t1, rayHorizontal);
     }
     if (effect_on(2)) {
         acc += air_light(dir, hit > 0.0 ? hit : AIR_RANGE) * LightColorRim.rgb;

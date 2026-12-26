@@ -80,6 +80,13 @@ public final class GroundCover {
         return cover.ground()==MountainCover.Kind.GRASS
                 ?old.is(Blocks.GRASS_BLOCK)?old:Blocks.GRASS_BLOCK.defaultBlockState():Blocks.COARSE_DIRT.defaultBlockState();
     }
+    /** Surface water was filled before the material rules ran. A vanilla swamp
+     * rule can select water for the solid bed itself at fixed Y levels, even on
+     * a dry bank. Preserve the mud floor and any water already above it. */
+    static BlockState waterOnFloor(Holder<Biome> biome, BlockState substrate, BlockState selected, boolean submerged) {
+        if (biome.is(Biomes.SWAMP) || biome.is(Biomes.MANGROVE_SWAMP)) return Blocks.MUD.defaultBlockState();
+        return submerged ? selected : substrate;
+    }
     public static boolean frozenSurface(BlockState state) {
         return state!=null&&(state.is(Blocks.SNOW_BLOCK)||state.is(Blocks.POWDER_SNOW)||state.is(Blocks.ICE)
                 ||state.is(Blocks.PACKED_ICE)||state.is(Blocks.BLUE_ICE));

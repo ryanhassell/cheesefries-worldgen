@@ -10,9 +10,8 @@ import java.util.stream.IntStream;
  *
  * <h2>What it ports, exactly</h2>
  * <ul>
- *   <li><b>Noise:</b> the reference's 64-bit value noise, fbm and billow ({@link SoftNoise64}); the shader carries the
- *       64-bit hash as {@code uvec2}. The CR16 atlas remains as noise mode 1, a cheaper stand-in that is not the
- *       reference (see {@link Frame#noiseMode}).</li>
+ *   <li><b>Noise:</b> the reference build carries the 64-bit value noise hash as {@code uvec2}. The game build always
+ *       samples the atlas (see {@link Frame#noiseMode}).</li>
  *   <li><b>Cumulus:</b> each cloud is a {@link SoftCloudRecords} record holding its stable 64-bit seed and the puff set
  *       built from it, so a cloud keeps its shape whichever grid cell holds it; the noise is sampled at the world point
  *       minus the field's drift ({@link Frame#driftX}), so a drifting cloud carries its noise along.</li>
@@ -45,9 +44,8 @@ import java.util.stream.IntStream;
  * The decks sample noise periodic on {@link #DECK_PERIOD} blocks ({@link #deckDensityGame}).
  *
  * <h2>Shader agreement</h2>
- * Nothing here executes the GLSL. {@code SoftMarchGoldenTests} pins the shader's 64-bit hash path against this class
- * through {@link SoftNoise64#latticeTop24ViaU32} (the shader's integer code written in Java) and checks that the
- * shader text carries the same constants, step counts and thresholds. The shader computes in 32-bit floats where this
+ * {@code CloudMarchShaderTests} compiles both variants and checks their expanded sizes. The reference shader's
+ * integer hash has a Java counterpart in {@link SoftNoise64#latticeTop24ViaU32}. The shader computes in floats where this
  * class uses doubles, and keeps 24 bits of each lattice hash where the reference keeps 53.
  *
  * <p>Pure: {@code java.*} only. Nothing here throws on a bad value; non-finite ray components are replaced.

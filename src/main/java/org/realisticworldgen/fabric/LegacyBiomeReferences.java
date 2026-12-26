@@ -19,9 +19,19 @@ final class LegacyBiomeReferences {
     // vanilla palette default and the original plains temperature and water tint.
     private static final Map<String, String> FALLBACKS = Map.of(
             "realistic_worldgen:ice_caves", Biomes.ICE_CAVES.identifier().toString(),
-            "realistic_worldgen:fairy_chimneys", Biomes.PLAINS.identifier().toString());
+            "realistic_worldgen:fairy_chimneys", Biomes.PLAINS.identifier().toString(),
+            "realistic_worldgen:muddy_river", Biomes.RIVER.identifier().toString(),
+            "realistic_worldgen:clear_river", Biomes.RIVER.identifier().toString(),
+            "realistic_worldgen:blackwater_river", Biomes.RIVER.identifier().toString(),
+            "realistic_worldgen:meltwater_river", Biomes.RIVER.identifier().toString(),
+            "realistic_worldgen:tufa_river", Biomes.RIVER.identifier().toString());
 
     private LegacyBiomeReferences() {}
+
+    /** Shared by saved biome sources and the Biomes module's chunk palette reader. */
+    static String fallback(String id) {
+        return FALLBACKS.get(id);
+    }
 
     static MapCodec<PlanetBiomeSource> reading(MapCodec<PlanetBiomeSource> fields) {
         return fields.mapResult(new MapCodec.ResultFunction<>() {
@@ -38,7 +48,16 @@ final class LegacyBiomeReferences {
                 if (!(data instanceof CompoundTag saved)) return result;
                 var copy = saved.copy();
                 boolean changed = false;
-                for (var slot : PlanetBiomeSource.Named.values()) changed |= replace(copy, slot.field, missing);
+                for (var slot : PlanetBiomeSource.Named.values()) {
+                    // Drop a missing default color slot. Vanilla river selection then also
+                    // skips the reach lookup on warm channels, just as in the new presets.
+                    String id = copy.getStringOr(slot.field, "");
+                    if (missing.containsKey(id) && RiverWaterClasses.BIOMES.contains(slot)
+                            && id.equals("realistic_worldgen:" + slot.field)) {
+                        copy.remove(slot.field);
+                        changed = true;
+                    } else changed |= replace(copy, slot.field, missing);
+                }
                 for (var entry : copy.getListOrEmpty("overrides"))
                     if (entry instanceof CompoundTag rule) changed |= replace(rule, "biome", missing);
                 for (var entry : copy.getListOrEmpty("biomes"))

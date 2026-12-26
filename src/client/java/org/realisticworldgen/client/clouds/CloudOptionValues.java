@@ -42,7 +42,7 @@ public final class CloudOptionValues {
     }
 
     /** Why the drawn style is not the chosen one. NONE means the two agree and the label reads as chosen. */
-    public enum Reason {NONE, FAST_CLOUDS, FALLBACK}
+    public enum Reason {NONE, FAST_CLOUDS, PREPARING, FALLBACK}
 
     /** The style chosen by the player, the style actually drawn, and why. Written by the style router (CR20); until
      *  it publishes one, the label reads the chosen style unchanged. Null fields are read as the defaults, so a status
@@ -64,6 +64,7 @@ public final class CloudOptionValues {
          *  suffix wins even when the drawn style equals the chosen one, because vanilla's Fast clouds set it. */
         public String suffixKey() {
             if(reason==Reason.FAST_CLOUDS) return "options.realistic_worldgen.cloudStyle.fast";
+            if(reason==Reason.PREPARING) return "options.realistic_worldgen.cloudStyle.preparing";
             if(reason==Reason.FALLBACK || effective!=chosen) return "options.realistic_worldgen.cloudStyle.fallback";
             return null;
         }
@@ -72,6 +73,7 @@ public final class CloudOptionValues {
          *  style's name and %2$s the detail text. */
         public String reasonKey() {
             if(reason==Reason.FAST_CLOUDS) return "options.realistic_worldgen.cloudStyle.reason.fast";
+            if(reason==Reason.PREPARING) return "options.realistic_worldgen.cloudStyle.reason.preparing";
             if(reason==Reason.FALLBACK || effective!=chosen) return "options.realistic_worldgen.cloudStyle.reason.fallback";
             return null;
         }

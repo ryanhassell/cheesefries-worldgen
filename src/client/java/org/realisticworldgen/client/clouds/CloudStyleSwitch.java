@@ -24,8 +24,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * built), one that gives up on its own budget ({@link Backends#fallbackReason}), or one that threw. It holds for the game
  * session; choosing the style again in the option ({@link #retry}) clears it and tries again.
  *
- * <p><b>Switching without a restart</b> (3.4). When the wanted style changes, the new backend is created at once (that is
- * where its pipelines are compiled) and becomes {@link #pending()}: it is prepared every frame so its worker meshes the
+ * <p><b>Switching without a restart</b> (3.4). While the new style's shaders compile, the old style keeps drawing, or
+ * the next available style on a fresh join. Only after compilation does the new backend become {@link #pending()}.
+ * It is prepared every frame so its worker meshes the
  * near tiles first, while the old one keeps drawing. It takes over only after its first uploads
  * ({@link Backends#nearReady}). A stalled replacement is retired, leaving the current sky in place.
  * With nothing drawing yet (a world join, or after a teardown) the new backend is active at once.
@@ -64,7 +65,7 @@ public final class CloudStyleSwitch<B> {
         }
     }
 
-    /** What creating a backend gave: the backend, or why it could not start (shown in the tooltip after "because"). */
+    /** A ready backend, a reason for failure, or a request to poll again next frame while shaders compile. */
     public record Created<B>(B backend, String failure) {
         public static <B> Created<B> of(B backend) {
             return backend == null ? failed("it could not be created") : new Created<>(backend, null);
@@ -73,11 +74,19 @@ public final class CloudStyleSwitch<B> {
         public static <B> Created<B> failed(String why) {
             return new Created<>(null, why == null || why.isBlank() ? "it could not start" : why);
         }
+
+        public static <B> Created<B> notYet() {
+            return new Created<>(null, null);
+        }
+
+        public boolean waiting() {
+            return backend == null && failure == null;
+        }
     }
 
     /** The router's side: creating, asking and closing backends. None of these may throw out (the router catches). */
     public interface Backends<B> {
-        /** Creates the backend of a style, compiling its pipelines now (render thread, no pass open). */
+        /** Creates the backend once all its pipelines are ready (render thread, no pass open). */
         Created<B> create(CloudStyle style);
 
         /** Whether the hidden backend can take over on the next frame. */
@@ -162,11 +171,14 @@ public final class CloudStyleSwitch<B> {
 
     /** The style that should draw for these inputs and the failures held now, or null when none can. */
     public CloudStyle target(Inputs in) {
-        CloudStyle s = in.fast() ? CloudStyle.VANILLA_EVOLVED : in.chosen();
-        for (int i = 0; i < 4 && s != null && failures.containsKey(s); i++) {
-            s = next(s, in.device());
+        return available(in.fast() ? CloudStyle.VANILLA_EVOLVED : in.chosen(), in.device());
+    }
+
+    private CloudStyle available(CloudStyle s, Device device) {
+        while (s != null && failures.containsKey(s)) {
+            s = next(s, device);
         }
-        return s != null && failures.containsKey(s) ? null : s;
+        return s;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -223,9 +235,9 @@ public final class CloudStyleSwitch<B> {
             }
         }
 
-        CloudStyle target = null;
-        for (int attempt = 0; attempt < 4; attempt++) {
-            target = target(in);
+        CloudStyle target = target(in);
+        boolean preparing = false;
+        while (true) {
             if (target != stalled || active == null) stalled = null;
             if (stalled != null) {
                 target = activeStyle;
@@ -261,8 +273,19 @@ public final class CloudStyleSwitch<B> {
             }
             closePending();
             Created<B> made = create(target);
+            if (made.waiting()) {
+                // Do not start the replacement's mesh timer or hold a failure while its shader is compiling.
+                preparing |= target == in.chosen();
+                if (active != null) {
+                    target = activeStyle;
+                    break;
+                }
+                target = available(next(target, in.device()), in.device());
+                continue;
+            }
             if (made.backend() == null) {
                 failedNow.add(hold(target, made.failure()));
+                target = available(next(target, in.device()), in.device());
                 continue;
             }
             if (active == null) {
@@ -280,7 +303,8 @@ public final class CloudStyleSwitch<B> {
         for (Failure f : failedNow) {
             notices.add(new Notice(in.chosen(), f.style(), target, f.detail()));
         }
-        status = statusFor(in, target);
+        status = preparing && activeStyle != null
+                ? new Status(in.chosen(), activeStyle, Reason.PREPARING, "") : statusFor(in, target);
     }
 
     /**

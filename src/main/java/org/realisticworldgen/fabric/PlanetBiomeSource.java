@@ -35,7 +35,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         GLACIAL_FLOUR_LAKES("glacial_flour_lakes"),BLOCK_FIELD("block_field"),STONY_DESERT("stony_desert"),
         DEEP_CAVE_LAKE("deep_cave_lake"),GLOWWORM_LAKE("glowworm_lake"),CASCADE_GORGE("cascade_gorge"),
         SUBTERRANEAN_DELTA("subterranean_delta"),
-        /** RT-22: the water-colour river biomes, each vanilla's river with its own water colour (see {@link RiverWaterClasses}). */
+        /** Legacy data-pack slots. Bundled planets now use vanilla rivers for every water color. */
         MUDDY_RIVER("muddy_river"),CLEAR_RIVER("clear_river"),BLACKWATER_RIVER("blackwater_river"),MELTWATER_RIVER("meltwater_river"),
         TUFA_RIVER("tufa_river"),
         VOLCANIC_DEPTHS("volcanic_depths"),
@@ -594,9 +594,19 @@ public final class PlanetBiomeSource extends BiomeSource {
         // of the waterline was a tree-bearing biome on SMALL and LARGE, forest and jungle over open water, which the
         // biome zoom then leaned onto the beach. Read at the quart centre, as the shore claim is, and only in the band
         // zoning uses, so the cave biomes the depth parameter picks under the sea floor are untouched.
-        if(y*4>=s.height()-24&&Shores.sea(p.column(x*4+2,z*4+2),p.config.seaLevel())) c=Math.min(c,OPEN_SEA);
+        int sea=p.config.seaLevel();
+        boolean zoneBand=y*4>=s.height()-24;
+        // A steep bank can put the north-west corner on land while the centre is
+        // open water. Count only water that clears the actual rounded bed by a
+        // block. Preserve the normal cave search below it and the wetland fringe.
+        var middle=zoneBand||y*4>=sea-8?p.column(x*4+2,z*4+2):null;
+        boolean flooded=middle!=null&&middle.wetland()<Wetlands.BIOME_BAR
+                &&Double.isFinite(middle.water())&&middle.water()>=middle.top(sea)+1
+                &&y*4+3>=middle.top(sea)&&y*4<=middle.water()+8;
+        boolean marine=(zoneBand||flooded)&&Shores.sea(middle,sea);
+        if(marine) c=Math.min(c,OPEN_SEA);
         float erosion=(float)Noise.clamp(.65-Math.abs(s.uplift())*.01,-1,1);
-        float depth=(float)Noise.clamp((s.height()-y*4)/128,0,1.5);
+        float depth=marine&&flooded?0:(float)Noise.clamp((s.height()-y*4)/128,0,1.5);
         double rawWeirdness=Noise.value(p.seed+801,x*.001,0,z*.001);
         // Pushed just outside the valley band rather than rescaled, so the only quarts whose biome changes
         // are the ones that were landing in river biome; everywhere else keeps exactly the value it had.
@@ -990,9 +1000,20 @@ public final class PlanetBiomeSource extends BiomeSource {
         // sand for the forest behind it, and that forest could root nowhere. And a shore claimed only on the land
         // side left the quarts just under the water to the climate table, whose answer there is as often a forest
         // as a beach — which the biome zoom then smeared back over the sand.
-        if(y*4>=s.height()-24) {
+        if(zoneBand||marine) {
             Holder<Biome> shore=shore(p,x,z);
             if(shore!=null) return shore;
+        }
+        // Specific water, cave and shore claims have already had priority. Do
+        // not let the dry corner's forest or desert overwrite the wet centre.
+        if(flooded) {
+            if(marine) return base;
+            if(lake(middle,sea)) {
+                var open=carvedRiver(p,x,z,middle,true);
+                if(open!=null&&open.is(Biomes.RIVER)&&bubbleLakeClaimsEnabled()
+                        &&BubbleLakes.of(p).claims(p,middle,x*4+2,z*4+2)) return bubbleLakes.get();
+                if(open!=null) return open;
+            }
         }
 
         if(DesertDunes.of(p).claims(x*4+2,y*4+2,z*4+2)) {
@@ -1018,7 +1039,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         // Preserve all named claims, water, shore, overrides and cave selections above.
         var habitat=moorOrDelta(p,x,y,z);
         if(habitat!=null) return habitat;
-        if(s.height()>p.config.seaLevel()&&y*4>=s.height()-24) {
+        if(s.height()>sea&&zoneBand) {
             Holder<Biome> zoned=zoned(p,x,z,s);
             if(zoned!=null) return zoned;
         }

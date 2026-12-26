@@ -108,6 +108,29 @@ class LegacyBiomeReferencesTests {
         assertFalse(codec.parse(ops, bad).isSuccess());
     }
 
+    @Test void oldRiverSlotsRetireOnlyForMissingDefaultKeysInSavedWorlds() {
+        var codec = PlanetBiomeSource.CODEC.fieldOf("biome_source").codec();
+        String river = "minecraft:river";
+        for (var slot : RiverWaterClasses.BIOMES) {
+            String id = "realistic_worldgen:" + slot.field;
+            var old = source(id);
+            old.getCompoundOrEmpty("biome_source").putString(slot.field, id);
+            var registry = lookup(river);
+            var ops = registry.createSerializationContext(NbtOps.INSTANCE);
+            var restored = codec.parse(ops, old).getOrThrow();
+            assertFalse(restored.has(slot));
+            assertEquals(codec.encodeStart(ops, codec.parse(ops, source(river)).getOrThrow()).getOrThrow(),
+                    codec.encodeStart(ops, restored).getOrThrow(), id);
+            assertEquals(id, old.getCompoundOrEmpty("biome_source").getStringOr(slot.field, ""));
+            // A third-party data pack may still provide that river. New JSON is strict.
+            var installed = lookup(id, river).createSerializationContext(NbtOps.INSTANCE);
+            assertTrue(codec.parse(installed, old).getOrThrow().has(slot));
+            assertFalse(codec.parse(registry.createSerializationContext(JsonOps.INSTANCE),
+                    NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, old)).isSuccess());
+            assertNull(PlanetSites.byBiome(id));
+        }
+    }
+
     @Test void rejectsNewPackErrorsAndOtherMissingKeys() {
         var codec = PlanetBiomeSource.CODEC.fieldOf("biome_source").codec();
         var registry = lookup(VANILLA);

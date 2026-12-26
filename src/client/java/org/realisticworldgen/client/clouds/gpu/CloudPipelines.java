@@ -12,7 +12,10 @@ import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.BindGroupLayouts;
@@ -20,10 +23,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureHandle;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.ShaderManager;
+import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
 import org.realisticworldgen.client.clouds.PackedFace;
 
+import java.io.IOException;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,9 +41,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * The cloud renderer's pipelines, vertex format and bind group layouts. None is registered in
  * {@code RenderPipelines}: {@code PipelineCache.get} compiles an unknown pipeline on first use, from
  * {@code assets/realistic_worldgen/shaders/**}, so {@link #precompile} runs them once at a quiet moment and a failure
- * returns null (the fallback signal) instead of throwing.
+ * returns null (the fallback signal) instead of throwing. The two marches take the driver seconds, so they compile in
+ * the background ({@link BackgroundPipeline}) and {@link #compiling} tells "not yet" from "failed".
  *
- * <p>Render thread only for {@link #compiled} and {@link #precompile}.
+ * <p>Render thread only for everything that compiles.
  */
 public final class CloudPipelines {
     private CloudPipelines() {}
@@ -162,16 +172,22 @@ public final class CloudPipelines {
             RenderPassLayout.simple("rwg cloud march", GpuFormat.RGBA16_FLOAT, GpuFormat.R32_FLOAT);
 
     /** Style C march: full-screen triangle into two offscreen targets, no depth attachment. */
-    public static final RenderPipeline MARCH = RenderPipeline.builder()
-            .withLocation(id("pipeline/cloud_march"))
-            .withVertexShader("core/screentriangle")
-            .withFragmentShader(id("core/rwg_cloud_march"))
-            .withBindGroupLayout(CLOUD_FRAME)
-            .withBindGroupLayout(CLOUD_MARCH)
-            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-            .withColorTargetState(0, ColorTargetState.DEFAULT)
-            .withColorTargetState(1, ColorTargetState.DEFAULT)
-            .build();
+    public static final RenderPipeline MARCH = march("pipeline/cloud_march").build();
+    /** The same shader in the reference's own mode, for {@link CloudProbe}. */
+    public static final RenderPipeline MARCH_REFERENCE =
+            march("pipeline/cloud_march_reference").withShaderDefine("RWG_REFERENCE_MARCH").build();
+
+    private static RenderPipeline.Builder march(String location) {
+        return RenderPipeline.builder()
+                .withLocation(id(location))
+                .withVertexShader("core/screentriangle")
+                .withFragmentShader(id("core/rwg_cloud_march"))
+                .withBindGroupLayout(CLOUD_FRAME)
+                .withBindGroupLayout(CLOUD_MARCH)
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                .withColorTargetState(0, ColorTargetState.DEFAULT)
+                .withColorTargetState(1, ColorTargetState.DEFAULT);
+    }
 
     /** Style C composite in vanilla's cloud slot: premultiplied blend, depth test and gl_FragDepth write. */
     public static final RenderPipeline COMPOSITE = RenderPipeline.builder()
@@ -187,7 +203,7 @@ public final class CloudPipelines {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
             .build();
 
-    /** The six pipelines, by name, in a fixed order. */
+    /** The probe's seven pipelines, by name, in a fixed order. */
     public static Map<String, RenderPipeline> all() {
         Map<String, RenderPipeline> all = new LinkedHashMap<>();
         all.put("MESH_OPAQUE", MESH_OPAQUE);
@@ -195,6 +211,7 @@ public final class CloudPipelines {
         all.put("MESH_RIM", MESH_RIM);
         all.put("MESH_RIM_LAYER", MESH_RIM_LAYER);
         all.put("MARCH", MARCH);
+        all.put("MARCH_REFERENCE", MARCH_REFERENCE);
         all.put("COMPOSITE", COMPOSITE);
         return all;
     }
@@ -203,19 +220,77 @@ public final class CloudPipelines {
      *  be recompiled, blocking, on every frame that asks for it. Cleared by {@link #retryFailed()}. */
     private static final Set<RenderPipeline> FAILED = ConcurrentHashMap.newKeySet();
 
+    // Includes the two optional programs Vanilla Evolved initializes when it first draws.
+    static final List<RenderPipeline> FOREGROUND = List.of(COMPOSITE, MESH_OPAQUE, MESH_EDGE, MESH_RIM,
+            MESH_RIM_LAYER, GROWTH_CAPTURE, GROWTH_BLEND);
+
+    private static final Map<RenderPipeline, BackgroundPipeline> BACKGROUND = Map.of(
+            MARCH, inBackground("Cloud march", MARCH),
+            MARCH_REFERENCE, inBackground("Cloud reference march", MARCH_REFERENCE));
+
+    private static BackgroundPipeline inBackground(String name, RenderPipeline pipeline) {
+        return new BackgroundPipeline(name, worker -> {
+            // The first Soft frame needs the composite and may immediately draw either mesh fallback.
+            // A cold Vulkan compile overlapping their first synchronous cache misses crashed the NVIDIA
+            // driver. Resolve those short jobs on the render thread before starting either worker.
+            FOREGROUND.forEach(CloudPipelines::compiled);
+            PipelineBuilder builder = RenderSystem.getPipelineBuilder();
+            ShaderFiles files = ShaderFiles.read(Minecraft.getInstance().getResourceManager(), pipeline);
+            try {
+                return builder.compilePipeline(pipeline, MARCH_LAYOUT.subpass(0), files, worker)
+                        .whenComplete((pending, error) -> files.close());
+            } catch (RuntimeException e) {
+                files.close();
+                throw e;
+            }
+        });
+    }
+
+    /** One pipeline's shader files, read up front: a resource reload may close the packs while the compile runs. */
+    record ShaderFiles(Map<ShaderType, String> shaders, Map<Identifier, CachedIncludeSource> includes)
+            implements ShaderSource {
+        static ShaderFiles read(ResourceManager resources, RenderPipeline pipeline) throws IOException {
+            Map<ShaderType, String> shaders = new EnumMap<>(ShaderType.class);
+            for (Map.Entry<ShaderType, Identifier> shader : pipeline.getShaders().entrySet()) {
+                Identifier file = new FileToIdConverter(ShaderManager.SHADER_PATH, shader.getKey().getExtension())
+                        .idToFile(shader.getValue());
+                shaders.put(shader.getKey(), resources.getResourceOrThrow(file).readAllAsString());
+            }
+            return new ShaderFiles(shaders, ShaderManager.listAllIncludes(resources));
+        }
+
+        @Override
+        public String getShader(Identifier id, ShaderType type) {
+            return shaders.get(type);
+        }
+
+        @Override
+        public CachedIncludeSource getInclude(Identifier id) {
+            return includes.get(id);
+        }
+
+        @Override
+        public void close() {
+            includes.values().forEach(CachedIncludeSource::close);
+        }
+    }
+
     /**
-     * The compiled pipeline, or null when it failed to compile (or the pipeline cache is not ready yet). Never throws:
-     * a failure here drives the style fallback, it must not crash a frame. A failure is remembered, so it costs one
-     * blocking compile per session, not one per frame.
+     * The compiled pipeline, or null when it failed to compile, is still {@link #compiling}, or the pipeline cache is not
+     * ready yet. Never throws: a failure here drives the style fallback, it must not crash a frame. A failure is
+     * remembered, so it costs one blocking compile per session, not one per frame.
      */
     public static CompiledRenderPipeline compiled(RenderPipeline pipeline) {
         if (pipeline == null || FAILED.contains(pipeline)) {
             return null;
         }
+        BackgroundPipeline background = BACKGROUND.get(pipeline);
+        if (background != null) {
+            return background.get();
+        }
         CompiledRenderPipeline compiled;
         try {
-            compiled = RenderSystem.getCompiledPipelineNullable(pipeline,
-                    (pipeline == MARCH ? MARCH_LAYOUT : RenderPassLayouts.COLOR_DEPTH).subpass(0));
+            compiled = RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_DEPTH.subpass(0));
         } catch (RuntimeException e) {
             compiled = null;
         }
@@ -225,14 +300,42 @@ public final class CloudPipelines {
         return compiled;
     }
 
-    /** Forgets remembered failures, so the next request compiles again (a style retry, a resource reload). */
+    /** Whether the pipeline is compiling in the background: after a null from {@link #compiled}, ask again next frame. */
+    public static boolean compiling(RenderPipeline pipeline) {
+        BackgroundPipeline background = BACKGROUND.get(pipeline);
+        return background != null && background.compiling();
+    }
+
+    /** Finish jobs at the title screen too. Prewarm after the game's shader cache has been installed. */
+    public static void poll(boolean marchWanted) {
+        BACKGROUND.values().forEach(BackgroundPipeline::poll);
+        if (marchWanted) compiled(MARCH);
+    }
+
+    /** Forgets remembered failures, so the next request compiles again (a style retry). */
     public static void retryFailed() {
         FAILED.clear();
+        BACKGROUND.values().forEach(BackgroundPipeline::retry);
     }
 
     /**
-     * Compiles every pipeline now (a blocking compile on first use, 50 to 200 ms in all, so call it on world join or a
-     * style change, never mid-game) and returns each one's success, by name, in {@link #all()} order.
+     * Forget failures on resource reload. The game's pipeline cache may still be changing here.
+     * A later tick or render picks up the new files. The probe stays lazy.
+     */
+    public static void reloaded() {
+        FAILED.clear();
+        BACKGROUND.values().forEach(BackgroundPipeline::reload);
+    }
+
+    /** Game exit, before the graphics device goes: waits for a running compile and frees the marches. */
+    public static void stop() {
+        BACKGROUND.values().forEach(BackgroundPipeline::stop);
+        noise = null;
+    }
+
+    /**
+     * Compiles every pipeline (a blocking compile on first use, 50 to 200 ms in all, so never mid-game) and starts the
+     * marches in the background. Returns which are ready, by name, in {@link #all()} order.
      */
     public static Map<String, Boolean> precompile() {
         Map<String, Boolean> status = new LinkedHashMap<>();

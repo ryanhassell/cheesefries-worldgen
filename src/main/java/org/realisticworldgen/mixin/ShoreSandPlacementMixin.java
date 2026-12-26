@@ -6,8 +6,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import org.realisticworldgen.fabric.GreisenContent;
 import org.realisticworldgen.fabric.MineralDiscoveries;
 import org.realisticworldgen.fabric.PlanetChunkGenerator;
+import org.realisticworldgen.fabric.TepuiContent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,10 +20,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class ShoreSandPlacementMixin {
     @Inject(method="setBlockState",at=@At("RETURN"))
     private void realisticWorldgen$placedSand(BlockPos pos,BlockState state,int flags,CallbackInfoReturnable<BlockState> result) {
-        if(!state.is(Blocks.SAND)||result.getReturnValue()==null||result.getReturnValue().is(Blocks.SAND)) return;
+        var old=result.getReturnValue();
+        if(old==null||old.is(state.getBlock())) return;
+        boolean rib=old.is(TepuiContent.QUARTZITE)||state.is(TepuiContent.QUARTZITE)
+                ||state.is(Blocks.CALCITE)||state.is(GreisenContent.GREISEN);
+        if(!rib&&!state.is(Blocks.SAND)) return;
         var chunk=(LevelChunk)(Object)this;
         if(chunk.getLevel() instanceof ServerLevel level&&level.dimension()==Level.OVERWORLD
-                &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)
-            MineralDiscoveries.placedSand(chunk,pos,generator.config.seaLevel());
+                &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {
+            int sea=generator.config.seaLevel();
+            if(state.is(Blocks.SAND)) MineralDiscoveries.placedSand(chunk,pos,sea);
+            if(rib) MineralDiscoveries.changedRib(chunk,pos,old,state,sea);
+        }
     }
 }

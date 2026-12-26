@@ -550,8 +550,9 @@ final class AtlasPress {
         int slot=k-1;
         if(k==WATER) {
             if(pick<11&&banks!=null) {sheet=banks;slot=2;}
-            // Ripples belong on open water, never on a bank.
-            if(!clear(s.x,s.y,n,TILE/2,2)) return;
+            // Both ripple sheets can be transparent at the anchor. Check it
+            // after spacing so a frozen centre cannot move neighbouring marks.
+            if((mask[s.y*n+s.x]&AtlasInk.FROZEN)!=0||!clear(s.x,s.y,n,TILE/2,2)) return;
         } else if(k>=AtlasInk.FALLS) {
             if(wooded(k)&&!clear(s.x,s.y,n,10,1)) return;
             if(k>=18&&k<=24&&scratch[s.y*n+s.x]!=2) return;
@@ -591,7 +592,9 @@ final class AtlasPress {
                     int p=(top+y)*n+left+x;
                     if(pass==0) {
                         if(mask[p]==0||pools[p]==OCCUPIED) return;
-                        if(k==WATER&&(scratch[p]!=2||pools[p]==ICE)) return;
+                        // The pen can bend a shore away from its surveyed samples.
+                        if(k==WATER&&(scratch[p]!=2||pools[p]==ICE
+                                ||!wet(mask[p])||(mask[p]&AtlasInk.FROZEN)!=0)) return;
                         if(k==AtlasInk.PLAINS&&scratch[p]!=1) return;
                     } else {
                         out[p]=rgba;

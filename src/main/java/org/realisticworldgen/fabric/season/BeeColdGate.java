@@ -59,7 +59,9 @@ public final class BeeColdGate {
 
     /** The instant air at a block on a planet level, or null where nothing seasonal is known (client, vanilla or foreign level). */
     private static Double airAt(Level level, BlockPos pos) {
-        if (!(level instanceof ServerLevel server) || MobSpawns.planet(server) == null) return null;
+        if (!(level instanceof ServerLevel server) || !Seasons.serviceEnabled()) return null;
+        // The climate remains available when effects are off. Check the live rule before reading it.
+        if (MobSpawns.planet(server) == null || !SeasonRules.effectsEnabled(server.getServer())) return null;
         return FaunaClimate.at(server, pos).surfaceAirC();
     }
 }

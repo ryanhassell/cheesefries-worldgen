@@ -1,9 +1,11 @@
 package org.realisticworldgen.client;
 
+import net.minecraft.client.Minecraft;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.surf.RapidVoice;
 import org.realisticworldgen.surf.SurfField;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +62,8 @@ final class WaterVoices implements AirEffect {
 
     private final Map<String,WaterVoice> live=new HashMap<>();
     private final List<Source> sources=new ArrayList<>();
+    private static final String SURF="surf";
+    private WeakReference<Object> surfOwner;
     private int surfGate,rapidGate;
     private long gulp;
     private Source surf;
@@ -82,10 +86,21 @@ final class WaterVoices implements AirEffect {
     @Override public double want(Air.State s) {return 0;}
     @Override public void emit(Air.State s,double share) {}
 
+    // levelEpoch also changes on a clock rewind. Only a new level invalidates the playing loop.
+    boolean surfDue(Object level) {
+        if(surfOwner==null||!surfOwner.refersTo(level)) {
+            surfOwner=new WeakReference<>(level);
+            WaterVoice old=live.remove(SURF);
+            if(old!=null) Minecraft.getInstance().getSoundManager().stop(old);
+        } else if(--surfGate>0) return false;
+        surfGate=SURF_GATE;
+        return true;
+    }
+
     @Override public void voice(Air.State s) {
         sources.clear();
         falls(s);
-        if(--surfGate<=0) {surfGate=SURF_GATE;surf=surf(s);}
+        if(surfDue(s.level)) surf=surf(s);
         if(surf!=null) sources.add(surf);
         if(--rapidGate<=0||rapidEpoch!=s.levelEpoch) {
             rapidGate=RAPID_GATE;rapidEpoch=s.levelEpoch;rapid=rapids(s);
@@ -234,7 +249,7 @@ final class WaterVoices implements AirEffect {
         }
         if(bestLoud<=.02) return null;
         float volume=(float)Math.clamp(bestLoud*1.6,.12,1.1);
-        return new Source("surf",rock?"water.surf.cliff":"water.surf.break",bx,by,bz,volume,
+        return new Source(SURF,rock?"water.surf.cliff":"water.surf.break",bx,by,bz,volume,
                 rock?.92F:1.02F);
     }
 

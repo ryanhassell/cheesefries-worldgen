@@ -49,8 +49,19 @@ final class MapAtlasPages {
     // Use only the dimension's geometry to size the first survey. The atlas
     // reply still owns the topology, access and every visible terrain cell.
     static MapCamera openingCamera(MapCamera camera,SeasonWindow field) {
-        if(field==null||field.side()<4096||field.side()>1_048_576||field.side()%16!=0)
-            return camera;
+        return openingCamera(camera,field,null,null);
+    }
+
+    static MapCamera openingCamera(MapCamera camera,SeasonWindow field,MapAtlasReopen pocket,String dimension) {
+        if(field==null||field.side()<4096||field.side()>1_048_576||field.side()%16!=0) {
+            if(pocket==null) return camera;
+            var known=pocket.surface(dimension);
+            if(known!=null) return adopt(camera,known);
+            // The loading page has no border information yet. Leave room to
+            // pan beyond the largest planet, using wrapped request rounding for
+            // negative blocks. The reply replaces it before printing terrain.
+            return new MapCamera(MapProjection.wrapped(1_048_576+camera.side()));
+        }
         return adopt(camera,field.wrapped()?MapProjection.wrapped(field.side()):MapProjection.bounded(field.side()));
     }
 

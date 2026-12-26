@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.List;
 import net.minecraft.SharedConstants;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -48,6 +49,23 @@ class RiverHeadCoverTests {
                     8,8,7,100,1,0,0,new double[]{1,8},new double[]{8,8},0,false,0,0,0,.23,.66,0);
             RiverHeadDecoration.decorate(this,(a,b)->100,0,0,List.of(site),List.of());
         }
+    }
+
+    @Test void glacierApronLeavesQuartziteShouldersAndKeepsOrdinaryRubble() {
+        // Small 847, head 58345. Three actual shoulder and seam positions plus a cobble control.
+        long seed=3561579519293885778L;
+        var quartzite=Identifier.parse("realistic_worldgen:quartzite");
+        var ordinary=Identifier.parse("minecraft:andesite");
+        for(int[] pos:new int[][]{{6754,6310},{6762,6309},{6763,6309},{6754,6309}}) {
+            int x=pos[0],z=pos[1];
+            double roll=RiverHeadDecoration.roll(seed,x,z,1);
+            var expected=x==6754&&z==6309?Blocks.COBBLESTONE:Blocks.GRAVEL;
+            assertSame(expected.defaultBlockState(),RiverHeadDecoration.apronRubble(ordinary,roll));
+            assertNull(RiverHeadDecoration.apronRubble(quartzite,roll));
+        }
+        assertNull(RiverHeadDecoration.apronRubble(ordinary,.72));
+        assertSame(Blocks.COBBLESTONE.defaultBlockState(),RiverHeadDecoration.apronRubble(ordinary,.5));
+        assertSame(Blocks.GRAVEL.defaultBlockState(),RiverHeadDecoration.apronRubble(Identifier.parse("other:quartzite"),.2));
     }
 
     @Test void meadowFernReplacesBothHalvesOfTheOldPlant() {

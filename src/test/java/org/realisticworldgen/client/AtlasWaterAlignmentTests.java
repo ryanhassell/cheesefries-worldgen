@@ -72,4 +72,54 @@ class AtlasWaterAlignmentTests {
             }
         }
     }
+
+    @Test void aTransparentRippleCentreCannotAnchorOnTheFrozenSideOfASeam() {
+        seamRipples(true);
+    }
+
+    @Test void aSmoothedSandbarCannotTakePartOfARippleAtTheNextZoomBand() {
+        seamRipples(false);
+    }
+
+    private static void seamRipples(boolean ice) {
+        int n=432,tag=0xffcc2277;
+        var cells=new ArrayList<AtlasStore.Cell>();
+        var readings=new HashMap<Long,AtlasShores.Mask>();
+        for(int z=-16;z<16;z++) for(int x=-16;x<16;x++) {
+            var lake=cell(x,z,WATER);
+            cells.add(lake);
+            // Two dry sample rows straddle z=0 in the sandbar case.
+            long wet=-1L;
+            if(!ice&&x>=-9&&x<10) {
+                if(z==-1) wet>>>=8;
+                if(z==0) wet<<=8;
+            }
+            readings.put(AtlasShores.key(lake.sample()),new AtlasShores.Mask(wet,ice&&z<0?-1L:0L));
+        }
+        var camera=new MapCamera(MapProjection.bounded(16384));
+        camera.setMode(MapCamera.Mode.REGION,false);
+        camera.lookAt(0,0,false);
+        var press=new AtlasPress();
+        var scene=new MapRaster.Scene(cells,List.of());
+        // Tag the lower crest only on ice, and both crests over the bar.
+        int[] waves=new int[112*16];
+        waves[14*112+6*16+8]=tag;
+        if(!ice) waves[2*112+6*16+8]=tag;
+        for(int span:new int[]{512,448,384,448,512}) {
+            camera.zoomTo(span,false);
+            var c=MapRaster.Camera.of(camera,63,MapRaster.Layer.RELIEF,MapStyle.defaults(),camera.atlasLevel());
+            byte[] mask=AtlasInk.survey(n,c,scene,readings);
+            int[] out=new int[n*n];
+            press.print(n,c,mask,out,waves,null,null,null,true,List.of(),cells);
+            int count=0;
+            for(int p=0;p<out.length;p++) if((out[p]&0xffffff)==(tag&0xffffff)) {
+                count++;
+                assertTrue(AtlasPress.wet(mask[p])&&(mask[p]&AtlasInk.FROZEN)==0,"crest at "+p+" span "+span);
+                if(ice) assertEquals(0,mask[p-6*n]&AtlasInk.FROZEN,"anchor at "+p+" span "+span);
+                else assertTrue((p>=12*n&&(out[p-12*n]&0xffffff)==(tag&0xffffff))
+                        ||(p+12*n<out.length&&(out[p+12*n]&0xffffff)==(tag&0xffffff)),"partial ripple");
+            }
+            assertTrue(count>0);
+        }
+    }
 }

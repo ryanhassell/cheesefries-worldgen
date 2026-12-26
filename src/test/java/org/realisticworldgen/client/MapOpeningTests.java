@@ -135,6 +135,55 @@ class MapOpeningTests {
         assertEquals(6,MapSurveyWindow.forCamera(confirmed).level());
     }
 
+    @Test void loadingPocketKeepsADistantCornerAndTheDragBeforeItsFirstSurvey() {
+        String dimension="minecraft:overworld";
+        for(int side:new int[]{16384,65536,262144,1048576}) for(int sign:new int[]{-1,1}) {
+            var camera=MapAtlasPages.openingCamera(initial(),null,new MapAtlasReopen(),dimension);
+            double x=sign*(side*.5-7.75),z=sign*(side*.5-9.25);
+            camera.setMode(MapCamera.Mode.REGION,false);
+            camera.lookAt(x,z,false);
+            camera.zoomTo(384,false);
+            var request=MapSurveyWindow.forCamera(camera);
+            assertEquals(0,request.level());
+            assertEquals((int)Math.floor(x),request.x());
+            assertEquals((int)Math.floor(z),request.z());
+            camera.drag(12,-16,384,1);
+            camera.zoomTo(256,false);
+            for(boolean wrap:new boolean[]{false,true}) {
+                var surface=wrap?MapProjection.wrapped(side):MapProjection.bounded(side);
+                var confirmed=MapAtlasPages.adopt(camera,surface);
+                confirmed.setMode(MapCamera.Mode.REGION,false);
+                confirmed.lookAt(camera.centerX(),camera.centerZ(),false);
+                confirmed.zoomTo(camera.targetSpan(),false);
+                var expected=new MapCamera(surface);
+                expected.setMode(MapCamera.Mode.REGION,false);
+                expected.lookAt(x-12,z+16,false);
+                assertEquals(expected.centerX(),confirmed.centerX());
+                assertEquals(expected.centerZ(),confirmed.centerZ());
+                assertEquals(256,confirmed.span());
+                var next=MapSurveyWindow.forCamera(confirmed).retain(confirmed,request);
+                assertEquals(request.key(true,dimension,side,wrap),next.key(true,dimension,side,wrap));
+            }
+        }
+    }
+
+    @Test void onlySameDimensionReopensCanReuseTheConfirmedGeometryBeforeSeasons() {
+        String dimension="minecraft:overworld";
+        var slot=new MapAtlasReopen();
+        var point=new org.realisticworldgen.atlas.AtlasStore.Cell(new org.realisticworldgen.atlas.AtlasSample(
+                -2048,2047,64,54,0,0,"minecraft:plains",0,0,0,0,0,0,0,0,0,0,0),1);
+        var prior=new AtlasPackets.View(1,dimension,65536,1,63,0,false,false,513,
+                -32760,32760,0,0,false,List.of(),4,true,java.util.Collections.nCopies(513,point));
+        slot.prepare(prior,Runnable::run);
+        var opened=MapAtlasPages.openingCamera(initial(),null,slot,dimension);
+        assertEquals(MapProjection.wrapped(65536),opened.surface());
+        assertNull(slot.surface("minecraft:the_nether"));
+        assertEquals(MapProjection.bounded(16384),
+                MapAtlasPages.openingCamera(initial(),field(16384,false),slot,dimension).surface());
+        slot.clear();
+        assertNull(slot.surface(dimension));
+    }
+
     @Test void noFieldOrStaleGeometryCannotOverrideServer() {
         var fallback=initial();
         assertSame(fallback,MapAtlasPages.openingCamera(fallback,null));

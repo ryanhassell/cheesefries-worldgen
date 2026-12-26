@@ -159,7 +159,10 @@ public final class CloudStyleRouter {
                 client.isGameLoadFinished() && client.gui.overlay() == null
                 && CloudOptions.STYLE.get() == CloudStyle.SOFT_VOLUMETRIC
                 && client.options.getCloudStatus() == CloudStatus.FANCY));
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CloudPipelines.stop());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            releaseCoverage();
+            CloudPipelines.stop();
+        });
     }
 
     private static void shadersReloaded() {
@@ -205,6 +208,25 @@ public final class CloudStyleRouter {
     /** The Cloud Detail the backends use: Low under vanilla's FAST clouds (3.3), the option otherwise. */
     public static CloudDetail effectiveDetail() {
         return CloudStyleSwitch.effectiveDetail(fast, CloudOptions.DETAIL.get());
+    }
+
+    /** A pending warm-up, a fallback chosen by Fast, and a probe must not issue an optional pass. */
+    public static boolean coverageActive(CloudBackend backend) {
+        return CloudOptions.SMOOTH_TRANSITIONS.get() && frame != null && frame.status() == CloudStatus.FANCY && !probeActive()
+                && SWITCH.active() == backend && SWITCH.activeStyle() == CloudStyle.VANILLA_EVOLVED
+                && CloudOptions.STYLE.get() == CloudStyle.VANILLA_EVOLVED;
+    }
+
+    public static boolean coverageFailed() {
+        return CloudPipelines.coverageFailed()
+                || SWITCH.active() instanceof org.realisticworldgen.client.clouds.style.a.StyleABackend active
+                && active.coverageFailed();
+    }
+
+    private static void releaseCoverage() {
+        if (SWITCH.active() instanceof org.realisticworldgen.client.clouds.style.a.StyleABackend active) {
+            active.releaseCoverage();
+        }
     }
 
     /** The style drawing now, or null. */
@@ -456,6 +478,7 @@ public final class CloudStyleRouter {
      * frame creates the chosen style's backend afresh. Styles that failed stay failed for the game session.
      */
     public static void forget() {
+        releaseCoverage();
         clearFrame();
         lastLevel = null;
         clearTilesOnPrepare = false;

@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.atlas.MapProjection;
 import org.realisticworldgen.fabric.AtlasPackets.*;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,14 @@ import java.util.concurrent.Executor;
 final class MapAtlasReopen {
     private WeakReference<View> prior=new WeakReference<>(null);
     private CompletableFuture<Stamp> stamp;
+
+    // Reuse only geometry on a same-connection reopen without a season
+    // window. Access and content still require a fresh server confirmation.
+    MapProjection.Surface surface(String dimension) {
+        var view=prior.get();
+        if(view==null||!view.dimension().equals(dimension)) return null;
+        return view.topology()==1?MapProjection.wrapped(view.side()):MapProjection.bounded(view.side());
+    }
 
     void clear() {prior.clear();stamp=null;}
 

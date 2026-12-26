@@ -57,6 +57,13 @@ public final class CloudPipelines {
         noise = Minecraft.getInstance().getTextureManager().getTexture(NOISE);
     }
 
+    public static boolean coverageNoiseReady() {
+        if (noise == null) return false;
+        var view = noise.textureView();
+        return view != null && !view.isClosed() && view.texture() != null && !view.texture().isClosed()
+                && view.getWidth(0) == 256 && view.getHeight(0) == 256;
+    }
+
     public static void bindNoise(RenderPass pass) {
         pass.setUniform("Sampler0", noise.textureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
     }
@@ -149,6 +156,37 @@ public final class CloudPipelines {
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
             .withDepthStencilState(DepthStencilState.DEFAULT).build();
 
+    // Compiled only on demand, outside the main pass and away from a background march compile.
+    public static final RenderPipeline COVERAGE_CAPTURE = RenderPipeline.builder(MESH)
+            .withLocation(id("pipeline/cloud_coverage_capture"))
+            .withShaderDefine("RWG_MOTTLE").withShaderDefine("RWG_CAPTURE").withShaderDefine("RWG_COVERAGE")
+            .withColorTargetState(ColorTargetState.DEFAULT)
+            .withDepthStencilState(DepthStencilState.DEFAULT)
+            .withCull(true).build();
+
+    // Fully solid faces retain alpha 1. Residual faces, including those in
+    // the interior group, need straight alpha before the final resolve.
+    public static final RenderPipeline COVERAGE_MESH = RenderPipeline.builder(MESH)
+            .withShaderDefine("RWG_MOTTLE").withShaderDefine("RWG_CONDITIONAL")
+            .withBindGroupLayout(BindGroupLayout.builder()
+                    .withUniform("CloudFront", UniformType.COMBINED_IMAGE_SAMPLER).build())
+            .withLocation(id("pipeline/cloud_conditional"))
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withDepthStencilState(DepthStencilState.DEFAULT)
+            .withCull(true).build();
+
+    public static final RenderPipeline COVERAGE_BLEND = RenderPipeline.builder()
+            .withLocation(id("pipeline/cloud_coverage_blend"))
+            .withVertexShader(id("core/rwg_cloud_growth")).withFragmentShader(id("core/rwg_cloud_coverage"))
+            .withCull(false)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                    .withUniform("GrowthColour", UniformType.COMBINED_IMAGE_SAMPLER)
+                    .withUniform("GrowthDepth", UniformType.COMBINED_IMAGE_SAMPLER).build())
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+            .withDepthStencilState(DepthStencilState.DEFAULT).build();
+
     /** Rims blend far to near. Only the dedicated cloud target needs their depth. Vanilla's OIT
      * blit reads it even on pixels outside a solid body, where it would otherwise be clear depth. */
     public static final RenderPipeline MESH_RIM = rimPipeline("pipeline/cloud_mesh_rim", false);
@@ -221,8 +259,15 @@ public final class CloudPipelines {
     private static final Set<RenderPipeline> FAILED = ConcurrentHashMap.newKeySet();
 
     // Includes the two optional programs Vanilla Evolved initializes when it first draws.
-    static final List<RenderPipeline> FOREGROUND = List.of(COMPOSITE, MESH_OPAQUE, MESH_EDGE, MESH_RIM,
-            MESH_RIM_LAYER, GROWTH_CAPTURE, GROWTH_BLEND);
+    private static final List<RenderPipeline> STANDBY = List.of(
+            COMPOSITE, MESH_OPAQUE, MESH_EDGE, MESH_RIM, MESH_RIM_LAYER, GROWTH_CAPTURE, GROWTH_BLEND);
+    // Include the on-demand variants in the headless shader test without warming them when disabled.
+    static final List<RenderPipeline> FOREGROUND = java.util.stream.Stream.concat(STANDBY.stream(),
+            java.util.stream.Stream.of(COVERAGE_CAPTURE, COVERAGE_MESH, COVERAGE_BLEND)).toList();
+
+    public static boolean coverageFailed() {
+        return FAILED.contains(COVERAGE_CAPTURE) || FAILED.contains(COVERAGE_MESH) || FAILED.contains(COVERAGE_BLEND);
+    }
 
     private static final Map<RenderPipeline, BackgroundPipeline> BACKGROUND = Map.of(
             MARCH, inBackground("Cloud march", MARCH),
@@ -233,7 +278,7 @@ public final class CloudPipelines {
             // The first Soft frame needs the composite and may immediately draw either mesh fallback.
             // A cold Vulkan compile overlapping their first synchronous cache misses crashed the NVIDIA
             // driver. Resolve those short jobs on the render thread before starting either worker.
-            FOREGROUND.forEach(CloudPipelines::compiled);
+            STANDBY.forEach(CloudPipelines::compiled);
             PipelineBuilder builder = RenderSystem.getPipelineBuilder();
             ShaderFiles files = ShaderFiles.read(Minecraft.getInstance().getResourceManager(), pipeline);
             try {

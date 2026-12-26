@@ -7,6 +7,9 @@
 // OIT stages (improved transparency), exactly as vanilla clouds.fsh does with the OIT_* defines.
 
 #include <minecraft:fog.glsl>
+#ifdef RWG_CONDITIONAL
+#include <minecraft:dynamictransforms.glsl>
+#endif
 #include <minecraft:oit.glsl>
 #include <realistic_worldgen:cloud_frame.glsl>
 
@@ -16,6 +19,9 @@ layout(location = 2) flat in vec2 faceBand;
 layout(location = 3) in vec2 horizontalOffset;
 layout(location = 4) flat in vec2 edgeBand;
 uniform sampler2D Sampler0;
+#ifdef RWG_CONDITIONAL
+uniform sampler2D CloudFront;
+#endif
 #ifdef RWG_MOTTLE
 layout(location = 5) in vec4 noiseUv;
 layout(location = 6) flat in int underside;
@@ -47,12 +53,42 @@ void main() {
         discard;
     }
     // CL-9: the fade. A pixel outside the face's keep band [lo, hi) is dropped (per pixel, never per cell).
+    #ifdef RWG_CONDITIONAL
+    float residual = 1.0;
+    #endif
+    #ifndef RWG_COVERAGE
     if (faceBand.x > 0.0 || faceBand.y < 1.0) {
-        float n = pixelNoise(gl_FragCoord.xy);
-        if (n < faceBand.x || n >= faceBand.y) {
-            discard;
+        #ifdef RWG_CONDITIONAL
+        uvec4 packedFront = uvec4(round(texelFetch(CloudFront, ivec2(gl_FragCoord.xy), 0) * 255.0));
+        uint code = packedFront.a & 127u;
+        if (code != 0u) {
+            // Condition on the complement of the nearest partial face. An
+            // exact front can be rejected without fetching the rank texture.
+            float p = float(code > 64u ? 128u - code : code) / 64.0;
+            float lo = code < 64u ? p : 0.0;
+            float hi = code < 64u ? 1.0 : 1.0 - p;
+            float exposed = min(hi, faceBand.y) - max(lo, faceBand.x);
+            if (exposed <= 0.0) discard;
+            // A rising tile with no outgoing copy can expose [p,q). Integrate
+            // this interval. Only unmatched partial overlaps still sample rank.
+            bool rise = code < 64u && ColorModulator.r < 0.0;
+            if (!rise && exposed < 1.0 - p) {
+                float n = lo + pixelNoise(gl_FragCoord.xy) * (1.0 - p);
+                if (n < faceBand.x || n >= faceBand.y) discard;
+            }
+            uint opacity = (packedFront.r & 3u) + 4u * (packedFront.g & 3u)
+                    + 16u * (packedFront.b & 3u) + (packedFront.a >> 7u) * 64u;
+            // The captured front supplies p*edge. Compensate exactly once so
+            // distance translucency never becomes a second source of stipple.
+            residual = (rise ? exposed : 1.0 - p) / (1.0 - p * (float(opacity) / 127.0));
+        } else
+        #endif
+        {
+            float n = pixelNoise(gl_FragCoord.xy);
+            if (n < faceBand.x || n >= faceBand.y) discard;
         }
     }
+    #endif
     vec4 color = faceColor;
     #ifdef RWG_MOTTLE
     if (underside != 0) {
@@ -66,6 +102,23 @@ void main() {
     color.a = 1.0;                                 // MESH_OPAQUE draws lie wholly inside 0.75 of their end
     #else
     color.a *= edge;                               // MESH_EDGE bodies and the rims
+    #endif
+
+    #ifdef RWG_CONDITIONAL
+    color.a *= residual;
+    #endif
+
+    #ifdef RWG_COVERAGE
+    // Native RGBA8: three 6-bit colours, seven opacity bits, seven keep bits.
+    // A doubly clipped retiring interval blocks farther captures but emits
+    // the no-op code. Its existing rank test runs in the main pass.
+    uint code = 0u;
+    if (faceBand.x == 0.0 && faceBand.y < 1.0) code = uint(faceBand.y * 64.0);
+    else if (faceBand.x > 0.0 && faceBand.y >= 1.0) code = 64u + uint(faceBand.x * 64.0);
+    uint opacity = max(1u, uint(round(edge * 127.0)));
+    uvec3 light = uvec3(round(clamp(color.rgb, 0.0, 1.0) * 63.0));
+    uvec3 low = uvec3(opacity, opacity >> 2u, opacity >> 4u) & uvec3(3u);
+    color = vec4(uvec4(4u * light + low, code + (opacity >> 6u) * 128u)) / 255.0;
     #endif
 
     #ifdef OIT_ALPHA_ONLY

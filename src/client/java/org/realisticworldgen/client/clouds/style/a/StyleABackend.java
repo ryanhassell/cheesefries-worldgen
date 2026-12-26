@@ -19,6 +19,7 @@ import org.realisticworldgen.client.clouds.CloudBackend;
 import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.CloudFadeStats;
 import org.realisticworldgen.client.clouds.CloudOptionValues.CloudDetail;
+import org.realisticworldgen.client.clouds.CloudOptions;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
 import org.realisticworldgen.client.clouds.HazeModel;
@@ -174,7 +175,8 @@ public final class StyleABackend implements CloudBackend {
         StyleAObjects.View frameView = new StyleAObjects.View(frame.cameraX(), frame.cameraY(), frame.cameraZ(),
                 Double.isFinite(sourceTick) ? sourceTick : frame.gameTime() + (double) partial, frame.gameTime(), low, mid,
                 high, fieldRange, deckRange, environment.intro(), frame.viewRotationProjection());
-        draws = objects.frame(frameView, store, gpu, null, partial);
+        boolean capture = prepareCoverage();
+        draws = objects.frame(frameView, store, gpu, null, partial, capture ? coverage.rises : null);
         lastView = frameView;
         if (frames == 0) {
             // Prewarm the optional pair when entering the style, never at storm arrival.
@@ -182,6 +184,7 @@ public final class StyleABackend implements CloudBackend {
             CloudPipelines.compiled(CloudPipelines.GROWTH_BLEND);
         }
         prepareGrowth(frame);
+        if (capture) coverage.prepare(this, frame, draws);
         if (CloudFadeStats.enabled()) {
             CloudFadeStats.maybeLog("A (vanilla_evolved)", System.nanoTime(), objects.fadeTally(), objects::fadeSnapshot);
             CloudFadeStats.maybeLogNote("A map", System.nanoTime(), this::mapLine);
@@ -257,8 +260,22 @@ public final class StyleABackend implements CloudBackend {
 
     @Override
     public void render(RenderPass pass, CloudStyleRouter.Frame frame) {
-        drawBodies(pass, frame);
+        if (coverage == null || !coverage.enter(this, pass, frame)) {
+            drawBodies(pass, frame);
+            return;
+        }
+        issued = false;
+        try {
+            drawBodies(pass, frame);
+        } catch (RuntimeException ex) {
+            // Never retry a partially submitted blend. A failure during the initial
+            // binding can fall back immediately. Subsequent frames always use stock.
+            coverage.abort(ex);
+            if (!issued) drawBodies(pass, frame);
+        }
     }
+
+    private boolean issued;
 
     // Use the same optical rain signal as the active frame, including flight smoothing.
     // Heavy weather eases in a longer opacity ramp without moving the cut-off or the worker range.
@@ -273,6 +290,37 @@ public final class StyleABackend implements CloudBackend {
     static float edgeMix(int kind, float end, float storm) {
         return end > 1 && (kind == StyleAPart.DECK || kind == StyleAPart.STORM || kind == StyleAPart.STORM_FOOT)
                 ? storm : 0;
+    }
+
+    // The normal path owns no additional scratch buffers or transition targets.
+    private SmoothCloudTransitions coverage;
+    private boolean coverageConstructionFailed;
+
+    private boolean prepareCoverage() {
+        if (!CloudOptions.SMOOTH_TRANSITIONS.get()) {
+            if (coverage != null || coverageConstructionFailed) releaseCoverage();
+            return false;
+        }
+        if (coverageConstructionFailed || !CloudStyleRouter.coverageActive(this)) return false;
+        if (coverage == null) {
+            if (CloudOptions.transitionStatus() != CloudOptions.TransitionStatus.READY) return false;
+            coverage = tryCoverage(SmoothCloudTransitions::new);
+            coverageConstructionFailed = coverage == null;
+        }
+        return coverage != null && !coverage.disabled();
+    }
+
+    static SmoothCloudTransitions tryCoverage(java.util.function.Supplier<SmoothCloudTransitions> factory) {
+        try {
+            return factory.get();
+        } catch (RuntimeException | LinkageError failure) {
+            // Stay on the normal mesh until this backend or preference is reset.
+            return null;
+        }
+    }
+
+    public boolean coverageFailed() {
+        return coverageConstructionFailed || coverage != null && coverage.disabled();
     }
 
     // One transient atlas, with two independent depth buffers side by side.
@@ -410,6 +458,11 @@ public final class StyleABackend implements CloudBackend {
     }
 
 
+    private void bindBody(RenderPass pass, CompiledRenderPipeline pipeline) {
+        if (coverage == null) pass.setPipeline(pipeline);
+        else coverage.bind(pass, pipeline);
+    }
+
     private void drawBodies(RenderPass pass, CloudStyleRouter.Frame frame) {
         List<StyleAObjects.Draw<GpuBuffer>> list = draws;
         if (list.isEmpty() || frame == null) {
@@ -438,7 +491,7 @@ public final class StyleABackend implements CloudBackend {
         boolean resolved = false;
         for (int group = 0; group < 2; group++) {
             boolean band = group == 1;
-            pass.setPipeline(band ? edgePipeline : pipeline);
+            bindBody(pass, band ? edgePipeline : pipeline);
             CloudPipelines.bindNoise(pass);
             for (StyleAObjects.Draw<GpuBuffer> draw : list) {
                 float mix = edgeMix(draw.kind(), draw.edgeEnd(), storm);
@@ -448,9 +501,10 @@ public final class StyleABackend implements CloudBackend {
                 if (composite != null && draw.complement() && objects.blend().before.contains(draw)) continue;
                 if (composite != null && objects.blend().after.contains(draw)) {
                     if (!resolved) {
+                        if (coverage != null) issued = true;
                         compositeGrowth(pass, composite, objects.blend().fraction);
                         for (var old : objects.blend().before) sent += old.faces();
-                        pass.setPipeline(band ? edgePipeline : pipeline);
+                        bindBody(pass, band ? edgePipeline : pipeline);
                         RenderSystem.bindDefaultUniforms(pass);
                         pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
                         pass.setIndexBuffer(indexBuffer, indices.type());
@@ -460,12 +514,19 @@ public final class StyleABackend implements CloudBackend {
                     sent += draw.faces();
                     continue;
                 }
+                if (coverage != null && coverage.switchMesh(pass, band ? edgePipeline : pipeline, draw)) {
+                    RenderSystem.bindDefaultUniforms(pass);
+                    pass.setUniform(CloudFrameUniform.BLOCK, frameUbo);
+                    pass.setIndexBuffer(indexBuffer, indices.type());
+                    CloudPipelines.bindNoise(pass);
+                }
                 GpuBuffer buffer = draw.buffer();
                 if (buffer == null || buffer.isClosed()) {
                     continue;
                 }
                 GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(view,
-                        new Vector4f(draw.upper(), draw.complement() ? -mix : 1f + mix, draw.edgeEnd(), draw.alpha()),
+                        new Vector4f(coverage == null ? draw.upper() : coverage.upper(draw),
+                                draw.complement() ? -mix : 1f + mix, draw.edgeEnd(), draw.alpha()),
                         new Vector3f(draw.cellX(), draw.cellY(), draw.cellZ()), draw.model());
                 pass.setUniform("DynamicTransforms", transform);
                 int[] runs = draw.runs();
@@ -475,17 +536,27 @@ public final class StyleABackend implements CloudBackend {
                         continue;
                     }
                     pass.setVertexBuffer(0, buffer.slice(offset, length));
+                    if (coverage != null) issued = true;
                     pass.drawIndexed(6, runs[i + 1], 0, 0, 0);
                     sent += runs[i + 1];
                 }
             }
         }
+        if (coverage != null) coverage.finish(pass);
         faces = sent;
     }
 
     @Override
     public void endFrame() {
-        // The frame uniform ring is the router's; style A keeps no ring of its own.
+        if (coverage != null) coverage.endFrame();
+        if ((coverage != null || coverageConstructionFailed) && !CloudOptions.SMOOTH_TRANSITIONS.get()) releaseCoverage();
+    }
+
+    /** Disconnect and shutdown are outside an active render pass. */
+    public void releaseCoverage() {
+        if (coverage != null) coverage.close();
+        coverage = null;
+        coverageConstructionFailed = false;
     }
 
     /**
@@ -495,20 +566,24 @@ public final class StyleABackend implements CloudBackend {
     @Override
     public void close() {
         closed = true;
-        // A backend can be retired inside a render pass. schedule always queues,
-        // unlike execute. Do not create a fence or destroy a target in that pass.
-        RenderTarget retired = atlas;
-        atlas = null;
-        prepared = false;
-        if (retired != null) Minecraft.getInstance().schedule(retired::destroyBuffers);
-        worker.close();
-        objects.abandon();
-        draws = List.of();
+        // CloudStyleSwitch.fail records drawing failures until update or forget, both
+        // outside a pass on the render thread. Release before returning from teardown.
+        try {
+            closeAtlas();
+        } finally {
+            try {
+                releaseCoverage();
+            } finally {
+                worker.close();
+                objects.abandon();
+                draws = List.of();
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
 
-    /** The fair field radius for a Cloud Distance and Detail: {@code 64·chunks}, times 0.75 on Detail Low (design 2.2). */
+    /** The fair field radius for a Cloud Distance and Detail: {@code 64Ã‚Â·chunks}, times 0.75 on Detail Low (design 2.2). */
     public static double fieldRange(int cloudRangeChunks, CloudDetail detail) {
         double r = SkyTileGrid.fieldRange(cloudRangeChunks);
         return detail == CloudDetail.LOW ? 0.75 * r : r;

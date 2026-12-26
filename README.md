@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.94
+# Cheesefries’ World Generator 0.15.95
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -154,11 +154,19 @@ On planets with the Glacial Flour Lakes biome, `/planet locate glacial_flour_lak
 
 The first Atlas survey can share a worker with map discovery. In a thunderstorm, the narrow connection between the main cloud and its funnel holds together at a distance. This version also supplies the nest and egg support for wild ostriches in Mobs.
 
+In Video Settings, look under Quality for **Smooth Transitions** beside the cloud controls. It softens changes in cloud cover on supported Vulkan systems. It starts off and costs extra GPU time. Your choice is remembered when the current graphics settings temporarily prevent its use.
+
+The Atlas keeps your position when you open it on a large planet before the first survey arrives. Changing worlds clears old pages, and frozen lakes and sandbars stay clear of ripples. The globe’s weather readout and place card now follow the same block. Loading land near an unsuitable glacier skips an expensive search for ice caves.
+
+With a compass in your off hand, use a hand lens on a visible line of quartzite. Where the rock matches an exposed deposit, a calcite base can point to gold and a greisen base can point to tin. Follow the seam down to check. Loose sample blocks alone cannot confirm a deposit.
+
+Switching off seasons restores ordinary bee activity. The sound of surf stops when you leave the coast for another dimension.
+
 ## Install
 
-Use Core 0.14.94. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.95. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.94.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.95.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -172,7 +180,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.94 · World Generator 0.15.94 · Biomes 0.6.94 · Mobs 0.62.94 · Weather & Effects 0.1.94
+Core 0.14.95 · World Generator 0.15.95 · Biomes 0.6.95 · Mobs 0.62.95 · Weather & Effects 0.1.95
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

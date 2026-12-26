@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -8,10 +9,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.planet.Deposit;
+import org.realisticworldgen.planet.Deposits;
 
 /** A compass measures the ends of a visible horizontal run, never the axis of a hidden deposit. */
 record RibBearing(int count,int dx,int dz) {
@@ -29,10 +33,65 @@ record RibBearing(int count,int dx,int dz) {
             var chunk=level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);
             return chunk==null?null:chunk.getBlockState(p);
         };
-        var run=measure(origin,p->visible(eye,look,p,rock,loaded));
+        var seen=new ArrayList<BlockPos>(QuartzRibs.MAX_RUN);
+        var run=measure(origin,p->visible(eye,look,p,rock,loaded),seen);
         if(run==null) return Component.translatable(KEY+"unclear",rock.getName());
         var key=rock==Blocks.CALCITE?"calcite":rock==GreisenContent.GREISEN?"greisen":"quartzite";
+        if(rock==TepuiContent.QUARTZITE&&level.dimension()==Level.OVERWORLD
+                &&origin.getY()>=level.getSeaLevel()
+                &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator gen) {
+            // The player must see the contact itself, not just the crest above it.
+            var foot=origin.below();
+            boolean calcite=visible(eye,look,foot,Blocks.CALCITE,loaded);
+            if(calcite||visible(eye,look,foot,GreisenContent.GREISEN,loaded)) {
+                int x=origin.getX(),z=origin.getZ();
+                var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
+                if(chunk==null||!chunk.getBlockState(origin).is(rock)) return run.line(key);
+                // A replaced shoulder can complete a line even with the original contact intact.
+                for(var p:seen) {
+                    if((p.getX()>>4)!=(x>>4)||(p.getZ()>>4)!=(z>>4)) return run.line(key);
+                    if(MineralDiscoveries.wasPlaced(chunk,p.asLong())) return run.line("built");
+                }
+                var model=gen.model();
+                var deposits=model.derived(Deposits.class);
+                if(deposits!=null&&nearby(deposits,x,z,body->fits(body,foot,!calcite,seen)
+                        &&(body.promoted||body.type.hosts.contains(model.geology.at(x+.5,z+.5)))))
+                    return run.line(calcite?"lime_contact":"tin_contact");
+            }
+        }
         return run.line(key);
+    }
+
+    // Each of these three lodes reaches at most 160 blocks (Deposit bounds).
+    // On the bounded preset only the home tile and its three nearest neighbours can contribute.
+    // Check home first. Unlike a general ore survey this never needs a 3x3 tile search.
+    static boolean nearby(Deposits deposits,int x,int z,Predicate<Deposit> fits) {
+        for(var d:deposits.guaranteed()) if(d.touches(x,z,x,z)&&fits.test(d)) return true;
+        int size=Deposits.TILE,tx=Math.floorDiv(x,size),tz=Math.floorDiv(z,size);
+        int dx=Math.floorMod(x,size)<size/2?-1:1,dz=Math.floorMod(z,size)<size/2?-1:1;
+        for(int i=0;i<4;i++)
+            for(var d:deposits.tile(tx+(i&1)*dx,tz+(i>>1)*dz))
+                if(d.touches(x,z,x,z)&&fits.test(d)) return true;
+        return false;
+    }
+
+    // Compare the measured line with the same short, stepped profile as the generator.
+    // Do not test the grade, remaining ore or any buried block.
+    static boolean fits(Deposit body,BlockPos foot,boolean greisen,List<BlockPos> row) {
+        if(!CliffLodes.lode(body.type)||row.size()<2||!row.contains(foot.above())) return false;
+        if(greisen!=(body.type==Deposits.Type.GREISEN_TIN)) return false;
+        int rise=foot.getY()-((int)Math.floor(body.y)+2);
+        if(rise<1||rise>VeinTraces.RISE) return false;
+        int root=(foot.getX()&15)+16*(foot.getZ()&15);
+        for(var p:row) {
+            int x=p.getX()-foot.getX(),z=p.getZ()-foot.getZ();
+            int n=Math.abs(x)+Math.abs(z);
+            if(n>QuartzRibs.ARM||p.getY()!=foot.getY()+1
+                    ||(p.getX()>>4)!=(foot.getX()>>4)||(p.getZ()>>4)!=(foot.getZ()>>4)) return false;
+            int cell=root+x+16*z;
+            if(cell!=QuartzRibs.step(body,root,n)&&cell!=QuartzRibs.step(body,root,-n)) return false;
+        }
+        return true;
     }
 
     // The original click passed the server pick. Check every additional specimen separately.
@@ -53,7 +112,10 @@ record RibBearing(int count,int dx,int dz) {
     // Follow face contacts including the stair steps of QuartzRibs.step. Reject forks, loops,
     // broad sheets and paths that double back. Look no farther than one generated rib.
     static RibBearing measure(BlockPos origin,Predicate<BlockPos> seen) {
-        var row=new ArrayList<BlockPos>(QuartzRibs.MAX_RUN);
+        return measure(origin,seen,new ArrayList<>(QuartzRibs.MAX_RUN));
+    }
+
+    private static RibBearing measure(BlockPos origin,Predicate<BlockPos> seen,ArrayList<BlockPos> row) {
         row.add(origin);
         BlockPos a=null,b=null;
         for(int i=0;i<row.size();i++) {

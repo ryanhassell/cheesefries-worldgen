@@ -22,6 +22,24 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import org.realisticworldgen.fabric.WorldgenContent;
 
 public final class PlanetClient implements ClientModInitializer {
+    static void clearMapSession() {
+        PlanetMapScreen.clearCharts();
+        PlanetMapScreen.REOPEN.clear();
+        PlanetMapScreen.VIEWS.clear();
+    }
+
+    // Reset per-connection latches, fades and level references. AtmosphereView
+    // owns its timeline by level and may already have the destination's window.
+    static void clearWeatherSession() {
+        LocalWeatherView.forget();
+        ClientAtmosphereGuard.reset();
+        AtmosphereFacade.forget();
+        AtmosphereFlashes.forget();
+        AtmosphereSky.forget();
+        DistantStormView.forget();
+        AeolianDustView.forget();
+    }
+
     @Override public void onInitializeClient() {
         // SDL can spend hundreds of milliseconds scanning devices. Do that during loading, before the first map.
         ClientLifecycleEvents.CLIENT_STARTED.register(client->MapGamepads.SHARED.ready(new MapPreferences()));
@@ -238,13 +256,23 @@ public final class PlanetClient implements ClientModInitializer {
             WeatherLoggedCoverRenderer.forget();
             WeatherSurfaceCoatingRenderer.forget();
         });
-        // Views of one world must never be shown in another, nor survive a change of permissions across a reconnect.
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
+        // JOIN runs at the end of handleLogin on the client thread. The old
+        // disconnect task may still be queued and must skip this new handler.
+        ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{
+            clearMapSession();
+            clearWeatherSession();
+        });
+        // Fabric can report a local disconnect on Netty. All view and GPU cleanup belongs
+        // on the client thread. A late callback cannot clear the next connection's state.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->client.execute(()->{
+            var current=client.getConnection();
+            if(current!=null && current!=handler)return;
             WeatherLoggedCoverRenderer.forget();
             WeatherSurfaceCoatingRenderer.forget();
-            PlanetMapScreen.clearCharts();
-            PlanetMapScreen.REOPEN.clear();
-            PlanetMapScreen.VIEWS.clear();Surf.forget();BreathingCaves.forget();VolcanicDepthsAmbience.forget();CaveDrips.forget();BlueGrottoLight.forget();RiverCurrentView.forget();LocalWeatherView.forget();ClientAtmosphereGuard.reset();AtmosphereView.forget();AtmosphereFacade.forget();AtmosphereFlashes.forget();AtmosphereSky.forget();DistantStormView.forget();AeolianDustView.forget();VolcanoStates.forget();
+            clearMapSession();
+            Surf.forget();BreathingCaves.forget();VolcanicDepthsAmbience.forget();CaveDrips.forget();BlueGrottoLight.forget();RiverCurrentView.forget();
+            clearWeatherSession();
+            AtmosphereView.forget();VolcanoStates.forget();
             // R367, R377. A storm's light and a fog bank are the only things in this lane held outside the tick, so
             // they are the only ones that could follow a player out of one world and into the next.
             AirSky.forget();
@@ -252,7 +280,7 @@ public final class PlanetClient implements ClientModInitializer {
             ReddThrows.forget();
             // CR9. The cloud renderer's GPU state (tile meshes, frame ring, probe) belongs to one world.
             org.realisticworldgen.client.clouds.CloudStyleRouter.forget();
-        });
+        }));
         // CR9. The spike probe of the cloud renderer (CLOUD-RENDERER.md 2.7): /planetclouds probe on|off.
         org.realisticworldgen.client.clouds.CloudProbeCommand.register();
         // CL-17. The cloud fade diagnostic: /planetclouds stats on|off writes one [cloudstats] line per style every 5 s.

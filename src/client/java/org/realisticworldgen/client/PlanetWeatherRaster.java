@@ -268,7 +268,10 @@ public final class PlanetWeatherRaster {
             if (wrapX) dx -= Math.floor(dx + .5);
             if (wrapZ) dz -= Math.floor(dz + .5);
             double gx = dx * scale + .5 * n, gz = dz * scale + .5 * n;
-            if (gx < 0 || gz < 0 || gx >= n || gz >= n) return 0;
+            // A full globe already covers every in-world pick. At its last playable
+            // longitude or latitude, nextDown(.5) + .5 can round to 1. The two
+            // padding cells cover that endpoint and the noise offset (< .25 cell).
+            if (!wholeGlobe && (gx < 0 || gz < 0 || gx >= n || gz >= n)) return 0;
             // World-anchored, periodic turbulence. The packet and camera can
             // move independently without reseeding or stretching the texture.
             // Oblique projections alternate between octaves so no face

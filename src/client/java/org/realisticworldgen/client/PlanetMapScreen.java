@@ -152,8 +152,11 @@ public final class PlanetMapScreen extends Screen {
         pickedCamera=null;
         if(lettering!=null) {lettering.cancel();lettering.clear();}
         if(waypoints==null) {
-            if(minecraft.level!=null)
-                camera=MapAtlasPages.openingCamera(camera,SeasonClientField.windowFor(minecraft.level.dimension().identifier()));
+            if(minecraft.level!=null) {
+                var field=SeasonClientField.windowFor(minecraft.level.dimension().identifier());
+                camera=pocket?MapAtlasPages.openingCamera(camera,field,REOPEN,dimension())
+                        :MapAtlasPages.openingCamera(camera,field);
+            }
             waypointFile=WaypointFile.open(minecraft);
             lettering=new AtlasLettering(waypointFile,dimension());
             waypoints=waypointFile.points();
@@ -290,6 +293,11 @@ public final class PlanetMapScreen extends Screen {
         }
         boolean first=view==null,topologyChanged=first||view.side()!=complete.side()||view.topology()!=complete.topology();
         String key=pendingKeys.remove(complete.token());
+        // On a geometry correction, index the request using its actual window,
+        // even if the camera has moved since the request.
+        if(first&&pocket&&key!=null&&key.equals(requestedKey)&&requestedWindow!=null
+                &&(camera.side()!=complete.side()||camera.surface().wrapsX()!=(complete.topology()==1)))
+            key=requestedKey=requestedWindow.key(true,complete.dimension(),complete.side(),complete.topology()==1);
         // A late reply may populate the cache, but must not undo a newer cached selection.
         if(!topologyChanged&&key!=null&&!key.equals(candidateKey)&&!key.equals(shownKey)) {
             // The ground is no longer requested, but this is the latest accepted
@@ -390,8 +398,7 @@ public final class PlanetMapScreen extends Screen {
             window=window.retain(camera,requestedWindow);
         int level=window.level(),cx=window.x(),cz=window.z(),side=camera.side();
         boolean wrapped=camera.surface().latitudeLongitude()&&camera.surface().wrapsX()&&camera.surface().wrapsZ();
-        int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,cx,cz,level,wrapped);
-        String key=(pocket?"ink|":"")+dimension()+"|"+side+"|"+level+"|"+origin[0]+"|"+origin[1];
+        String key=window.key(pocket,dimension(),side,wrapped);
         if(!key.equals(candidateKey)) {candidateKey=key;candidateSince=now;}
         boolean settled=now-candidateSince>=MapFramePolicy.SETTLE_NS;
         if(!key.equals(shownKey)&&(settled||window.expanding(camera,view))) {
@@ -1341,9 +1348,11 @@ public final class PlanetMapScreen extends Screen {
     }
     private boolean inside(double x,double y) {return x>=mapX&&x<mapX+mapSize&&y>=mapY&&y<mapY+mapSize;}
     private double[] worldAt(double x,double y) {
-        double toTexture=textureSize/(double)mapSize;
+        // Match hover's division exactly. Multiplying by the reciprocal can
+        // move the centre a fraction of a texel and change longitude at a pole.
+        double toGui=mapSize/(double)textureSize;
         var shown=drawnCamera!=null?drawnCamera:rasterCamera();
-        return MapInteraction.pick(textureSize,shown,(x-mapX)*toTexture,(y-mapY)*toTexture,drawnChart);
+        return MapInteraction.pick(textureSize,shown,(x-mapX)/toGui,(y-mapY)/toGui,drawnChart);
     }
     private void cancelGlobeGesture() {
         if(spin.held()) {

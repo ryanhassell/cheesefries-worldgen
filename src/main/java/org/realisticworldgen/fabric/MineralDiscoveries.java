@@ -16,6 +16,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.realisticworldgen.planet.Deposits.Ore;
@@ -66,6 +67,32 @@ public final class MineralDiscoveries {
         if(HostOreContent.oreOf(block)==null) return;
         var chunk=loaded(level,pos);
         if(chunk!=null&&chunk.getBlockState(pos).is(block)) edit(chunk,pos,true);
+    }
+
+    /** Live chunk writes only. Keep the mark on the new quartzite, never on ore or a natural neighbour.
+     *  A shoulder over ordinary stone can restore a two-block reading just as a new cap can.
+     *  Ignore ordinary walls and never look across a generating chunk edge. */
+    public static void changedRib(LevelChunk chunk,BlockPos pos,BlockState before,BlockState after,int sea) {
+        if(before.is(TepuiContent.QUARTZITE)&&pos.getY()>=sea) edit(chunk,pos,false);
+        if(after.is(Blocks.CALCITE)||after.is(GreisenContent.GREISEN)) {
+            var cap=pos.above();
+            if(cap.getY()>=sea&&chunk.getBlockState(cap).is(TepuiContent.QUARTZITE)) edit(chunk,cap,true);
+        } else if(after.is(TepuiContent.QUARTZITE)&&pos.getY()>=sea&&nearContact(pos,p->{
+            if(!chunk.getBlockState(p).is(TepuiContent.QUARTZITE)) return false;
+            var foot=chunk.getBlockState(p.below());
+            return foot.is(Blocks.CALCITE)||foot.is(GreisenContent.GREISEN);
+        })) edit(chunk,pos,true);
+    }
+
+    static boolean nearContact(BlockPos pos,java.util.function.Predicate<BlockPos> contact) {
+        int r=QuartzRibs.ARM;
+        for(int dx=-r;dx<=r;dx++) for(int dz=-r;dz<=r;dz++) {
+            if(Math.abs(dx)+Math.abs(dz)>r) continue;
+            var p=pos.offset(dx,0,dz);
+            if((p.getX()>>4)!=(pos.getX()>>4)||(p.getZ()>>4)!=(pos.getZ()>>4)) continue;
+            if(contact.test(p)) return true;
+        }
+        return false;
     }
 
     /** The same chunk-local exclusion covers replacement sand at the two possible surf depths.

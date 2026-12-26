@@ -1,10 +1,16 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.atlas.AtlasStore;
 import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.fabric.AtlasPackets;
 
 /** The requested survey can move independently of the camera. Never move the cursor or stretch a cell. */
 record MapSurveyWindow(int level,int x,int z) {
+    String key(boolean pocket,String dimension,int side,boolean wrapped) {
+        int[] origin=AtlasStore.viewOrigin(((side+31)/32)*2,x,z,level,wrapped);
+        return (pocket?"ink|":"")+dimension+"|"+side+"|"+level+"|"+origin[0]+"|"+origin[1];
+    }
+
     static MapSurveyWindow forCamera(MapCamera camera) {
         int level=camera.atlasLevel();
         if(camera.requestsWholePlanet()) return new MapSurveyWindow(level,0,0);

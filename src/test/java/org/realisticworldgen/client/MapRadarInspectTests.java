@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.atlas.MapCamera;
 import org.realisticworldgen.atlas.MapProjection;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.atlas.MapStyle;
@@ -79,5 +80,35 @@ class MapRadarInspectTests {
         assertTrue(sheet.describe(8192,0,"").contains("snow"));
         assertNotNull(sheet.describe(1024,8192,""));
         assertNull(sheet.describe(8193,0,""));
+    }
+
+    @Test void edgeFaceCursorReadsTheLastPlayableLongitudeInBothHemispheres() {
+        var camera=new MapCamera(MapProjection.bounded(SIDE));
+        camera.selectFace(5,false);
+        var cam=MapRaster.Camera.of(camera,63,MapRaster.Layer.RELIEF,MapStyle.defaults(),4);
+        var sheet=PlanetAtmosphereLayer.paint(cam,front(true,SNOW,0,SIDE),0);
+        for(int y:new int[]{384,512,640}) {
+            // Use the actual terrain pick. It clamps +half to the last in-world
+            // double, which differs from feeding the raw meridian to describe().
+            var point=MapInteraction.pick(1024,cam,512,y);
+            assertNotNull(point);
+            assertEquals(Math.nextDown(SIDE*.5),point[0]);
+            assertEquals(sheet.describe(SIDE*.5-1,point[1],""),sheet.describe(point[0],point[1],""));
+            assertTrue(sheet.describe(point[0],point[1],"").contains("snow"));
+            assertEquals(0f,sheet.field().inspect(cam,-SIDE*.5,point[1]).rate);
+        }
+    }
+
+    @Test void southFaceCentreIsInsideTheForecastButNotPastTheBorder() {
+        var camera=new MapCamera(MapProjection.bounded(SIDE));
+        camera.selectFace(3,false);
+        var cam=MapRaster.Camera.of(camera,63,MapRaster.Layer.RELIEF,MapStyle.defaults(),4);
+        var point=MapInteraction.pick(1024,cam,512,512);
+        assertNotNull(point);
+        assertEquals(Math.nextDown(SIDE*.5),point[1]);
+        var sheet=PlanetAtmosphereLayer.paint(cam,front(true,RAIN,0,SIDE),0);
+        assertEquals(sheet.describe(point[0],SIDE*.5-1,""),sheet.describe(point[0],point[1],""));
+        assertNotNull(sheet.describe(point[0],point[1],""));
+        assertNull(sheet.describe(point[0],Math.nextUp(SIDE*.5),""));
     }
 }

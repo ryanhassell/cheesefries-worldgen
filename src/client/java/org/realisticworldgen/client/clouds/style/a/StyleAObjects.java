@@ -868,6 +868,15 @@ public final class StyleAObjects<B> {
      * tick, so its fraction would rewind the dissolve. Keep the weather clock for motion and jump detection. */
     public List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu, List<Draw<B>> rims,
                                double gamePartial) {
+        return frame(view, store, gpu, rims, gamePartial, null);
+    }
+
+    // Optional renderer metadata only. Keep the original draw list and packed
+    // geometry intact. An independent new tile must not be confused with the
+    // arriving half of a paired replacement or an interrupted retirement.
+    List<Draw<B>> frame(View view, TileStore<B> store, TileStore.Gpu<B> gpu, List<Draw<B>> rims,
+                        double gamePartial, java.util.Set<Draw<B>> rises) {
+        if (rises != null) rises.clear();
         trackMotion(view);
         clock = view.gameTick() + clamp01(gamePartial);
         List<Draw<B>> out = new ArrayList<>();
@@ -972,6 +981,12 @@ public final class StyleAObjects<B> {
             } else {
                 double step = rimOut == null && obj.old != null ? obj.current.baseStep : 0;
                 draw(view, store, obj.current, t, ceiling, intro, false, planes, out, rimOut, null, t, step * (1 - t));
+                if (rises != null && rimOut == null && intro == 1 && ceiling == 1 && obj.fadingIn
+                        && !obj.fadingOut && Double.isNaN(obj.returnStart) && obj.old == null
+                        && obj.current.drawnGroups == null && out.size() == first + 1) {
+                    Draw<B> d = out.get(first);
+                    if (d.kind() == StyleAPart.DECK && !d.complement() && d.alpha() > 0 && d.alpha() < 1) rises.add(d);
+                }
                 obj.lastRangeFade = obj.current.lastRangeFade;
                 if (obj.old != null && t < 1) {
                     draw(view, store, obj.old, t, ceiling, intro, true, planes, out, rimOut,

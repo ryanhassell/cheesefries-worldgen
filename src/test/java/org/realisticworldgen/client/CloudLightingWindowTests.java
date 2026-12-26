@@ -33,6 +33,35 @@ class CloudLightingWindowTests {
 
     @AfterEach void clear() { AtmosphereView.forget(); }
 
+    @Test void joinAfterSkippedDisconnectRetiresOldSkyAndGuardButKeepsNewWindow() throws Exception {
+        var field = AtmosphereSky.class.getDeclaredField("SMOOTHER");
+        field.setAccessible(true);
+        var sky = (AtmosphereSkyMapping.Smoother) field.get(null);
+        try {
+            AtmosphereView.levelChanged(new Object());
+            sky.step(new AtmosphereSkyMapping.Input(true, .95, 1, true, 80, 1, 0, 0, 64, 256));
+            assertTrue(AtmosphereSky.rainLevel() > 0);
+            assertTrue(AtmosphereSky.thunderLevel() > 0);
+            ClientAtmosphereGuard.trip("old session", new IllegalStateException("test only"));
+
+            AtmosphereView.levelChanged(new Object());
+            assertTrue(ClientAtmosphereGuard.disabled(), "a portal alone must not restart failed weather");
+            var fresh = WeatherFrame.packetWindow(frame(Topology.BOUNDED), 16, 16);
+            publish(fresh, fresh, 0, .2f);
+            assertFalse(AtmosphereView.ready());
+
+            PlanetClient.clearWeatherSession();
+            assertEquals(0, AtmosphereSky.rainLevel());
+            assertEquals(0, AtmosphereSky.thunderLevel());
+            assertEquals(0, ClientAtmosphereGuard.trips());
+            assertNull(ClientAtmosphereGuard.firstFailure());
+            assertTrue(AtmosphereView.ready());
+            assertSame(fresh, AtmosphereView.player().frameA());
+        } finally {
+            PlanetClient.clearWeatherSession();
+        }
+    }
+
     @Test void portalRoundTripWithoutATickRetiresBothLightingAndHeldWindows() throws Exception {
         var field = AtmosphereView.class.getDeclaredField("TIMELINE");
         field.setAccessible(true);

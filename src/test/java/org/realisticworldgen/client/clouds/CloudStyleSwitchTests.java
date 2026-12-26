@@ -144,6 +144,17 @@ class CloudStyleSwitchTests {
         assertEquals(SOFT_VOLUMETRIC, router.active());
     }
 
+    @Test void failureDuringDrawKeepsTargetUntilOutsidePassEvenWhenDisconnectIsNext() {
+        select(VANILLA_EVOLVED, 0);
+        assertEquals(VANILLA_EVOLVED, router.active());
+        router.fail(router.active(), "during draw");
+        assertTrue(closed.isEmpty());
+        router.forget();
+        assertEquals(List.of(VANILLA_EVOLVED), closed);
+        router.forget();
+        assertEquals(1, closed.size());
+    }
+
     @Test void activeFailureDuringHandoverLetsTheReplacementStartLikeAJoin() {
         select(PUFFY_VOXEL, 0);
         select(VANILLA_EVOLVED, 1);

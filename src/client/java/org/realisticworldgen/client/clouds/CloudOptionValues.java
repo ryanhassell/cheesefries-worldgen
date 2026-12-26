@@ -4,7 +4,7 @@ import com.mojang.serialization.Codec;
 
 import java.util.Arrays;
 
-/** CR19. The game-free part of the two cloud options (CLOUD-RENDERER.md section 3): the style and detail choices, their
+/** CR19. The game-free part of the cloud options (CLOUD-RENDERER.md section 3): the style and detail choices, their
  *  options.txt keys and codecs, the status the button label reads, and the splice that places the options after Cloud
  *  Distance. Nothing here imports net.minecraft, so it is checked without the game; {@link CloudOptions} wraps these
  *  values in the game's own OptionInstances. */
@@ -14,6 +14,7 @@ public final class CloudOptionValues {
     /** The keys in options.txt. Dots, not colons, because the file splits each line at its first colon. */
     public static final String STYLE_KEY = "realistic_worldgen.cloudStyle";
     public static final String DETAIL_KEY = "realistic_worldgen.cloudDetail";
+    public static final String SMOOTH_TRANSITIONS_KEY = "realistic_worldgen.smoothCloudTransitions";
 
     /** The style choices. The default is A, "Vanilla, Evolved" (section 3.2). */
     public enum CloudStyle {

@@ -32,6 +32,32 @@ class MapAtlasPagesTests {
         return pages.finish(old,next.withPoints(next.points().subList(start,next.points().size())));
     }
 
+    @Test void joinRetiresCachedPagesAndGeometryEvenIfDisconnectIsStillQueued() {
+        var rows=new ArrayList<AtlasStore.Cell>();
+        for(int i=0;i<513;i++) rows.add(cell(i));
+        var old=view(rows);
+        var live=view(List.of());
+        var window=new MapSurveyWindow(0,0,0);
+        var key=window.key(true,old.dimension(),old.side(),false);
+        var jobs=new java.util.ArrayDeque<Runnable>();
+        PlanetClient.clearMapSession();
+        try {
+            PlanetMapScreen.VIEWS.put(key,old);
+            PlanetMapScreen.REOPEN.prepare(old,jobs::add);
+            // Same dimension, permissions and origin cannot prove that the
+            // new connection has explored the old page.
+            assertTrue(window.matches(PlanetMapScreen.VIEWS.get(key),live));
+            assertNotNull(PlanetMapScreen.REOPEN.surface(live.dimension()));
+            PlanetClient.clearMapSession();
+            jobs.remove().run();
+            assertNull(PlanetMapScreen.REOPEN.surface(live.dimension()));
+            assertFalse(window.matches(PlanetMapScreen.VIEWS.get(key),live));
+            assertNull(PlanetMapScreen.REOPEN.offer(new AtlasPackets.Request(9,0,0,0,false,false),old));
+        } finally {
+            PlanetClient.clearMapSession();
+        }
+    }
+
     @Test void identicalHeartbeatPreservesEvenTheLastCellOfAFullAtlasAndAnyInFlightSource() {
         List<AtlasStore.Cell> a=new ArrayList<>(),b=new ArrayList<>();
         for(int i=0;i<AtlasStore.MAX_POINTS;i++) {a.add(cell(i));b.add(cell(i));}

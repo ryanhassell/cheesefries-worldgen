@@ -2,6 +2,8 @@ package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -414,12 +416,22 @@ public final class RiverHeadDecoration {
     }
 
     // ---- GLACIER: a gravel and cobble apron with ice chunks and snow on the banks ----------------------------------------
+    private static final Identifier QUARTZITE=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"quartzite");
+
+    // Leave the hard ribs standing, including shoulders over ordinary stone.
+    // A null result keeps the bed. Ice and snow still settle on it as before.
+    static BlockState apronRubble(Identifier bed,double roll) {
+        if(QUARTZITE.equals(bed)||roll>=.72) return null;
+        return (roll<.5?Blocks.GRAVEL:Blocks.COBBLESTONE).defaultBlockState();
+    }
+
     private static void apron(Col k,double d) {
         var s=k.s;
-        if(d>=s.radius()||k.depth>=1||!solid(k.at(0))) return;
-        double r=k.r(1);
-        if(r<.5) k.put(0,Blocks.GRAVEL.defaultBlockState());
-        else if(r<.72) k.put(0,Blocks.COBBLESTONE.defaultBlockState());
+        if(d>=s.radius()||k.depth>=1) return;
+        var bed=k.at(0);
+        if(!solid(bed)) return;
+        var rubble=apronRubble(BuiltInRegistries.BLOCK.getKey(bed.getBlock()),k.r(1));
+        if(rubble!=null) k.put(0,rubble);
         for(int i=0;i<2;i++) {                                            // one or two chunks of ice, at hashed spots in the apron
             double ang=roll(s.seed(),s.head(),i,0x1CE)*2*StrictMath.PI,rad=s.radius()*(.3+.4*roll(s.seed(),s.head(),i,0x1CF));
             if(k.x==(int)Math.floor(s.cx()+StrictMath.cos(ang)*rad+.5)&&k.z==(int)Math.floor(s.cz()+StrictMath.sin(ang)*rad+.5)) {

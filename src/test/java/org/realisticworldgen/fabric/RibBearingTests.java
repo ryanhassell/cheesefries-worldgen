@@ -92,6 +92,90 @@ class RibBearingTests {
         }
     }
 
+    @Test void aVisibleContactNeedsTheRightVeinRockDepthAndSameChunkShoulders() {
+        var foot=new BlockPos(-8,82,8);
+        var cap=foot.above();
+        for(var type:List.of(Type.GOLD_LODE,Type.EPITHERMAL_GOLD,Type.GREISEN_TIN,Type.FLUORITE_VEIN)) {
+            var d=new Deposit(type,72,-8,8,74,32,56,1.75,0,2,10,.23,.16,true,true,null);
+            boolean tin=type==Type.GREISEN_TIN;
+            var row=List.of(cap,cap.west(),cap.east(),cap.east(2));
+            assertEquals(type!=Type.FLUORITE_VEIN,RibBearing.fits(d,foot,tin,row));
+            assertFalse(RibBearing.fits(d,foot,!tin,row));
+            assertFalse(RibBearing.fits(d,foot,tin,List.of(cap)));
+            assertFalse(RibBearing.fits(d,foot,tin,List.of(cap,cap.north())));
+            assertFalse(RibBearing.fits(d,foot,tin,List.of(cap,cap.east(),cap.east(2),cap.east(3))));
+            var edge=new BlockPos(-1,82,8);
+            assertFalse(RibBearing.fits(d,edge,tin,List.of(edge.above(),edge.above().east())));
+            for(int rise:new int[]{0,1,6,7}) {
+                var root=new BlockPos(-8,76+rise,8);
+                assertEquals(type!=Type.FLUORITE_VEIN&&rise>=1&&rise<=6,
+                        RibBearing.fits(d,root,tin,List.of(root.above(),root.above().east())));
+            }
+        }
+    }
+
+    @Test void seeingTheQuartzDoesNotRevealAnObscuredFoot() {
+        var eye=Vec3.atCenterOf(P.south(3));
+        var look=new Vec3(0,0,-1);
+        var air=Blocks.AIR.defaultBlockState();
+        for(boolean missing:List.of(false,true)) {
+            java.util.function.Function<BlockPos,net.minecraft.world.level.block.state.BlockState> loaded=p->{
+                assertNotEquals(P.below(),p,"the foot is not in sight");
+                if(p.equals(P.below().south())) return missing?null:Blocks.STONE.defaultBlockState();
+                return p.equals(P)?Blocks.QUARTZ_BLOCK.defaultBlockState():air;
+            };
+            assertTrue(RibBearing.visible(eye,look,P,Blocks.QUARTZ_BLOCK,loaded));
+            assertFalse(RibBearing.visible(eye,look,P.below(),Blocks.CALCITE,loaded));
+        }
+        assertTrue(RibBearing.visible(eye,look,P.below(),Blocks.CALCITE,
+                p->p.equals(P.below())?Blocks.CALCITE.defaultBlockState():air));
+    }
+
+    @Test void contactReadingsKeepTheBearingAndTreatPlacedRockSeparately() throws Exception {
+        var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
+        for(String key:List.of("lime_contact","tin_contact","built")) {
+            var line=lang.get(RibBearing.KEY+key).getAsString();
+            for(String param:List.of("%1$s","%2$s","%3$s")) assertTrue(line.contains(param));
+            if(key.equals("built")) assertFalse(line.contains("gold")||line.contains("tin"));
+            else assertTrue(line.contains(key.equals("tin_contact")?"tin":"gold"));
+        }
+    }
+
+    @Test void newShoulderChecksOnlyItsOwnChunkAndOneRibArm() {
+        var pos=new BlockPos(-1,80,-16);
+        var calls=new AtomicInteger();
+        assertFalse(MineralDiscoveries.nearContact(pos,p->{
+            assertEquals(-1,p.getX()>>4);
+            assertEquals(-1,p.getZ()>>4);
+            assertTrue(Math.abs(p.getX()+1)+Math.abs(p.getZ()+16)<=QuartzRibs.ARM);
+            calls.incrementAndGet();
+            return false;
+        }));
+        assertEquals(6,calls.get());
+        assertTrue(MineralDiscoveries.nearContact(pos,pos.west()::equals));
+        assertTrue(MineralDiscoveries.nearContact(pos,pos.west().south()::equals));
+        assertFalse(MineralDiscoveries.nearContact(pos,pos.west(3)::equals));
+        assertFalse(MineralDiscoveries.nearContact(pos,pos.east()::equals));
+    }
+
+    @Test void endsOnTheBoundedRimStillGiveTheSameWorldDirections() {
+        for(int x:new int[]{-8192,8191}) for(int z:new int[]{-8192,8191}) {
+            var end=new BlockPos(x,108,z);
+            var across=x<0?end.east():end.west();
+            var along=z<0?end.south():end.north();
+            for(var p:List.of(end,across))
+                assertEquals(new RibBearing(2,1,0),RibBearing.measure(p,Set.of(end,across)::contains));
+            for(var p:List.of(end,along))
+                assertEquals(new RibBearing(2,0,-1),RibBearing.measure(p,Set.of(end,along)::contains));
+            var corner=new BlockPos(across.getX(),108,along.getZ());
+            var expected=Component.translatable(RibBearing.KEY+"lime_contact",3,
+                    Component.translatable(SalmonReading.KEY+((x<0)==(z<0)?"north-west":"north-east")),
+                    Component.translatable(SalmonReading.KEY+((x<0)==(z<0)?"south-east":"south-west")));
+            for(var p:List.of(end,across,corner))
+                assertEquals(expected,RibBearing.measure(p,Set.of(end,across,corner)::contains).line("lime_contact"));
+        }
+    }
+
     @Test void teachTheCompassAndAvoidClaimingOre() throws Exception {
         var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
         for(String rock:List.of("calcite","greisen","quartzite")) {

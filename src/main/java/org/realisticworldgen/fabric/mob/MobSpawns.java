@@ -607,10 +607,15 @@ public final class MobSpawns {
     /** Wet sand: sand or gravel with water within a block of it, which is what a burrowing shore animal digs into and
      *  what the tideline actually is. */
     public static boolean wetSand(LevelAccessor level,BlockPos pos) {
+        // Burrowing animals check this repeatedly. Never fetch a neighboring
+        // chunk for a possible tideline, even when the animal crosses a seam.
+        if(!level.hasChunkAt(pos))return false;
         var state=level.getBlockState(pos);
         if(!state.is(Blocks.SAND)&&!state.is(Blocks.GRAVEL)&&!state.is(Blocks.RED_SAND)&&!state.is(Blocks.CLAY)) return false;
-        for(var side:net.minecraft.core.Direction.values())
-            if(level.getFluidState(pos.relative(side)).is(FluidTags.WATER)) return true;
+        for(var side:net.minecraft.core.Direction.values()) {
+            var neighbor=pos.relative(side);
+            if(level.hasChunkAt(neighbor)&&level.getFluidState(neighbor).is(FluidTags.WATER)) return true;
+        }
         return level.getFluidState(pos.above(2)).is(FluidTags.WATER);
     }
 

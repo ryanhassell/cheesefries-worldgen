@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.BlockFields;
@@ -11,6 +12,7 @@ import org.realisticworldgen.planet.PeatBogs;
 import org.realisticworldgen.planet.PrairiePotholes;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.riverform.RiverFormOptions;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -210,7 +212,19 @@ class LocatorRangeTests {
         assertEquals(terraces.top(f,s.x(),s.z())+1,s.y());
     }
 
+    // Core restricts this constructor to snapshot recovery. Keep that API internal.
+    static PlanetModel preShelf(long seed,PlanetConfig config) throws ReflectiveOperationException {
+        var ctor=PlanetModel.class.getDeclaredConstructor(long.class,PlanetConfig.class,Consumer.class,
+                RiverFormOptions.class,boolean.class);
+        ctor.setAccessible(true);
+        return ctor.newInstance(seed,config,(Consumer<String>)s->{},RiverFormOptions.PRODUCTION,false);
+    }
+
     private void checkLocalLanding(String kind,int x,int y,int z) {
+        checkLocalLanding(model,kind,x,y,z);
+    }
+
+    private static void checkLocalLanding(PlanetModel model,String kind,int x,int y,int z) {
         var search=PlanetSites.kind(kind).search();
         PlanetSites.Claim onlyHere=(qx,qy,qz)->qx==(x>>2)&&qy==(y>>2)&&qz==(z>>2);
         var result=search.find(new PlanetSites.Query(model,x+.5,z+.5,16,1,Long.MAX_VALUE,onlyHere));
@@ -225,7 +239,33 @@ class LocatorRangeTests {
     }
 
     @Test void insideAStoneForestAwayFromTheFieldCentre() {
-        checkLocalLanding("stone_forests",-2170,105,-141);
+        checkPinnacle(model,102,105);
+    }
+
+    @Test void preShelfRecoveryKeepsOriginalPinnacleLanding() throws ReflectiveOperationException {
+        checkPinnacle(preShelf(99,PlanetConfig.Size.SMALL.config()),105,102);
+    }
+
+    private static void checkPinnacle(PlanetModel model,int y,int otherY) {
+        int x=-2170,z=-141;
+        var forests=model.stoneForests();
+        var column=forests.column(x,z);
+        assertNotNull(column);
+        assertTrue(column.pinnacle);
+        assertTrue(Math.hypot(column.field.x()-x-.5,column.field.z()-z-.5)>16);
+        var ground=model.column(x,z);
+        assertFalse(Double.isFinite(ground.water()));
+        assertTrue(column.top>ground.top(model.config.seaLevel()));
+        assertEquals(column.top+1,y);
+        assertTrue(forests.claims(PlanetSites.centre(x),PlanetSites.centre(y),PlanetSites.centre(z)));
+        checkLocalLanding(model,"stone_forests",x,y,z);
+
+        // A winning quart at the other terrain version's height must not authorize this landing.
+        PlanetSites.Claim other=(qx,qy,qz)->qx==(x>>2)&&qy==(otherY>>2)&&qz==(z>>2);
+        var query=new PlanetSites.Query(model,x+.5,z+.5,16,1,Long.MAX_VALUE,other);
+        var refused=PlanetSites.kind("stone_forests").search().find(query);
+        assertTrue(refused.complete());
+        assertTrue(refused.hits().isEmpty());
     }
 
     @Test void retiredChimneysHaveNoSiteOrBiomeLocator() {

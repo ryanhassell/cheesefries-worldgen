@@ -603,7 +603,7 @@ public final class AtlasService implements AutoCloseable {
                 var state=chunk.getBlockState(probe);
                 if(snowOrIce(state)) snow++;
                 if(top<=sea) continue;
-                if(AtlasWater.isFrozen(chunk,probe,state)) iced++;
+                if(AtlasWater.isFrozenAbove(chunk,probe,state,sea)) iced++;
                 else if(!state.getFluidState().is(FluidTags.WATER)) continue;
                 if(inland++==0) river=model.column(x*16+ox,z*16+oz).channelDistance()<1.25;
             }

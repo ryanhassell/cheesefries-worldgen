@@ -174,6 +174,31 @@ class PrecipitationPassTests {
         assertEquals(0, site.vanillaLevels + site.vanillaColumns + site.biomeReads);
     }
 
+    @Test void liquidStreaksKeepRainMotionAndLightingAcrossTheSnowLine() {
+        site.missingWest = true;
+        var west = new BlockPos(-1, 268, 0);
+        var east = new BlockPos(0, 268, 0);
+        for (float snow : new float[]{.59f, .6f, .61f, .75f, .59f}) {
+            site.sample = at(.6f, snow);
+            mode(true);
+            var dominant = snow > .6f ? SNOW : RAIN;
+            assertEquals(dominant, AtmosphereFacade.precipitation(site.sample));
+            assertEquals(AtmosphereFacade.rain(site.sample), columns.columns(null, .25f));
+            assertEquals(RAIN, columns.at(null, east));
+            assertEquals(NONE, columns.at(null, west));
+            assertEquals(0, site.impacts);
+            assertTrue(splashes.splashes(null, 1) > 0);
+            assertEquals(dominant, splashes.at(null, east));
+            assertEquals(dominant == RAIN ? 1 : 0, site.impacts);
+            site.impacts = 0;
+        }
+        site.sample = at(0, 1);
+        mode(true);
+        assertEquals(0, columns.columns(null, 0));
+        assertEquals(NONE, columns.at(null, east));
+        assertEquals(0, site.vanillaLevels + site.vanillaColumns);
+    }
+
     @Test void refreshesEachPassAcrossLocalWorldAndVanillaTransitions() {
         mode(true);
         assertEquals(1, columns.columns(null, .25f));

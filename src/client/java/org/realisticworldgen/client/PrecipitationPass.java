@@ -50,16 +50,21 @@ public final class PrecipitationPass {
         var forms = reads.forms(level);
         // Resolving forms may trip the guard. Read the phase and intensity together after that boundary.
         var now = AtmosphereFacade.now();
-        phase = AtmosphereFacade.precipitation(now);
         if (forms != null) ceiling = forms.ceilingY();
-        // Local snow has its own flakes. Leave the shared phase and clamped intensity curve untouched.
         if (!AtmosphereView.rainVisible(level)) {
-            if (phase == Biome.Precipitation.RAIN) phase = Biome.Precipitation.NONE;
+            phase = Biome.Precipitation.NONE;
             return 0;
         }
         float rain = AtmosphereFacade.rain(now);
-        return (float) (splashes ? AtmospherePrecipitation.splashLevel(forms, rain)
-                : AtmospherePrecipitation.columnLevel(forms, rain));
+        if (splashes) {
+            phase = AtmosphereFacade.precipitation(now);
+            return (float) AtmospherePrecipitation.splashLevel(forms, rain);
+        }
+        // These columns draw only the liquid part of a mixture. LocalSnow owns the flakes.
+        // Moving a snow instance to the rain list later keeps its snow drift and brighter light.
+        float intensity = (float) AtmospherePrecipitation.columnLevel(forms, rain);
+        phase = intensity > 0 ? Biome.Precipitation.RAIN : Biome.Precipitation.NONE;
+        return intensity;
     }
 
     public double ceiling() { return ceiling; }

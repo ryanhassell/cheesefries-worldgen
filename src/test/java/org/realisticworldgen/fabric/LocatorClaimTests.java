@@ -3,7 +3,9 @@ package org.realisticworldgen.fabric;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.realisticworldgen.planet.BubbleTestPlanet;
 import org.realisticworldgen.planet.CaveRivers;
+import org.realisticworldgen.planet.GlowCaves;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.Salars;
@@ -14,7 +16,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class LocatorClaimTests {
     private final PlanetModel model = new PlanetModel(99, PlanetConfig.Size.SMALL.config());
 
+    // Shelf shaping left SMALL 99 without exposed salar crust. SMALL 5 has two pans with usable quarts.
+    private final PlanetModel saltPlanet = new PlanetModel(5, PlanetConfig.Size.SMALL.config());
+
     private PlanetSites.Result find(String id, PlanetSites.Claim claim) {
+        return find(model, id, claim);
+    }
+
+    private static PlanetSites.Result find(PlanetModel model, String id, PlanetSites.Claim claim) {
         var query = new PlanetSites.Query(model, 0, 0, PlanetSites.wholePlanet(model), 5, Long.MAX_VALUE, claim);
         return PlanetSites.kind(id).search().find(query);
     }
@@ -50,8 +59,13 @@ class LocatorClaimTests {
     }
 
     @Test void salarWaypointsClearTheCrustAndCannotReturnAMaskedPan() {
+        checkSalarWaypoints(saltPlanet, 2);
+    }
+
+    private static void checkSalarWaypoints(PlanetModel model, int expected) {
         var pans = model.salars();
-        var hits = find("salar", null).hits();
+        var hits = find(model, "salar", null).hits();
+        assertEquals(expected, hits.size());
         assertFalse(hits.isEmpty());
         for (var hit : hits) {
             var s = hit.site();
@@ -62,7 +76,7 @@ class LocatorClaimTests {
             assertEquals(ground.top(model.config.seaLevel()) + (cover == Salars.Cover.RIDGE || pans.wet(s.x(), s.z()) ? 2 : 1), s.y());
             assertTrue(pans.claims(s.x(), PlanetSites.centre(s.y()), s.z()));
         }
-        var masked = find("salar", (x, y, z) -> false);
+        var masked = find(model, "salar", (x, y, z) -> false);
         assertTrue(masked.hits().isEmpty());
         assertTrue(masked.sampledMiss());
     }
@@ -81,20 +95,24 @@ class LocatorClaimTests {
     }
 
     @Test void narrowSalarStripBetweenSpokesIsVisitedOnce() {
-        // Actual dry crust samples on SMALL 99. Natron normally wins all thirteen. Mask every
-        // quart except one to exercise overlap resolution without changing that precedence.
+        // One independently confirmed salar quart, (+4,+36) from the eastern pan's central quart.
+        // The old eight-block spokes missed it. The first physical landing is a glacial lake claim.
+        checkSalarStrip(saltPlanet, 1291 + 1570, -5082, -1914);
+    }
+
+    private static void checkSalarStrip(PlanetModel model, int count, int bx, int bz) {
         var seen = new java.util.HashSet<Long>();
-        var masked = find("salar", (x, y, z) -> {
+        var masked = find(model, "salar", (x, y, z) -> {
             assertTrue(seen.add(((long)x << 32) ^ (z & 0xffffffffL)));
             return false;
         });
         assertTrue(masked.sampledMiss());
-        assertEquals(13, seen.size());
-        var hits = find("salar", (x, y, z) -> x * 4 + 2 == -4838 && z * 4 + 2 == -214).hits();
+        assertEquals(count, seen.size());
+        var hits = find(model, "salar", (x, y, z) -> x * 4 + 2 == bx && z * 4 + 2 == bz).hits();
         assertEquals(1, hits.size());
         var site = hits.getFirst().site();
-        assertEquals(-4838, site.x());
-        assertEquals(-214, site.z());
+        assertEquals(bx, site.x());
+        assertEquals(bz, site.z());
     }
 
     @Test void nearCanUseThePoolEdgeWhenItsDeepestColumnIsBeyondTheRadius() {
@@ -110,12 +128,34 @@ class LocatorClaimTests {
     }
 
     @Test void glowCaveCanLandOnTheRaisedBankAboveARiverQuart() {
-        // SMALL 99. The sampled river axis is below this confirmed luminescent biome.
-        var query = new PlanetSites.Query(model, -3803.5, -953.5, 16, 3, Long.MAX_VALUE,
-                (x, y, z) -> x == (-3804 >> 2) && y == (84 >> 2) && z == (-954 >> 2));
+        // SMALL 99. The river quart at Y 86 sits immediately below the glow quart at Y 90.
+        checkGlowBank(model, -3976, 88, -859);
+        assertTrue(model.caveRivers().column(-3974, -858).river(86, 86));
+    }
+
+    @Test void recoveredPlanetKeepsTheOriginalStripAndRaisedBank() {
+        var original = BubbleTestPlanet.original(99, PlanetConfig.Size.SMALL.config());
+        checkSalarWaypoints(original, 1);
+        // Natron normally wins all thirteen. Admit just the original off-spoke quart.
+        checkSalarStrip(original, 13, -4838, -214);
+        checkGlowBank(original, -3804, 84, -954);
+    }
+
+    private static void checkGlowBank(PlanetModel model, int bx, int by, int bz) {
+        var query = new PlanetSites.Query(model, bx + .5, bz + .5, 16, 3, Long.MAX_VALUE,
+                (x, y, z) -> x == (bx >> 2) && y == (by >> 2) && z == (bz >> 2));
         var hits = PlanetSites.kind("luminescent_caves").search().find(query).hits();
         assertEquals(1, hits.size());
         var s = hits.getFirst().site();
+        assertEquals(bx, s.x());
+        assertEquals(by, s.y());
+        assertEquals(bz, s.z());
+        var quart = model.caveRivers().column(PlanetSites.centre(bx), PlanetSites.centre(bz));
+        int y = PlanetSites.centre(by);
+        assertTrue(quart.passage(y, y));
+        assertFalse(quart.river(y, y));
+        var surface = model.column(bx & ~3, bz & ~3);
+        assertTrue(GlowCaves.climate(surface.height(), surface.temperature(), surface.moisture(), model.config.seaLevel()));
         var c = model.caveRivers().column(s.x(), s.z());
         assertTrue(c.floor > c.level);
         assertEquals(c.floor + 1, s.y());

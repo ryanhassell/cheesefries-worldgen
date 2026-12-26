@@ -63,12 +63,24 @@ class SalmonBendTests {
         assertTrue(MountainBeds.read(model,bed.where(),bed.type(),x,z).line()<0);
         assertTrue(Redds.gravelAt(model,runs,x,z)>0);
 
-        // The adjacent steep reach and the deep pool on this same bend still fail.
+        // The adjacent steep reach still fails.
         assertEquals(local,ChannelLayer.reachOf(model.channelOwner(-4388,4446)));
         assertEquals(0.0,Redds.gravelAt(model,runs,-4388,4446));
-        var pool=model.column(-4371,4446);
+        // The former pool column is now on the bank, still owned by the bend.
         assertEquals(owner,ChannelLayer.reachOf(model.channelOwner(-4371,4446)));
-        assertTrue(pool.riverWater()-pool.height()>Redds.MOST_DEPTH);
         assertEquals(0.0,Redds.gravelAt(model,runs,-4371,4446));
+
+        // Inside the same bend on both lake layouts, within range of the next step.
+        int poolX=-4379,poolZ=4441;
+        var pool=model.column(poolX,poolZ);
+        assertEquals(local,model.grid.cellAt(poolX,poolZ));
+        assertEquals(owner,ChannelLayer.reachOf(model.channelOwner(poolX,poolZ)));
+        assertTrue(pool.channelDistance()<Redds.CHANNEL);
+        assertTrue(pool.rapid()<=Redds.MOST_BROKEN);
+        double across=pool.channelDistance()/Redds.CHANNEL;
+        int reach=(int)Math.round(Redds.TAIL_REACH*(1-across*across));
+        assertTrue(Redds.tailOfPool(model,poolX,poolZ,pool.riverWater())<=reach);
+        assertTrue(pool.riverWater()-pool.height()>Redds.MOST_DEPTH);
+        assertEquals(0.0,Redds.gravelAt(model,runs,poolX,poolZ));
     }
 }

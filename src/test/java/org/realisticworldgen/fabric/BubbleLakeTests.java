@@ -9,6 +9,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.BubbleTestPlanet;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 
@@ -24,6 +25,20 @@ class BubbleLakeTests {
     }
 
     @Test void optInSplitsOnlyGenericLakeWaterAndConfirmsBothBiomeLookups() {
+        // Shelf shaping moved the seasonal basin. Use its southwest probe at the new water level.
+        checkLake(new PlanetModel(99L, config()), 3891, 105, -3380, 1);
+    }
+
+    @Test void originalBubbleLakeStillResolvesOnRecoveredTerrain() {
+        checkLake(BubbleTestPlanet.original(99L, config()), 6016, 118, -5248, 2);
+    }
+
+    private static PlanetConfig config() {
+        return new PlanetConfig(16384, 64, 8, .5, 1, .45, 63,
+                PlanetConfig.Topology.BOUNDED, true, 1, 1.5);
+    }
+
+    private static void checkLake(PlanetModel m, int x, int y, int z, int sodaId) {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         var ops = VanillaRegistries.createWorldLookup().createSerializationContext(JsonOps.INSTANCE);
@@ -46,9 +61,6 @@ class BubbleLakeTests {
         var missing = codec.parse(ops, json).getOrThrow();
         assertFalse(missing.bubbleLakeClaimsEnabled());
 
-        var m = new PlanetModel(99L, new PlanetConfig(16384, 64, 8, .5, 1, .45, 63,
-                PlanetConfig.Topology.BOUNDED, true, 1, 1.5));
-        int x = 6016, y = 118, z = -5248;
         for (var source : List.of(old, off, missing, on)) source.bind(m);
         for (var source : List.of(old, off, missing))
             assertTrue(source.getNoiseBiome(x >> 2, y >> 2, z >> 2, null).is(Biomes.RIVER));
@@ -62,7 +74,8 @@ class BubbleLakeTests {
         assertSame(m.derived(BubbleLakes.class), lakes);
         assertTrue(lakes.claims(m, m.column(x, z), x, z));
         // A soda lake, a warm deep lake and a shallow basin with locally deep water.
-        assertTrue(m.sodaLakes().soda(2));
+        assertEquals(sodaId, m.lakeAt(6784, -3968, m.column(6784, -3968).height()));
+        assertTrue(m.sodaLakes().soda(sodaId));
         assertFalse(lakes.claims(m, m.column(6784, -3968), 6784, -3968));
         assertFalse(lakes.claims(m, m.column(2432, -1664), 2432, -1664));
         assertFalse(lakes.claims(m, m.column(-6784, 4992), -6784, 4992));

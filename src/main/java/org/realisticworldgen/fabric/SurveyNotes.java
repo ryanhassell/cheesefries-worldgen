@@ -18,7 +18,10 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.phys.HitResult;
+import org.realisticworldgen.planet.CubeAtlas;
 import org.realisticworldgen.planet.HostOres;
+import org.realisticworldgen.planet.PlanetConfig;
 
 /** A section through the purchased X at the time the table checked it. No field queries for ore. */
 final class SurveyNotes {
@@ -83,11 +86,12 @@ final class SurveyNotes {
     static void tooltip(ItemStack map,List<Component> lines) {
         var lead=SurveyTable.lead(map);
         if(lead==null) return;
+        var note=read(map,lead);
+        if(note==null) lines.add(1,text("how").copy().withStyle(ChatFormatting.GRAY));
         if(PanChart.hasPanClue(lead.ore()))
             lines.add(1,PanChart.text("tip").copy().withStyle(ChatFormatting.GRAY));
-        var note=read(map,lead);
         if(note==null) {
-            lines.add(1,text("how").copy().withStyle(ChatFormatting.GRAY));
+            lines.add(1,text("follow").copy().withStyle(ChatFormatting.GRAY));
             return;
         }
         var detail=note.detail();
@@ -98,12 +102,38 @@ final class SurveyNotes {
                 .withStyle(note.uncertain?ChatFormatting.YELLOW:ChatFormatting.GRAY));
     }
 
-    static Component compare(Note note,BlockPos feet,MapItemSavedData paper) {
-        if(!SurveyTable.supported(note.lead,paper)) return text("unsupported");
-        if(note.uncertain) return text("uncertain");
-        if(!SurveyTable.near(feet,note.lead)) return text("near");
-        boolean at=feet.getX()==note.lead.x()&&feet.getZ()==note.lead.z();
-        return text(feet.getY()>note.high()?"above":feet.getY()<note.low()?"below":"level",text(at?"at":"off"));
+    private static Component bearing(double dx,double dz) {
+        return Component.translatable(SalmonReading.KEY+PlanetCommands.direction(dx,dz));
+    }
+
+    /** Follow only the ink on the purchased chart. A recorded band remains local to the actual X. */
+    static Component compare(ItemStack map,SurveyTable.Lead lead,BlockPos feet,MapItemSavedData paper,PlanetConfig planet) {
+        if(lead==null||planet==null||!SurveyTable.supported(lead,paper)) return text("unsupported");
+        var note=read(map,lead);
+        if(note!=null&&note.uncertain) return text("uncertain");
+
+        int side=planet.side();
+        if(planet.topology()==PlanetConfig.Topology.CUBE) {
+            int face=CubeAtlas.faceAt(side,lead.x()+.5,lead.z()+.5);
+            if(face<0) return text("unsupported");
+            if(face!=CubeAtlas.faceAt(side,feet.getX()+.5,feet.getZ()+.5)) return text("face");
+        } else if(planet.topology()==PlanetConfig.Topology.WRAPPED) {
+            // A repeated image may be only a block away but is not the column the table checks.
+            // Cross one seam at a time, then take a fresh bearing after the transfer.
+            if(PlanetWrapping.wrap(lead.x()+.5,side)!=lead.x()+.5||PlanetWrapping.wrap(lead.z()+.5,side)!=lead.z()+.5)
+                return text("unsupported");
+            int sx=PlanetCommands.imageShift(lead.x(),feet.getX(),side);
+            int sz=PlanetCommands.imageShift(lead.z(),feet.getZ(),side);
+            if(sx!=0||sz!=0) return text("edge",bearing(sx,sx==0?sz:0));
+        }
+        double dx=(double)lead.x()-feet.getX(),dz=(double)lead.z()-feet.getZ();
+        Component mark;
+        if(dx==0&&dz==0) mark=text("at");
+        else if(Math.abs(dx)<=1&&Math.abs(dz)<=1) mark=text("step",bearing(dx,dz));
+        else mark=text("off",bearing(dx,dz),(int)Math.ceil(Math.hypot(dx,dz)));
+        if(!SurveyTable.near(feet,lead)) return mark;
+        if(note==null) return text("near",mark);
+        return text(feet.getY()>note.high()?"above":feet.getY()<note.low()?"below":"level",mark);
     }
 
     // Ordinary Use in air. A specimen hit, sneak observations and the sky-clear gesture keep priority.
@@ -111,13 +141,16 @@ final class SurveyNotes {
         if(hand!=InteractionHand.MAIN_HAND||player.isUsingItem()||player.isSpectator()
                 ||player.getCooldowns().isOnCooldown(lens)) return InteractionResult.PASS;
         var map=player.getOffhandItem();
-        var note=read(map,SurveyTable.lead(map));
-        if(note==null) return InteractionResult.PASS;
+        var lead=SurveyTable.lead(map);
+        if(lead==null||player.pick(player.blockInteractionRange(),1f,false).getType()!=HitResult.Type.MISS)
+            return InteractionResult.PASS;
         if(player instanceof ServerPlayer server) {
             var level=server.level();
-            var paper=level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator
+            var planet=level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator g
+                    ?g.config:null;
+            var paper=planet!=null&&level.getWorldBorder().isWithinBounds(lead.x()+.5,lead.z()+.5)
                     ?MapItem.getSavedData(map,level):null;
-            server.sendOverlayMessage(compare(note,server.blockPosition(),paper));
+            server.sendOverlayMessage(compare(map,lead,server.blockPosition(),paper,planet));
             server.getCooldowns().addCooldown(lens,12);
         }
         return InteractionResult.SUCCESS;

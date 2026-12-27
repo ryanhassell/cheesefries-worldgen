@@ -149,6 +149,21 @@ class StormRetentionTests {
         return objects.frame(view, store, gpu, rims ? new ArrayList<>() : null);
     }
 
+    @Test void departingFootDoesNotQualifyAsAStandaloneTower() {
+        objects.live(true);
+        submit(0, 28, 19, 234, .06);
+        drain(0);
+        frame(0);
+        objects.accept(new StyleABuild(1, List.of(part(80, 28, 19, 238, .06, true)), 0), store, gpu);
+        drain(80);
+        frame(80);
+        var towers = projected(110, 0, 142, 1, false).stream()
+                .filter(d -> d.kind() == StyleAPart.STORM).toList();
+        assertEquals(2, towers.size());
+        for (var d : towers) assertEquals(d.complement() ? 92 : 96, d.model().m31(), 1e-5);
+        assertNull(objects.blend());
+    }
+
     private void swap(int width) {
         objects.live(true);
         submit(0, 28, 19, 234, .06);

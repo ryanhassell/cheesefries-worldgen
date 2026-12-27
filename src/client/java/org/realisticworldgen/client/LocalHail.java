@@ -35,6 +35,9 @@ final class LocalHail implements AirEffect {
      *  planet level, while no frame is held, and underwater. */
     static Shower shower(Air.State s) {
         if(!AtmosphereFacade.active(s.level)||s.underwater||!AtmosphereView.localPrecipitation(s))return null;
+        // Fabric still fires END_LEVEL_TICK during /tick freeze. The sound engine runs,
+        // but the particle queue stops draining. Only emit impacts and chips on simulation steps.
+        if(s.level!=null&&!s.level.tickRateManager().runsNormally())return null;
         var feet=AtmosphereView.player().feet();
         return atmosphereShower(feet.hailMm(),feet.rain());
     }

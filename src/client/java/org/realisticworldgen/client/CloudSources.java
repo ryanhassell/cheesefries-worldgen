@@ -23,6 +23,16 @@ public final class CloudSources {
     private static final AtmosphereCloudDrift DRIFT = new AtmosphereCloudDrift();
     private static long driftSource;
 
+    /** The selector and its live feed both cache the level. There may be no next cloud prepare to replace them. */
+    static void forget() {
+        source = null;
+        level = null;
+        DRIFT.reset();
+        driftSource = 0;
+        statsTick = Double.NaN;
+        statsWindX = statsWindZ = statsDriftX = statsDriftZ = 0;
+    }
+
     /**
      * The selection table: only a planet level selects the live atmosphere source, and a tripped crash guard on a planet level
      * selects no source at all. A client crash never brings an old cloud feed back; the sky simply draws no clouds until the

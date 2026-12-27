@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "S",
+    "C",
+    "C"
+  ],
+  "key": {
+    "S": "realistic_worldgen:rock_crystal_shard",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "minecraft:spyglass",
+    "count": 1
+  }
+}

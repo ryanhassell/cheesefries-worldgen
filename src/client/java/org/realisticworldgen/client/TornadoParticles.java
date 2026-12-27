@@ -29,7 +29,7 @@ import java.util.Map;
  * analytic ({@link TornadoDebrisParticle}); the choices here are hashes of (vortex id, tick, index), so a given tick always
  * spawns the same pieces.
  */
-final class TornadoParticles {
+public final class TornadoParticles {
     /** What the spawner hands the provider for the next particle (the provider runs inside the same call). */
     static final class Ctx {
         VortexFeed.Item item;
@@ -57,7 +57,8 @@ final class TornadoParticles {
         return n;
     }
 
-    private static void clearCounters() {
+    /** Also called when a resource reload drops the particle queues without individual remove calls. */
+    public static void clearCounters() {
         // Old particles still decrement their own arrays on removal. Detach them instead of zeroing them.
         COUNTERS.clear();
         CTX.item = null;

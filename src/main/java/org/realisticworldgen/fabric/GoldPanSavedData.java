@@ -25,7 +25,7 @@ public final class GoldPanSavedData extends SavedData {
 
     /** One column's stored record. */
     public record Row(int x,int z,float stock,long lastTick,short wetTicks) {}
-    private record Raw(int schema,List<Row> columns,long sweepCursor,List<Integer> beaches) {}
+    private record Raw(int schema,List<Row> columns,long sweepCursor,List<Integer> beaches,List<Integer> pebbles) {}
 
     private static final Codec<Row> ROW_CODEC=RecordCodecBuilder.create(i->i.group(
             Codec.INT.fieldOf("x").forGetter(Row::x),
@@ -39,7 +39,8 @@ public final class GoldPanSavedData extends SavedData {
             ROW_CODEC.listOf(0,PanStock.CAP).fieldOf("columns").forGetter(Raw::columns),
             // Schema 1 saves without a cursor start at the original beginning of the sweep.
             Codec.LONG.optionalFieldOf("sweep_cursor",Long.MIN_VALUE).forGetter(Raw::sweepCursor),
-            Codec.INT.listOf().optionalFieldOf("garnet_beaches",List.of()).forGetter(Raw::beaches)
+            Codec.INT.listOf().optionalFieldOf("garnet_beaches",List.of()).forGetter(Raw::beaches),
+            Codec.INT.listOf().optionalFieldOf("pebble_beaches",List.of()).forGetter(Raw::pebbles)
     ).apply(i,Raw::new));
     public static final Codec<GoldPanSavedData> CODEC=RAW_CODEC.flatXmap(GoldPanSavedData::decode,d->DataResult.success(d.raw()));
     public static final SavedDataType<GoldPanSavedData> TYPE=new SavedDataType<>(
@@ -50,6 +51,13 @@ public final class GoldPanSavedData extends SavedData {
     private final TreeSet<Integer> beaches=new TreeSet<>();
     boolean takeBeachGarnet(int cell) {
         if(cell<0||!beaches.add(cell)) return false;
+        setDirty();
+        return true;
+    }
+
+    private final TreeSet<Integer> pebbles=new TreeSet<>();
+    boolean takeBeachPebble(int cell) {
+        if(cell<0||!pebbles.add(cell)) return false;
         setDirty();
         return true;
     }
@@ -73,7 +81,7 @@ public final class GoldPanSavedData extends SavedData {
             var v=e.getValue();
             rows.add(new Row(PanStock.keyX(e.getKey()),PanStock.keyZ(e.getKey()),v.stock(),v.lastTick(),v.wetTicks()));
         }
-        return new Raw(SCHEMA,rows,stock.sweepCursor(),List.copyOf(beaches));
+        return new Raw(SCHEMA,rows,stock.sweepCursor(),List.copyOf(beaches),List.copyOf(pebbles));
     }
 
     /** The rows of a save, for tests. */
@@ -83,6 +91,7 @@ public final class GoldPanSavedData extends SavedData {
         var data=new GoldPanSavedData();
         if(raw.schema()!=SCHEMA) return DataResult.success(data);
         data.beaches.addAll(raw.beaches());
+        data.pebbles.addAll(raw.pebbles());
         for(var row:raw.columns()) {
             float s=row.stock();
             if(Float.isNaN(s)||Float.isInfinite(s)) continue;

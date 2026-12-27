@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "realistic_worldgen:block/geode_rind_a2"
+  }
+}

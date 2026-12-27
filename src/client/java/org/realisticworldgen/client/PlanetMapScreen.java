@@ -246,6 +246,8 @@ public final class PlanetMapScreen extends Screen {
         drawnChart=uploadedChart=null;
         pickedCamera=null;
         rendered=false;shownCamera=null;drawnCamera=null;uploaded=null;dirty=true;
+        // No mineral overlay runs while the replacement page is in flight.
+        minerals.hover=null;
         place=null;placeCard=null;
     }
     private void showView(AtlasPackets.View next,String key) {

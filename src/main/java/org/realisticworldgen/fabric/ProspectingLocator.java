@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.List;
 import java.util.PriorityQueue;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
@@ -25,10 +26,15 @@ final class ProspectingLocator {
     private static final int COVER=40;
 
     static MineralSurvey.Find find(PlanetModel model,BlockPos origin,Ore ore,BooleanSupplier cancelled) {
+        return find(model,origin,ore,cancelled,List.of());
+    }
+
+    static MineralSurvey.Find find(PlanetModel model,BlockPos origin,Ore ore,BooleanSupplier cancelled,
+                                   List<BlockPos> exhausted) {
         if(cancelled.getAsBoolean()||ore==null||Deposits.Type.carrying(ore).isEmpty()) return null;
         var deposits=Deposits.of(model);
         if(cancelled.getAsBoolean()) return null;
-        return new ProspectingLocator(model,origin,ore,deposits,cancelled).search();
+        return new ProspectingLocator(model,origin,ore,deposits,cancelled,exhausted).search();
     }
 
     // A null body denotes a rectangle of siting tiles, otherwise an ore body's block columns.
@@ -40,6 +46,7 @@ final class ProspectingLocator {
     private final Deposits deposits;
     private final BitSet hosts;
     private final BooleanSupplier cancelled;
+    private final List<BlockPos> exhausted;
     private final int side;
     private final boolean wrapped,contacts;
     private MineralSurvey.Find best;
@@ -49,7 +56,9 @@ final class ProspectingLocator {
     private int quality=Integer.MAX_VALUE;
     private double distance=Double.POSITIVE_INFINITY;
 
-    private ProspectingLocator(PlanetModel model,BlockPos origin,Ore ore,Deposits deposits,BooleanSupplier cancelled) {
+    private ProspectingLocator(PlanetModel model,BlockPos origin,Ore ore,Deposits deposits,BooleanSupplier cancelled,
+                               List<BlockPos> exhausted) {
+        this.exhausted=exhausted;
         this.model=model;
         this.ore=ore;
         this.deposits=deposits;
@@ -150,6 +159,11 @@ final class ProspectingLocator {
         if(model.config.topology()==PlanetConfig.Topology.CUBE) {
             if(CubeAtlas.faceAt(side,x+.5,z+.5)<0) return;
         } else if(x< -side/2||x>=side/2||z< -side/2||z>=side/2) return;
+        // A marker identifies a column. Exclude every image and body at that X.
+        for(int i=0;i<exhausted.size();i++) {
+            var old=exhausted.get(i);
+            if(old.getX()==x&&old.getZ()==z)return;
+        }
         double range=query.distance(x+.5,z+.5);
         int base=MineralSurvey.onPaper(x)&&MineralSurvey.onPaper(z)?0:EDGE;
         if(base>quality||base==quality&&range>=distance) return;

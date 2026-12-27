@@ -1,5 +1,6 @@
 package org.realisticworldgen.fabric;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,20 @@ class ProspectingLocatorTests {
         assertEquals(iron,ProspectingLocator.find(model,EAST.offset(-SIDE,0,0),Ore.IRON,()->false));
         // From directly above a proven column no other vein, including an anchor, is closer.
         assertEquals(iron,ProspectingLocator.find(model,pos,Ore.IRON,()->false));
+    }
+
+    @Test void depletedColumnIsExcludedAcrossWrappedImagesForThisSearchOnly() {
+        var first=locate(Ore.IRON);
+        var p=first.surface();
+        // A different surface height must not make the same X available again.
+        var excluded=List.of(p.above());
+        var next=ProspectingLocator.find(model,EAST,Ore.IRON,()->false,excluded);
+        assertNotNull(next);
+        assertEquals(Ore.IRON,next.ore());
+        assertTrue(next.surface().getX()!=p.getX()||next.surface().getZ()!=p.getZ());
+        assertNotNull(body(next));
+        assertEquals(next,ProspectingLocator.find(model,EAST.offset(-SIDE,0,0),Ore.IRON,()->false,excluded));
+        assertEquals(first,locate(Ore.IRON));
     }
 
     private MineralSurvey.Find locate(Ore requested) {

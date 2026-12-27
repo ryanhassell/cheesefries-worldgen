@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "realistic_worldgen:block/rock_crystal_cluster"
+  }
+}

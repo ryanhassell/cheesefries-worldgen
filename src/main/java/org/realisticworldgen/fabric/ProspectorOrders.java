@@ -1,13 +1,17 @@
 package org.realisticworldgen.fabric;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
@@ -26,11 +30,22 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import org.realisticworldgen.planet.PlanetModel;
 
 /** Paid, planet-wide table surveys. The menu owns interaction and the empty result slot. */
 final class ProspectorOrders {
     private ProspectorOrders() {}
-    record Result(ItemStack chart,Component line) {}
+    private static final int PER_ORDER=4, MAX_CHECKED=16;
+
+    // Only the open table remembers confirmed misses. No draft or worker survives a batch.
+    record Resume(int index,List<BlockPos> skipped) {
+        Resume {skipped=List.copyOf(skipped);}
+        List<BlockPos> forMineral(int i) {return index==i?skipped:List.of();}
+    }
+
+    record Result(ItemStack chart,Component line,Pending retry,Resume resume) {
+        Result(ItemStack chart,Component line) {this(chart,line,null,null);}
+    }
 
     private static final String KEY="menu."+RealisticWorldgen.ID+".prospector.order.";
     private static final Map<MinecraftServer,Attempts> LIMITS=Collections.synchronizedMap(new WeakHashMap<>());
@@ -137,10 +152,31 @@ final class ProspectorOrders {
         private final AtomicBoolean cancelled=new AtomicBoolean();
         private final FutureTask<Draft> task;
         private boolean submitted;
+        private final List<BlockPos> exhausted;
+        private final BiFunction<BooleanSupplier,List<BlockPos>,Draft> work;
 
         Pending(int i,Function<BooleanSupplier,Draft> work) {
+            this(i,(stop,ignored)->work.apply(stop),List.of());
+        }
+
+        Pending(int i,BiFunction<BooleanSupplier,List<BlockPos>,Draft> work,List<BlockPos> exhausted) {
             index=i;
-            task=new FutureTask<>(()->work.apply(cancelled::get));
+            this.work=work;
+            this.exhausted=List.copyOf(exhausted);
+            task=new FutureTask<>(()->work.apply(cancelled::get,this.exhausted));
+        }
+
+        // At most three alternatives per click. Each goes back through the bounded
+        // queue on a later menu tick. Never hold a previous draft, player or level.
+        private Result depleted(BlockPos pos) {
+            if(cancelled.get()||exhausted.contains(pos))return fail("failed");
+            var skipped=new ArrayList<>(exhausted);
+            skipped.add(pos.immutable());
+            if(skipped.size()>=MAX_CHECKED)return fail("worked",name(index));
+            if(skipped.size()%PER_ORDER==0)
+                return new Result(ItemStack.EMPTY,Component.translatable(KEY+"continue",name(index)),
+                        null,new Resume(index,skipped));
+            return new Result(ItemStack.EMPTY,searching(index),new Pending(index,work,skipped),null);
         }
 
         boolean ready() {
@@ -162,7 +198,7 @@ final class ProspectorOrders {
         }
 
         Draft result() {
-            return task.isCancelled()?null:task.resultNow();
+            return cancelled.get()||task.isCancelled()?null:task.resultNow();
         }
 
         Throwable problem() {
@@ -183,7 +219,7 @@ final class ProspectorOrders {
     }
 
     /** Construct the worker from immutable input, never from an open menu or its owner. */
-    static Component start(ServerPlayer player,BlockPos origin,int i,Consumer<Pending> accept) {
+    static Component start(ServerPlayer player,BlockPos origin,int i,Resume resume,Consumer<Pending> accept) {
         var world=player.level();
         if(world.dimension()!=Level.OVERWORLD||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return Component.translatable(KEY+"world");
@@ -191,17 +227,21 @@ final class ProspectorOrders {
         var attempts=LIMITS.computeIfAbsent(server,s->new Attempts());
         var error=preflight(player.getInventory(),i,()->attempts.claim(player.getUUID(),server.getTickCount()));
         if(error!=null)return error;
+        accept.accept(search(i,origin,generator::model,resume));
+        return null;
+    }
+
+    static Pending search(int i,BlockPos origin,Supplier<PlanetModel> source,Resume resume) {
         var ore=ProspectorGuide.ALL.get(i).ore;
         BlockPos point=origin.immutable();
-        accept.accept(new Pending(i,cancelled->{
-            var model=generator.model();
+        return new Pending(i,(cancelled,exhausted)->{
+            var model=source.get();
             if(cancelled.getAsBoolean())return null;
-            var target=ProspectingLocator.find(model,point,ore,cancelled);
+            var target=ProspectingLocator.find(model,point,ore,cancelled,exhausted);
             if(target==null||cancelled.getAsBoolean())return null;
             byte[] sketch=SurveySketch.draw(model,target.surface(),cancelled);
             return sketch==null||cancelled.getAsBoolean()?null:new Draft(target,sketch);
-        }));
-        return null;
+        },resume==null?List.of():resume.forMineral(i));
     }
 
     static Component searching(int i) {
@@ -209,18 +249,22 @@ final class ProspectorOrders {
     }
 
     static Result finish(ServerPlayer owner,Pending pending) {
-        int i=pending.index;
-        if(pending.failed()) {
-            RealisticWorldgen.LOGGER.error("Planet survey for {} failed",ProspectorGuide.ALL.get(i).ore.id(),pending.problem());
-            return fail("failed");
-        }
         var world=owner.level();
-        return complete(owner.getInventory(),i,pending.result(),MineralSurvey.loaded(world),
+        return finish(owner.getInventory(),pending,MineralSurvey.loaded(world),
                 ()->owner.connection!=null&&owner.connection.isAcceptingMessages(),data->{
             var id=world.getFreeMapId();
             world.setMapData(id,data);
             return id;
         });
+    }
+
+    static Result finish(Inventory inventory,Pending pending,MineralSurvey.Loaded chunks,
+                         BooleanSupplier connected,Function<MapItemSavedData,MapId> save) {
+        if(pending.failed()) {
+            RealisticWorldgen.LOGGER.error("Planet survey for {} failed",ProspectorGuide.ALL.get(pending.index).ore.id(),pending.problem());
+            return fail("failed");
+        }
+        return complete(inventory,pending.index,pending.result(),chunks,connected,save,pending);
     }
 
     private static Result fail(String reason,Object... args) {
@@ -240,13 +284,36 @@ final class ProspectorOrders {
         return MapItemSavedData.CODEC.parse(ops,tag).getOrThrow();
     }
 
+    // The worker sees original geology. Do not charge for a known exhausted X.
+    // A silk-touched replacement can still have real ore below it in the same column.
+    private static MineralSurvey.Find recheck(MineralSurvey.Find find,MineralSurvey.Ground ground) {
+        var pos=find.surface();
+        int x=pos.getX(),z=pos.getZ(),y=pos.getY()-find.depth();
+        if(ground.naturalOre(x,y,z,ground.state(x,y,z))==find.ore())return find;
+        for(int depth=0;depth<=MineralSurvey.DEPTH;depth++) {
+            if(depth==find.depth())continue;
+            int at=pos.getY()-depth;
+            if(ground.naturalOre(x,at,z,ground.state(x,at,z))==find.ore())
+                return new MineralSurvey.Find(find.ore(),pos,depth);
+        }
+        return null;
+    }
+
     /** Called only on the server after revalidating the open menu and its empty output.
      * Nothing from a stale search allocates map data or takes items. */
     static Result complete(Inventory inventory,int i,Draft draft,MineralSurvey.Loaded chunks,
                            BooleanSupplier connected,Function<MapItemSavedData,MapId> save) {
+        return complete(inventory,i,draft,chunks,connected,save,null);
+    }
+
+    private static Result complete(Inventory inventory,int i,Draft draft,MineralSurvey.Loaded chunks,
+                                   BooleanSupplier connected,Function<MapItemSavedData,MapId> save,Pending pending) {
         int cost=price(i);
         if(cost==0)return fail("invalid");
-        if(draft==null||draft.target()==null)return fail("missing",name(i));
+        if(draft==null||draft.target()==null) {
+            if(pending!=null&&pending.cancelled.get())return fail("failed");
+            return pending!=null&&!pending.exhausted.isEmpty()?fail("worked",name(i)):fail("missing",name(i));
+        }
         var find=draft.target();
         var pos=find.surface();
         if(find.ore()!=ProspectorGuide.ALL.get(i).ore||!SurveyTable.validCoordinate(pos.getX())
@@ -255,11 +322,18 @@ final class ProspectorOrders {
         if(!payment(inventory,cost,false))return fail("payment",cost);
         // A closed channel can precede ServerPlayer.disconnect() by a menu tick.
         if(!connected.getAsBoolean())return fail("failed");
+        int cx=pos.getX()>>4,cz=pos.getZ()>>4;
+        var target=chunks.chunk(cx,cz);
+        if(target!=null) {
+            if(!target.inside(pos.getX(),pos.getZ()))return fail("failed");
+            find=recheck(find,target);
+            if(find==null)return pending!=null&&connected.getAsBoolean()?pending.depleted(pos):fail("failed");
+        }
         var data=sheet(pos.getX(),pos.getZ());
         System.arraycopy(draft.sketch(),0,data.colors,0,data.colors.length);
         var chart=new ItemStack(Items.FILLED_MAP);
         // Overprint known terrain, but never load a missing chunk for the preview.
-        ProspectingMap.chart(chart,data,find,chunks);
+        ProspectingMap.chart(chart,data,find,(x,z)->x==cx&&z==cz?target:chunks.chunk(x,z));
         if(!payment(inventory,cost,false))return fail("payment",cost);
         // The channel may also close during the loaded-terrain preview.
         if(!connected.getAsBoolean())return fail("failed");

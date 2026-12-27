@@ -540,7 +540,12 @@ public final class StyleAObjects<B> {
             }
             offer(store, obj.current, part);
         }
-        if (tower != null) matchGrowth(tower, foot);
+        if (tower != null) {
+            // Before retirement the map still includes any departing shelf.
+            boolean standalone = !present[StyleAPart.STORM_FOOT]
+                    && !objects.containsKey(new Key(build.key(), StyleAPart.STORM_FOOT));
+            matchGrowth(tower, foot, standalone);
+        }
         for (int kind = 0; kind < StyleAPart.KINDS; kind++) {
             if (!present[kind]) {
                 retire(new Key(build.key(), kind), store, gpu, CloudFadeStats.Cause.EMPTY);
@@ -654,7 +659,7 @@ public final class StyleAObjects<B> {
         }
     }
 
-    private static void matchGrowth(Obj tower, Obj foot) {
+    private static void matchGrowth(Obj tower, Obj foot, boolean standalone) {
         StyleAPart a = tower.old.drawn, b = tower.current.offered;
         // Limit matching to adjacent live captures.
         double span = b.builtTick() - a.builtTick();
@@ -667,7 +672,13 @@ public final class StyleAObjects<B> {
         if (a.lod() == b.lod() && Math.min(x, z) >= 8 * a.mesh().cellX()
                 && (tower.old.retained || newSpan <= oldSpan * 1.1 || nextX <= x || nextZ <= z)) {
             double step = a.mesh().originY() - b.mesh().originY();
-            if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
+            // A shallow storm can pack entirely above its base. Keep the two
+            // copies on one plane here too, or the dissolve splits the same
+            // bright edge and alternates depth against the funnel below.
+            if (standalone && !tower.old.retained && Growth.regularCapture(a, b)
+                    && Math.abs(step) <= a.mesh().cellY() && Double.isNaN(tower.returnStart)) {
+                tower.current.baseStep = step;
+            } else if (foot != null && foot.old.drawn.builtTick() == a.builtTick()
                     && foot.current.offered.builtTick() == b.builtTick() && Math.abs(step) <= a.mesh().cellY()) {
                 tower.current.baseStep = foot.current.baseStep = step;
                 // Only compact, expanding pairs. Keep wide anvils, retained

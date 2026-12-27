@@ -1,0 +1,113 @@
+package org.realisticworldgen.fabric;
+
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.saveddata.maps.MapId;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.Deposits.Ore;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ProspectorFallbackTests {
+    @BeforeAll static void setup() {ProspectorTests.setup();}
+
+    private final Inventory bag=new Inventory(null,new EntityEquipment());
+    private final AtomicInteger searches=new AtomicInteger(),ids=new AtomicInteger();
+    private final Thread owner=Thread.currentThread();
+
+    private ProspectorOrders.Pending order() {
+        // Enough for two purchases. A mistaken second debit must be visible.
+        bag.setItem(0,new ItemStack(Items.EMERALD,52));
+        bag.setItem(8,new ItemStack(Items.COMPASS,2));
+        return new ProspectorOrders.Pending(16,(stop,excluded)->{
+            assertNotSame(owner,Thread.currentThread());
+            assertEquals(searches.getAndIncrement(),excluded.size());
+            var pos=new BlockPos(-112+excluded.size(),112,-104);
+            if(!excluded.isEmpty())assertEquals(pos.west(),excluded.getLast());
+            return new ProspectorOrders.Draft(new MineralSurvey.Find(Ore.DIAMOND,pos,10),new byte[128*128]);
+        },List.of());
+    }
+
+    private void await(ProspectorOrders.Pending job) throws InterruptedException {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+        while(!job.ready()) {
+            assertTrue(System.nanoTime()<deadline,"survey worker stalled");
+            Thread.sleep(1);
+        }
+        if(job.failed())throw new AssertionError(job.problem());
+    }
+
+    private ProspectorOrders.Result finish(ProspectorOrders.Pending job,MineralSurvey.Loaded chunks)
+            throws InterruptedException {
+        await(job);
+        return ProspectorOrders.finish(bag,job,chunks,()->true,map->new MapId(ids.incrementAndGet()));
+    }
+
+    private ProspectorOrders.Pending reject(ProspectorOrders.Pending job) throws InterruptedException {
+        var bed=new ProspectorTests.Bed();
+        bed.mined=true;
+        var result=finish(job,bed);
+        assertEquals(1,bed.chunks);
+        assertEquals(MineralSurvey.DEPTH+1,bed.reads);
+        assertTrue(result.chart().isEmpty());
+        assertEquals(0,ids.get());
+        assertEquals(52,bag.getItem(0).getCount());
+        assertEquals(2,bag.getItem(8).getCount());
+        return result.retry();
+    }
+
+    @Test void onlyReplacementGetsAnIdAndPayment() throws InterruptedException {
+        var retry=reject(order());
+        assertNotNull(retry);
+        assertEquals(1,searches.get());
+        var bed=new ProspectorTests.Bed();
+        var sale=finish(retry,bed);
+        assertNull(sale.retry());
+        assertEquals(new SurveyTable.Lead(Ore.DIAMOND,-111,-104),SurveyTable.lead(sale.chart()));
+        assertEquals(2,searches.get());
+        assertEquals(1,ids.get());
+        assertEquals(26,bag.getItem(0).getCount());
+        assertEquals(1,bag.getItem(8).getCount());
+    }
+
+    @Test void entirelyWorkedGroundStopsAfterThreeAlternatives() throws InterruptedException {
+        var job=order();
+        for(int i=0;i<4;i++) {
+            assertNotNull(job);
+            job=reject(job);
+        }
+        assertNull(job);
+        assertEquals(4,searches.get());
+    }
+
+    @Test void closingAfterTheReplacementFinishesStillDiscardsIt() throws InterruptedException {
+        var retry=reject(order());
+        assertNotNull(retry);
+        await(retry);
+        assertNotNull(retry.result());
+        retry.cancel();
+        var result=finish(retry,(x,z)->fail("closed menu read terrain"));
+        assertNull(result.retry());
+        assertTrue(result.chart().isEmpty());
+        assertEquals(0,ids.get());
+        assertEquals(0,bag.getTimesChanged());
+    }
+
+    @Test void paymentIsRecheckedBeforeAnyReplacementLookup() throws InterruptedException {
+        var retry=reject(order());
+        assertNotNull(retry);
+        bag.removeItem(8,2);
+        var result=finish(retry,(x,z)->fail("unpaid lookup"));
+        assertNull(result.retry());
+        assertTrue(result.chart().isEmpty());
+        assertEquals(0,ids.get());
+        assertEquals(52,bag.getItem(0).getCount());
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/geode_rind_1"
+      },
+      {
+        "model": "realistic_worldgen:block/geode_rind_2"
+      }
+    ]
+  }
+}

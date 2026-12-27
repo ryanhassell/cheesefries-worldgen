@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "group": "realistic_worldgen:rock_crystal/daylight_detector",
+  "pattern": [
+    "GGG",
+    "SQX",
+    "WWW"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "X": "#realistic_worldgen:redstone_quartz",
+    "S": "realistic_worldgen:rock_crystal_shard",
+    "W": "#minecraft:wooden_slabs",
+    "Q": "minecraft:quartz"
+  },
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:daylight_detector",
+    "count": 1
+  }
+}

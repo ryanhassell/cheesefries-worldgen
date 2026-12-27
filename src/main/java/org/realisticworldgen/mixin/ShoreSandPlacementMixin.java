@@ -10,6 +10,7 @@ import org.realisticworldgen.fabric.GreisenContent;
 import org.realisticworldgen.fabric.MineralDiscoveries;
 import org.realisticworldgen.fabric.PlanetChunkGenerator;
 import org.realisticworldgen.fabric.TepuiContent;
+import org.realisticworldgen.fabric.WorldgenContent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,12 +25,13 @@ public abstract class ShoreSandPlacementMixin {
         if(old==null||old.is(state.getBlock())) return;
         boolean rib=old.is(TepuiContent.QUARTZITE)||state.is(TepuiContent.QUARTZITE)
                 ||state.is(Blocks.CALCITE)||state.is(GreisenContent.GREISEN);
-        if(!rib&&!state.is(Blocks.SAND)) return;
+        boolean sand=state.is(Blocks.SAND)||state.is(WorldgenContent.QUARTZ_PEBBLE_SAND);
+        if(!rib&&!sand) return;
         var chunk=(LevelChunk)(Object)this;
         if(chunk.getLevel() instanceof ServerLevel level&&level.dimension()==Level.OVERWORLD
                 &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {
             int sea=generator.config.seaLevel();
-            if(state.is(Blocks.SAND)) MineralDiscoveries.placedSand(chunk,pos,sea);
+            if(sand) MineralDiscoveries.placedSand(chunk,pos,sea);
             if(rib) MineralDiscoveries.changedRib(chunk,pos,old,state,sea);
         }
     }

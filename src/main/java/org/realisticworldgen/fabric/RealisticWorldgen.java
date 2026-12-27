@@ -70,6 +70,7 @@ public final class RealisticWorldgen implements ModInitializer {
         // `.food(` sites. Table 6.1, one place for the factors.
         FoodRules.register();
         MercuryContent.register();
+        CavePurposeContent.register();
         GildedContent.register();
         DiamondGravelBlock.register();
         GoldPanContent.register();

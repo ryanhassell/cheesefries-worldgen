@@ -44,6 +44,7 @@ public final class PlanetClient implements ClientModInitializer {
     }
 
     private static void clearLevelEffects() {
+        CloudSources.forget();
         RiverCurrentView.forget();
         BreathingCaves.forget();
         CaveDrips.forget();
@@ -66,6 +67,7 @@ public final class PlanetClient implements ClientModInitializer {
     static void clearSession(boolean resetSpeed) {
         play=null;
         joined=false;
+        ProspectingSites.SESSION.clear();
         // An incoming integrated server can already own the shared AtmosMotion value.
         if(resetSpeed) org.realisticworldgen.fabric.WeatherSpeedRules.forgetClient();
         clearLevelEffects();
@@ -301,6 +303,7 @@ public final class PlanetClient implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{
             if(play==null || !play.refersTo(handler)) return;
             joined=true;
+            ProspectingSites.SESSION.join(sender);
             clearMapSession();
             clearWeatherSession();
         });

@@ -28,6 +28,7 @@ class BeachGarnetTests {
     @Test void small847RequiresBothTheRightShoreAndTheGarnetSource() {
         var m=new PlanetModel(847,PlanetConfig.Size.SMALL.config());
         var deposits=Deposits.of(m);
+        BeachPebbleTests.coast(m);
         var body=deposits.inCell(Deposits.Ore.GARNET,51753).stream()
                 .filter(b->b.type==Deposits.Type.SCHIST_GARNET).findFirst().orElseThrow();
         assertEquals(51496,m.drainage.downstream(51753));

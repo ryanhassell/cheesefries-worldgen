@@ -62,18 +62,20 @@ final class BauxiteCrustTests {
 
     @Test void optInIsFlatAndIndependentOfTheOlderRareBedFlag() throws IOException {
         var codec=MineralBeds.CODEC.codec();
-        for(boolean rare:new boolean[]{false,true}) for(boolean enable:new boolean[]{false,true}) for(boolean onyx:new boolean[]{false,true}) {
-            var expected=new MineralBeds(rare,enable,onyx);
+        for(boolean rare:new boolean[]{false,true}) for(boolean enable:new boolean[]{false,true}) for(boolean onyx:new boolean[]{false,true})
+                for(boolean geodes:new boolean[]{false,true}) {
+            var expected=new MineralBeds(rare,enable,onyx,geodes);
             var json=codec.encodeStart(JsonOps.INSTANCE,expected).getOrThrow();
             assertEquals(rare,json.getAsJsonObject().has("rare_host_beds"));
             assertEquals(enable,json.getAsJsonObject().has("bauxite_crusts"));
             assertEquals(onyx,json.getAsJsonObject().has("cave_onyx"));
+            assertEquals(geodes,json.getAsJsonObject().has("micro_geodes"));
             assertEquals(expected,codec.parse(JsonOps.INSTANCE,json).getOrThrow());
         }
         for(String size:new String[]{"small","medium","large","very_large"}) {
             var obj=JsonParser.parseString(Files.readString(DATA.resolve("worldgen/world_preset/"+size+".json")))
                     .getAsJsonObject().getAsJsonObject("dimensions").getAsJsonObject("minecraft:overworld").get("generator");
-            assertEquals(new MineralBeds(true,true,true),codec.parse(JsonOps.INSTANCE,obj).getOrThrow());
+            assertEquals(new MineralBeds(true,true,true,true),codec.parse(JsonOps.INSTANCE,obj).getOrThrow());
         }
     }
 

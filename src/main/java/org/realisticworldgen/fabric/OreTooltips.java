@@ -91,6 +91,7 @@ public final class OreTooltips {
         var key=GossanContent.hint(block);
         if(block instanceof BirdNestBlock) key="tooltip.realistic_worldgen.bird_nest";
         if(block instanceof TreeHollowBlock) key="tooltip.realistic_worldgen.tree_hollow";
+        if(block==WorldgenContent.QUARTZ_PEBBLE_SAND) key="tooltip.realistic_worldgen.beach_pebbles";
         if(block==WorldgenContent.HALITE) key="tooltip.realistic_worldgen.salt_ledge";
         if(SpringStrike.rock(block)) key="tooltip.realistic_worldgen.spring_strike";
         if(item==Items.RED_SAND) key="tooltip.realistic_worldgen.ochre_stream";

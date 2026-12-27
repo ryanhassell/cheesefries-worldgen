@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "realistic_worldgen:block/banded_agate_1"
+      },
+      {
+        "model": "realistic_worldgen:block/banded_agate_2"
+      },
+      {
+        "model": "realistic_worldgen:block/banded_agate_3"
+      },
+      {
+        "model": "realistic_worldgen:block/banded_agate_4"
+      }
+    ]
+  }
+}

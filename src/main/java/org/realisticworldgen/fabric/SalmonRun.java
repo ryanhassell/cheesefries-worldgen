@@ -233,8 +233,8 @@ public final class SalmonRun {
                 // Far enough off that a player does not watch one appear, and in the channel rather than in a pond.
                 if(candidate.distSqr(at)<16*16) continue;
                 if(!level.hasChunkAt(candidate.getX(),candidate.getZ())) continue;
-                if(!runs.reachesBlock(candidate.getX(),candidate.getZ())||!inChannel(level,candidate)) continue;
-                if(!level.getBlockState(candidate).is(Blocks.WATER)) continue;
+                // A bend may leave the drainage cell. Use the same route as the swimming fish.
+                if(!level.getBlockState(candidate).is(Blocks.WATER)||!inRunChannel(level,candidate)) continue;
                 if(!level.getFluidState(candidate.above()).is(FluidTags.WATER)
                         &&!level.getBlockState(candidate.above()).isAir()) continue;
                 where=candidate;

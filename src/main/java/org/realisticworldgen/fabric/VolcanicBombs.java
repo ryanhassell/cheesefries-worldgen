@@ -414,7 +414,8 @@ public final class VolcanicBombs {
     }
 
     private static void tick(ServerLevel level) {
-        if(level.players().isEmpty()) return;
+        // Fabric fires END_LEVEL_TICK even when game time stands on the launch tick.
+        if(level.players().isEmpty() || !level.tickRateManager().runsNormally()) return;
         var world = VolcanoWorlds.of(level);
         if(world == null || world.edifices().isEmpty()) return;
         long tick = level.getGameTime();

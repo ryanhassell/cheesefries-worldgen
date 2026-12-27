@@ -1,10 +1,20 @@
-# Cheesefries’ World Generator 0.15.107
+# Cheesefries’ World Generator 0.15.108
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+New Planet worlds can have small pockets of banded agate with rock crystals in cave walls. Use an ordinary pick for loose shards or Silk Touch for a whole cluster. Put one shard above two copper ingots for a spyglass. Shards can also take the place of quartz in observers, comparators and daylight detectors.
+
+Older planets keep their saved geology. In both old and new Planet worlds, take a Gold Pan to natural Quartz Pebble Sand under one or two blocks of coastal water. Keep your head above water and pan the same spot for four seconds. A qualifying stretch can yield one loose shard or a piece of banded agate, shared by everyone in the world. Try another stretch of coast after a find.
+
+The Prospecting Table checks a loaded deposit again before spending your emeralds and compass. If the last natural ore there was mined, it searches up to three more columns in the background. If all four are depleted, order the same mineral again while the table is open to try another set. It can still draw maps of distant terrain without loading those chunks. Prospecting discoveries and Atlas pins now stay with the connection that supplied them.
+
+Clouds release references to the last world on disconnect. The renderer rejects partially uploaded cloud tiles and aligns overlapping edges as shallow storm clouds change shape. Tornado debris can return after a resource reload. Freezing game time stops repeated hail impacts and volcanic launch sounds. The optional extra salmon spawns now check which river owns the bend.
+
+## Earlier changes in r123
 
 Look for bauxite in laterite and bands of cave onyx in flowstone on new planets. Existing worlds keep their saved geology, even in unexplored chunks. At a crafting table, surround a garnet with eight blocks of jaspilite or eight blocks of mica schist. The result is eight polished jaspilite blocks or eight schist flagstones. Both have stairs, walls and slabs.
 
@@ -239,9 +249,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.107. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.108. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.107.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.108.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -255,7 +265,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.107 · World Generator 0.15.107 · Biomes 0.6.107 · Mobs 0.62.107 · Weather & Effects 0.1.107
+Core 0.14.108 · World Generator 0.15.108 · Biomes 0.6.108 · Mobs 0.62.108 · Weather & Effects 0.1.108
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

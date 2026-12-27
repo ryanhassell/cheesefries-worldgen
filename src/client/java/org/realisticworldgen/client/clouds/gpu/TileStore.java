@@ -179,8 +179,19 @@ public final class TileStore<B> {
 
     private void upload(Gpu<B> gpu, PackedTile tile, long tick) {
         Entry<B> entry = tiles.computeIfAbsent(tile.key(), Entry::new);
-        write(gpu, entry.body, tile.body(), "rwg cloud tile body " + tile.key());
-        write(gpu, entry.rim, tile.rim(), "rwg cloud tile rim " + tile.key());
+        boolean complete = false;
+        try {
+            write(gpu, entry.body, tile.body(), "rwg cloud tile body " + tile.key());
+            write(gpu, entry.rim, tile.rim(), "rwg cloud tile rim " + tile.key());
+            complete = true;
+        } finally {
+            if (!complete) {
+                // Never pair the old placement with an unwritten buffer or a half-updated shell.
+                // A worker may already have queued a newer offer for this key. Leave it pending.
+                tiles.remove(tile.key());
+                close(gpu, entry);
+            }
+        }
         entry.placement = tile;
         entry.lastSeen = tick;
         entry.version++;
@@ -196,7 +207,9 @@ public final class TileStore<B> {
         }
         if (mesh.buffer == null || mesh.capacity < length) {
             if (mesh.buffer != null) {
-                gpu.close(mesh.buffer);
+                B previous = mesh.buffer;
+                mesh.buffer = null;
+                gpu.close(previous);
                 frees++;
                 reallocations++;
             }

@@ -37,11 +37,12 @@ import java.util.concurrent.CompletableFuture;
 /** Selectable generator: composes Minecraft's pipeline with the seed-bound planetary density. */
 public final class PlanetChunkGenerator extends ChunkGenerator {
     // Keep the options flat in generator JSON. The outer codec is already at DFU's 16-field limit.
-    record MineralBeds(boolean rare,boolean bauxite,boolean onyx) {
+    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes) {
         static final MapCodec<MineralBeds> CODEC=RecordCodecBuilder.mapCodec(i->i.group(
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("rare_host_beds",false).forGetter(MineralBeds::rare),
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("bauxite_crusts",false).forGetter(MineralBeds::bauxite),
-                com.mojang.serialization.Codec.BOOL.optionalFieldOf("cave_onyx",false).forGetter(MineralBeds::onyx)
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("cave_onyx",false).forGetter(MineralBeds::onyx),
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("micro_geodes",false).forGetter(MineralBeds::geodes)
         ).apply(i,MineralBeds::new));
     }
 
@@ -207,7 +208,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     public PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                 boolean subBiomes,boolean rockStrata,boolean glowCaveDetails,HolderGetter<NormalNoise> noises,
                                 HolderGetter<DensityFunction> functions) {
-        this(config,biomes,settings,subBiomes,rockStrata,glowCaveDetails,false,false,false,false,false,false,false,new MineralBeds(false,false,false),noises,functions);
+        this(config,biomes,settings,subBiomes,rockStrata,glowCaveDetails,false,false,false,false,false,false,false,new MineralBeds(false,false,false,false),noises,functions);
     }
     private PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                  boolean subBiomes,boolean rockStrata,boolean glowCaveDetails,boolean galeSteppeRims,boolean oldGrowthSnags,boolean alpineLakeBeds,boolean coastalKarst,boolean boundedIceFronts,boolean taperedSeaStacks,boolean raisedShores,MineralBeds mineralBeds,
@@ -302,6 +303,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         var delegate=new NoiseBasedChunkGenerator(planetBiomes,Holder.direct(settings));
         // Rebuild immutable optical sources on both new worlds and saved-world reloads. Packet ticks never derive them.
         BlueGrottos.of(model);
+        // A loaded beach can be panned before a single new column generates after a restart.
+        // Keep the first planetary sand transport pass off the interaction tick.
+        Sands.of(model);
         runtime=new Runtime(model,delegate,settings,state,materials,new NoiseExtent(model,config.seaLevel()),
                 createFluidPicker(settings),new SurfaceDetails(model),new HypogenePreparation(landforms,
                         ()->HypogeneCaves.of(model),java.util.concurrent.ForkJoinPool.commonPool()),
@@ -2967,6 +2971,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         if(planetBiomes.hasGlaciers()) settleGlacierCaves(level,chunk);
         settleLostWorlds(level,chunk);
         placeHallOfGiants(level,chunk);
+        if(mineralBeds.geodes()) MicroGeodeBlocks.place(chunk,model(),planetBiomes.hasLavaTubes());
         // Only the final ice roofs and cave mouths can tell us where there is headroom.
         IcicleDecoration.place(decorationGround,model(),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ());
         // Final underground mutation, after vanilla features and every authored cave settle. Its complete chunk slice is

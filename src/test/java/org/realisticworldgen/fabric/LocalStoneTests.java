@@ -51,6 +51,33 @@ class LocalStoneTests {
         }
     }
 
+    @Test void shardUnlockKeepsBothLocalStoneListsAndTheNarrowDetectorTag() throws IOException {
+        String root = "realistic_worldgen/";
+        String shard = "realistic_worldgen:rock_crystal_shard";
+        var quartz = load(root + "tags/item/redstone_quartz");
+        assertFalse(quartz.get("replace").getAsBoolean());
+        assertEquals(Set.of("minecraft:quartz", shard), entries(quartz.get("values")));
+        var unlock = load(root + "advancement/recipes/rock_crystal");
+        var criterion = unlock.getAsJsonObject("criteria").getAsJsonObject("has_shard");
+        assertEquals("minecraft:inventory_changed", criterion.get("trigger").getAsString());
+        assertEquals(shard, criterion.getAsJsonObject("conditions").getAsJsonArray("items")
+                .get(0).getAsJsonObject().get("items").getAsString());
+        var learned = entries(unlock.getAsJsonObject("rewards").get("recipes"));
+        assertEquals(7, learned.size());
+        for (String name : Set.of("observer", "comparator")) {
+            String recipe = root + "recipe/";
+            var original = load(recipe + name + "_from_local_stone");
+            assertEquals("minecraft:quartz", original.getAsJsonObject("key").get("Q").getAsString());
+            var alternative = load(recipe + "rock_crystal/local_" + name);
+            assertTrue(learned.contains("realistic_worldgen:rock_crystal/local_" + name));
+            assertEquals(original.get("pattern"), alternative.get("pattern"));
+            var keys = original.getAsJsonObject("key").deepCopy();
+            keys.addProperty("Q", shard);
+            assertEquals(keys, alternative.get("key"));
+            assertEquals(original.get("result"), alternative.get("result"));
+        }
+    }
+
     @Test void localRecipesAreDiscoverableAndUseClientKnownStones() throws IOException {
         var rock = entries(load("minecraft/tags/item/stone_tool_materials").get("values"));
         var unlock = load("realistic_worldgen/advancement/recipes/local_stone");

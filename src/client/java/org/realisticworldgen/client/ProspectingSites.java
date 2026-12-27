@@ -1,11 +1,12 @@
 package org.realisticworldgen.client;
 
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.minecraft.client.Minecraft;
 import org.realisticworldgen.fabric.ProspectingLog;
 import org.realisticworldgen.fabric.SampleKnowledge;
@@ -16,7 +17,31 @@ public final class ProspectingSites {
     /** Empty ore means an untested find in this display only. Never stored or sent. */
     public record Site(String ore,String dimension,int x,int z) {}
     private static final Set<String> VANILLA=Arrays.stream(Ore.original()).map(Ore::id).collect(Collectors.toUnmodifiableSet());
-    private static ProspectingSites current;
+    static final Session<PacketSender> SESSION=new Session<>();
+
+    // PlanetClient validates the play listener. Fabric supplies its same sender at
+    // JOIN and on each payload, even across level changes and player replacement.
+    static final class Session<S> {
+        private WeakReference<S> source=new WeakReference<>(null);
+        private ProspectingSites current;
+
+        void join(S sender) {
+            if(source.refersTo(sender)) return;
+            source=new WeakReference<>(sender);
+            current=null;
+        }
+
+        void receive(S sender,ProspectingLog packet) {
+            if(sender!=null&&source.refersTo(sender)) current=new ProspectingSites(packet);
+        }
+
+        void clear() {
+            source.clear();
+            current=null;
+        }
+
+        ProspectingSites current() {return current;}
+    }
 
     private final List<ProspectingLog.Site> history;
     private Set<String> shownFor;
@@ -37,12 +62,13 @@ public final class ProspectingSites {
     }
 
     public static List<Site> entries() {
+        var current=SESSION.current();
         if(current==null||current.history.isEmpty()) return List.of();
         return current.visible(SampleKnowledge.known(Minecraft.getInstance().player));
     }
 
     public static void install() {
-        ClientPlayNetworking.registerGlobalReceiver(ProspectingLog.TYPE,(packet,context)->current=new ProspectingSites(packet));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->current=null);
+        ClientPlayNetworking.registerGlobalReceiver(ProspectingLog.TYPE,(packet,context)->
+                SESSION.receive(context.responseSender(),packet));
     }
 }

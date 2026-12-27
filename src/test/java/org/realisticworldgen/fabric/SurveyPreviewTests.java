@@ -51,7 +51,13 @@ class SurveyPreviewTests {
                     assertTrue(inside(sx,sz));
                     return 83;
                 }
-                public BlockState state(int sx,int y,int sz){return Blocks.WATER.defaultBlockState();}
+                // Keep every preview sample water. A loaded order also needs its buried target.
+                public BlockState state(int sx,int y,int sz){
+                    if(sx==x&&sz==z&&y==hit.surface().getY()-hit.depth())return Blocks.DIAMOND_ORE.defaultBlockState();
+                    assertEquals(83,y);
+                    return Blocks.WATER.defaultBlockState();
+                }
+                public Ore ore(BlockState state){return state.is(Blocks.DIAMOND_ORE)?Ore.DIAMOND:null;}
             };
         };
         var sale=ProspectorOrders.complete(bag,16,new ProspectorOrders.Draft(hit,sketch),chunks,()->true,map->{

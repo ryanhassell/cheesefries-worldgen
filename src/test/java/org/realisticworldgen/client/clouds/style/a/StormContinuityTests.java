@@ -188,6 +188,43 @@ class StormContinuityTests {
         assertEquals(0, mesher.dropped());
     }
 
+    @Test void shallowSupercellMovesOneUndersideThroughAWholeMeshFade() {
+        objects.live(true);
+        var mesher = new StyleATileMesher();
+        // Translate the shallow contour fixture vertically while it drifts.
+        for (long tick : new long[] {0, 80}) {
+            double base = 277.2 + tick * .045;
+            var cell = new CloudCell(2303374185L, CloudCell.KIND_SUPERCELL, CloudGeometry.STAGE_MATURE,
+                    -257.25 + tick * .05, 150.75, 1, 0, 877, .34039, 13.26, .00008759, 1.35,
+                    base, base + 62.82, base + 62.82, base + 34.86, base + 62.82, 518.95, .959365, .282166);
+            var camera = new SceneSnapshot.View(0, 96, 0, tick, 6000, 2048, 2048, null, null, null);
+            var scene = SceneSnapshot.capture(new Sky(tick), camera, List.of(), GroundSnapshot.EMPTY, List.of(cell));
+            var job = new CloudWorker.Job(CloudWorker.Kind.STORM, CloudWorker.stormKey(cell.id()), null, cell,
+                    Math.hypot(cell.x(), cell.z()), tick == 0, tick, 1, scene);
+            var build = mesher.build(job);
+            assertEquals(1, build.parts().size());
+            assertEquals(StyleAPart.STORM, build.parts().getFirst().kind());
+            objects.accept(build, store, gpu);
+            assertEquals(1, store.drain(gpu, TileStore.BUDGET_LOW, tick));
+            var v = new StyleAObjects.View(0, 96, 0, tick, tick, null, null, null, 2048, 2048, 1, null);
+            assertEquals(1, objects.frame(v, store, gpu).size());
+        }
+        for (int half = 1; half <= 120; half++) {
+            double t = 80 + half * .5;
+            var v = new StyleAObjects.View(0, 96, 0, t, (long) t, null, null, null, 2048, 2048, 1, null);
+            var draws = objects.frame(v, store, gpu, null, t - (long) t);
+            float alpha = CloudSmoothing.snap(half / 120.);
+            assertEquals(alpha > 0 && alpha < 1 ? 2 : 1, draws.size());
+            for (var draw : draws) {
+                assertEquals(alpha, draw.alpha());
+                assertEquals(174.2 + 3.6 * half / 120., draw.model().m31(), 1e-4);
+            }
+            assertNull(objects.blend());
+        }
+        assertEquals(2, store.writes());
+        assertEquals(1, store.size());
+    }
+
     private void uploadStorm(StyleATileMesher mesher, long tick) {
         // -24 m/s travels exactly four 24-block cells per 80 ticks.
         var cell = new CloudCell(7, CloudCell.KIND_THUNDER, CloudGeometry.STAGE_MATURE, 96 - 1.2 * tick, 0,

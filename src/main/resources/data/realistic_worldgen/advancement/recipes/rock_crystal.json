@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_shard": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:rock_crystal_shard"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:rock_crystal/observer",
+      "realistic_worldgen:rock_crystal/local_observer",
+      "realistic_worldgen:rock_crystal/comparator",
+      "realistic_worldgen:rock_crystal/local_comparator",
+      "realistic_worldgen:rock_crystal/daylight_detector",
+      "realistic_worldgen:rock_crystal/daylight_detector_edge",
+      "realistic_worldgen:rock_crystal/spyglass"
+    ]
+  }
+}

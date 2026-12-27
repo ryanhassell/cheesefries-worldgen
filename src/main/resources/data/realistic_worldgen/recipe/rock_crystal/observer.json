@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "group": "realistic_worldgen:rock_crystal/observer",
+  "pattern": [
+    "###",
+    "RRQ",
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:cobblestone",
+    "Q": "realistic_worldgen:rock_crystal_shard",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "minecraft:observer",
+    "count": 1
+  }
+}

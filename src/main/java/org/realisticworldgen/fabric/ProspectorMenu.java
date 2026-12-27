@@ -41,6 +41,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     // Zero is idle. Synchronize the selected mineral separately from transient study reports.
     private final DataSlot ordering=DataSlot.standalone();
     private ProspectorOrders.Pending pending;
+    private ProspectorOrders.Resume resume;
     private long lastStudy=Long.MIN_VALUE;
     private Report feedback;
     private Task cached;
@@ -109,6 +110,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     @Override public void removed(Player player) {
         if(closed||player!=inventory.player)return;
         closed=true;
+        resume=null;
         if(pending!=null) {
             pending.cancel();
             pending=null;
@@ -293,16 +295,25 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     @Override public void broadcastChanges() {
         if(pending!=null&&pending.ready()) {
             var work=pending;
-            pending=null;
-            ordering.set(0);
             if(inventory.player instanceof ServerPlayer owner&&owner.containerMenu==this
                     &&!owner.hasDisconnected()&&!owner.isRemoved()&&stillValid(owner)
                     &&tray.getItem(RESULT).isEmpty()) {
                 var result=ProspectorOrders.finish(owner,work);
+                pending=result.retry();
+                if(pending!=null) {
+                    // Keep the same mineral and busy state until a terminal reply.
+                    super.broadcastChanges();
+                    return;
+                }
+                resume=result.resume();
+                ordering.set(0);
                 if(!result.chart().isEmpty())tray.setItem(RESULT,result.chart());
                 report(owner,result.line(),ORDER+work.index);
                 return;
             }
+            pending=null;
+            resume=null;
+            ordering.set(0);
         }
         super.broadcastChanges();
     }
@@ -329,7 +340,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
             line=study(owner);
         } else {
             if(button<ORDER||button>=ORDER+count()||!tray.getItem(RESULT).isEmpty())return false;
-            line=ProspectorOrders.start(owner,table,button-ORDER,job->{
+            line=ProspectorOrders.start(owner,table,button-ORDER,resume,job->{
                 pending=job;
                 ordering.set(job.index+1);
             });

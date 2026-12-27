@@ -5,10 +5,12 @@
       "id": "realistic_worldgen:geiger_counter"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_uranium.title"
+      "translate": "advancements.realistic_worldgen.field_notes.leave_it.title",
+      "fallback": "Leave It in the Rock"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_uranium.description"
+      "translate": "advancements.realistic_worldgen.field_notes.leave_it.description",
+      "fallback": "Check milkvetch and loose stones first. With a Geiger counter offhand, sneak and use the lens on exposed rock. The counter gives no shielding."
     },
     "show_toast": false,
     "announce_to_chat": false

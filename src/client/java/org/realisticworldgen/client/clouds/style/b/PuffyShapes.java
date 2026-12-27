@@ -371,10 +371,17 @@ public final class PuffyShapes {
         @Override
         public double sdf(double x, double y, double z) {
             double b = baseAt(x, z);
+            return distance(x, y, z, b, topAt(x, z, b));
+        }
+
+        double topAt(double x, double z, double b) {
             // Preserve a 16-block voxel and room for the fine noise on both sides when the slab permits.
             double relief = Math.clamp((topY - b - 18) / 90, 0, 1);
-            double t = topY - relief * (45 + 32 * Noise.value(seed + 2, x / 420.0, 0.7, z / 420.0)
+            return topY - relief * (45 + 32 * Noise.value(seed + 2, x / 420.0, 0.7, z / 420.0)
                     + 13 * Noise.value(seed + 6, x / 160.0, 0.2, z / 160.0));
+        }
+
+        double distance(double x, double y, double z, double b, double t) {
             return Math.min(y - b, t - y) + 0.7 * Noise.value(seed + 7, x / 5.0, y / 5.0, z / 5.0);
         }
     }

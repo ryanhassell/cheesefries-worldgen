@@ -8,6 +8,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.equipment.trim.TrimMaterial;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -17,9 +18,13 @@ public final class NewOreItems {
     private NewOreItems() {}
     private static Identifier id(String path) {return Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,path);}
 
+    public static final ResourceKey<TrimMaterial> CHROMIUM_TRIM=ResourceKey.create(Registries.TRIM_MATERIAL,id("chromium"));
     private static final Map<String,Item> BY_ID=new LinkedHashMap<>();
     private static Item make(String path) {
-        var item=new Item(new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id(path))));
+        return make(path,new Item.Properties());
+    }
+    private static Item make(String path,Item.Properties properties) {
+        var item=new Item(properties.setId(ResourceKey.create(Registries.ITEM,id(path))));
         BY_ID.put(path,item);
         return item;
     }
@@ -32,7 +37,8 @@ public final class NewOreItems {
             PLATINUM_NUGGET=make("platinum_nugget"),BRONZE_NUGGET=make("bronze_nugget"),GALLIUM_NUGGET=make("gallium_nugget");
     public static final Item RUBY=make("ruby"),SAPPHIRE=make("sapphire"),GARNET=make("garnet"),JADE=make("jade"),FLUORITE=make("fluorite"),OPAL=make("opal"),PERIDOT=make("peridot");
     public static final Item SALTPETER=make("saltpeter"),AMBER=make("amber");
-    public static final Item RAW_CHROMITE=make("raw_chromite"),CHROMIUM_NUGGET=make("chromium_nugget"),CHROMIUM_INGOT=make("chromium_ingot");
+    public static final Item RAW_CHROMITE=make("raw_chromite"),CHROMIUM_NUGGET=make("chromium_nugget"),
+            CHROMIUM_INGOT=make("chromium_ingot",new Item.Properties().trimMaterial(CHROMIUM_TRIM));
 
     /** Every item, by path under the mod's namespace, in registration (and creative tab) order. */
     public static Map<String,Item> all() {return Collections.unmodifiableMap(BY_ID);}

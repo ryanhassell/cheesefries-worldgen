@@ -196,6 +196,40 @@ class CameraRainTests {
         }
     }
 
+    @Test void hollowSplashesNeedCurrentRainEvenWhileTheSkyExtrapolates() {
+        var grid = new AtmosGrid(1, 8, 512, 8, 4096, PlanetConfig.Topology.BOUNDED);
+        var timeline = new AtmosphereTimeline();
+        var eye = new AtmosphereTimeline.Probe(8, 97, 8, 96);
+        var air = new Air.State();
+        air.x = eye.x(); air.y = eye.y(); air.z = eye.z();
+        for (int step = 0; step <= 3; step++) {
+            var state = new AtmosState(step, 100, grid.count());
+            var d = new AtmosDiagnostics(grid.count());
+            Arrays.fill(state.ts, 18);
+            Arrays.fill(state.ta, 4);
+            Arrays.fill(d.tDay, 18);
+            Arrays.fill(d.hMeanY, 96);
+            Arrays.fill(d.rainFrac, 1);
+            Arrays.fill(d.precip, .044f);
+            var frame = FrameQuantizer.build(state, d, grid, 847, 0, .5f, 0);
+            int arrival = step == 3 ? 203 : 0;
+            timeline.offerFrame(arrival, frame, null);
+            timeline.offerClock(new WindowCodec.Clock(arrival, arrival, 1));
+            if (step < 2) continue;
+            if (step == 2) timeline.advance(0, eye, eye);
+            for (int tick = step == 2 ? 199 : 203; tick <= (step == 2 ? 202 : 204); tick++) {
+                var now = timeline.advance(tick, eye, eye);
+                AtmosphereView.publishForTest(now, air.x, air.y, air.z);
+                AtmosphereFacade.apply(air, now);
+                assertFalse(now.holding());
+                assertTrue(now.camera().rain() > .8);
+                double landing = AfterRain.landingRain(air);
+                assertTrue(landing > 0, "ordinary rain continues");
+                assertEquals(tick <= 200 || tick >= 203, AfterRain.poolRain(air, landing), "tick " + tick);
+            }
+        }
+    }
+
     @Test void disconnectClearsAnActiveShowerBeforeTheNextWorldPublishes() {
         AtmosphereView.publishForTest(state(5, 1, 0, 0));
         assertEquals(1, columns.columns(null, 0));

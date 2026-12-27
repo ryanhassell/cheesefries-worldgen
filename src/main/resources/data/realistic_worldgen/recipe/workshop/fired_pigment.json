@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": "realistic_worldgen:cobaltite",
+  "cookingtime": 200,
+  "experience": 0.1,
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:blue_dye"
+  }
+}

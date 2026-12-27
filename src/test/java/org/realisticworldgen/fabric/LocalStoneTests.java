@@ -39,7 +39,11 @@ class LocalStoneTests {
         for (var family : RockFamily.values()) {
             if (family.newRock) assertTrue(rock.contains("realistic_worldgen:" + family.id()));
         }
-        assertEquals(18, rock.size());
+        assertEquals(26, rock.size());
+        assertTrue(rock.containsAll(Set.of("realistic_worldgen:gabbro", "realistic_worldgen:anorthosite",
+                "realistic_worldgen:phosphorite", "realistic_worldgen:mica_schist",
+                "realistic_worldgen:dolostone", "realistic_worldgen:dunite", "realistic_worldgen:rhyolite",
+                "realistic_worldgen:granitic_pegmatite")));
         for (var id : rock) {
             assertTrue(id.startsWith("realistic_worldgen:"));
             assertFalse(id.endsWith("_ore") || id.endsWith("_gravel") || id.contains("gilded"));

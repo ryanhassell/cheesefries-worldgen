@@ -1,13 +1,15 @@
 {
   "display": {
     "icon": {
-      "id": "realistic_worldgen:gold_flake"
+      "id": "minecraft:gravel"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.flakes.title"
+      "translate": "advancements.realistic_worldgen.field_notes.colour.title",
+      "fallback": "A Trace of Colour"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.flakes.description"
+      "translate": "advancements.realistic_worldgen.field_notes.colour.description",
+      "fallback": "Compare gravel bars with sheltered pockets downstream. Let worked ground rest before returning with your pan."
     },
     "announce_to_chat": false,
     "show_toast": false

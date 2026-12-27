@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:raw_tin"
+      "id": "realistic_worldgen:greisen"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_tin.title"
+      "translate": "advancements.realistic_worldgen.field_notes.coarse_grains.title",
+      "fallback": "Coarse Grains"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_tin.description"
+      "translate": "advancements.realistic_worldgen.field_notes.coarse_grains.description",
+      "fallback": "Compare coarse grains from the stream with loose stones on land. Look for a seam in pale greisen."
     },
     "show_toast": false,
     "announce_to_chat": false

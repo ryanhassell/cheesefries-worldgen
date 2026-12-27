@@ -594,6 +594,8 @@ public final class WorldgenContent {
         NewOreItems.register();
         PeridotContent.register();
         Chromite.register();
+        FieldMinerals.register();
+        AdditionalMinerals.register();
         BronzeContent.register();
         LeadContent.register();
         RadiationContent.register();

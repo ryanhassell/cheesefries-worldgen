@@ -37,7 +37,7 @@ public final class AnemometerBlock extends Block {
 
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
         if (!(context.getLevel() instanceof ServerLevel server)) return defaultBlockState();
-        return defaultBlockState().setValue(POWER, read(server, context.getClickedPos()).signal());
+        return defaultBlockState().setValue(POWER, read(server, context.getClickedPos(), false).signal());
     }
 
     @Override protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moved) {
@@ -47,7 +47,7 @@ public final class AnemometerBlock extends Block {
 
     @Override protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!level.isLoaded(pos) || !level.getBlockState(pos).is(this)) return;
-        refresh(level, pos);
+        refresh(level, pos, false);
         ThermometerBlock.finishTick(level, pos, state);
     }
 
@@ -55,18 +55,28 @@ public final class AnemometerBlock extends Block {
                                                          BlockHitResult hit) {
         if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
         if (!server.isLoaded(pos)) return InteractionResult.PASS;
-        var reading = refresh(server, pos);
+        var reading = refresh(server, pos, StormGameRules.stormWarnings(server.getServer()));
         player.sendOverlayMessage(switch (reading.status()) {
             case UNAVAILABLE -> Component.translatable(KEY + "unavailable");
             case STALE -> Component.translatable(KEY + "stale");
-            case LIVE -> Component.translatable(KEY + "reading", reading.windText(),
-                    Component.translatable(KEY + reading.heading()), reading.peakText(), reading.signal());
+            case LIVE -> {
+                var direction = Component.translatable(KEY + reading.heading());
+                if (reading.stormNearing()) yield Component.translatableWithFallback(KEY + "nearing",
+                        "%s m/s %s · Gust %s · Signal %s · Storm nearing",
+                        reading.windText(), direction, reading.peakText(), reading.signal());
+                yield reading.freezingRain()
+                        ? Component.translatableWithFallback(KEY + "freezing_rain",
+                                "Freezing rain · %s m/s %s · Gust %s · Signal %s",
+                                reading.windText(), direction, reading.peakText(), reading.signal())
+                        : Component.translatable(KEY + "reading", reading.windText(), direction,
+                                reading.peakText(), reading.signal());
+            }
         });
         return InteractionResult.SUCCESS_SERVER;
     }
 
-    private AnemometerReading refresh(ServerLevel level, BlockPos pos) {
-        var reading = read(level, pos);
+    private AnemometerReading refresh(ServerLevel level, BlockPos pos, boolean warnings) {
+        var reading = read(level, pos, warnings);
         var current = level.getBlockState(pos);
         if (current.is(this) && current.getValue(POWER) != reading.signal()
                 && level.setBlock(pos, current.setValue(POWER, reading.signal()), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE))
@@ -78,13 +88,13 @@ public final class AnemometerBlock extends Block {
         if (state.getValue(POWER) > 0 && !level.getBlockState(pos).is(this)) ThermometerBlock.notifyComparators(level, pos, this);
     }
 
-    private static AnemometerReading read(ServerLevel level, BlockPos pos) {
+    private static AnemometerReading read(ServerLevel level, BlockPos pos, boolean warnings) {
         if (!level.isLoaded(pos) || !(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return AnemometerReading.UNAVAILABLE;
         var clock = WeatherClockService.observe(level);
         // Sample at the instrument elevation. No adjacent heightmap or sky scans.
         return AnemometerReading.read(AtmosphereService.snapshot(level), clock.targetWeatherTick(), clock.pendingTicks(),
                 pair -> pair.sample(pos.getX() + .5, pos.getY() + 1, pos.getZ() + .5, pos.getY(),
-                        AtmosphereWeatherAdapter.surface(generator.model())));
+                        AtmosphereWeatherAdapter.surface(generator.model())), warnings, pos.getX() + .5, pos.getZ() + .5);
     }
 }

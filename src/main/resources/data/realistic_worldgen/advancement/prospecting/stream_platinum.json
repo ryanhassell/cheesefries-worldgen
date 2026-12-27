@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/pan",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:platinum_nugget"
+      "id": "minecraft:gravel"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_platinum.title"
+      "translate": "advancements.realistic_worldgen.field_notes.steel_grey.title",
+      "fallback": "Steel Grey in the Pan"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_platinum.description"
+      "translate": "advancements.realistic_worldgen.field_notes.steel_grey.description",
+      "fallback": "Try three pans of gravel or black sand on one inside bend. Sneak as each pan finishes with a lens offhand. Check peridotite or serpentinite with the pan."
     },
     "show_toast": false,
     "announce_to_chat": false

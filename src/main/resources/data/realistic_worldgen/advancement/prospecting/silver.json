@@ -1,13 +1,15 @@
 {
   "display": {
     "icon": {
-      "id": "realistic_worldgen:silver_nugget"
+      "id": "minecraft:calcite"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.silver.title"
+      "translate": "advancements.realistic_worldgen.field_notes.pale_grain.title",
+      "fallback": "A Pale Grain"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.silver.description"
+      "translate": "advancements.realistic_worldgen.field_notes.pale_grain.description",
+      "fallback": "A pale grain can travel a long way. If two streams meet, try the gravel above each fork and look for pale veins in the cliffs."
     },
     "announce_to_chat": false,
     "show_toast": false

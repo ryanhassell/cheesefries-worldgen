@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/float",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:jade"
+      "id": "minecraft:water_bucket"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.jade_float.title"
+      "translate": "advancements.realistic_worldgen.field_notes.green_stones.title",
+      "fallback": "Green Stones in the Shallows"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.jade_float.description"
+      "translate": "advancements.realistic_worldgen.field_notes.green_stones.description",
+      "fallback": "A pan can miss the larger green stones. Sneak and use the lens on a wet stone before breaking it. Follow clusters upstream, then check serpentinite with an empty off hand."
     },
     "show_toast": false,
     "announce_to_chat": false

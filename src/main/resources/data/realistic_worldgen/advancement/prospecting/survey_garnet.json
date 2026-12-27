@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:garnet"
+      "id": "realistic_worldgen:gneiss"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_garnet.title"
+      "translate": "advancements.realistic_worldgen.field_notes.red_slope.title",
+      "fallback": "A Red Slope"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_garnet.description"
+      "translate": "advancements.realistic_worldgen.field_notes.red_slope.description",
+      "fallback": "Check loose red stones on the slope. With an empty off hand, follow the trail across gneiss to the exposed seam. Grains in a river may have travelled farther."
     },
     "show_toast": false,
     "announce_to_chat": false

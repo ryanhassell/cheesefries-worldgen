@@ -336,6 +336,30 @@ public final class PuffyVoxeliser {
             int k0 = clampI((int) Math.floor((s.minZ - z0) / v), n), k1 = clampI((int) Math.ceil((s.maxZ - z0) / v), n);
             int j0 = Math.max(0, (int) Math.floor((s.minY - t.firstY) / v));
             int j1 = Math.min(t.layers, (int) Math.ceil((s.maxY - t.firstY) / v) + 1);
+            if (s instanceof PuffyShapes.Deck deck) {
+                // Pillow relief depends only on X/Z. Keep the same fine noise at every voxel
+                // and the same shape order when decks overlap each other or scud.
+                int stride = n * n;
+                for (int k = k0; k < k1; k++) {
+                    double z = z0 + (k + 0.5) * v;
+                    for (int i = i0; i < i1; i++) {
+                        double x = x0 + (i + 0.5) * v;
+                        double base = deck.baseAt(x, z);
+                        double top = deck.topAt(x, z, base);
+                        int id = t.idx(i, j0, k);
+                        for (int j = j0; j < j1; j++, id += stride) {
+                            double y = t.firstY + (j + 0.5) * v;
+                            double d = deck.distance(x, y, z, base, top);
+                            if (d > t.sdf[id]) {
+                                t.sdf[id] = (float) d;
+                                t.owner[id] = (short) si;
+                            }
+                        }
+                    }
+                }
+                s.clearWindow();
+                continue;
+            }
             for (int j = j0; j < j1; j++) {
                 double y = t.firstY + (j + 0.5) * v;
                 for (int k = k0; k < k1; k++) {

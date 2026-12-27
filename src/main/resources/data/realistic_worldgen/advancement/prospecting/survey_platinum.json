@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:platinum_nugget"
+      "id": "realistic_worldgen:peridotite"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_platinum.title"
+      "translate": "advancements.realistic_worldgen.field_notes.dark_bands.title",
+      "fallback": "Bands in Dark Rock"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_platinum.description"
+      "translate": "advancements.realistic_worldgen.field_notes.dark_bands.description",
+      "fallback": "Steel-grey grains can collect in black sand. Follow the river upstream and check the dark bands in serpentinite and peridotite."
     },
     "show_toast": false,
     "announce_to_chat": false

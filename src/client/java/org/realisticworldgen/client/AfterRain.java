@@ -89,11 +89,16 @@ final class AfterRain implements AirEffect {
 
     // Visible landing rain includes travel suppression. The puddle threshold uses the raw camera
     // intensities, before the display remap. A held or pre-sleep storm cannot feed a new pool.
-    private static boolean poolRain(Air.State s,double landing) {
+    static boolean poolRain(Air.State s,double landing) {
         if(!(landing>0)) return false;
         if(!s.localWeather) return RainPuddlePolicy.forms(landing,0,true,true,true);
         var now=AtmosphereView.player();
-        return !now.holding()&&now.jumpBlend()==0&&AtmosphereView.localPrecipitation(s)
+        // The sky may extrapolate for up to 1,200 ticks before holding. Like RainPuddleService,
+        // require two frames bracketing the weather clock before splashing in hollows.
+        var a=now.frameA();var b=now.frameB();
+        return a!=null&&b!=null&&a.sourceId()==b.sourceId()&&a.tick()<b.tick()
+                &&a.tick()<=now.weatherTick()&&now.weatherTick()<=b.tick()
+                &&!now.holding()&&now.jumpBlend()==0&&AtmosphereView.localPrecipitation(s)
                 &&RainPuddlePolicy.forms(now.camera().rain(),now.camera().snow(),true,true,true);
     }
 

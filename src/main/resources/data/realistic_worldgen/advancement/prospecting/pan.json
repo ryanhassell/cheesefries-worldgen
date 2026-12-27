@@ -4,10 +4,12 @@
       "id": "realistic_worldgen:gold_pan"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.pan.title"
+      "translate": "advancements.realistic_worldgen.field_notes.riverbed.title",
+      "fallback": "Reading a River"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.pan.description"
+      "translate": "advancements.realistic_worldgen.field_notes.riverbed.description",
+      "fallback": "Hold Use on sand or gravel in shallow water for four seconds. Check red streaks by pale sand for iron clues, even with “No colour”. Pan red grains with a compass offhand to read the flow. Brush dry gilded beds."
     },
     "announce_to_chat": false,
     "show_toast": false

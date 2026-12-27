@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PXP",
+    " C ",
+    "P P"
+  ],
+  "key": {
+    "P": "minecraft:paper",
+    "C": "minecraft:compass",
+    "X": "realistic_worldgen:graphite"
+  },
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:map"
+  }
+}

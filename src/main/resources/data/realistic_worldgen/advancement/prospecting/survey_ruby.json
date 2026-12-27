@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:ruby"
+      "id": "realistic_worldgen:marble"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_ruby.title"
+      "translate": "advancements.realistic_worldgen.field_notes.red_marble.title",
+      "fallback": "Red in Marble"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_ruby.description"
+      "translate": "advancements.realistic_worldgen.field_notes.red_marble.description",
+      "fallback": "Follow red crystals upstream. Where an intrusion cuts marble, inspect the exposed edge of the contact."
     },
     "show_toast": false,
     "announce_to_chat": false

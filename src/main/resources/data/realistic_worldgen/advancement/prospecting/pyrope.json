@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/pan",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:garnet"
+      "id": "minecraft:brush"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.pyrope.title"
+      "translate": "advancements.realistic_worldgen.field_notes.red_grains.title",
+      "fallback": "Red Grains"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.pyrope.description"
+      "translate": "advancements.realistic_worldgen.field_notes.red_grains.description",
+      "fallback": "Brush flecked gravel or pan it in shallow water. Compare the red grains above each fork. Hold one offhand and use the lens on breccia or tuff at the cliff edge."
     },
     "show_toast": false,
     "announce_to_chat": false

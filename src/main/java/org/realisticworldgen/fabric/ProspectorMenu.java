@@ -1,5 +1,6 @@
 package org.realisticworldgen.fabric;
 
+import java.util.Set;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -23,8 +24,6 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.MapItem;
-import net.minecraft.world.level.Level;
 
 /** A personal bench, even when two players share one village workstation. All three
  * stacks belong to the user. Only an explicit, successful chart order pays for an item. */
@@ -41,6 +40,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     private long lastStudy=Long.MIN_VALUE;
     private Report feedback;
     private Task cached;
+    private Set<String> observed=Set.of();
     private final SimpleContainer tray=new SimpleContainer(INVENTORY) {
         @Override public void setChanged() {
             super.setChanged();
@@ -119,46 +119,99 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         return !closed&&getCarried().isEmpty()&&tray.getItem(RESULT).isEmpty()&&afford(i);
     }
 
-    private enum Task { EMPTY, SECOND, INVALID, ROCK, LENS, GUIDE, RECORD, TEST, READ, ANNOTATE, COMPARE }
+    private enum Task { EMPTY, SECOND, INVALID, QUIET, ASSAY, BIND, RECORD, ROCK, GUIDE, TEST, READ, ANNOTATE, METALS }
     private static boolean book(ItemStack stack) {
         return stack.is(Items.BOOK)||ProspectorGuide.marked(stack);
     }
     private static boolean lens(ItemStack stack){return stack.getItem() instanceof HandLensItem;}
     private static boolean chart(ItemStack stack){return SurveyTable.lead(stack)!=null;}
 
-    private Task classify() {
+    // Compare only the two silver field samples and the three gold finds in the pan
+    // tables. A display name, rubbing or host block is not a loose metal sample.
+    private static Identifier itemId(ItemStack stack) {
+        return stack.isEmpty()?null:BuiltInRegistries.ITEM.getKey(stack.getItem());
+    }
+    private static boolean silver(Identifier id) {
+        return id!=null&&id.getNamespace().equals(RealisticWorldgen.ID)
+                &&(id.getPath().equals("silver_nugget")||id.getPath().equals("raw_silver"));
+    }
+    static boolean metals(Identifier first,Identifier second) {
+        var gold=silver(first)?second:silver(second)?first:null;
+        if(gold==null)return false;
+        return gold.getNamespace().equals("minecraft")
+                ?gold.getPath().equals("gold_nugget")||gold.getPath().equals("raw_gold")
+                :gold.getNamespace().equals(RealisticWorldgen.ID)&&gold.getPath().equals("gold_flake");
+    }
+    static Component metalSigns(Identifier first,Identifier second) {
+        if(!metals(first,second))return text("hint.invalid");
+        var threads=text("metals.silver");
+        var flakes=text("metals.gold");
+        boolean pale=silver(first);
+        return Component.translatable(KEY+"metals.signs",pale?threads:flakes,pale?flakes:threads);
+    }
+
+    private Task classify(Set<String> known) {
         var first=tray.getItem(FIND);
         var second=tray.getItem(REFERENCE);
-        if(first.isEmpty())return second.isEmpty()?Task.EMPTY:Task.SECOND;
-        if(chart(first))return second.isEmpty()?Task.READ:lens(second)?Task.ANNOTATE:Task.INVALID;
-        if(lens(first)&&chart(second))return Task.COMPARE;
-        if(!ProspectorGuide.canStudy(first,second)){
-            if(second.isEmpty()&&lens(first))return Task.LENS;
-            if(second.isEmpty()&&ProspectorGuide.rock(first)!=null)return Task.ROCK;
-            return Task.INVALID;
+        if(first.getCount()>1||second.getCount()>1)return Task.QUIET;
+        // Lens observations never identify specimens or add pages to a guide.
+        if(lens(first)||lens(second))return Task.QUIET;
+        String sample=SampleCatalog.key(first),other=SampleCatalog.key(second);
+        if(other!=null&&!known.contains(other))return Task.QUIET;
+        if(sample!=null&&!known.contains(sample)) {
+            return second.is(Items.FLINT)||book(second)&&ProspectorGuide.read(second)!=null
+                    ?Task.ASSAY:Task.QUIET;
+        }
+        if(first.isEmpty()) {
+            if(book(second)&&!known.isEmpty()&&GuideDiscoveries.pending(second,known))return Task.BIND;
+            if(second.isEmpty())return Task.EMPTY;
+            return book(second)||second.is(Items.FLINT)?Task.SECOND:Task.QUIET;
+        }
+        if(chart(first)) {
+            if(second.isEmpty())return Task.READ;
+            return ProspectorGuide.marked(second)&&ProspectorGuide.read(second)!=null?Task.ANNOTATE:Task.QUIET;
+        }
+        if(sample!=null&&book(second))return ProspectorGuide.read(second)!=null?Task.BIND:Task.QUIET;
+        if(!second.isEmpty()&&metals(itemId(first),itemId(second)))return Task.METALS;
+        if(!ProspectorGuide.canStudy(first,second)) {
+            if(second.isEmpty()&&ProspectorGuide.fieldRock(ProspectorGuide.rock(first)))return Task.ROCK;
+            return sample!=null||other!=null||GossanTrail.stain(first)||GossanTrail.stain(second)
+                    ||ProspectorGuide.rock(first)!=null?Task.QUIET:Task.INVALID;
         }
         if(book(second))return Task.RECORD;
         return second.isEmpty()?Task.GUIDE:Task.TEST;
     }
-    // Classify on a slot change. No guide decoding or geology work in a draw loop.
-    private Task task(){return cached==null?(cached=classify()):cached;}
+    // Client and server both use the owner's immutable knowledge snapshot. A change can
+    // arrive independently of a slot update, e.g. learning with retained flint.
+    private Task task(){
+        var known=SampleKnowledge.known(inventory.player);
+        if(cached==null||!observed.equals(known)) {
+            observed=known;
+            cached=classify(known);
+        }
+        return cached;
+    }
     public boolean canStudy(){
         return !closed&&getCarried().isEmpty()&&switch(task()) {
-            case EMPTY,SECOND,INVALID,ROCK,LENS -> false;
+            case EMPTY,SECOND,INVALID,QUIET -> false;
             default -> true;
         };
     }
     public Component action(){
         return text("act."+switch(task()){
-            case RECORD -> "record";
-            case COMPARE,TEST -> "compare";
+            case ASSAY -> "assay";
+            case BIND,RECORD -> "record";
+            case TEST,METALS -> "compare";
             case READ -> "check";
             case ANNOTATE -> "write";
             default -> "study";
         });
     }
     public Component hint(){
-        return feedback==null?instructions():feedback.line;
+        // A delayed study response must never narrate a newly inserted lens.
+        if(feedback==null)return instructions();
+        if(feedback.button==STUDY&&(lens(tray.getItem(FIND))||lens(tray.getItem(REFERENCE))))return Component.empty();
+        return feedback.line;
     }
     // Keep study results while browsing. A late reply for a different mineral must not
     // look like a rejection of the newly selected chart.
@@ -168,12 +221,32 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         return hint();
     }
     private Component instructions() {
-        return text("hint."+task().name().toLowerCase(java.util.Locale.ROOT));
+        // Never disclose a specimen, a compatible host or a lens observation on insertion.
+        return switch(task()) {
+            case EMPTY -> text("hint.empty");
+            case SECOND -> text("hint.second");
+            case INVALID -> text("hint.invalid");
+            case READ -> text("hint.read");
+            case ANNOTATE -> text("hint.annotate");
+            default -> Component.empty();
+        };
     }
 
     private Component study(ServerPlayer player) {
         var first=tray.getItem(FIND);
         var second=tray.getItem(REFERENCE);
+        if(task()==Task.ASSAY) {
+            String key=SampleCatalog.key(first);
+            if(key==null||!SampleKnowledge.learn(player,key))return text("test_failed");
+            if(second.is(Items.FLINT))return text("tested");
+            return bind(player,second);
+        }
+        if(task()==Task.BIND) {
+            GuideDiscoveries.refresh(player);
+            return bind(player,second);
+        }
+        if(task()==Task.ROCK)return ProspectorGuide.rockNote(ProspectorGuide.rock(first));
+        if(task()==Task.METALS)return metalSigns(itemId(first),itemId(second));
         if(task()==Task.READ||task()==Task.ANNOTATE) {
             var lead=SurveyTable.lead(first);
             if(lead==null)return text("hint.invalid");
@@ -182,19 +255,29 @@ public final class ProspectorMenu extends AbstractContainerMenu {
             if(!ItemStack.matches(working,first))tray.setItem(FIND,working);
             return answer;
         }
-        if(task()==Task.COMPARE) {
-            var data=level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator
-                    ? MapItem.getSavedData(second,level):null;
-            return PanChart.compare(first,second,SurveyTable.lead(second),data);
-        }
         var guide=ProspectorGuide.study(first,second);
         if(guide==null)return text("hint.invalid");
-        if(!guide.replacement().isEmpty())tray.setItem(REFERENCE,guide.replacement());
+        var replacement=guide.replacement();
+        if(!replacement.isEmpty()) {
+            if(book(second)) {
+                var filled=GuideDiscoveries.merge(replacement,SampleKnowledge.known(player));
+                if(!filled.isEmpty())replacement=filled;
+            }
+            tray.setItem(REFERENCE,replacement);
+        }
         return guide.line();
     }
 
+    private Component bind(ServerPlayer owner,ItemStack source) {
+        var filled=GuideDiscoveries.merge(source,SampleKnowledge.known(owner));
+        if(filled.isEmpty())return text("current");
+        tray.setItem(REFERENCE,filled);
+        return text("recorded");
+    }
+
     @Override public boolean clickMenuButton(Player player,int button) {
-        if(!(player instanceof ServerPlayer owner)||level==null||owner.containerMenu!=this||!stillValid(owner)
+        if(!(player instanceof ServerPlayer owner)||level==null||owner.isRemoved()||owner.hasDisconnected()
+                ||owner.containerMenu!=this||!stillValid(owner)
                 ||!getCarried().isEmpty())return false;
         Component line;
         if(button==STUDY) {
@@ -219,16 +302,22 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     }
 
     static int destination(ItemStack stack,ItemStack first,ItemStack second){
+        return destination(stack,first,second,Set.of());
+    }
+    private static int destination(ItemStack stack,ItemStack first,ItemStack second,Set<String> known){
         if(stack.isEmpty())return -1;
-        if(book(stack))return second.isEmpty()?REFERENCE:-1;
+        if(book(stack)||stack.is(Items.FLINT))return second.isEmpty()?REFERENCE:-1;
+        String sample=SampleCatalog.key(stack);
         if(first.isEmpty()) {
-            if(chart(stack)||lens(stack)||ProspectorGuide.rock(stack)!=null||ProspectorGuide.canStudy(stack,second))return FIND;
+            if(sample!=null||chart(stack)||lens(stack)||ProspectorGuide.rock(stack)!=null
+                    ||ProspectorGuide.canStudy(stack,second))return FIND;
             return -1;
         }
-        // A stack of ore belongs in one socket even if vanilla repeats the shift click.
-        if(!second.isEmpty()||ItemStack.isSameItemSameComponents(first,stack))return -1;
-        if((lens(first)&&chart(stack))||(chart(first)&&lens(stack))||ProspectorGuide.canStudy(first,stack))
-            return REFERENCE;
+        // No identification by shift-clicking a possible partner against a hidden sample.
+        if(!second.isEmpty()||ItemStack.isSameItemSameComponents(first,stack)||lens(first)||lens(stack))return -1;
+        String present=SampleCatalog.key(first);
+        if(sample!=null&&!known.contains(sample)||present!=null&&!known.contains(present))return -1;
+        if(metals(itemId(first),itemId(stack))||ProspectorGuide.canStudy(first,stack))return REFERENCE;
         return -1;
     }
 
@@ -241,7 +330,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         if(index<INVENTORY) {
             if(!moveItemStackTo(from,INVENTORY,END,true))return ItemStack.EMPTY;
         } else {
-            int dest=destination(from,tray.getItem(FIND),tray.getItem(REFERENCE));
+            int dest=destination(from,tray.getItem(FIND),tray.getItem(REFERENCE),SampleKnowledge.known(player));
             if(dest<0||!moveItemStackTo(from,dest,dest+1,false))return ItemStack.EMPTY;
         }
         if(from.isEmpty())slot.setByPlayer(ItemStack.EMPTY);

@@ -11,6 +11,16 @@
         ]
       }
     },
+    "has_scheelite": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:scheelite"
+          }
+        ]
+      }
+    },
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
@@ -21,6 +31,7 @@
   "requirements": [
     [
       "has_brass",
+      "has_scheelite",
       "has_the_recipe"
     ]
   ],

@@ -80,9 +80,10 @@ class DiamondGravelTests {
         }
         assertEquals(2,hints.size());
         assertTrue(lang.get("tooltip.realistic_worldgen.garnet.gravel").getAsString().contains("gravel"));
-        for(String key:List.of("guide.realistic_worldgen.field.diamond","advancements.realistic_worldgen.prospecting.pyrope.description")) {
-            var line=lang.get(key).getAsString();
-            assertTrue(line.contains("garnet")&&line.contains("Brush")&&line.contains("pan "));
-        }
+        var guide=lang.get("guide.realistic_worldgen.field.diamond").getAsString();
+        var note=lang.get("advancements.realistic_worldgen.field_notes.red_grains.description").getAsString();
+        assertTrue(guide.contains("garnet"));
+        assertFalse(note.contains("garnet"));
+        for(var line:List.of(guide,note)) assertTrue(line.contains("Brush")&&line.contains("pan "));
     }
 }

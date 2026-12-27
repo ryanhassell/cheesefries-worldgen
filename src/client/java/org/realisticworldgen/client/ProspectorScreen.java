@@ -26,6 +26,7 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
     private static final int INK = 0xff36271e, EDGE = 0xff33241e, SHADOW = 0xff775238;
     private static final int LIGHT = 0xffffe6ab, PAPER = 0xffffedc6, ERROR = 0xff842b22;
     private static final int LINES = 5, PAPER_WIDTH = 160;
+    private final ItemStack chart = new ItemStack(Items.MAP);
     private final ItemStack emerald = new ItemStack(Items.EMERALD);
     private final ItemStack compass = new ItemStack(Items.COMPASS);
     private Slot result;
@@ -144,7 +145,7 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
                     chosen ? 0xffffdc6a : 0xffa67b50, chosen ? 0xffefc565 : 0xffd1b580);
             if (chosen) g.outline(x - 1, y - 1, 20, 20, INK);
             if (isHighlighted()) g.outline(x, y, 18, 18, 0xffffffff);
-            g.item(icon, x + 1, y + 1);
+            g.item(SampleDisplay.hidden(icon) ? chart : icon, x + 1, y + 1);
         }
     }
 

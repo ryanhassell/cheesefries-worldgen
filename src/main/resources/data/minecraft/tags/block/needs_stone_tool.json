@@ -8,6 +8,14 @@
     "#realistic_worldgen:host_ores/lapis",
     "#realistic_worldgen:host_ores/tin",
     "#realistic_worldgen:host_ores/lead",
-    "#realistic_worldgen:host_ores/zinc"
+    "#realistic_worldgen:host_ores/zinc",
+    "realistic_worldgen:phosphorite_apatite_ore",
+    "realistic_worldgen:mica_schist_graphite_ore",
+    "realistic_worldgen:mica_schist_kyanite_ore",
+    "realistic_worldgen:dolostone_barite_ore",
+    "realistic_worldgen:dolostone_celestine_ore",
+    "realistic_worldgen:dolostone_rhodochrosite_ore",
+    "realistic_worldgen:dolostone_pyrolusite_ore",
+    "realistic_worldgen:dunite_magnesite_ore"
   ]
 }

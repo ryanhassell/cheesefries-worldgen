@@ -5,10 +5,12 @@
       "id": "realistic_worldgen:breccia"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.pipe_study.title"
+      "translate": "advancements.realistic_worldgen.field_notes.inside_pipe.title",
+      "fallback": "Inside a Diamond Pipe"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.pipe_study.description"
+      "translate": "advancements.realistic_worldgen.field_notes.inside_pipe.description",
+      "fallback": "Hold a red grain offhand. Use the lens on the cap, inner rock and exposed kimberlite for 30 XP. You can study several pipes. Some hold no diamonds."
     },
     "show_toast": false,
     "announce_to_chat": false

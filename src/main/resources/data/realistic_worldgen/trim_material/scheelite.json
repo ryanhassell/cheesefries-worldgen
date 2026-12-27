@@ -1,0 +1,7 @@
+{
+  "description": {
+    "color": "#FFDA92",
+    "translate": "trim_material.realistic_worldgen.scheelite"
+  },
+  "palette_id": "realistic_worldgen:trim/scheelite"
+}

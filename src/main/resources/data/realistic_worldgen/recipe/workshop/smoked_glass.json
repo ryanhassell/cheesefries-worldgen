@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    " X ",
+    "AGA",
+    " A "
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "G": "minecraft:glass",
+    "X": "realistic_worldgen:zircon"
+  },
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:tinted_glass",
+    "count": 2
+  }
+}

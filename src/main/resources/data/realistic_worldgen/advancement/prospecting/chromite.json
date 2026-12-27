@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/root",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:raw_chromite"
+      "id": "minecraft:stone_pickaxe"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.chromite.title"
+      "translate": "advancements.realistic_worldgen.field_notes.black_seams.title",
+      "fallback": "Black Seams"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.chromite.description"
+      "translate": "advancements.realistic_worldgen.field_notes.black_seams.description",
+      "fallback": "Look for black seams in dark green peridotite. A stone pick can free a sample. Test it at a prospecting table."
     },
     "show_toast": false,
     "announce_to_chat": false

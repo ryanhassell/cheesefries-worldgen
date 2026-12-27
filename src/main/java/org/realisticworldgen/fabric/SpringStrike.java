@@ -1,5 +1,6 @@
 package org.realisticworldgen.fabric;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -13,6 +14,8 @@ import org.realisticworldgen.planet.Deposits.Ore;
 import org.realisticworldgen.planet.Geology;
 import org.realisticworldgen.planet.GeyserBasins;
 import org.realisticworldgen.planet.GeyserBasins.AxisSource;
+import org.realisticworldgen.planet.SteamCaveEnvironment;
+import org.realisticworldgen.planet.SteamCaves;
 
 /** PS-7. Read the basin's regional fissure guide at a visible sinter sheet or vent.
  *  A bearing is a line to walk. It never certifies ore or counts as a second survey clue. */
@@ -38,8 +41,25 @@ final class SpringStrike {
             return text("loose");
         int x=pos.getX(),z=pos.getZ();
         var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
-        if(chunk==null||chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x&15,z&15)!=pos.getY()) return text("loose");
+        if(chunk==null) return text("loose");
+        int top=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,x,z);
         var model=gen.model();
+        if(top!=pos.getY()) {
+            // Only the exact wall cells used by SteamCaveDressing. Never build a planet's cave
+            // inventory on a click, and never project an arbitrary cave onto the nearest basin.
+            if(top<pos.getY()||!chunk.getBlockState(pos).is(GeyserContent.SILICEOUS_SINTER)) return text("loose");
+            var steam=model.derived(SteamCaveEnvironment.class);
+            if(steam==null||!steam.siliceousCrust(x,pos.getY(),z)) return text("loose");
+            // A warm steam environment already owns the geyser layout.
+            var body=steam.owner(x,pos.getY(),z);
+            var field=source(body,model.geyserBasins().fields());
+            if(field==null) return text("loose");
+            // The cave can run across a province boundary. Compare from the feeder's surface
+            // vent, using the basin's projected strike, not the direction of the tunnel.
+            var vent=BlockPos.containing(body.ventX(),0,body.ventZ());
+            return text("source",read(field.axisSource(),field.strikeX(),field.strikeZ(),
+                    model.geology.at(body.ventX(),body.ventZ()),vent,metal(off),FieldSurvey.read(lens)));
+        }
         // A cold geyserBasins() would build all fields. Never start that work from a lens.
         if(!model.landformsBuilt().contains("geyser basins")) return text("cold");
         var basins=model.geyserBasins();
@@ -50,6 +70,15 @@ final class SpringStrike {
             return text("loose");
         return read(basin.axisSource(),basin.strikeX(),basin.strikeZ(),model.geology.at(x+.5,z+.5),
                 pos,metal(off),FieldSurvey.read(lens));
+    }
+
+    static GeyserBasins.Field source(SteamCaves.Body body,List<GeyserBasins.Field> fields) {
+        if(body==null||body.field()<0||body.field()>=fields.size()) return null;
+        var field=fields.get(body.field());
+        if(field.id()!=body.field()||body.geyser()<0||body.geyser()>=field.geysers().size()) return null;
+        var vent=field.geysers().get(body.geyser());
+        return vent.id()==body.geyser()&&vent.spouter()&&vent.fissure()==body.fissure()
+                &&vent.x()==body.ventX()&&vent.z()==body.ventZ()?field:null;
     }
 
     static boolean inside(double radius,double level,int y) {

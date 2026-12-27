@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:jade"
+      "id": "realistic_worldgen:serpentinite"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_jade.title"
+      "translate": "advancements.realistic_worldgen.field_notes.green_banks.title",
+      "fallback": "Green Banks"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_jade.description"
+      "translate": "advancements.realistic_worldgen.field_notes.green_banks.description",
+      "fallback": "Look for wild alyssum near loose green stones. After checking a stone, sneak and use the lens on serpentinite with an empty off hand. Check the exposed seam."
     },
     "show_toast": false,
     "announce_to_chat": false

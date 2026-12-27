@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "I I",
+    "I I",
+    "IXI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "X": "realistic_worldgen:bismuthinite"
+  },
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:cauldron"
+  }
+}

@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/root",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:tin_nugget"
+      "id": "minecraft:sand"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_tin.title"
+      "translate": "advancements.realistic_worldgen.field_notes.inside_bend.title",
+      "fallback": "Inside the Bend"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_tin.description"
+      "translate": "advancements.realistic_worldgen.field_notes.inside_bend.description",
+      "fallback": "Pan sand and gravel on the inside of a bend. Compare dark grains above each fork. Coarser grains can point to a seam in pale greisen."
     },
     "announce_to_chat": false,
     "show_toast": false

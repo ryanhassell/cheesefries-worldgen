@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:raw_silver"
+      "id": "minecraft:calcite"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_silver.title"
+      "translate": "advancements.realistic_worldgen.field_notes.threads.title",
+      "fallback": "Tarnished Threads"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_silver.description"
+      "translate": "advancements.realistic_worldgen.field_notes.threads.description",
+      "fallback": "Look for tarnished threads in rusty rock. Check the calcite beneath it and compare pale grains in the nearest stream bed."
     },
     "show_toast": false,
     "announce_to_chat": false

@@ -200,15 +200,15 @@ class SurveyTableTests {
             assertTrue(lang.has("message.realistic_worldgen.prospecting_table."+key));
     }
 
-    @Test void tablePromptsExplainBothSlotOrdersAndKeepTheFieldBearingSeparate() throws Exception {
+    @Test void tablePromptsExplainGuideAnnotationAndKeepTheFieldBearingSeparate() throws Exception {
         var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
         for(String hint:List.of("tip","land_tip")) {
             String compare=lang.get(PanChart.KEY+hint).getAsString().toLowerCase(java.util.Locale.ROOT);
-            assertTrue(compare.contains("lens first")&&compare.contains("map second"),hint);
+            assertTrue(compare.contains("table")&&compare.contains("near x")&&!compare.contains("lens"),hint);
         }
         for(String key:List.of(SurveyNotes.KEY+"how",SurveyNotes.KEY+"uncertain",PanChart.KEY+"check",PanChart.KEY+"land_check")) {
             String write=lang.get(key).getAsString().toLowerCase(java.util.Locale.ROOT);
-            assertTrue(write.contains("map first")&&write.contains("lens second"),key);
+            assertTrue(write.contains("chart first")&&write.contains("guide second")&&!write.contains("lens"),key);
         }
         for(String hint:List.of("follow","field"))
             assertTrue(lang.get(SurveyNotes.KEY+hint).getAsString().contains("in air"),hint);

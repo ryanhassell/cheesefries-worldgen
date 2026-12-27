@@ -3,7 +3,9 @@ package org.realisticworldgen.fabric;
 import java.util.function.Consumer;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -19,10 +21,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.realisticworldgen.planet.Deposits.Ore;
+import org.realisticworldgen.fabric.LensCue.Tier;
+import org.realisticworldgen.fabric.mob.MobSpawns;
 
 /** A reading belongs to the clicked specimen, even if the vein has since been mined away. */
 final class HandLensItem extends Item {
-    private static final String KEY="message."+RealisticWorldgen.ID+".hand_lens.";
     static final String COUNTER_RECIPE="recipes/tools/geiger_counter";
     static final String OBSERVED="observed_with_lens";
 
@@ -32,13 +35,12 @@ final class HandLensItem extends Item {
     @Override public InteractionResult use(Level level,Player player,InteractionHand hand) {
         var lens=player.getItemInHand(hand);
         if(!player.isShiftKeyDown()) return SurveyNotes.use(player,hand,lens);
-        if(hand!=InteractionHand.MAIN_HAND||player.isUsingItem()
+        if(hand!=InteractionHand.MAIN_HAND||player.isUsingItem()||player.isSpectator()||!player.isAlive()
                 ||player.getXRot()>-30f||FieldSurvey.read(lens)==null||player.getCooldowns().isOnCooldown(lens)
                 ||player.pick(player.blockInteractionRange(),1f,false).getType()!=HitResult.Type.MISS)
             return InteractionResult.PASS;
         if(player instanceof ServerPlayer server) {
             FieldSurvey.clear(lens);
-            server.sendOverlayMessage(FieldSurvey.text("cleared"));
             server.getCooldowns().addCooldown(lens,12);
         }
         return InteractionResult.SUCCESS;
@@ -46,31 +48,26 @@ final class HandLensItem extends Item {
 
     @Override public InteractionResult useOn(UseOnContext context) {
         var player=context.getPlayer();
-        if(player==null||player.isUsingItem()) return InteractionResult.PASS;
+        if(player==null||player.isUsingItem()||player.isSpectator()||!player.isAlive()
+                ||player.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
         var pos=context.getClickedPos();
         var map=context.getHand()==InteractionHand.MAIN_HAND?player.getOffhandItem():ItemStack.EMPTY;
         if(player instanceof ServerPlayer server) {
             // Confirm the first visible hit before reading a block or recording any observation.
-            if(!sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return InteractionResult.PASS;
-            if(server.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
+            var hit=LensCue.first(pos,server.pick(server.blockInteractionRange(),1f,false));
+            if(hit==null) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
             // A metal comparison is read-only, including a mismatch or a placed decoy.
             if(OutcropCheck.equipped(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),map,state)) {
                 if(OutcropCheck.silent(server.isCreative(),server.level().dimension())) return InteractionResult.PASS;
-                server.sendOverlayMessage(OutcropCheck.inspect(server.level(),pos,state,map));
-                server.getCooldowns().addCooldown(context.getItemInHand(),12);
-                return InteractionResult.SUCCESS;
+                return respond(server,context,hit,comparison(OutcropCheck.inspect(server.level(),pos,state,map),Tier.NEUTRAL));
             }
             if(SaltLedge.eligible(server,context.getHand(),state)) {
                 if(!server.level().mayInteract(server,pos)) return InteractionResult.PASS;
-                server.sendOverlayMessage(SaltLedge.inspect(server.level(),pos));
-                server.getCooldowns().addCooldown(context.getItemInHand(),12);
-                return InteractionResult.SUCCESS;
+                return respond(server,context,hit,comparison(SaltLedge.inspect(server.level(),pos),Tier.NEUTRAL));
             }
             if(SpringStrike.eligible(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),state.getBlock(),map)) {
-                server.sendOverlayMessage(SpringStrike.inspect(server.level(),pos,context.getItemInHand(),map));
-                server.getCooldowns().addCooldown(context.getItemInHand(),12);
-                return InteractionResult.SUCCESS;
+                return respond(server,context,hit,comparison(SpringStrike.inspect(server.level(),pos,context.getItemInHand(),map),Tier.NEUTRAL));
             }
             boolean sheet=!server.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state);
             boolean pipe=!server.isShiftKeyDown()&&PipeStudy.reference(map);
@@ -80,62 +77,62 @@ final class HandLensItem extends Item {
                     &&server.level().dimension()==Level.OVERWORLD
                     &&server.level().getChunkSource().getGenerator() instanceof PlanetChunkGenerator) {
                 var chunk=server.level().getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
-                var refusal=studyRefusal(state,chunk==null?null:chunk.getBlockState(pos),
-                        chunk!=null&&MineralDiscoveries.wasPlaced(chunk,pos.asLong()));
-                if(refusal!=null) {
-                    server.sendOverlayMessage(refusal);
-                    server.getCooldowns().addCooldown(context.getItemInHand(),12);
-                    return InteractionResult.SUCCESS;
-                }
+                if(studyRefusal(state,chunk==null?null:chunk.getBlockState(pos),
+                        chunk!=null&&MineralDiscoveries.wasPlaced(chunk,pos.asLong())))
+                    return respond(server,context,hit,Tier.NEUTRAL);
             }
             var route=RiverBearings.route(context,server,state);
             if(route==null&&RiverBearings.equipped(context.getHand(),map,server.isShiftKeyDown(),server.isSpectator())
-                    &&RibBearing.rock(state.getBlock())) {
-                server.sendOverlayMessage(RibBearing.inspect(server,pos,state.getBlock()));
-                server.getCooldowns().addCooldown(context.getItemInHand(),12);
-                return InteractionResult.SUCCESS;
-            }
-            var line=observe(state,map,page->note(server,page));
-            var rock=line==null?outcrop(context,server,state):null;
-            if(route!=null) line=RiverBearings.inspect(server.level(),pos,route);
-            else if(rock!=null) line=FieldSurvey.compareRock(server,context.getItemInHand(),pos,rock);
+                    &&RibBearing.rock(state.getBlock()))
+                return respond(server,context,hit,comparison(RibBearing.inspect(server,pos,state.getBlock()),Tier.NEUTRAL));
+
+            var tier=observe(state,map,page->note(server,page));
+            var rock=tier==null?outcrop(context,server,state):null;
+            if(route!=null) tier=comparison(RiverBearings.inspect(server.level(),pos,route),Tier.NEUTRAL);
+            else if(rock!=null) tier=comparison(FieldSurvey.compareRock(server,context.getItemInHand(),pos,rock),Tier.NEUTRAL);
             else if(sheet)
-                line=PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite"));
-            else if(line==null) {
-                if(JadeTrail.eligible(context,server,state)) line=JadeTrail.bank(server,context.getItemInHand(),pos);
+                tier=comparison(PegmatiteStudy.inspect(server,map,pos,state,()->note(server,"pegmatite")),Tier.NEUTRAL);
+            else if(tier==null) {
+                if(JadeTrail.eligible(context,server,state))
+                    tier=comparison(JadeTrail.bank(server,context.getItemInHand(),pos),Tier.NEUTRAL);
                 else {
-                    line=OutcropCheck.edge(server,pos,state,map);
-                    if(line==null) return InteractionResult.PASS;
+                    var edge=OutcropCheck.edge(server,pos,state,map);
+                    if(edge==null) return InteractionResult.PASS;
+                    tier=comparison(edge,Tier.NEUTRAL);
                 }
             } else if(context.getHand()==InteractionHand.MAIN_HAND) {
-                if(pipe) line=PipeStudy.inspect(server,pos,state,line);
+                // The shared study methods return their ordinary input if no comparison applies.
+                // Use null for that result. Only a coarse signal can leave this method.
+                Component study;
+                if(pipe) study=PipeStudy.inspect(server,pos,state,null);
                 else if(!server.isShiftKeyDown()&&FossilStudy.equipped(map,state))
-                    line=FossilStudy.inspect(server,pos,state,line);
-                else if(!server.isShiftKeyDown()&&!server.isSpectator()&&map.is(Items.BRICK))
-                    line=StreakTesting.compare(map,FieldSurvey.Clue.of(state),line);
-                else line=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,line);
+                    study=FossilStudy.inspect(server,pos,state,null);
+                else if(!server.isShiftKeyDown()&&map.is(Items.BRICK))
+                    study=StreakTesting.compare(map,FieldSurvey.Clue.of(state),null);
+                else study=FieldSurvey.inspect(server,context.getItemInHand(),pos,state,null);
+                tier=comparison(study,tier);
             }
             MineralDiscoveries.specimen(server,pos,state,false);
-            server.sendOverlayMessage(line);
-            server.getCooldowns().addCooldown(context.getItemInHand(),12);
-        } else {
-            var state=context.getLevel().getBlockState(pos);
-            if(OutcropCheck.equipped(context.getHand(),player.isShiftKeyDown(),player.isSpectator(),map,state)) {
-                if(OutcropCheck.silent(player.isCreative(),context.getLevel().dimension())
-                        ||player.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
-                return InteractionResult.SUCCESS;
-            }
-            if(SaltLedge.eligible(player,context.getHand(),state))
-                return player.getCooldowns().isOnCooldown(context.getItemInHand())?InteractionResult.PASS:InteractionResult.SUCCESS;
-            if(SpringStrike.eligible(context.getHand(),player.isShiftKeyDown(),player.isSpectator(),state.getBlock(),map))
-                return InteractionResult.SUCCESS;
-            if(RiverBearings.route(context,player,state)!=null) return InteractionResult.SUCCESS;
-            if(!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state)) return InteractionResult.SUCCESS;
-            if(observe(state,map,page->{})==null&&outcrop(context,player,state)==null
-                    &&!JadeTrail.eligible(context,player,state)
-                    &&(player.getCooldowns().isOnCooldown(context.getItemInHand())
-                    ||OutcropCheck.edge(player,pos,state,map)==null)) return InteractionResult.PASS;
+            return respond(server,context,hit,tier);
         }
+        var state=context.getLevel().getBlockState(pos);
+        if(OutcropCheck.equipped(context.getHand(),player.isShiftKeyDown(),false,map,state))
+            return OutcropCheck.silent(player.isCreative(),context.getLevel().dimension())
+                    ?InteractionResult.PASS:InteractionResult.SUCCESS;
+        if(SaltLedge.eligible(player,context.getHand(),state)
+                ||SpringStrike.eligible(context.getHand(),player.isShiftKeyDown(),false,state.getBlock(),map)
+                ||RiverBearings.route(context,player,state)!=null
+                ||!player.isShiftKeyDown()&&PegmatiteStudy.eligible(map,state))
+            return InteractionResult.SUCCESS;
+        if(observe(state,map,page->{})==null&&outcrop(context,player,state)==null
+                &&!JadeTrail.eligible(context,player,state)&&OutcropCheck.edge(player,pos,state,map)==null)
+            return InteractionResult.PASS;
+        return InteractionResult.SUCCESS;
+    }
+
+    private static InteractionResult respond(ServerPlayer player,UseOnContext context,BlockHitResult hit,Tier tier) {
+        LensCue.emit(player,hit,tier);
+        player.getCooldowns().addCooldown(context.getItemInHand(),12);
         return InteractionResult.SUCCESS;
     }
 
@@ -154,84 +151,114 @@ final class HandLensItem extends Item {
         if(!book.getOrStartProgress(entry).isDone()) book.award(entry,OBSERVED);
     }
 
-    static Component studyRefusal(BlockState hit,BlockState current,boolean placed) {
-        if(current!=hit) return FieldSurvey.text("unready");
-        return placed?Component.translatable(OutcropCheck.KEY+"placed"):null;
+    static boolean studyRefusal(BlockState hit,BlockState current,boolean placed) {
+        return current!=hit||placed;
     }
 
     static boolean sees(BlockPos pos,HitResult hit) {
-        return hit instanceof BlockHitResult block&&block.getType()==HitResult.Type.BLOCK&&pos.equals(block.getBlockPos());
+        return LensCue.first(pos,hit)!=null;
     }
 
-    static Component observe(BlockState state) {
-        return observe(state,page->{});
+    // Status tokens from shared comparisons are server-side only. Never resolve their names,
+    // arguments, directional hints or labels. Unknown results cannot claim a positive match.
+    static Tier comparison(Component outcome,Tier ordinary) {
+        if(outcome==null) return ordinary;
+        if(!(outcome.getContents() instanceof TranslatableContents status)) return Tier.NEUTRAL;
+        var key=status.getKey();
+        if(key.equals(OutcropCheck.KEY+"fits")||key.equals(SaltLedge.KEY+"ready")
+                ||key.equals(FossilStudy.KEY+"report")||key.equals(PipeStudy.KEY+"record")||key.startsWith(PipeStudy.KEY+"seen.")
+                ||key.equals(PegmatiteStudy.KEY+"verified")||key.equals(PegmatiteStudy.KEY+"continues")
+                ||key.equals(StreakTesting.KEY+"fits")||key.startsWith(StreakTesting.KEY+"wild.")
+                ||key.equals(FieldSurvey.KEY+"known")||key.equals(FieldSurvey.KEY+"verified")
+                ||key.startsWith(FieldSurvey.KEY+"seek.")||key.startsWith(FieldSurvey.KEY+"drip.seek.")
+                ||key.equals(FieldSurvey.KEY+"pile.here")||key.equals(RiverBearings.KEY+"bank"))
+            return Tier.CLEAR;
+        if(key.equals(OutcropCheck.KEY+"edge")||key.equals(SaltLedge.KEY+"count")
+                ||key.equals(PegmatiteStudy.KEY+"sheet")||key.equals(SpringStrike.KEY+"source")
+                ||key.equals(SpringStrike.KEY+"fault")||key.equals(SpringStrike.KEY+"bed")
+                ||key.equals(StreakTesting.KEY+"vein")||key.equals(StreakTesting.KEY+"pod")
+                ||key.startsWith(FieldSurvey.KEY+"start.")||key.startsWith(FieldSurvey.KEY+"drip.start.")
+                ||key.startsWith(FieldSurvey.KEY+"float.")||key.startsWith(FieldSurvey.KEY+"jade.")
+                ||key.equals(RiverBearings.KEY+"move")||key.equals(RiverBearings.KEY+"coarser")
+                ||key.equals(RiverBearings.KEY+"compare")||key.equals(RiverBearings.KEY+"latest")
+                ||key.equals(RibBearing.KEY+"calcite")||key.equals(RibBearing.KEY+"greisen")
+                ||key.equals(RibBearing.KEY+"quartzite")||key.equals(RibBearing.KEY+"fluorite")
+                ||key.equals(RibBearing.KEY+"tin_contact")||key.equals(RibBearing.KEY+"lime_contact"))
+            return Tier.TRACE;
+        return Tier.NEUTRAL;
     }
 
-    /** Observation can teach a page without awarding any harvest or pan criterion. A garden plant is the same species. */
-    static Component observe(BlockState state,Consumer<String> learn) {
-        return observe(state,ItemStack.EMPTY,learn);
+    // A natural face shows mineralization. Mining tier and species say nothing about grade.
+    static Tier fieldNote(Identifier id,boolean face) {
+        if(id==null||!RealisticWorldgen.ID.equals(id.getNamespace())) return null;
+        if(face&&id.getPath().endsWith("_ore")) return Tier.CLEAR;
+        return ProspectorGuide.fieldRock(id)?Tier.NEUTRAL:null;
     }
 
-    static Component observe(BlockState state,ItemStack map,Consumer<String> learn) {
+    static Tier fieldNote(BlockState state) {
         var block=state.getBlock();
-        var drip=FieldSurvey.Clue.drip(block);
-        if(drip!=null) return Component.translatable(KEY+drip.id());
+        // Honor the shared face tag, excluding placeable lookalikes supplied by data packs.
+        return fieldNote(BuiltInRegistries.BLOCK.getKey(block),
+                state.is(MobSpawns.FIELD_MINERAL_FACES)&&block.asItem()==Items.AIR);
+    }
+
+    // Only a visible, explicit grade can give the strongest response.
+    static Tier gravel(BlockState state) {
+        if(state.getBlock() instanceof GildedBlock)
+            return placer(state.hasProperty(GildedBlock.RICH)&&state.getValue(GildedBlock.RICH));
+        if(state.getBlock() instanceof DiamondGravelBlock)
+            return placer(state.getValue(DiamondGravelBlock.RICH));
+        return null;
+    }
+
+    static Tier placer(boolean rich) {return rich?Tier.RICH:Tier.TRACE;}
+
+    static Tier pile(boolean wet,int pieces) {
+        return !wet&&pieces>=3&&pieces<=OreFloatBlock.MAX?Tier.CLEAR:Tier.TRACE;
+    }
+
+    /** Observation can teach a page without claiming a harvest or pan result. */
+    static Tier observe(BlockState state,ItemStack map,Consumer<String> learn) {
+        var block=state.getBlock();
+        var field=fieldNote(state);
+        if(field!=null) return field;
+        var bed=gravel(state);
+        if(bed!=null) return bed;
+        if(FieldSurvey.Clue.drip(block)!=null) return Tier.TRACE;
         var flower=IndicatorFlowers.species(block);
         if(flower!=null) {
             learn.accept(flower.path);
             if(flower==SurfaceProspecting.Flower.MILKVETCH) learn.accept(COUNTER_RECIPE);
-            return Component.translatable(KEY+flower.path,block.getName());
+            return Tier.TRACE;
         }
         if(block instanceof OreFloatBlock) {
             learn.accept("float");
-            // This pile can drop raw uranium. Leave it in place and take a visual observation.
-            if(block==OreFloatBlock.of(Ore.URANIUM)) {
-                learn.accept(COUNTER_RECIPE);
-                return Component.translatable(KEY+"uranium_float");
-            }
-            if(block==OreFloatBlock.of(Ore.JADE)&&state.getValue(OreFloatBlock.WATERLOGGED)) {
-                learn.accept("jade_float");
-                return Component.translatable(KEY+"jade_float");
-            }
-            if(block==OreFloatBlock.of(Ore.LAPIS)) return Component.translatable(KEY+"lapis_float");
-            if(block==OreFloatBlock.of(Ore.GARNET)) return Component.translatable(KEY+"garnet_float");
-            if(block==OreFloatBlock.of(Ore.IRON)||block==OreFloatBlock.of(Ore.COPPER))
-                return Component.translatable(OutcropCheck.KEY+"float",block.getName());
-            return Component.translatable(KEY+"float",block.getName());
-        }
-        if(block instanceof GildedBlock) {
-            boolean dense=state.hasProperty(GildedBlock.RICH)&&state.getValue(GildedBlock.RICH);
-            return Component.translatable(KEY+(dense?"dense_gold":"gold_flecks"));
+            if(block==OreFloatBlock.of(Ore.URANIUM)) learn.accept(COUNTER_RECIPE);
+            if(block==OreFloatBlock.of(Ore.JADE)&&state.getValue(OreFloatBlock.WATERLOGGED)) learn.accept("jade_float");
+            // A pile is an exposed clue. Its size never predicts a buried vein.
+            return pile(state.getValue(OreFloatBlock.WATERLOGGED),state.getValue(OreFloatBlock.PIECES));
         }
         if(state.is(VolcanoContent.OXIDE_ROCK)) {
             learn.accept("rust");
-            return Component.translatable(KEY+state.getValue(OxideRockBlock.BOXWORK).getSerializedName());
+            return state.getValue(OxideRockBlock.BOXWORK)==OxideRockBlock.Boxwork.PLAIN?Tier.TRACE:Tier.CLEAR;
         }
         if(state.is(GossanContent.GREEN)||state.is(GossanContent.BLUE)) {
             learn.accept("copper");
-            return Component.translatable(KEY+(state.is(GossanContent.GREEN)?"green":"blue"));
+            return Tier.TRACE;
         }
-        // A chart is a mineral key here. Only the table checks the marked column.
         var lead=SurveyTable.lead(map);
-        if(block==Chromite.ORE) return Component.translatable(KEY+"chromite");
-        var detail=OreTooltips.keyForBlock(block);
-        if(detail!=null) return oreLine(block.getName(),Component.translatable(detail),HostOreContent.oreOf(block),lead);
-        if(lead!=null) {
-            var example=HostOreContent.of(lead.ore(),block);
-            if(example!=null) return Component.translatable(KEY+"host",block.getName(),
-                    ProspectingMap.mineral(lead.ore()),example.getName());
-        }
-        if(state.is(GreisenContent.GREISEN)) return Component.translatable(KEY+"greisen");
-        if(state.is(Blocks.BONE_BLOCK)) return FossilStudy.text("brush");
-        if(state.is(Blocks.CALCITE)) return Component.translatable(KEY+"calcite");
-        if(state.is(TepuiContent.QUARTZITE)) return Component.translatable(KEY+"quartzite");
-        if(PipeStudy.reference(map)&&PipeStudy.candidate(state)) return PipeStudy.line("reference");
+        if(block==Chromite.ORE) return Tier.CLEAR;
+        var ore=HostOreContent.oreOf(block);
+        if(ore!=null||HostOreContent.isModOre(block)||PeridotContent.isOre(block)
+                ||state.is(Blocks.NETHER_GOLD_ORE)||state.is(Blocks.NETHER_QUARTZ_ORE)) return oreTier(ore,lead);
+        if(lead!=null&&HostOreContent.of(lead.ore(),block)!=null) return Tier.TRACE;
+        if(state.is(GreisenContent.GREISEN)||state.is(Blocks.BONE_BLOCK)||state.is(Blocks.CALCITE)
+                ||state.is(TepuiContent.QUARTZITE)||PipeStudy.reference(map)&&PipeStudy.candidate(state)) return Tier.NEUTRAL;
         return null;
     }
 
-    static Component oreLine(Component name,Component detail,Ore actual,SurveyTable.Lead lead) {
-        if(lead==null||MineralSurvey.District.forOre(actual)==null) return Component.translatable(KEY+"ore",name,detail);
-        if(actual==lead.ore()) return Component.translatable(KEY+"same",name,detail);
-        return Component.translatable(KEY+"other",name,ProspectingMap.mineral(actual),ProspectingMap.mineral(lead.ore()));
+    static Tier oreTier(Ore actual,SurveyTable.Lead lead) {
+        if(lead==null||MineralSurvey.District.forOre(actual)==null) return Tier.CLEAR;
+        return actual==lead.ore()?Tier.CLEAR:Tier.NEUTRAL;
     }
 }

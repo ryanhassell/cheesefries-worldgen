@@ -25,7 +25,7 @@ final class AtlasMinerals {
             "textures/gui/atlas_oreseals.png");
     static int seal(String ore) {
         return switch(ore) {
-            case "iron","silver","platinum","tin","lead","zinc","lignite","anthracite","coal" -> 0;
+            case "","iron","silver","platinum","tin","lead","zinc","lignite","anthracite","coal" -> 0;
             case "copper","uranium","emerald","diamond","lapis" -> 1;
             default -> 2;
         };
@@ -48,7 +48,14 @@ final class AtlasMinerals {
         };
     }
 
+    // Both modes use the same neutral stamp. Empty text would select the item renderer.
+    static String mark(Mode mode,String ore) {
+        if(ore.isEmpty()) return "?";
+        return mode==Mode.ELEMENTS?symbol(ore):"";
+    }
+
     static String name(String ore) {
+        if(ore.isEmpty()) return Component.translatableWithFallback("gui.realistic_worldgen.atlas.untested","Untested find").getString();
         String key="map.realistic_worldgen.prospector."+ore;
         String label=Component.translatable(key).getString();
         return label.equals(key)?org.realisticworldgen.atlas.PlaceDescription.pretty(ore):label;
@@ -92,7 +99,7 @@ final class AtlasMinerals {
             if(occupied) continue;
             boolean hot=Math.abs(g.mouseX()-x)<=11&&Math.abs(g.mouseY()-y)<=12;
             if(hot) hover=site;
-            String text=mode==Mode.ELEMENTS?symbol(site.ore()):"";
+            String text=mark(mode,site.ore());
             int finish=seal(site.ore());
             int edge=hot?0xffa1311c:switch(finish) {
                 case 0 -> 0xff283947;

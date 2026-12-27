@@ -52,9 +52,11 @@ class GuideFindTests {
         named.set(DataComponents.CUSTOM_NAME,Component.literal("My survey"));
         CustomData.update(DataComponents.CUSTOM_DATA,named,t->t.putInt("other",27));
         var extended=reload(named);
-        for(var f:FINDS) extended=record(f,extended);
+        var original=List.of(RAW_CHROMITE,MANGANESE_NODULE,SALTPETER,AMBER);
+        assertEquals(original,FINDS.subList(0,4));
+        for(var f:original) extended=record(f,extended);
         assertTrue(read(extended).compared().isEmpty());
-        for(var f:FINDS) extended=reload(examine(null,f.hosts.getFirst(),extended).replacement());
+        for(var f:original) extended=reload(examine(null,f.hosts.getFirst(),extended).replacement());
         var guide=read(extended);
         assertEquals(19,guide.matched().size());
         assertEquals(6,guide.pairs());
@@ -67,6 +69,20 @@ class GuideFindTests {
         assertEquals(27,extended.get(DataComponents.CUSTOM_DATA).copyTag().getIntOr("other",0));
         assertTrue(read(named).finds().isEmpty());
         assertEquals(legacy.pages(),read(named).book(2).pages());
+
+        var full=extended;
+        for(var f:List.of(PENTLANDITE,ILMENITE,APATITE,SCHEELITE)) {
+            full=record(f,full);
+            full=reload(examine(null,f.hosts.getFirst(),full).replacement());
+        }
+        var updated=full.get(DataComponents.WRITTEN_BOOK_CONTENT);
+        assertEquals(34,updated.pages().size());
+        assertEquals(pages.pages().subList(1,30),updated.pages().subList(1,30));
+        assertEquals(2,updated.generation());
+        assertEquals("My survey",full.get(DataComponents.CUSTOM_NAME).getString());
+        assertEquals(27,full.get(DataComponents.CUSTOM_DATA).copyTag().getIntOr("other",0));
+        assertEquals(8,read(full).compared().size());
+        assertEquals(4,read(extended).compared().size());
     }
 
     @Test void findsCanStartABookWithoutBecomingAChartMineral() {

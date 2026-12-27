@@ -1,0 +1,6 @@
+{
+  "parent": "realistic_worldgen:item/lead_leggings",
+  "textures": {
+    "layer1": "minecraft:trims/items/leggings_trim_realistic_worldgen_rhodochrosite"
+  }
+}

@@ -5,10 +5,12 @@
       "id": "minecraft:calcite"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.veins.title"
+      "translate": "advancements.realistic_worldgen.field_notes.broken_ribs.title",
+      "fallback": "Follow the Seam"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.veins.description"
+      "translate": "advancements.realistic_worldgen.field_notes.broken_ribs.description",
+      "fallback": "Follow broken pale ribs down to the seam. Look for narrow bands in calcite and greisen. Broad patches can be barren. Bring an iron pick."
     },
     "announce_to_chat": false,
     "show_toast": false

@@ -1,0 +1,306 @@
+package org.realisticworldgen.fabric;
+
+import java.util.Set;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.HopperMenu;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.planet.FluxSlots;
+
+/** Disposable in-level tests. Only supply inputs. The world ticks the furnaces and menus deliver the results. */
+public final class SampleUseGameTests {
+    private static BlockPos site(GameTestHelper test) {
+        return test.absolutePos(new BlockPos(3, 2, 3));
+    }
+
+    private static ServerPlayer actor(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(site(test).above()));
+        player.getInventory().clearContent();
+        known(test, player);
+        return player;
+    }
+
+    private static void known(GameTestHelper test, ServerPlayer player, String... expected) {
+        var found = SampleKnowledge.known(player);
+        test.assertTrue(!player.hasDisconnected() && !player.isRemoved() && found.equals(Set.of(expected)),
+                "Expected discoveries " + Set.of(expected) + ", got " + found);
+    }
+
+    private static AbstractContainerMenu open(GameTestHelper test, ServerPlayer player, BlockPos pos,
+                                              Class<? extends AbstractContainerMenu> type) {
+        var level = test.getLevel();
+        player.snapTo(Vec3.atBottomCenterOf(site(test).above()));
+        test.assertTrue(player.openMenu(level.getBlockState(pos).getMenuProvider(level, pos)).isPresent(),
+                "Unable to open " + type.getSimpleName());
+        var menu = player.containerMenu;
+        test.assertTrue(type.isInstance(menu) && menu.stillValid(player) && menu.getCarried().isEmpty(),
+                "Wrong or invalid menu " + type.getSimpleName());
+        return menu;
+    }
+
+    private static void put(GameTestHelper test, ServerPlayer player, int index, Item item) {
+        var menu = player.containerMenu;
+        test.assertTrue(!menu.getSlot(index).hasItem() && menu.getCarried().isEmpty(), "Occupied input");
+        menu.setCarried(new ItemStack(item));
+        menu.clicked(index, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(menu.getCarried().isEmpty() && menu.getSlot(index).getItem().is(item), "Rejected " + item);
+    }
+
+    private static AbstractFurnaceBlockEntity start(GameTestHelper test, boolean blast, Item input, int count) {
+        var level = test.getLevel();
+        var pos = site(test);
+        level.setBlockAndUpdate(pos, (blast ? Blocks.BLAST_FURNACE : Blocks.FURNACE).defaultBlockState());
+        var furnace = (AbstractFurnaceBlockEntity) level.getBlockEntity(pos);
+        test.assertTrue(furnace.isEmpty(), "Expected fresh furnace");
+        test.assertTrue(!furnace.saveWithFullMetadata(level.registryAccess()).contains(SampleBatch.TAG),
+                "Saving a fresh furnace must never create evidence");
+        furnace.setItem(0, new ItemStack(input, count));
+        furnace.setItem(1, new ItemStack(Items.COAL));
+        return furnace;
+    }
+
+    private static void blockedShift(GameTestHelper test, ServerPlayer player, int index) {
+        var menu = player.containerMenu;
+        var preview = menu.getSlot(index).getItem().copy();
+        test.assertTrue(!preview.isEmpty(), "Missing result before failed shift");
+        for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+        menu.clicked(index, 0, ContainerInput.QUICK_MOVE, player);
+        test.assertTrue(menu.getCarried().isEmpty() && ItemStack.matches(preview, menu.getSlot(index).getItem()),
+                "Blocked shift changed result");
+        known(test, player);
+        player.getInventory().clearContent();
+    }
+
+    private static AbstractFurnaceBlockEntity reload(GameTestHelper test, AbstractFurnaceBlockEntity old) {
+        var level = test.getLevel();
+        var pos = old.getBlockPos();
+        var access = level.registryAccess();
+        var snapshot = old.saveWithFullMetadata(access);
+        test.assertTrue(snapshot.contains(SampleBatch.TAG), "Missing saved evidence");
+        var restored = (AbstractFurnaceBlockEntity) BlockEntity.loadStatic(pos, level.getBlockState(pos), snapshot, access);
+        test.assertTrue(restored != null && restored.getItem(2) != old.getItem(2)
+                && ItemStack.matches(restored.getItem(2), old.getItem(2)), "Result failed to round-trip");
+        level.removeBlockEntity(pos);
+        level.setBlockEntity(restored);
+        test.assertTrue(level.getBlockEntity(pos) == restored, "Restored furnace missing");
+        return restored;
+    }
+
+    @GameTest(maxTicks = 260)
+    public void waitingResultsSurviveFurnaceReload(GameTestHelper test) {
+        var lead = start(test, false, NewOreItems.RAW_LEAD, 1);
+        var level = test.getLevel();
+        var pos = site(test).east();
+        level.setBlockAndUpdate(pos, Blocks.BLAST_FURNACE.defaultBlockState());
+        var blast = (AbstractFurnaceBlockEntity) level.getBlockEntity(pos);
+        blast.setItem(0, new ItemStack(NewOreItems.RAW_CHROMITE));
+        blast.setItem(1, new ItemStack(Items.COAL));
+        blast.setItem(FluxSlots.FLUX, new ItemStack(NewOreItems.FLUORITE));
+        var player = actor(test);
+        test.runAfterDelay(225, () -> {
+            test.assertTrue(lead.getItem(2).is(NewOreItems.LEAD_INGOT)
+                    && blast.getItem(2).is(Items.IRON_NUGGET), "Expected two cooked results");
+            boolean spent = blast.getItem(FluxSlots.FLUX).isEmpty();
+            var first = reload(test, lead);
+            var second = reload(test, blast);
+            known(test, player);
+            var menu = open(test, player, site(test), FurnaceMenu.class);
+            menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            known(test, player, "lead");
+            test.assertTrue(player.getInventory().countItem(NewOreItems.LEAD_INGOT) == 1
+                    && !first.saveWithFullMetadata(level.registryAccess()).contains(SampleBatch.TAG), "Stale lead evidence");
+            player.closeContainer();
+            var other = actor(test);
+            menu = open(test, other, pos, FluxBlastFurnaceMenu.class);
+            known(test, other);
+            menu.clicked(2, 0, ContainerInput.PICKUP, other);
+            if (spent) known(test, other, "raw_chromite", "fluorite");
+            else known(test, other, "raw_chromite");
+            known(test, player, "lead");
+            test.assertTrue(menu.getCarried().is(Items.IRON_NUGGET) && second.getItem(2).isEmpty()
+                    && second.getItem(FluxSlots.BYPRODUCT).is(NewOreItems.CHROMIUM_NUGGET), "Blast delivery after reload");
+            other.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void leadSplitCreditsEachActualTaker(GameTestHelper test) {
+        var furnace = start(test, false, NewOreItems.RAW_LEAD, 2);
+        var first = actor(test);
+        test.runAfterDelay(420, () -> {
+            test.assertTrue(furnace.getItem(0).isEmpty()
+                    && ItemStack.matches(furnace.getItem(2), new ItemStack(NewOreItems.LEAD_INGOT, 2)), "Two lead smelts");
+            var menu = open(test, first, site(test), FurnaceMenu.class);
+            known(test, first);
+            blockedShift(test, first, 2);
+            menu.clicked(2, 1, ContainerInput.PICKUP, first);
+            test.assertTrue(ItemStack.matches(menu.getCarried(), new ItemStack(NewOreItems.LEAD_INGOT))
+                    && ItemStack.matches(menu.getCarried(), furnace.getItem(2)), "Right click must split two ingots");
+            known(test, first, "lead");
+            first.closeContainer();
+            var second = actor(test);
+            var other = open(test, second, site(test), FurnaceMenu.class);
+            known(test, second);
+            other.clicked(2, 0, ContainerInput.QUICK_MOVE, second);
+            test.assertTrue(furnace.getItem(2).isEmpty() && first.getInventory().countItem(NewOreItems.LEAD_INGOT) == 1
+                    && second.getInventory().countItem(NewOreItems.LEAD_INGOT) == 1, "One ingot per collector");
+            known(test, second, "lead");
+            second.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 480)
+    public void hopperHistoryAndWaitingInputDoNotTeach(GameTestHelper test) {
+        var level = test.getLevel();
+        var below = site(test).below();
+        level.setBlockAndUpdate(below, Blocks.HOPPER.defaultBlockState());
+        var furnace = start(test, false, NewOreItems.RAW_LEAD, 1);
+        var player = actor(test);
+        test.runAfterDelay(220, () -> {
+            var hopper = open(test, player, below, HopperMenu.class);
+            test.assertTrue(furnace.getItem(0).isEmpty() && furnace.getItem(2).isEmpty()
+                    && hopper.getSlot(0).getItem().is(NewOreItems.LEAD_INGOT), "Hopper must pull actual lead");
+            hopper.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+            test.assertTrue(player.getInventory().countItem(NewOreItems.LEAD_INGOT) == 1, "Missing hopper transfer");
+            player.closeContainer();
+            known(test, player);
+            level.setBlockAndUpdate(below, Blocks.STONE.defaultBlockState());
+            furnace.setItem(0, new ItemStack(NewOreItems.RAW_TIN));
+        });
+        test.runAfterDelay(440, () -> {
+            test.assertTrue(furnace.getItem(0).isEmpty() && furnace.getItem(2).is(NewOreItems.TIN_INGOT), "Tin smelt");
+            // The vanilla XP ledger now has lead and tin, and the pending input is zinc.
+            furnace.setItem(0, new ItemStack(NewOreItems.RAW_ZINC));
+            var menu = open(test, player, site(test), FurnaceMenu.class);
+            known(test, player);
+            menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            test.assertTrue(furnace.getItem(0).is(NewOreItems.RAW_ZINC) && furnace.getItem(2).isEmpty()
+                    && player.getInventory().countItem(NewOreItems.TIN_INGOT) == 1, "Wrong tin delivery");
+            known(test, player, "tin");
+            player.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 160)
+    public void fluxByproductCannotTeachBeforeMainResult(GameTestHelper test) {
+        var furnace = start(test, true, NewOreItems.RAW_CHROMITE, 1);
+        furnace.setItem(FluxSlots.FLUX, new ItemStack(NewOreItems.FLUORITE));
+        var player = actor(test);
+        test.runAfterDelay(125, () -> {
+            var menu = open(test, player, site(test), FluxBlastFurnaceMenu.class);
+            test.assertTrue(furnace.getItem(0).isEmpty() && furnace.getItem(2).is(Items.IRON_NUGGET)
+                    && furnace.getItem(FluxSlots.BYPRODUCT).is(NewOreItems.CHROMIUM_NUGGET), "Fluxed blast products");
+            boolean spent = furnace.getItem(FluxSlots.FLUX).isEmpty();
+            blockedShift(test, player, 2);
+            menu.clicked(FluxSlots.MENU_BYPRODUCT, 0, ContainerInput.QUICK_MOVE, player);
+            test.assertTrue(player.getInventory().countItem(NewOreItems.CHROMIUM_NUGGET) == 1, "Byproduct lost");
+            known(test, player);
+            menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            test.assertTrue(player.getInventory().countItem(Items.IRON_NUGGET) == 1
+                    && player.getInventory().countItem(NewOreItems.CHROMIUM_NUGGET) == 1
+                    && furnace.getItem(2).isEmpty() && furnace.getItem(FluxSlots.BYPRODUCT).isEmpty(), "Blast delivery");
+            if (spent) known(test, player, "raw_chromite", "fluorite");
+            else known(test, player, "raw_chromite");
+            player.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest
+    public void scheeliteBearingRequiresCompletedCraft(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var menu = open(test, player, pos, CraftingMenu.class);
+        for (int slot : new int[]{2, 4, 6, 8}) put(test, player, slot, NewOreItems.BRASS_INGOT);
+        put(test, player, 5, FieldMinerals.SCHEELITE);
+        var result = WorldgenContent.ANEMOMETER.asItem();
+        test.assertTrue(menu.getSlot(0).getItem().is(result), "Missing scheelite anemometer preview");
+        known(test, player);
+        blockedShift(test, player, 0);
+        menu.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+        test.assertTrue(player.getInventory().countItem(result) == 1 && !menu.getSlot(0).hasItem(), "Crafted output");
+        for (int i = 1; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unspent ingredient");
+        known(test, player, "scheelite");
+        player.closeContainer();
+        test.succeed();
+    }
+
+    @GameTest
+    public void ilmenitePreviewAndCancellationAreNotSmithing(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var player = actor(test);
+        for (boolean cancel : new boolean[]{true, false}) {
+            var menu = open(test, player, pos, SmithingMenu.class);
+            put(test, player, SmithingMenu.TEMPLATE_SLOT, Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+            put(test, player, SmithingMenu.BASE_SLOT, Items.IRON_HELMET);
+            put(test, player, SmithingMenu.ADDITIONAL_SLOT, FieldMinerals.ILMENITE);
+            var result = menu.getSlot(SmithingMenu.RESULT_SLOT).getItem().copy();
+            test.assertTrue(result.is(Items.IRON_HELMET) && result.has(DataComponents.TRIM), "Missing trim");
+            known(test, player);
+            if (cancel) {
+                player.closeContainer();
+                test.assertTrue(player.getInventory().countItem(FieldMinerals.ILMENITE) == 1, "Cancelled cost");
+                known(test, player);
+                player.getInventory().clearContent();
+                continue;
+            }
+            blockedShift(test, player, SmithingMenu.RESULT_SLOT);
+            menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+            test.assertTrue(ItemStack.matches(result, menu.getCarried()) && !menu.getSlot(SmithingMenu.ADDITIONAL_SLOT).hasItem(),
+                    "Smithing must preserve the trim and spend ilmenite");
+            known(test, player, "ilmenite");
+            player.closeContainer();
+        }
+        test.succeed();
+    }
+
+    @GameTest
+    public void lastApatiteOnlyLearnsOnAcceptedUse(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos.below(), Blocks.FARMLAND.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        var player = actor(test);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(FieldMinerals.APATITE));
+        var stack = player.getMainHandItem();
+        stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        test.assertTrue(stack.getCount() == 1, "Stone consumed fertilizer");
+        known(test, player);
+        level.setBlockAndUpdate(pos.below(), Blocks.FARMLAND.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.WHEAT.defaultBlockState());
+        stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        var crop = level.getBlockState(pos);
+        test.assertTrue(stack.isEmpty() && crop.is(Blocks.WHEAT) && crop.getValue(CropBlock.AGE) > 0,
+                "Fertilizer must actually be spent on wheat");
+        known(test, player, "apatite");
+        test.succeed();
+    }
+}

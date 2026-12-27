@@ -121,7 +121,11 @@ final class CopperSeeps {
             var mark=read(state,pos,hit.getDirection(),(x,y,z)->level.getBlockState(new BlockPos(x,y,z)));
             var lens=level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator
                     ?server.getOffhandItem():ItemStack.EMPTY;
-            server.sendOverlayMessage(describe(mark,pos,lens));
+            FieldSurvey.feedback(server,pos,describe(mark,pos,lens),switch(mark) {
+                case SINGLE -> LensCue.Tier.NEUTRAL;
+                case TRAIL -> LensCue.Tier.TRACE;
+                case HEAD -> LensCue.Tier.CLEAR;
+            });
             server.getCooldowns().addCooldown(stack,10);
         }
         return true;

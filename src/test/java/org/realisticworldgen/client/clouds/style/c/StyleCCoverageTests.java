@@ -149,6 +149,30 @@ class StyleCCoverageTests {
         }
     }
 
+    @Test void exhaustedGrazingRayCannotInventADeckBelowItsBase() {
+        for (Shape shape : List.of(Shape.LOW, Shape.MID)) {
+            var pack = capture(shape, 1, .5);
+            // In the base-40 search margin, looking slightly down. Even the lowest scud
+            // is absent along this ray. A real deck 58 blocks higher is the control.
+            for (int y : new int[]{162, 220}) {
+                var ref = reference(pack, .5, y);
+                double[] rgb = new double[3], hit = new double[1];
+                double slope = -.04, dx = 1 / Math.hypot(1, slope);
+                double clear = ref.march(dx, slope * dx, 0, rgb, hit);
+                assertEquals(y == 162 ? 1 : 0, clear, .015);
+                ref.fr().stepCap = 0;
+                rgb = new double[3];
+                hit[0] = 0;
+                assertEquals(clear, ref.march(dx, slope * dx, 0, rgb, hit), .015);
+                assertEquals(y == 220, ref.capFilled);
+                if (y == 162) {
+                    assertArrayEquals(new double[3], rgb, 0);
+                    assertEquals(0, hit[0]);
+                }
+            }
+        }
+    }
+
     @Test void exhaustedRayInsideSlabRespectsItsCover() {
         for (Shape shape : List.of(Shape.LOW, Shape.MID)) {
             double[] alpha = new double[4];

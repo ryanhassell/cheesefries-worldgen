@@ -10,6 +10,9 @@ import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
 import org.realisticworldgen.planet.SalmonRuns;
 import org.realisticworldgen.planet.riverform.ChannelLayer;
+import org.realisticworldgen.planet.riverform.RiverType;
+
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,6 +27,20 @@ class RiverLifeCommandTests {
         assertNotNull(literal);
         assertNotNull(literal.getCommand());
         assertFalse(PlanetCommands.OWN_REPORT.contains("salmon_rapid"));
+    }
+
+    @Test void riverLocatorSkipsTheRetiredDryBedButKeepsModifierTypes() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var types=PlanetCommands.tree().build().getChild("locate").getChild("river_type");
+        assertNull(types.getChild("ephemeral"));
+        assertNull(PlanetSites.kind(PlanetSites.RIVER_TYPE+"ephemeral"));
+        for(var type:RiverType.values()) {
+            if(type==RiverType.EPHEMERAL) continue;
+            String id=type.name().toLowerCase(Locale.ROOT);
+            assertNotNull(types.getChild(id),id);
+            assertNotNull(types.getChild(id).getCommand(),id);
+        }
     }
 
     @Test void locatesRunWaterBeforeTheFirstFishAndRejectsOtherRapids() {

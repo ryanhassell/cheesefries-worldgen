@@ -247,11 +247,18 @@ public final class NestSites {
     /** The direction of the rock wall a cup at {@code p} is glued to, or null when the cell is not a legal cup cell. */
     public static Direction wallFace(Terrain t,BlockPos p) {
         if(!t.air(p)||t.sky(p)||!t.dark(p)) return null;
+        Direction first=null;
         for(var d:Direction.Plane.HORIZONTAL) {
             var wall=p.relative(d);
-            if(t.stone(wall)&&t.solid(wall)) return d;
+            if(!t.loaded(wall)||!t.stone(wall)||!t.solid(wall)) continue;
+            // FACING points into the support. In a three-sided niche, open the cup towards the passage.
+            var front=p.relative(d.getOpposite());
+            if(first==null) {
+                first=d;
+                if(!t.loaded(front)||!t.stone(front)||!t.solid(front)) return d;
+            } else if(t.loaded(front)&&t.air(front)) return d;
         }
-        return null;
+        return first;
     }
 
     /** A ptarmigan's scrape (and the duck's, and the Adelie's): an empty dry cell on grass, moss, gravel, snow, sand or
@@ -334,7 +341,8 @@ public final class NestSites {
         @Override public boolean stone(BlockPos p) {
             var s=at(p);
             return s.is(BlockTags.BASE_STONE_OVERWORLD)||s.is(BlockTags.TERRACOTTA)||s.is(Blocks.SANDSTONE)||s.is(Blocks.RED_SANDSTONE)
-                    ||s.is(Blocks.CALCITE)||s.is(Blocks.DRIPSTONE_BLOCK)||s.is(Blocks.COBBLESTONE)||s.is(Blocks.BASALT)||s.is(Blocks.SMOOTH_BASALT);
+                    ||s.is(Blocks.CALCITE)||s.is(Blocks.DRIPSTONE_BLOCK)||s.is(Blocks.COBBLESTONE)||s.is(Blocks.BASALT)||s.is(Blocks.SMOOTH_BASALT)
+                    ||s.is(MobSpawns.FIELD_MINERAL_FACES);
         }
         @Override public boolean ground(BlockPos p) {
             var s=at(p);

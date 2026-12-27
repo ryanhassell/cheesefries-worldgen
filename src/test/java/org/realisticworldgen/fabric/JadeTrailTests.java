@@ -113,6 +113,6 @@ class JadeTrailTests {
         for(String key:List.of("start.cobble","start.cluster","start.alyssum","start.jade","seek.jade",
                 "jade.earlier","jade.later","jade.similar","bank.cobble","bank.cluster","bank.serpentinite"))
             assertTrue(lang.has(FieldSurvey.KEY+key),key);
-        assertTrue(lang.get("advancements.realistic_worldgen.prospecting.jade_float.description").getAsString().contains("empty off hand"));
+        assertTrue(lang.get("advancements.realistic_worldgen.field_notes.green_stones.description").getAsString().contains("empty off hand"));
     }
 }

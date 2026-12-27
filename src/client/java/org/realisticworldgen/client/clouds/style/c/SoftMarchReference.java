@@ -1481,8 +1481,8 @@ public final class SoftMarchReference {
      * march stopped in the deck's scud or under its ragged base). It is finished with the deck instead: the walk goes on
      * for at most {@link #CAP_FILL_PROBES} voxels reading the decks' density alone (no light march, no cumulus, no storm),
      * and the first voxel with deck density is shaded as any voxel (lit, hazed, banded) and finishes the remaining
-     * transmittance. If none is found, one voxel at the deck's body (11 blocks above the column's base, where the
-     * reference's deck always has density, or where the ray is when it is going down or level) does. Returns the remaining
+     * transmittance. If none is found, try the projected body only where the ray actually meets deck density,
+     * limited to the cover shared by the original and projected columns. Returns the remaining
      * transmittance. A partial deck can only finish its own covered share of the ray.
      */
     double capFill(double t, double dx, double dy, double dz, double tr, double[] acc, double[] hit, double[] skyHere,
@@ -1561,8 +1561,11 @@ public final class SoftMarchReference {
             double qx = cam.x + dx * tq;
             double qy = cam.y + dy * tq;
             double qz = cam.z + dz * tq;
-            col = shade(qx, qy, qz, v, Math.max(0.45, deckOnly(qx, qy, qz, v, c)), 1, dy > 0 ? -1 : 1, dx, dy, dz,
-                    skyHere);
+            // On grazing rays the projected body can be in a different column, even in clear air.
+            double rho = deckShapeAt(qx, qy, qz, v, c);
+            if (!(rho > 0.01)) return tr;
+            fillCoverage = Math.min(fillCoverage, c.coverage);
+            col = shade(qx, qy, qz, v, Math.max(0.45, rho * c.coverage), 1, dy > 0 ? -1 : 1, dx, dy, dz, skyHere);
         }
         if (col == null) {
             return tr;

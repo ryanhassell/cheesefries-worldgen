@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/pan",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:ruby"
+      "id": "realistic_worldgen:marble"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_ruby.title"
+      "translate": "advancements.realistic_worldgen.field_notes.red_gravel.title",
+      "fallback": "Red in the Gravel"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_ruby.description"
+      "translate": "advancements.realistic_worldgen.field_notes.red_gravel.description",
+      "fallback": "Red crystals can wash down from marble. Sneak as the pan finishes with a lens offhand. Keep both tools in place and try the pan on marble."
     },
     "show_toast": false,
     "announce_to_chat": false

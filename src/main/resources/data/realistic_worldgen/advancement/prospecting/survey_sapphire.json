@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:sapphire"
+      "id": "minecraft:basalt"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_sapphire.title"
+      "translate": "advancements.realistic_worldgen.field_notes.blue_basalt.title",
+      "fallback": "Blue in Basalt"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_sapphire.description"
+      "translate": "advancements.realistic_worldgen.field_notes.blue_basalt.description",
+      "fallback": "Follow the gravel upstream from blue crystals. Check exposed seams in dark volcanic rock, especially basalt."
     },
     "show_toast": false,
     "announce_to_chat": false

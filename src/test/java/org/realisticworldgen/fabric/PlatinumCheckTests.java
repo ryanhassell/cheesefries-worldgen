@@ -3,7 +3,9 @@ package org.realisticworldgen.fabric;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -27,6 +29,22 @@ class PlatinumCheckTests {
     }
     static String test(ItemStack pan,int reach,int x,double grade) {
         return sample(pan,new BlockPos(x,80,-4),bed(reach),COARSE,true,grade,1);
+    }
+
+    @Test void checkingResidueNeverLeavesAReadableResultOnThePan() {
+        var pan=blank();
+        var baseline=new ArrayList<Component>();
+        for(int i=0;i<3;i++) baseline.add(Component.empty());
+        var idle=new ArrayList<>(baseline);
+        tooltip(pan,idle);
+        for(double grade:new double[]{1,0}) for(int x=-32;x<=-16;x+=8) {
+            var expected=x==-32?"one":x==-24?"two":grade>0?"dust":"clear";
+            assertEquals(expected,test(pan,7,x,grade));
+            assertEquals(expected,status(pan));
+            var lines=new ArrayList<>(baseline);
+            tooltip(pan,lines);
+            assertEquals(idle,lines);
+        }
     }
 
     @Test void twoSamplesCannotRevealSupplyAndTheThirdStaysLocal() {

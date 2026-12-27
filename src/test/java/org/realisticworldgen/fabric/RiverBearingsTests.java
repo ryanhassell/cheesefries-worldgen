@@ -178,7 +178,7 @@ class RiverBearingsTests {
     @Test void panningTeachesTheCompassAndNamesBothOutcomes() throws Exception {
         var file=Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json");
         var lang=JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-        for(var key:List.of("advancements.realistic_worldgen.prospecting.pan.description","guide.realistic_worldgen.field.garnet"))
+        for(var key:List.of("advancements.realistic_worldgen.field_notes.riverbed.description","guide.realistic_worldgen.field.garnet"))
             assertTrue(lang.get(key).getAsString().contains("compass offhand"));
         for(var sign:List.of(StreamGarnet.Sign.TRACE,StreamGarnet.Sign.GEM))
             assertTrue(lang.get(sign.key()+".upstream").getAsString().contains("Upstream %s"));

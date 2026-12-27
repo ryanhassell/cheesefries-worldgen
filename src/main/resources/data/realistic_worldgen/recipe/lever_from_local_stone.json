@@ -20,7 +20,15 @@
       "realistic_worldgen:coquina",
       "realistic_worldgen:skarn",
       "realistic_worldgen:greisen",
-      "realistic_worldgen:jaspilite"
+      "realistic_worldgen:jaspilite",
+      "realistic_worldgen:gabbro",
+      "realistic_worldgen:anorthosite",
+      "realistic_worldgen:phosphorite",
+      "realistic_worldgen:mica_schist",
+      "realistic_worldgen:dolostone",
+      "realistic_worldgen:dunite",
+      "realistic_worldgen:rhyolite",
+      "realistic_worldgen:granitic_pegmatite"
     ],
     "T": "minecraft:stick"
   },

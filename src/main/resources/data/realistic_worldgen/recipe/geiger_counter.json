@@ -1,5 +1,6 @@
 {
   "type": "minecraft:crafting_shaped",
+  "show_notification": false,
   "category": "equipment",
   "key": {
     "B": "realistic_worldgen:brass_ingot",

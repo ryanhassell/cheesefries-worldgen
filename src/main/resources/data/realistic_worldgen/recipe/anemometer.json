@@ -10,7 +10,8 @@
     "B": "realistic_worldgen:brass_ingot",
     "J": [
       "realistic_worldgen:ruby",
-      "realistic_worldgen:sapphire"
+      "realistic_worldgen:sapphire",
+      "realistic_worldgen:scheelite"
     ]
   },
   "result": {

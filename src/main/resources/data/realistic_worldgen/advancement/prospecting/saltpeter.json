@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/root",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:saltpeter"
+      "id": "minecraft:stone_pickaxe"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.saltpeter.title"
+      "translate": "advancements.realistic_worldgen.field_notes.dry_walls.title",
+      "fallback": "On the Dry Side"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.saltpeter.description"
+      "translate": "advancements.realistic_worldgen.field_notes.dry_walls.description",
+      "fallback": "Check dry limestone and karst caves for a bumpy, cream-coloured crust. Take a pickaxe and bring a sample back to the table."
     },
     "show_toast": false,
     "announce_to_chat": false

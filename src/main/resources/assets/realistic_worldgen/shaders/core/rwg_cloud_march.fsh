@@ -1725,6 +1725,10 @@ bool cap_fill(float t, vec3 o, vec3 oL, vec3 anchor, vec3 dir, float t1, out Vox
     vec3 qp = o + dir * tq;
     float weight;
     float rho = deck_shape_at(qp, v, weight);
+    // The projected body can be hundreds of blocks from the column that exhausted the walk.
+    // Match the probes above. Never turn empty air into a lit face or borrow absent cover.
+    if (!(rho > 0.01)) return false;
+    fillCoverage = min(fillCoverage, weight);
     x = Voxel(qp, v, max(0.45, rho * weight), 1, dir.y > 0.0 ? -1.0 : 1.0);
     return true;
 }

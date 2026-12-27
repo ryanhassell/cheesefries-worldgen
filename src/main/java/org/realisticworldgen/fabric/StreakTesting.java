@@ -144,12 +144,13 @@ final class StreakTesting {
                     ||!HandLensItem.sees(pos,server.pick(server.blockInteractionRange(),1f,false))) return true;
             var result=test(stack,state);
             var line=result.line;
+            boolean rubbed=!result.replacement.isEmpty()&&state.getBlock() instanceof OreFloatBlock;
             if(!result.replacement.isEmpty()) {
                 server.setItemInHand(hand,result.replacement);
-                if(state.getBlock() instanceof OreFloatBlock)
+                if(rubbed)
                     line=HillsideStudy.log(server,pos,state,result.replacement,line);
             }
-            server.sendOverlayMessage(line);
+            FieldSurvey.feedback(server,pos,line,rubbed?LensCue.Tier.CLEAR:LensCue.Tier.NEUTRAL);
             server.getCooldowns().addCooldown(stack,10);
         }
         return true;

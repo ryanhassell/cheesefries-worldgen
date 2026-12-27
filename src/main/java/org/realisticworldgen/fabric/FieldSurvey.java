@@ -360,6 +360,14 @@ final class FieldSurvey {
         var clue=panClue(draw.gold(),false,false,true);
         return clue==null?null:new Sample(clue,pos.getX(),pos.getZ(),draw.tin().coarse()?Grain.COARSE:Grain.FINE);
     }
+    // Offhand inspection is visual even where a journal cannot be written. A null tier
+    // means that the action already supplied its own visible feedback (a pan payout).
+    static void feedback(ServerPlayer player,BlockPos pos,Component ordinary,LensCue.Tier tier) {
+        if(player.getOffhandItem().getItem() instanceof HandLensItem) {
+            if(tier!=null) LensCue.show(player,pos,tier);
+        } else if(ordinary!=null) player.sendOverlayMessage(ordinary);
+    }
+
     static Component pan(ServerPlayer player,Sample sample,Component ordinary) {
         if(!player.isShiftKeyDown()||player.level().dimension()!=Level.OVERWORLD) return ordinary;
         return logPan(player.getOffhandItem(),sample,ordinary);

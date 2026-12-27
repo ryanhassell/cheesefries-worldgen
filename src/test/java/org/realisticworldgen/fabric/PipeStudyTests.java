@@ -108,6 +108,6 @@ class PipeStudyTests {
             assertTrue(lang.has(PipeStudy.KEY+key+layer.id));
         for(var key:List.of("reference","uncertain","unready","complete","record")) assertTrue(lang.has(PipeStudy.KEY+key));
         assertTrue(lang.get("tooltip.realistic_worldgen.garnet.pipe").getAsString().contains("offhand"));
-        assertTrue(lang.get("advancements.realistic_worldgen.prospecting.pyrope.description").getAsString().contains("breccia"));
+        assertTrue(lang.get("advancements.realistic_worldgen.field_notes.red_grains.description").getAsString().contains("breccia"));
     }
 }

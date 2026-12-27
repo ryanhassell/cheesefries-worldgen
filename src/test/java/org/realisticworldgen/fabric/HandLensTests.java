@@ -4,7 +4,6 @@ import com.google.gson.JsonParser;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
@@ -51,10 +50,10 @@ class HandLensTests {
     @Test void gemStudiesRejectAnIdenticalReplacementAndRequireTheSameLoadedFace() {
         for(var ore:Set.of(Blocks.DIAMOND_ORE,Blocks.EMERALD_ORE)) {
             var face=ore.defaultBlockState();
-            assertNull(HandLensItem.studyRefusal(face,face,false));
-            assertEquals(Component.translatable(OutcropCheck.KEY+"placed"),HandLensItem.studyRefusal(face,face,true));
-            assertEquals(FieldSurvey.text("unready"),HandLensItem.studyRefusal(face,null,false));
-            assertEquals(FieldSurvey.text("unready"),HandLensItem.studyRefusal(face,Blocks.AIR.defaultBlockState(),true));
+            assertFalse(HandLensItem.studyRefusal(face,face,false));
+            assertTrue(HandLensItem.studyRefusal(face,face,true));
+            assertTrue(HandLensItem.studyRefusal(face,null,false));
+            assertTrue(HandLensItem.studyRefusal(face,Blocks.AIR.defaultBlockState(),true));
         }
     }
 
@@ -68,10 +67,10 @@ class HandLensTests {
             var pan=GoldPanning.plain(stock,reading,PlacerHost.COARSE,0,0,200,.999,.5);
             assertFalse(pan.find());
             assertNotEquals(PanYield.Colour.NONE,pan.colour());
-            var line=GoldPanning.panLine(pan,reading,true).toString();
-            assertTrue(line.contains("hand_lens."+example.getValue()),line);
-            assertTrue(line.contains("gold_pan.trap.bar"),line);
-            assertEquals(GoldPanning.fieldLine(pan,reading),GoldPanning.panLine(pan,reading,false));
+            var sample=FieldSurvey.gold(BlockPos.ZERO,pan,reading,net.minecraft.world.item.ItemStack.EMPTY,false);
+            assertEquals(example.getValue(),sample.grain().name().toLowerCase(java.util.Locale.ROOT));
+            assertTrue(GoldPanning.fieldLine(pan,reading).toString().contains("gold_pan.trap.bar"));
+            assertNotEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(pan,reading));
             assertEquals(.85,stock.stock(1,0,200),1e-6);
         }
     }
@@ -82,17 +81,31 @@ class HandLensTests {
         for(double fraction:new double[]{0,.1,1}) {
             var pan=PanYield.pan(r,PlacerHost.COARSE,fraction,0,.8);
             assertTrue(pan.find()||pan.pannedOut());
-            assertEquals(GoldPanning.fieldLine(pan,r),GoldPanning.panLine(pan,r,true));
+            assertEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(pan,r));
         }
         var spent=PanYield.pan(r,PlacerHost.COARSE,.1,.999,.8);
         assertTrue(spent.pannedOut());
-        assertEquals(GoldPanning.colourLine(spent),GoldPanning.panLine(spent,r,true));
+        assertEquals(GoldPanning.colourLine(spent),GoldPanning.fieldLine(spent,r));
+        assertEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(spent,r));
         input.gold=0;
         var dry=GoldPanning.reading(input,0,80,0);
         assertNull(dry);
         var empty=PanYield.pan(dry,PlacerHost.COARSE,1,0,0);
-        assertEquals(GoldPanning.colourLine(empty),GoldPanning.panLine(empty,dry,true));
-        assertEquals(GoldPanning.fieldLine(empty,r),GoldPanning.panLine(empty,r,true));
+        assertEquals(GoldPanning.colourLine(empty),GoldPanning.fieldLine(empty,dry));
+        assertEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(empty,dry));
+        assertEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(empty,r));
+    }
+
+    @Test void onlyMeasuredColourInAnUnworkedBedEarnsStrongerGlints() {
+        var reading=GoldPanning.reading(new ProspectingPanTests.Bar(),0,80,0);
+        var tiers=Map.of(PanYield.Colour.TRACE,LensCue.Tier.TRACE,PanYield.Colour.GOOD,LensCue.Tier.CLEAR,
+                PanYield.Colour.RICH,LensCue.Tier.RICH);
+        for(var colour:tiers.keySet()) {
+            var pan=new PanYield.Pan(.3,colour,false,null);
+            assertEquals(tiers.get(colour),GoldPanning.residue(pan,reading));
+            assertEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(pan,null));
+            assertEquals(LensCue.Tier.NEUTRAL,GoldPanning.residue(new PanYield.Pan(.3,colour,true,null),reading));
+        }
     }
 
     @Test void lensHasAnItemModelAndAllReadingsAreLocalized() throws IOException {

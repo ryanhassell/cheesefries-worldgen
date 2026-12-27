@@ -25,7 +25,8 @@ class GildedFindTests {
     @Test void closedFacesNeverRequestTheBlockEntity() {
         var line=compare(ItemStack.EMPTY,Blocks.SUSPICIOUS_GRAVEL.defaultBlockState(),BlockPos.ZERO,Direction.UP,
                 ItemStack.EMPTY,()->fail("closed bed"));
-        assertEquals(text("brush"),line);
+        assertEquals(text("brush"),line.line());
+        assertTrue(line.metal().isEmpty());
     }
 
     @Test void aCopiedSilverFindIdentifiesTheItemWithoutLocatingItsSource() {

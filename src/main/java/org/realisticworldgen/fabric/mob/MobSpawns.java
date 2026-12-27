@@ -2202,9 +2202,13 @@ public final class MobSpawns {
                     org.realisticworldgen.fabric.fauna.FaunaBiomes.YARDANGS),
             DUNE_BIOMES=java.util.List.of(org.realisticworldgen.fabric.fauna.FaunaBiomes.GYPSUM_DUNES,org.realisticworldgen.fabric.fauna.FaunaBiomes.HYPERARID_DESERT);
 
+    /** Exposed ore in a natural wall stays usable without making it replaceable stone or seabed. */
+    public static final TagKey<Block> FIELD_MINERAL_FACES=TagKey.create(
+            Registries.BLOCK,Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"field_mineral_faces"));
+
     /** Stone a wall or a ceiling is made of. */
     public static boolean wallStone(BlockState state) {
-        return rockBlock(state)||state.is(Blocks.SANDSTONE)||state.is(Blocks.RED_SANDSTONE)||state.is(net.minecraft.tags.BlockTags.TERRACOTTA)
+        return rockBlock(state)||state.is(FIELD_MINERAL_FACES)||state.is(Blocks.SANDSTONE)||state.is(Blocks.RED_SANDSTONE)||state.is(net.minecraft.tags.BlockTags.TERRACOTTA)
                 ||state.is(Blocks.DRIPSTONE_BLOCK)||state.is(Blocks.TUFF);
     }
     private static boolean wallBeside(LevelAccessor level,BlockPos pos) {

@@ -77,13 +77,8 @@ public final class OreTooltips {
             lines.add(2,ProspectorGuide.text("book").copy().withStyle(ChatFormatting.GRAY));
             return;
         }
-        if(item==GoldPanContent.HAND_LENS) {
-            lines.add(1,Component.translatable("tooltip.realistic_worldgen.hand_lens.use").withStyle(ChatFormatting.GRAY));
-            lines.add(2,Component.translatable("tooltip.realistic_worldgen.hand_lens.pan").withStyle(ChatFormatting.GRAY));
-            lines.add(3,Component.translatable("tooltip.realistic_worldgen.hand_lens.map").withStyle(ChatFormatting.GRAY));
-            FieldSurvey.tooltip(stack,lines);
-            return;
-        }
+        // Saved survey data stays on the tool. Inspection feedback is visual only.
+        if(item==GoldPanContent.HAND_LENS) return;
         if(item==GoldPanContent.GOLD_PAN) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.gold_pan.use").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.gold_pan.bed").withStyle(ChatFormatting.GRAY));

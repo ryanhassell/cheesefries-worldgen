@@ -1934,9 +1934,18 @@ public final class AtmosphereService {
             float[] k = new float[n], dy = new float[n];
             PrecipitationLedger ledger = stepper.ledger();
             AtmosTopology topo = statics.topology();
+            // Regional steps reset lnK to zero. Every tent interpolation then gives exp(0) = 1.
+            // Keep the ledger path for climatology, restored states and any nonzero field.
+            boolean unit = true;
+            for (float value : s.lnK) {
+                if (value != 0f) {
+                    unit = false;
+                    break;
+                }
+            }
             for (int i = 0; i < n; i++) {
-                double x = topo.blockX(grid.x(i)), z = topo.blockZ(grid.z(i));
-                k[i] = ledger == null ? 1f : (float) ledger.kAt(s, x, z);
+                k[i] = unit || ledger == null ? 1f
+                        : (float) ledger.kAt(s, topo.blockX(grid.x(i)), topo.blockZ(grid.z(i)));
                 double p = statics.pAnn(i);
                 double y = p > 0 ? s.deficit[i] / p : 0;
                 dy[i] = Double.isFinite(y) ? (float) y : 0f;

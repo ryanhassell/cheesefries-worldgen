@@ -123,7 +123,7 @@ public final class GoldPanning {
     }
 
     /** The pan finishes at {@code pos} (the bed block, already passed by {@code PanAction.check}) with the player's hands on {@code tool}.
-     *  Gives the find to the player, plays the feedback and shows the action-bar colour line for a plain bed. Server only. */
+     *  Gives the find to the player, plays the feedback and reports the bed visually with an offhand lens. Server only. */
     public static Result complete(ServerLevel level,ServerPlayer player,BlockPos pos,BlockState state,ItemStack tool,Vec3 at) {
         // Permissions may change during the 80-tick swirl. Defer both the entity read and the loot draw.
         Supplier<Result> consume=null;
@@ -158,13 +158,14 @@ public final class GoldPanning {
             if(beach!=null) {
                 var gem=beach.find();
                 deliver(level,player,at,gem);
-                player.sendOverlayMessage(beach.line());
+                report(player,pos,gem,SampleKnowledge.unknown(player,gem)?null:beach.line(),LensCue.Tier.NEUTRAL);
                 return new Result(Kind.PLAIN,gem,empty);
             }
             deliver(level,player,at,ItemStack.EMPTY);
             // No supplies and no stock row. Keep this exit free of draws and saved-data lookups.
-            player.sendOverlayMessage(PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,
-                    pos,bed,host,isGravel,platinum,1,empty,OchreStreams.pan(level,pos,state,empty,colourLine(empty))));
+            var cue=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,
+                    pos,bed,host,isGravel,platinum,1,empty,LensCue.Tier.NEUTRAL);
+            FieldSurvey.feedback(player,pos,OchreStreams.pan(level,pos,state,empty,colourLine(empty)),cue);
             return new Result(Kind.PLAIN,ItemStack.EMPTY,empty);
         }
         long now=level.getGameTime();
@@ -186,8 +187,11 @@ public final class GoldPanning {
             boolean recovered=crystal.recovered&&crystal.gem.matches(find);
             if(recovered) crystal.gem.note(level,player);
             if(!crystal.recovered||recovered) {
-                var line=Component.translatable(crystal.key(player.getOffhandItem().is(GoldPanContent.HAND_LENS)));
-                player.sendOverlayMessage(FieldSurvey.pan(player,RiverSamples.crystal(pos,crystal,find),line));
+                var visible=SampleKnowledge.unknown(player,find)
+                        ?(crystal==StreamCorundum.Sign.RUBY?StreamCorundum.Sign.RED:StreamCorundum.Sign.BLUE):crystal;
+                var line=Component.translatable(visible.key(false));
+                report(player,pos,find,FieldSurvey.pan(player,RiverSamples.crystal(pos,crystal,find),line),
+                        crystal==StreamCorundum.Sign.SPENT?LensCue.Tier.NEUTRAL:LensCue.Tier.TRACE);
             }
             return new Result(Kind.PLAIN,find,pan);
         }
@@ -196,11 +200,13 @@ public final class GoldPanning {
             deliver(level,player,at,gem);
             if(!gem.isEmpty()) StreamGarnet.note(level,player);
             // The pan has already paid out. Read only the water over this same, just-validated bed.
-            var line=Component.translatable(gravel.sign().key());
-            player.sendOverlayMessage(RiverBearings.pyrope(gravel.sign(),player.getOffhandItem(),
+            var visible=SampleKnowledge.unknown(player,gem)?StreamGarnet.Sign.TRACE:gravel.sign();
+            var line=Component.translatable(visible.key());
+            report(player,pos,gem,RiverBearings.pyrope(visible,player.getOffhandItem(),
                     level.dimension()==Level.OVERWORLD&&!player.isSpectator(),pos,
                     n->SalmonRun.swimWater(level.getBlockState(pos.above(n))),
-                    ()->RiverFlow.sample(level,pos.getX(),pos.getY()+1,pos.getZ()),line));
+                    ()->RiverFlow.sample(level,pos.getX(),pos.getY()+1,pos.getZ()),line),
+                    visible==StreamGarnet.Sign.TRACE?LensCue.Tier.TRACE:LensCue.Tier.NEUTRAL);
             return new Result(Kind.PLAIN,gem,pan);
         }
         if(grey!=StreamPlatinum.Sign.NONE) {
@@ -210,17 +216,18 @@ public final class GoldPanning {
             boolean recovered=grain.is(NewOreItems.PLATINUM_NUGGET);
             if(recovered) StreamPlatinum.note(level,player);
             if(grey!=StreamPlatinum.Sign.NUGGET||recovered) {
-                boolean lens=player.getOffhandItem().is(GoldPanContent.HAND_LENS);
                 PlatinumCheck.observed(tool,player.getOffhandItem(),comparing,grey,recovered);
-                player.sendOverlayMessage(FieldSurvey.pan(player,RiverSamples.platinum(pos,grey,grain),
-                        Component.translatable(grey.key(lens))));
+                report(player,pos,grain,FieldSurvey.pan(player,RiverSamples.platinum(pos,grey,grain),
+                        Component.translatable(grey.key(false))),
+                        grey==StreamPlatinum.Sign.TRACE?LensCue.Tier.TRACE:LensCue.Tier.NEUTRAL);
             }
             return new Result(Kind.PLAIN,grain,pan);
         }
         if(draw.showsTin()) {
             var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
             deliver(level,player,at,tin);
-            player.sendOverlayMessage(FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),draw.line()));
+            report(player,pos,tin,FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),draw.line()),
+                    draw.spent()||draw.recovered()?LensCue.Tier.NEUTRAL:LensCue.Tier.TRACE);
             return new Result(Kind.PLAIN,tin,pan);
         }
         var find=ItemStack.EMPTY;
@@ -236,12 +243,12 @@ public final class GoldPanning {
         }
         deliver(level,player,at,find);
         if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
-        var line=silver?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
-                :panLine(pan,reading,player.getOffhandItem().is(GoldPanContent.HAND_LENS));
+        var line=silver&&!SampleKnowledge.unknown(player,find)?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
+                :fieldLine(pan,reading);
         line=OchreStreams.pan(level,pos,state,pan,line);
-        line=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,pos,bed,host,isGravel,
-                platinum,gravel.seen(),pan,line);
-        player.sendOverlayMessage(FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line));
+        var cue=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,pos,bed,host,isGravel,
+                platinum,gravel.seen(),pan,residue(pan,reading));
+        report(player,pos,find,FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line),cue);
         return new Result(Kind.PLAIN,find,pan);
     }
 
@@ -308,16 +315,15 @@ public final class GoldPanning {
         if(find.is(NewOreItems.SILVER_NUGGET)) {
             var lens=player.isShiftKeyDown()?GildedFind.journal(level,player.getOffhandItem()):ItemStack.EMPTY;
             var line=GildedFind.recovered(gilded,find,pos,lens,copied);
-            if(line!=null) player.sendOverlayMessage(line);
+            FieldSurvey.feedback(player,pos,line,null);
         } else if(!copied&&gilded instanceof GildedBlock.River&&!find.isEmpty()&&gold(find.getItem())
-                &&player.getOffhandItem().is(GoldPanContent.HAND_LENS)&&level.dimension()==Level.OVERWORLD
+                &&player.isShiftKeyDown()&&player.getOffhandItem().is(GoldPanContent.HAND_LENS)&&level.dimension()==Level.OVERWORLD
                 &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {
             var reading=gildedReading(source,pos,()->{
                 var model=generator.model();
                 return RiverGold.of(model);
             });
-            if(reading!=null) player.sendOverlayMessage(gildedLine(reading,pos,
-                    player.isShiftKeyDown()?player.getOffhandItem():ItemStack.EMPTY));
+            if(reading!=null) gildedLine(reading,pos,player.getOffhandItem());
         }
         return new Result(Kind.GILDED,find,null);
     }
@@ -376,12 +382,19 @@ public final class GoldPanning {
         if(!remainder.isEmpty()) player.drop(remainder,false,Prediction.SERVER_ONLY);
     }
 
-    /** Magnify only a missed draw with actual colour. Never sample a second cell, roll
-     *  loot again or replace the depletion warning. Gilded pans use their own path. */
-    static Component panLine(PanYield.Pan pan,PlacerGold.Reading reading,boolean lens) {
-        var line=fieldLine(pan,reading);
-        if(!lens||reading==null||pan.find()||pan.pannedOut()||pan.colour()==PanYield.Colour.NONE) return line;
-        return Component.translatable("message."+RealisticWorldgen.ID+".hand_lens.residue",line,grainLine(reading.fining()));
+    private static void report(ServerPlayer player,BlockPos pos,ItemStack find,Component ordinary,LensCue.Tier tier) {
+        FieldSurvey.feedback(player,pos,ordinary,find.isEmpty()?tier:null);
+    }
+
+    /** Only magnify a real missed draw. No second lookup, no pulses for already paid finds. */
+    static LensCue.Tier residue(PanYield.Pan pan,PlacerGold.Reading reading) {
+        if(reading==null||pan.find()||pan.pannedOut()) return LensCue.Tier.NEUTRAL;
+        return switch(pan.colour()) {
+            case NONE -> LensCue.Tier.NEUTRAL;
+            case TRACE -> LensCue.Tier.TRACE;
+            case GOOD -> LensCue.Tier.CLEAR;
+            case RICH -> LensCue.Tier.RICH;
+        };
     }
 
     private static Component grainLine(PlacerGold.Fining fining) {

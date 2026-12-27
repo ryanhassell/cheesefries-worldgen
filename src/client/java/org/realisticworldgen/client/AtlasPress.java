@@ -3,6 +3,7 @@ package org.realisticworldgen.client;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.realisticworldgen.atlas.BoundedCache;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
@@ -253,6 +254,22 @@ final class AtlasPress {
     private static final Impressions EMPTY=new Impressions(0,List.of());
     private record Page(MapRaster.Camera view,int size,Impressions incoming,Impressions printed) {}
     private final java.util.Map<Layout,Page> layouts=new java.util.HashMap<>();
+    // A short drag or wheel reversal can visit several poses inside one band.
+    // Replay their incoming anchors, never pixels or survey data. A changed
+    // point count must still take the normal discovery / meadow priority path.
+    private record Pose(MapRaster.Camera camera,int size,Layout layout,int surveyed) {
+        // Inverse drags and wheel steps can leave rounding noise, even in the
+        // derived orientation. Only the history key uses this grid. At 512 px
+        // over 64 blocks, one grid step is less than half a millionth of a pixel.
+        private static double grid(double v) {return Math.round(v*0x1p24)*0x1p-24;}
+        Pose {
+            var c=camera;
+            if(c.regional()) camera=new MapRaster.Camera(true,grid(c.yaw()),grid(c.pitch()),grid(c.zoom()),
+                    grid(c.centerX()),grid(c.centerZ()),grid(c.span()),c.side(),c.sea(),
+                    c.layer(),c.style(),c.level(),c.surface());
+        }
+    }
+    private final BoundedCache<Pose,Impressions> recent=new BoundedCache<>(24,8192,i->i.marks.size());
     private Impressions previous=EMPTY;
     private boolean previousLocal;
 
@@ -314,12 +331,18 @@ final class AtlasPress {
         // Return to the exact old layout when zooming back out. On entering
         // a new band, keep existing ink first, then fill newly available space.
         var layout=new Layout((int)width,c.level(),local);
-        // Keep just the last view per band. A partial shore can temporarily
+        // Keep the last view per band. A partial shore can temporarily
         // hide a valid anchor, even when another zoom interrupts the sweep.
         // Revalidate the same incoming list on every refinement and return.
         var page=layouts.get(layout);
+        Impressions returning=null;
+        if(page!=null&&(page.size!=n||!c.equals(page.view))) {
+            returning=recent.get(new Pose(c,n,layout,points.size()));
+            recent.put(new Pose(page.view,page.size,layout,page.printed.surveyed),page.incoming);
+        }
         Impressions retained;
-        if(local&&page!=null&&page.size==n&&c.equals(page.view)) retained=page.incoming;
+        if(returning!=null) retained=returning;
+        else if(local&&page!=null&&page.size==n&&c.equals(page.view)) retained=page.incoming;
         else if(page!=null) retained=page.printed;
         // A preview may or may not have printed before the first local reading.
         else retained=local&&!previousLocal?EMPTY:previous;
@@ -439,7 +462,7 @@ final class AtlasPress {
             anchors.add(new Anchor(x,z,s.key,s.kind,s.restored));
         }
         previous=new Impressions(points.size(),anchors);
-        layouts.put(layout,new Page(local?c:null,n,local?retained:EMPTY,previous));
+        layouts.put(layout,new Page(c,n,retained,previous));
         previousLocal=local;
         return chosen;
     }

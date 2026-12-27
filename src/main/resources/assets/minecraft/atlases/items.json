@@ -1,0 +1,25 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:paletted_permutations",
+      "palette_key": "minecraft:trim_base",
+      "permutations": {
+        "realistic_worldgen_chromium": "realistic_worldgen:trim/chromium",
+        "realistic_worldgen_nickel": "realistic_worldgen:trim/nickel",
+        "realistic_worldgen_ilmenite": "realistic_worldgen:trim/ilmenite",
+        "realistic_worldgen_apatite": "realistic_worldgen:trim/apatite",
+        "realistic_worldgen_scheelite": "realistic_worldgen:trim/scheelite",
+        "realistic_worldgen_kyanite": "realistic_worldgen:trim/kyanite",
+        "realistic_worldgen_rhodochrosite": "realistic_worldgen:trim/rhodochrosite",
+        "realistic_worldgen_topaz": "realistic_worldgen:trim/topaz",
+        "realistic_worldgen_tourmaline": "realistic_worldgen:trim/tourmaline"
+      },
+      "textures": [
+        "minecraft:trims/items/helmet_trim",
+        "minecraft:trims/items/chestplate_trim",
+        "minecraft:trims/items/leggings_trim",
+        "minecraft:trims/items/boots_trim"
+      ]
+    }
+  ]
+}

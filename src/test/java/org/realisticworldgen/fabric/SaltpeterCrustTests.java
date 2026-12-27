@@ -93,7 +93,7 @@ final class SaltpeterCrustTests {
         assertEquals("realistic_worldgen:prospecting/root",goal.get("parent").getAsString());
         var display=goal.getAsJsonObject("display");
         assertFalse(display.get("show_toast").getAsBoolean());assertFalse(display.get("announce_to_chat").getAsBoolean());
-        assertEquals(item,display.getAsJsonObject("icon").get("id").getAsString());
+        assertEquals("minecraft:stone_pickaxe",display.getAsJsonObject("icon").get("id").getAsString());
         var sample=goal.getAsJsonObject("criteria").getAsJsonObject("sample");
         assertEquals("minecraft:inventory_changed",sample.get("trigger").getAsString());
         assertEquals(item,sample.getAsJsonObject("conditions").getAsJsonArray("items").get(0).getAsJsonObject().get("items").getAsString());

@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.realisticworldgen.fabric.PlanetChunkGenerator;
 import org.realisticworldgen.fabric.RealisticWorldgen;
+import org.realisticworldgen.fabric.SeasonalIceService;
 import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.Year;
 import org.realisticworldgen.planet.season.SeasonCalendar;
@@ -166,6 +167,12 @@ public final class SeasonCommands {
             sb.append(String.format(Locale.ROOT, "%nAir at Y=%d is %.1f °C.", pos.getY(), SurfaceAir.celsius(level, pos)));
         }
         for (String line : fieldLines(level, model, pos)) sb.append(String.format(Locale.ROOT, "%n%s", line));
+        var player = s.getPlayer();
+        if (model != null && player != null && player.level() == level && player.isWithinBlockInteractionRange(pos, 0)) {
+            boolean lake = model.lakes.lake(model.grid.cellAt(pos.getX(), pos.getZ())) >= 0;
+            String surface = SeasonalIceService.surfaceReport(level, pos, lake);
+            if (surface != null) sb.append('\n').append(surface);
+        }
         if (snap.catchingUp()) {
             sb.append(String.format(Locale.ROOT, "%nCatching up, about %d s left.", Math.round(snap.drainSecondsLeft())));
         }

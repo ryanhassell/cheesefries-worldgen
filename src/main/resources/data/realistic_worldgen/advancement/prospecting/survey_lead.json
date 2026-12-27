@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:raw_lead"
+      "id": "realistic_worldgen:oxide_rock"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_lead.title"
+      "translate": "advancements.realistic_worldgen.field_notes.square_hollows.title",
+      "fallback": "Square Hollows"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_lead.description"
+      "translate": "advancements.realistic_worldgen.field_notes.square_hollows.description",
+      "fallback": "Look for square pits in rusty rock near wild violets. Compare the loose stones with the seam beneath the weathered surface."
     },
     "show_toast": false,
     "announce_to_chat": false

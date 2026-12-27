@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.animal.frog.Frog;
 import org.realisticworldgen.fabric.mob.MobSpawns;
+import org.realisticworldgen.planet.PlanetModel;
 
 /**
  * Frogs brumate (SEASONS 4.9 E11, SN-16b). A frog is a cold-blooded animal: when the week's temperature at its feet is below
@@ -54,19 +55,24 @@ public final class FrogBrumation {
 
     // ---------------------------------------------------------------- the server reads
 
-    /** Whether the cold gates act here: a planet level with the season rule on. */
-    private static boolean acts(ServerLevel level) {
-        return level != null && SeasonRules.effectsEnabled(level.getServer()) && MobSpawns.planet(level) != null;
+    private static PlanetModel activePlanet(ServerLevel level) {
+        return level != null && SeasonRules.effectsEnabled(level.getServer()) ? MobSpawns.planet(level) : null;
+    }
+
+    private static double week(ServerLevel level, PlanetModel model, BlockPos pos) {
+        return FaunaClimate.currentWeek(model, pos, Seasons.tick(level), SeasonService.liveField(level));
     }
 
     /** The natural spawn gate at a position (server thread); true where nothing seasonal is known. */
     public static boolean spawnAllowedAt(ServerLevel level, BlockPos pos) {
-        return !acts(level) || spawnAllowed(FaunaClimate.at(level, pos).tWeek());
+        PlanetModel model = activePlanet(level);
+        return model == null || spawnAllowed(week(level, model, pos));
     }
 
     /** The frogspawn gate at a position (server thread); true where nothing seasonal is known. */
     public static boolean frogspawnAllowedAt(ServerLevel level, BlockPos pos) {
-        return !acts(level) || frogspawnAllowed(FaunaClimate.at(level, pos).tWeek());
+        PlanetModel model = activePlanet(level);
+        return model == null || frogspawnAllowed(week(level, model, pos));
     }
 
     /** A frog's tick: now and then, quietly remove one that nobody is near in the cold. Server thread only. */
@@ -77,7 +83,7 @@ public final class FrogBrumation {
                 || frog.isVehicle() || frog.isInLove();
         // The nearest-player search uses a strict radius. Include players exactly at WATCH_RANGE.
         if (claimed || level.getNearestPlayer(frog, Math.nextUp(WATCH_RANGE)) != null) return;
-        if (!acts(level)) return;
-        if (brumating(FaunaClimate.at(level, frog.blockPosition()).tWeek())) frog.discard();
+        PlanetModel model = activePlanet(level);
+        if (model != null && brumating(week(level, model, frog.blockPosition()))) frog.discard();
     }
 }

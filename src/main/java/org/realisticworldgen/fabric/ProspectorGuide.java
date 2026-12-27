@@ -3,6 +3,8 @@ package org.realisticworldgen.fabric;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -74,7 +76,27 @@ final class ProspectorGuide {
         MANGANESE_NODULE("manganese_nodule","block","minecraft:clay","minecraft:gravel"),
         SALTPETER("saltpeter","item",RealisticWorldgen.ID+":limestone",RealisticWorldgen.ID+":karst"),
         // One documented support for a brushable seam in a coal bed, not a predictor of amber.
-        AMBER("amber","item","minecraft:stone");
+        AMBER("amber","item","minecraft:stone"),
+        PENTLANDITE("pentlandite","item",RealisticWorldgen.ID+":gabbro"),
+        ILMENITE("ilmenite","item",RealisticWorldgen.ID+":anorthosite"),
+        APATITE("apatite","item",RealisticWorldgen.ID+":phosphorite"),
+        SCHEELITE("scheelite","item",RealisticWorldgen.ID+":skarn"),
+        COBALTITE("cobaltite","item",RealisticWorldgen.ID+":mica_schist"),
+        GRAPHITE("graphite","item",RealisticWorldgen.ID+":mica_schist"),
+        KYANITE("kyanite","item",RealisticWorldgen.ID+":mica_schist"),
+        BARITE("barite","item",RealisticWorldgen.ID+":dolostone"),
+        CELESTINE("celestine","item",RealisticWorldgen.ID+":dolostone"),
+        RHODOCHROSITE("rhodochrosite","item",RealisticWorldgen.ID+":dolostone"),
+        PYROLUSITE("pyrolusite","item",RealisticWorldgen.ID+":dolostone"),
+        MAGNESITE("magnesite","item",RealisticWorldgen.ID+":dunite"),
+        ZIRCON("zircon","item","minecraft:sandstone"),
+        MONAZITE("monazite","item","minecraft:sandstone"),
+        MOLYBDENITE("molybdenite","item","minecraft:granite"),
+        BISMUTHINITE("bismuthinite","item","minecraft:granite"),
+        TOPAZ("topaz","item",RealisticWorldgen.ID+":rhyolite"),
+        SPODUMENE("spodumene","item",RealisticWorldgen.ID+":granitic_pegmatite"),
+        COLUMBITE("columbite","item",RealisticWorldgen.ID+":granitic_pegmatite"),
+        TOURMALINE("tourmaline","item",RealisticWorldgen.ID+":granitic_pegmatite");
 
         final Identifier item;
         final String title;
@@ -151,16 +173,44 @@ final class ProspectorGuide {
     static Identifier rock(ItemStack stack) {
         if(!(stack.getItem() instanceof BlockItem block)) return null;
         var id=BuiltInRegistries.BLOCK.getKey(block.getBlock());
+        if(fieldRock(id)) return id;
         for(var e:ALL) if(e.hosts.contains(id)) return id;
         return null;
     }
 
+    // Standalone host notes describe the stone, including a placed or traded specimen.
+    // Skarn already has chart, edge and guide comparisons. Keep those paths intact.
+    static boolean fieldRock(Identifier id) {
+        return id!=null&&RealisticWorldgen.ID.equals(id.getNamespace())&&switch(id.getPath()) {
+            case "gabbro","anorthosite","phosphorite","mica_schist","dolostone",
+                    "dunite","rhyolite","granitic_pegmatite" -> true;
+            default -> false;
+        };
+    }
+
+    static Component rockNote(Identifier id) {
+        return fieldRock(id)?text("rock."+id.getPath()):null;
+    }
+
     /** Stable ore IDs and separate field flags only. Keep the original edition until a find is added. */
     record Collection(EnumSet<Entry> samples,EnumSet<Entry> matched,
-                      EnumSet<Supplement> finds,EnumSet<Supplement> compared) {
+                      EnumSet<Supplement> finds,EnumSet<Supplement> compared,Set<String> other) {
         Collection() {this(EnumSet.noneOf(Entry.class),EnumSet.noneOf(Entry.class),
-                EnumSet.noneOf(Supplement.class),EnumSet.noneOf(Supplement.class));}
-        boolean empty() {return samples.isEmpty()&&finds.isEmpty();}
+                EnumSet.noneOf(Supplement.class),EnumSet.noneOf(Supplement.class),new TreeSet<>());}
+        boolean empty() {return samples.isEmpty()&&finds.isEmpty()&&other.isEmpty();}
+        // Only add reference pages. Identifying a mineral never earns a host match or survey.
+        boolean include(Set<String> known) {
+            int before=samples.size()+finds.size()+other.size();
+            for(String key:known) {
+                if(!SampleCatalog.ids().contains(key)) continue;
+                var entry=ALL.stream().filter(e->e.ore.id().equals(key)).findFirst();
+                if(entry.isPresent()) {samples.add(entry.get());continue;}
+                var find=FINDS.stream().filter(f->f.item.getPath().equals(key)).findFirst();
+                if(find.isPresent()) finds.add(find.get());
+                else other.add(key);
+            }
+            return before!=samples.size()+finds.size()+other.size();
+        }
         int matches() {return matched.size()+compared.size();}
         boolean accepts(Identifier host) {
             for(var f:finds) if(f.hosts.contains(host)) return true;
@@ -175,17 +225,31 @@ final class ProspectorGuide {
             var t=new CompoundTag();
             for(var e:samples) t.putBoolean(e.ore.id(),matched.contains(e));
             for(var f:finds) t.putBoolean(f.key(),compared.contains(f));
+            for(String key:other) t.putBoolean("tested."+key,true);
             return t;
         }
         WrittenBookContent book(int generation) {
             var pages=new ArrayList<Filterable<Component>>();
-            pages.add(Filterable.passThrough(finds.isEmpty()
+            if(!other.isEmpty()) pages.add(Filterable.passThrough(text("tested_index",
+                    Integer.toString(samples.size()),Integer.toString(matched.size()),Integer.toString(pairs()),
+                    Integer.toString(finds.size()),Integer.toString(compared.size()),Integer.toString(other.size()))));
+            else pages.add(Filterable.passThrough(finds.isEmpty()
                     ?text("intro",Integer.toString(samples.size()),Integer.toString(matched.size()),Integer.toString(pairs()))
                     :text("expanded",Integer.toString(samples.size()),Integer.toString(matched.size()),
                             Integer.toString(pairs()),Integer.toString(finds.size()),Integer.toString(compared.size()))));
             for(var e:samples) pages.add(Filterable.passThrough(e.page(matched.contains(e))));
             for(var pair:PAIRS) if(pair.ready(matched)) pages.add(Filterable.passThrough(pair.page()));
             for(var f:finds) pages.add(Filterable.passThrough(f.page(compared.contains(f))));
+            if(!other.isEmpty()) {
+                // Uncharted finds such as bauxite, peridot and uranium have no host checklist.
+                var keys=List.copyOf(other);
+                for(int start=0;start<keys.size();start+=8) {
+                    var list=text("tested").copy().withStyle(ChatFormatting.DARK_GREEN);
+                    for(String key:keys.subList(start,Math.min(start+8,keys.size())))
+                        list.append("\n").append(SampleCatalog.name(key).copy().withStyle(ChatFormatting.BLACK));
+                    pages.add(Filterable.passThrough(list));
+                }
+            }
             return new WrittenBookContent(Filterable.passThrough(TITLE),AUTHOR,generation,List.copyOf(pages),true);
         }
         ItemStack write(ItemStack source) {
@@ -223,6 +287,8 @@ final class ProspectorGuide {
             found.finds.add(f);
             if(flag.get()) found.compared.add(f);
         }
+        for(String key:SampleCatalog.ids())
+            if(raw.getBooleanOr("tested."+key,false)) found.include(Set.of(key));
         // Even a marked book must be our exact edition. Never rewrite player pages or a newer format.
         if(found.empty()||!raw.equals(found.tag())||!pages.equals(found.book(pages.generation()))) return null;
         return found;
@@ -245,7 +311,7 @@ final class ProspectorGuide {
         return new Result(text("added",find.nameLabel(),find.hint()),guide.write(off));
     }
 
-    // These three placeable blocks do not become generic hosts or chart samples. In a
+    // Some supports, like clay and gravel, are not generic hosts or chart samples. In a
     // guide comparison require the corresponding page. examine() verifies the entire book.
     static Identifier additionalHost(ItemStack main,ItemStack book) {
         var id=blockId(main);
@@ -285,8 +351,8 @@ final class ProspectorGuide {
         return new Result(text(guide.pairs()>pairs?"paired":"matched",guide.matches()-old),guide.write(off));
     }
 
-    // A pair of observations can teach a guide page. It is never a specimen for a
-    // chart order or a substitute for the host rock. FieldSurvey.read checks spacing.
+    // These checks recognize evidence saved on older lenses. Only a physical
+    // specimen can be tested. Observations never supply pages or chart orders.
     static Entry riverEntry(FieldSurvey.Notes notes) {
         if(notes==null||!notes.river()||notes.first().clue().ore!=notes.second().clue().ore) return null;
         return switch(notes.first().clue().ore) {
@@ -316,21 +382,14 @@ final class ProspectorGuide {
         };
     }
 
-    private record Study(Entry entry,Supplement find,Identifier host,boolean flower) {}
+    private record Study(Entry entry,Supplement find,Identifier host) {}
 
     // Both UI eligibility and server-side study use this dispatch. Never build pages during
     // menu redraws. A marker is only a hint until read() verifies the exact edition.
     private static Study plan(ItemStack main,ItemStack off) {
         if(main.isEmpty()||main.is(Items.FILLED_MAP)||main.is(Items.COMPASS)) return null;
         boolean book=off.is(Items.BOOK)||marked(off);
-        if(main.getItem() instanceof HandLensItem) {
-            if(!book) return null;
-            var notes=FieldSurvey.read(main);
-            var entry=flowerEntry(notes);
-            if(entry!=null) return new Study(entry,null,null,true);
-            entry=riverEntry(notes);
-            return entry==null?null:new Study(entry,null,null,false);
-        }
+        if(main.getItem() instanceof HandLensItem||off.getItem() instanceof HandLensItem) return null;
         var find=specimen(main);
         var entry=find==null?sample(main):null;
         if(find!=null||entry!=null) {
@@ -338,12 +397,12 @@ final class ProspectorGuide {
                 var id=blockId(off);
                 if(find==null||id==null||FINDS.stream().noneMatch(f->f.hosts.contains(id))) return null;
             }
-            return new Study(entry,find,null,false);
+            return new Study(entry,find,null);
         }
         if(!marked(off)) return null;
         var host=rock(main);
         if(host==null) host=additionalHost(main,off);
-        return host==null?null:new Study(null,null,host,false);
+        return host==null?null:new Study(null,null,host);
     }
 
     static boolean canStudy(ItemStack main,ItemStack off) {return plan(main,off)!=null;}
@@ -354,8 +413,6 @@ final class ProspectorGuide {
         var plan=plan(main,off);
         if(plan==null) return null;
         if(plan.find!=null) return recordFind(plan.find,off);
-        var result=examine(plan.entry,plan.host,off);
-        return plan.flower&&!result.replacement.isEmpty()
-                ?new Result(text("suggests",plan.entry.nameLabel(),plan.entry.hint()),result.replacement):result;
+        return examine(plan.entry,plan.host,off);
     }
 }

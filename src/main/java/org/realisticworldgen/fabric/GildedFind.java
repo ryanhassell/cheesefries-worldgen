@@ -39,8 +39,10 @@ final class GildedFind {
             var seen=server.pick(server.blockInteractionRange(),1f,false);
             if(!HandLensItem.sees(pos,seen)||((BlockHitResult)seen).getDirection()!=hit.getDirection()) return true;
             var level=server.level();
-            server.sendOverlayMessage(compare(stack,state,pos,hit.getDirection(),journal(level,server.getOffhandItem()),
-                    ()->level.getBlockEntity(pos)));
+            var result=compare(stack,state,pos,hit.getDirection(),journal(level,server.getOffhandItem()),
+                    ()->level.getBlockEntity(pos));
+            var line=SampleKnowledge.unknown(server,stack)||SampleKnowledge.unknown(server,result.metal())?null:result.line();
+            FieldSurvey.feedback(server,pos,line,result.metal().isEmpty()?LensCue.Tier.NEUTRAL:LensCue.Tier.CLEAR);
             server.getCooldowns().addCooldown(stack,6);
         }
         return true;
@@ -51,22 +53,29 @@ final class GildedFind {
                 ?off:ItemStack.EMPTY;
     }
 
-    static Component compare(ItemStack stack,BlockState state,BlockPos pos,Direction face,ItemStack lens,
+    record Comparison(Component line,ItemStack metal) {
+        Comparison(String key) {this(text(key),ItemStack.EMPTY);}
+    }
+
+    static Comparison compare(ItemStack stack,BlockState state,BlockPos pos,Direction face,ItemStack lens,
                              Supplier<BlockEntity> visible) {
-        if(state.getValue(BlockStateProperties.DUSTED)==0) return text("brush");
+        if(state.getValue(BlockStateProperties.DUSTED)==0) return new Comparison("brush");
         if(!(visible.get() instanceof BrushableBlockEntity bed)||bed.isRemoved()||!pos.equals(bed.getBlockPos())
-                ||bed.getBlockState()!=state||bed.getHitDirection()!=face) return text("face");
+                ||bed.getBlockState()!=state||bed.getHitDirection()!=face) return new Comparison("face");
         var find=bed.getItem();
-        if(find.isEmpty()) return text("brush");
+        if(find.isEmpty()) return new Comparison("brush");
         boolean pale=stack.is(NewOreItems.SILVER_NUGGET);
         if(find.is(NewOreItems.SILVER_NUGGET))
-            return silver(find,GildedBlock.River.copied(bed.components()),lens,pos,text(pale?"silver":"paler"));
-        if(!GoldPanning.gold(find.getItem())) return text("other");
-        var line=text(pale?"yellow":"gold");
-        if(!lens.is(GoldPanContent.HAND_LENS)) return line;
-        var notes=FieldSurvey.read(lens);
-        if(notes==null||notes.second()!=null&&!notes.river()) return line;
-        return RiverSamples.compareBed(notes.river()?notes.second():notes.first(),new Sample(PAN_GOLD,pos),line);
+            return new Comparison(silver(find,GildedBlock.River.copied(bed.components()),lens,pos,
+                    text(pale?"silver":"paler")),find);
+        if(!GoldPanning.gold(find.getItem())) return new Comparison("other");
+        Component line=text(pale?"yellow":"gold");
+        if(lens.is(GoldPanContent.HAND_LENS)) {
+            var notes=FieldSurvey.read(lens);
+            if(notes!=null&&(notes.second()==null||notes.river()))
+                line=RiverSamples.compareBed(notes.river()?notes.second():notes.first(),new Sample(PAN_GOLD,pos),line);
+        }
+        return new Comparison(line,find);
     }
 
     // Called only after the pan has successfully consumed the bed. The payout might already have been revealed.

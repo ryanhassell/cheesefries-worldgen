@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:celestine",
+    "minecraft:gunpowder"
+  ],
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:firework_star",
+    "components": {
+      "minecraft:firework_explosion": {
+        "shape": "small_ball",
+        "colors": [
+          11743532
+        ]
+      }
+    }
+  }
+}

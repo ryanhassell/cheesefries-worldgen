@@ -13,6 +13,18 @@
     "#realistic_worldgen:host_ores/garnet",
     "#realistic_worldgen:host_ores/jade",
     "#realistic_worldgen:host_ores/opal",
-    "realistic_worldgen:peridotite_peridot_ore"
+    "realistic_worldgen:peridotite_peridot_ore",
+    "realistic_worldgen:gabbro_nickel_ore",
+    "realistic_worldgen:anorthosite_titanium_ore",
+    "realistic_worldgen:skarn_tungsten_ore",
+    "realistic_worldgen:mica_schist_cobaltite_ore",
+    "realistic_worldgen:sandstone_zircon_ore",
+    "realistic_worldgen:sandstone_monazite_ore",
+    "realistic_worldgen:granite_molybdenite_ore",
+    "realistic_worldgen:granite_bismuthinite_ore",
+    "realistic_worldgen:rhyolite_topaz_ore",
+    "realistic_worldgen:granitic_pegmatite_spodumene_ore",
+    "realistic_worldgen:granitic_pegmatite_columbite_ore",
+    "realistic_worldgen:granitic_pegmatite_tourmaline_ore"
   ]
 }

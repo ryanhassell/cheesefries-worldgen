@@ -5,8 +5,14 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrackingIceBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.RiverCurrents;
+import org.realisticworldgen.planet.RiverTypes;
+import org.realisticworldgen.planet.riverform.RiverType;
 import org.realisticworldgen.planet.Year;
 
 import java.util.ArrayList;
@@ -21,6 +27,45 @@ class WinterIceTests {
         Bootstrap.bootStrap();
     }
 
+    @Test void queryFollowsTheSavedSurfaceThroughThawAndRefreeze() {
+        var p=new BlockPos(-1336,81,-5584);
+        var thin=new WinterIce(WinterIce.column(p),p.getY(),FREEZING,0);
+        var ice=thin.advance(WinterIce.FREEZE,-3,false);
+        var mild=ice.advance(5000,1,false);
+        var weak=mild.advance(5000+WinterIce.SOFTEN,1,false);
+        var cold=weak.advance(weak.since()+1,-1,false);
+        var saved=WinterIce.CODEC.encodeStart(JsonOps.INSTANCE,List.of(weak)).getOrThrow();
+        var loaded=WinterIce.CODEC.parse(JsonOps.INSTANCE,saved).getOrThrow();
+        var brittle=Blocks.BRITTLE_ICE.defaultBlockState();
+        var ordinary=Blocks.ICE.defaultBlockState();
+        assertTrue(SeasonalIceService.surfaceReport(loaded,p.above(),true,
+                at->at.equals(p)?brittle:Blocks.AIR.defaultBlockState()).contains("thawing"));
+        for(int age=0;age<=3;age++) {
+            var cracked=brittle.setValue(CrackingIceBlock.AGE,age);
+            assertTrue(SeasonalIceService.surfaceReport(loaded,p.above(),true,
+                    at->at.equals(p)?cracked:Blocks.SNOW.defaultBlockState()).contains("thawing"));
+        }
+        assertTrue(SeasonalIceService.surfaceReport(List.of(cold),p,true,at->brittle).contains("forming"));
+        assertTrue(SeasonalIceService.surfaceReport(List.of(ice),p,true,at->ordinary).contains("Ordinary ice"));
+        assertTrue(SeasonalIceService.surfaceReport(List.of(mild),p,true,at->ordinary).contains("soften"));
+        assertNull(SeasonalIceService.surfaceReport(loaded,p,true,at->ordinary));
+        assertNull(SeasonalIceService.surfaceReport(loaded,p.east(),true,at->brittle));
+        assertNull(SeasonalIceService.surfaceReport(loaded,p.above(),true,at->brittle));
+        assertNull(SeasonalIceService.surfaceReport(List.of(),p,true,at->brittle));
+        assertNull(SeasonalIceService.surfaceReport(loaded,p.above(),true,at->Blocks.STONE.defaultBlockState()));
+    }
+
+    @Test void openLakeRequiresAnExposedSource() {
+        var p=new BlockPos(-5140,94,3196);
+        var water=Blocks.WATER.defaultBlockState();
+        var air=Blocks.AIR.defaultBlockState();
+        assertTrue(SeasonalIceService.surfaceReport(List.of(),p,true,at->at.equals(p)?water:air).contains("Open water"));
+        assertNull(SeasonalIceService.surfaceReport(List.of(),p,true,at->at.equals(p)?water.setValue(LiquidBlock.LEVEL,1):air));
+        assertNull(SeasonalIceService.surfaceReport(List.of(),p,false,at->at.equals(p)?water:air));
+        assertNull(SeasonalIceService.surfaceReport(List.of(),p,true,at->water));
+        assertNull(SeasonalIceService.surfaceReport(List.of(),p,true,at->at.equals(p)?water:Blocks.ICE.defaultBlockState()));
+    }
+
     @Test void onlyProperColdAndSlowChannelsCanStartFreezing() {
         assertTrue(WinterIce.starts(-1));
         assertFalse(WinterIce.starts(-.5));
@@ -30,6 +75,18 @@ class WinterIceTests {
         assertTrue(SeasonalIceService.calmEnough(.012));
         assertFalse(SeasonalIceService.calmEnough(.0121));
         assertFalse(SeasonalIceService.calmEnough(Double.NaN));
+    }
+
+    @Test void slowWinterChannelKeepsOnlyItsGeothermalStationsOpen() {
+        var stations=new RiverType[1][RiverTypes.STATIONS];
+        java.util.Arrays.fill(stations[0],RiverType.MEANDERING);
+        stations[0][10]=RiverType.GEOTHERMAL;
+        var types=RiverTypes.ofStations(new int[]{15498},stations);
+        var warm=new RiverCurrents.Current(15498,.625,1,0,.3,.00245,122,122);
+        assertTrue(SeasonalIceService.calmEnough(warm.speedBlocksPerTick()));
+        assertTrue(SeasonalIceService.geothermal(types,warm));
+        assertFalse(SeasonalIceService.geothermal(types,new RiverCurrents.Current(15498,.6875,1,0,.3,.00245,122,122)));
+        assertFalse(SeasonalIceService.geothermal(types,new RiverCurrents.Current(15499,.625,1,0,.3,.00245,122,122)));
     }
 
     @Test void coldAndThawAlwaysPassThroughBrittleIce() {

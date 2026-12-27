@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/pan",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:sapphire"
+      "id": "minecraft:basalt"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_sapphire.title"
+      "translate": "advancements.realistic_worldgen.field_notes.blue_fork.title",
+      "fallback": "Blue at the Fork"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.stream_sapphire.description"
+      "translate": "advancements.realistic_worldgen.field_notes.blue_fork.description",
+      "fallback": "Compare gravel above each fork for blue crystals. Sneak as the pan finishes with a lens offhand, then use the pan on basalt or smooth basalt."
     },
     "show_toast": false,
     "announce_to_chat": false

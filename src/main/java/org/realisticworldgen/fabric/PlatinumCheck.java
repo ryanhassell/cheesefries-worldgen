@@ -66,9 +66,7 @@ final class PlatinumCheck {
     }
 
     static void tooltip(ItemStack pan,List<Component> lines) {
-        var state=status(pan);
         lines.add(3,Component.translatable(KEY+"how").withStyle(ChatFormatting.GRAY));
-        if(!state.equals("idle")) lines.add(4,Component.translatable(KEY+"tip."+state).withStyle(ChatFormatting.AQUA));
     }
 
     static boolean testing(ItemStack pan,ItemStack lens,boolean sneak) {
@@ -81,10 +79,11 @@ final class PlatinumCheck {
     }
 
     // Both plain-bed exits share this check. Rewards and other minerals have already taken priority.
-    static Component quiet(ItemStack pan,ItemStack lens,boolean sneak,BlockPos pos,StreamGarnet.Bed bed,
-                           PlacerHost host,boolean gravel,double grade,double stock,PanYield.Pan result,Component ordinary) {
+    static LensCue.Tier quiet(ItemStack pan,ItemStack lens,boolean sneak,BlockPos pos,StreamGarnet.Bed bed,
+                           PlacerHost host,boolean gravel,double grade,double stock,PanYield.Pan result,LensCue.Tier ordinary) {
         if(result.find()||result.pannedOut()||result.colour()!=PanYield.Colour.NONE||!testing(pan,lens,sneak)) return ordinary;
-        return Component.translatable(KEY+sample(pan,pos,bed,host,gravel,grade,stock));
+        // Only this draw's completed comparison can show dust. A previous conclusion is not evidence here.
+        return "dust".equals(sample(pan,pos,bed,host,gravel,grade,stock))?LensCue.Tier.TRACE:LensCue.Tier.NEUTRAL;
     }
 
     static String sample(ItemStack pan,BlockPos pos,StreamGarnet.Bed bed,PlacerHost host,

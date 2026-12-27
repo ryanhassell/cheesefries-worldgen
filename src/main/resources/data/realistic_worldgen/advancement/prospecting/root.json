@@ -4,10 +4,12 @@
       "id": "minecraft:writable_book"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.root.title"
+      "translate": "advancements.realistic_worldgen.field_notes.first_steps.title",
+      "fallback": "Prospector’s Field Notes"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.root.description"
+      "translate": "advancements.realistic_worldgen.field_notes.first_steps.description",
+      "fallback": "At a prospecting table, put a sample on the left and flint or a book on the right. Choose Test. Use a book to keep a guide to your finds."
     },
     "announce_to_chat": false,
     "show_toast": false,

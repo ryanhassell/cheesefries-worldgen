@@ -67,7 +67,7 @@ class QuartzRibsTests {
         var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
         var line=lang.get("message.realistic_worldgen.hand_lens.quartzite").getAsString();
         assertTrue(line.contains("calcite")&&line.contains("greisen"));
-        var note=lang.get("advancements.realistic_worldgen.prospecting.veins.description").getAsString();
+        var note=lang.get("advancements.realistic_worldgen.field_notes.broken_ribs.description").getAsString();
         assertTrue(note.contains("ribs")&&note.contains("barren"));
     }
 }

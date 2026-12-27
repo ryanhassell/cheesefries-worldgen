@@ -69,7 +69,7 @@ public final class PlanetSites {
                 if(planet.hasGlaciers()) lake=new LakeClaim(lake,(bx,bz)->Glaciers.of(model).at(bx,bz));
                 return new Query(model,x,z,radius,limit,deadline,lake);
             }
-            Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier"))
+            Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier")||kind.id().equals("mud_volcanoes"))
                     ?sabkhaClaim(planet.createResolver(null),biome)
                     :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
             if(kind.id().equals("deep_cave_lake")) {
@@ -79,7 +79,7 @@ public final class PlanetSites {
             }
             return new Query(model,x,z,radius,limit,deadline,check);
         }
-        /** A tidal flat, glacier margin or silt bank can pass its own quart but land in a neighbouring biome.
+        /** A tidal flat, glacier margin, silt bank or mud field can pass its own quart but land in a neighbouring biome.
          *  Confirm the displayed waypoint before the probe stops trying this feature. */
         Claim sabkhaClaim(net.minecraft.world.level.biome.NoiseBiomeResolver source,net.minecraft.resources.Identifier id) {
             var zoom=new net.minecraft.world.level.biome.BiomeManager(source,
@@ -186,12 +186,14 @@ public final class PlanetSites {
         register(new Kind("waterfall","waterfalls",null,Ground.SURFACE,sites(m->m.rivers.waterfalls(),PlanetSites::fall,PlanetSites::fallSite,0,
                 m->"no river crosses a resistant knickpoint")));
         register(new Kind("salmon_rapid","salmon rapid habitat",null,Ground.SURFACE,PlanetSites::salmonRapids));
-        // RIVER-TYPES-V2 RT-4: /planet locate river_type <type>, one kind per type (a modifier type is found by its modifier bit), found from the type store (17 stations per reach).
-        for(var type:org.realisticworldgen.planet.riverform.RiverType.values())
+        // RIVER-TYPES-V2 RT-4: /planet locate river_type <type>, one kind per active type (a modifier type is found by its modifier bit), found from the type store (17 stations per reach).
+        for(var type:RiverType.values()) {
+            if(type==RiverType.EPHEMERAL) continue; // Reserved ordinal, never a surface river to locate.
             register(new Kind(PlanetSites.RIVER_TYPE+type.name().toLowerCase(Locale.ROOT),type.name().toLowerCase(Locale.ROOT).replace('_',' ')+" river",null,Ground.SURFACE,
                     sites(m->m.riverTypes().sites(type),PlanetSites::riverTypePoint,PlanetSites::riverTypeSite,
                             type==RiverType.DELTA?DELTA_LANDING_SLACK:0,
                             m->"none of its river stations is classified "+type.name().toLowerCase(Locale.ROOT).replace('_',' '))));
+        }
         register(new Kind("frozen_waterfall","frozen waterfalls",null,Ground.SURFACE,sites(m->FrozenFalls.of(m).falls(),(m,f)->new double[]{f.x()+.5,f.z()+.5},
                 PlanetSites::frozenFallSite,0,m->"none of its waterfalls stands where the winter freezes moving water")));
         register(new Kind("wonder","great landforms",null,Ground.SURFACE,sites(m->m.wonders,(m,w)->cellCentre(m,w.cell()),
@@ -342,7 +344,7 @@ public final class PlanetSites {
         register(new Kind("heather_moor","heather moor","realistic_worldgen:heather_moor",Ground.SURFACE,MoorDeltaLocator.MOOR));
         register(new Kind("inland_delta","inland delta","realistic_worldgen:inland_delta",Ground.SURFACE,MoorDeltaLocator.DELTA));
         register(new Kind("dry_valleys","dry valleys","realistic_worldgen:dry_valleys",Ground.SURFACE,
-                cells((m,c)->false,(m,c)->List.of(),m->"no rule claims it yet (SB-DV1 lands the rule, then the claim)")));
+                q->noCandidates(q,m->"the planet generator does not place this biome")));
         register(new Kind("malpais","malpais","realistic_worldgen:malpais",Ground.SURFACE,MoorDeltaLocator.MALPAIS));
         register(new Kind("bubble_lakes","bubble lakes","realistic_worldgen:bubble_lakes",Ground.SURFACE,MoorDeltaLocator.BUBBLE));
         register(new Kind("mud_volcanoes","mud volcanoes","realistic_worldgen:mud_volcanoes",Ground.SURFACE,checkedSites(m->m.mudVolcanoes().fields(),(m,f)->new double[]{f.x(),f.z()},

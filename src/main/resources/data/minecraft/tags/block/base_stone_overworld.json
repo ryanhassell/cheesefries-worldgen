@@ -11,6 +11,14 @@
     "realistic_worldgen:jaspilite",
     "realistic_worldgen:laterite",
     "realistic_worldgen:karst",
-    "realistic_worldgen:skarn"
+    "realistic_worldgen:skarn",
+    "realistic_worldgen:gabbro",
+    "realistic_worldgen:anorthosite",
+    "realistic_worldgen:phosphorite",
+    "realistic_worldgen:mica_schist",
+    "realistic_worldgen:dolostone",
+    "realistic_worldgen:dunite",
+    "realistic_worldgen:rhyolite",
+    "realistic_worldgen:granitic_pegmatite"
   ]
 }

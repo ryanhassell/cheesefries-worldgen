@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    " T ",
+    "TXT",
+    " T "
+  ],
+  "key": {
+    "T": "minecraft:pink_terracotta",
+    "X": "realistic_worldgen:spodumene"
+  },
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:pink_glazed_terracotta",
+    "count": 4
+  }
+}

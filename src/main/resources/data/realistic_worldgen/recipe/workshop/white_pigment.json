@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:barite"
+  ],
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:white_dye",
+    "count": 2
+  }
+}

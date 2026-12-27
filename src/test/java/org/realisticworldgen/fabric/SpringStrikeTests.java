@@ -1,7 +1,10 @@
 package org.realisticworldgen.fabric;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -12,7 +15,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.Deposits.Ore;
 import org.realisticworldgen.planet.Geology.Province;
+import org.realisticworldgen.planet.GeyserBasins;
 import org.realisticworldgen.planet.GeyserBasins.AxisSource;
+import org.realisticworldgen.planet.SteamCaves;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.realisticworldgen.fabric.FieldSurvey.*;
@@ -117,5 +122,36 @@ class SpringStrikeTests {
         for(double dx:new double[]{0,Double.NaN,Double.POSITIVE_INFINITY})
             message(SpringStrike.read(AxisSource.FAULT,dx,0,Province.VOLCANIC,SITE,null,null),SpringStrike.KEY+"loose");
         message(SpringStrike.read(null,1,0,Province.VOLCANIC,SITE,null,null),SpringStrike.KEY+"loose");
+    }
+
+    private static SteamCaves.Body feeder(int field,int vent,int fissure,double x,double z) {
+        return new SteamCaves.Body(1,field,vent,fissure,null,.9,.9,110,x,z,1175.9,384.5,141,
+                -1,0,41,6,1135.2,383.5,112,1125,106,373,1186,142,411,Set.of(),Set.of());
+    }
+
+    @Test void aSteamWallUsesOnlyItsOwnSpouterAndFissure() {
+        var vent=new GeyserBasins.Geyser(0,1175.5,400.5,1,2,10,2,0,1,3,2,20,new double[0],List.of(),1);
+        var pool=new GeyserBasins.Geyser(1,1170.5,399.5,1,0,10,2,3,1,3,2,20,new double[0],List.of(),2);
+        var field=new GeyserBasins.Field(0,0,0,0,1170,400,.9,.9,null,.9,90,140,0,1,0,
+                AxisSource.BED,139,List.of(),List.of(vent,pool),new int[0],1080,1260,310,490,9);
+        var fields=List.of(field);
+        var body=feeder(0,0,1,1175.5,400.5);
+        assertSame(field,SpringStrike.source(body,fields));
+        assertNull(SpringStrike.source(null,fields));
+        assertNull(SpringStrike.source(body,List.of()));
+        assertNull(SpringStrike.source(feeder(1,0,1,1175.5,400.5),fields));
+        assertNull(SpringStrike.source(feeder(0,2,1,1175.5,400.5),fields));
+        assertNull(SpringStrike.source(feeder(0,1,1,1170.5,399.5),fields));
+        assertNull(SpringStrike.source(feeder(0,0,0,1175.5,400.5),fields));
+        assertNull(SpringStrike.source(feeder(0,0,1,1176.5,400.5),fields));
+        assertNull(SpringStrike.source(feeder(0,0,1,1175.5,401.5),fields));
+    }
+
+    @Test void steamReadingNamesItsReferenceAndKeepsTheSurfaceAdvice() throws Exception {
+        var file=Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json");
+        var lang=com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        var source=lang.get(SpringStrike.KEY+"source").getAsString();
+        assertTrue(source.contains("vent")&&source.contains("%s"));
+        assertTrue(lang.get("tooltip.realistic_worldgen.spring_strike").getAsString().contains("steam cave"));
     }
 }

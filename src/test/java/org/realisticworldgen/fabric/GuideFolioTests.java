@@ -1,0 +1,107 @@
+package org.realisticworldgen.fabric;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.network.Filterable;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.WrittenBookContent;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.realisticworldgen.fabric.ProspectorGuide.*;
+import static org.realisticworldgen.fabric.ProspectorGuideTests.*;
+
+final class GuideFolioTests {
+    @BeforeAll static void prepare() { ProspectorGuideTests.setup(); }
+
+    @Test void readsOnlyThisVolumeAndNeverAppendsMissingEntries() {
+        var volume = reload(GuideDiscoveries.merge(plain(), Set.of("kyanite")));
+        var before = volume.copy();
+        var folio = GuideFolio.open(volume);
+        assertNotNull(folio);
+        assertEquals(46, folio.total());
+        assertEquals(43, folio.comparable());
+        assertEquals(6, folio.pairCount());
+        assertEquals(1, folio.minerals().size());
+        var page = folio.minerals().getFirst();
+        assertEquals("kyanite", page.key());
+        assertEquals(Supplement.KYANITE.hint(), page.host());
+        assertEquals(Supplement.KYANITE.hosts, page.rocks());
+        assertNull(page.notes());
+        assertFalse(page.matched());
+        assertEquals(0, folio.compared());
+        assertTrue(folio.pairs().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> folio.minerals().clear());
+        assertTrue(ItemStack.matches(before, volume));
+    }
+
+    @Test void comparisonIsEarnedByTheTwoEntriesNotByCompletingAChart() {
+        var onlyGold = add(Entry.GOLD, plain());
+        var first = examine(null, CALCITE, onlyGold).replacement();
+        var second = add(Entry.SILVER, first);
+        var reloaded = GuideFolio.open(reload(second));
+        assertEquals(1, reloaded.compared());
+        assertTrue(reloaded.pairs().isEmpty());
+        var both = GuideFolio.open(reload(examine(null, CALCITE, second).replacement()));
+        assertEquals(2, both.compared());
+        assertEquals(1, both.pairs().size());
+        var pair = both.pairs().getFirst();
+        assertEquals("gold", pair.first().key());
+        assertEquals("silver", pair.second().key());
+        assertTrue(pair.first().matched() && pair.second().matched());
+        assertEquals(PAIRS.getFirst().page(), pair.page());
+        assertTrue(reloaded.pairs().isEmpty());
+    }
+
+    @Test void oldCopiedBooksAndCompleteCollectionShowEveryNoteOnce() {
+        var original = add(Entry.COAL, plain());
+        var pages = original.get(DataComponents.WRITTEN_BOOK_CONTENT);
+        original.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(
+                pages.title(), pages.author(), 2, pages.pages(), true));
+        original.set(DataComponents.CUSTOM_NAME, Component.literal("Cave notes"));
+        var old = GuideFolio.open(reload(original));
+        assertEquals(1, old.minerals().size());
+        assertEquals("coal", old.minerals().getFirst().key());
+        var all = new Collection();
+        all.include(SampleCatalog.ids());
+        all.matched().addAll(ALL);
+        all.compared().addAll(FINDS);
+        var folio = GuideFolio.open(reload(all.write(original)));
+        var plates = folio.minerals();
+        assertEquals(folio.total(), plates.size());
+        assertEquals(SampleCatalog.ids(), plates.stream().map(GuideFolio.Plate::key).collect(Collectors.toSet()));
+        assertEquals(folio.comparable(), plates.stream().filter(GuideFolio.Plate::matched).count());
+        assertEquals(folio.pairCount(), folio.pairs().size());
+        assertEquals("diamond", plates.get(16).key());
+        assertEquals("rhodochrosite", plates.get(32).key());
+        assertEquals(Set.of("raw_bauxite", "peridot", "uranium"),
+                plates.stream().filter(p -> p.host() == null).map(GuideFolio.Plate::key).collect(Collectors.toSet()));
+        assertTrue(plates.stream().allMatch(p -> (p.host() != null) == p.matched()));
+    }
+
+    @Test void ordinaryAndTamperedVolumesKeepVanillaReader() {
+        assertNull(GuideFolio.open(null));
+        assertNull(GuideFolio.open(ItemStack.EMPTY));
+        assertNull(GuideFolio.open(plain()));
+        assertNull(GuideFolio.open(new ItemStack(Items.WRITABLE_BOOK)));
+        var book = add(Entry.IRON, plain());
+        assertNull(GuideFolio.open(book.copyWithCount(2)));
+        var single = book.copy();
+        single.remove(DataComponents.CUSTOM_DATA);
+        assertNull(GuideFolio.open(single));
+        single = book.copy();
+        CustomData.update(DataComponents.CUSTOM_DATA, single, n -> n.getCompoundOrEmpty(TAG).putBoolean("new_edition", true));
+        assertNull(GuideFolio.open(single));
+        var old = book.get(DataComponents.WRITTEN_BOOK_CONTENT);
+        book.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(
+                old.title(), old.author(), 0, List.of(Filterable.passThrough(Component.literal("Private notes"))), true));
+        assertNull(GuideFolio.open(book));
+        assertEquals("Private notes", book.get(DataComponents.WRITTEN_BOOK_CONTENT).pages().getFirst().raw().getString());
+    }
+}

@@ -130,6 +130,12 @@ public final class SeasonService {
         return run != null && run.ready && !run.dead;
     }
 
+    /** A single server-thread lookup for decisions that cannot outlive the current level or publication. */
+    static Published liveField(ServerLevel level) {
+        Run run = RUNS.get(level.dimension());
+        return run != null && run.level == level && run.ready && !run.dead ? run.published : null;
+    }
+
     /** The newest published field of a level, or null before it is ready. See {@link Published} for the lifetime. */
     public static Published published(ServerLevel level) {
         Run run = level == null ? null : RUNS.get(level.dimension());

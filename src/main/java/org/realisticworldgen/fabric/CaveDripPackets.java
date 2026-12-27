@@ -10,6 +10,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,6 +25,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
 
 /**
  * Bounded server observations for cave-ceiling water drops.
@@ -135,28 +138,44 @@ public final class CaveDripPackets {
 
     private CaveDripPackets() {}
 
+    private record Viewer(ServerPlayer player,int x,int y,int z,float rain) {}
+
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE,State.CODEC);
         ServerLifecycleEvents.SERVER_STOPPED.register(server->cancelPending());
         ServerTickEvents.END_LEVEL_TICK.register(level->{
             long tick=level.getGameTime();
-            if(Math.floorMod(tick,SEND_GATE)!=13||level.players().isEmpty()
+            if(Math.floorMod(tick,SEND_GATE)!=13
                     ||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
-            var model=generator.model();var cache=CACHES.get(level);
-            if(cache==null||cache.model!=model) {cache=new Cache(EPOCH.get(),model);CACHES.put(level,cache);}
-            drain(cache,tick);int discoveries=0;
-            var players=level.players();
-            for(int i=0;i<players.size()&&discoveries<DISCOVER_PER_SEND;i++) {
-                var player=players.get(Math.floorMod(cache.nextPlayer++,players.size()));
-                discoveries+=schedule(level,cache,player.getBlockX()>>4,player.getBlockZ()>>4,
-                    DISCOVER_PER_SEND-discoveries,tick);
-            }
+            var cache=CACHES.get(level);
+            var viewers=new ArrayList<Viewer>();
             for(var player:level.players()) {
                 if(!ServerPlayNetworking.canSend(player,State.TYPE))continue;
-                // The storm over this player, sampled once for the whole pass: the drip rain strength is local.
+                // Sample local rain once. A dry viewer can still see a seep under a nearby roof.
                 float rain=(float)RegionalWeatherService.rainAt(level,player.getX(),player.getZ());
-                var sites=observe(level,cache,player.getBlockX(),player.getBlockY(),player.getBlockZ(),rain);
-                ServerPlayNetworking.send(player,new State(level.dimension().identifier().toString(),tick,sites));
+                viewers.add(new Viewer(player,player.getBlockX(),player.getBlockY(),player.getBlockZ(),rain));
+            }
+            if(viewers.isEmpty()) {
+                if(cache!=null)discardStale(cache,key->false);
+                return;
+            }
+            var model=generator.model();
+            if(cache==null||cache.model!=model) {
+                if(cache!=null)discardStale(cache,key->false);
+                cache=new Cache(EPOCH.get(),model);CACHES.put(level,cache);
+            }
+            drain(cache,tick);int discoveries=0;
+            discardStale(cache,key->{
+                for(var viewer:viewers)if(relevant(level,viewer,key))return true;
+                return false;
+            });
+            for(int i=0;i<viewers.size()&&discoveries<DISCOVER_PER_SEND;i++) {
+                var viewer=viewers.get(Math.floorMod(cache.nextPlayer++,viewers.size()));
+                discoveries+=schedule(level,cache,viewer,DISCOVER_PER_SEND-discoveries,tick);
+            }
+            for(var viewer:viewers) {
+                var sites=observe(level,cache,viewer.x,viewer.y,viewer.z,viewer.rain);
+                ServerPlayNetworking.send(viewer.player,new State(level.dimension().identifier().toString(),tick,sites));
             }
         });
     }
@@ -178,21 +197,64 @@ public final class CaveDripPackets {
         return List.copyOf(out);
     }
 
+    /** No player sky test: a neighbouring column can have a completely different roof.
+     *  Only inspect section counters in an already loaded chunk, never cache negative live evidence. */
+    private static boolean relevant(ServerLevel level,Viewer viewer,long key) {
+        int cx=(int)(key>>32),cz=(int)key;
+        double dx=Math.max(0,Math.abs(viewer.x-((cx<<4)+8.0))-7.5);
+        double dz=Math.max(0,Math.abs(viewer.z-((cz<<4)+8.0))-7.5);
+        if(dx*dx+dz*dz>REACH*REACH)return false;
+        var chunk=level.getChunkSource().getChunkNow(cx,cz);
+        if(chunk==null)return false;
+        var sections=chunk.getSections();
+        return possible(viewer.y,viewer.rain,sy->{
+            int i=chunk.getSectionIndexFromSectionY(sy);
+            if(i<0||i>=sections.length)return false;
+            var section=sections[i];
+            return section==null||!section.hasOnlyAir()||section.hasFluid();
+        });
+    }
+
+    /** All sources need an impact. In dry weather they also need a roof one block above the source.
+     *  Round outwards to whole sections, including the one across each boundary. */
+    static boolean possible(int y,float rain,IntPredicate occupied) {
+        if(rain<=0&&!any(occupied,y-REACH+1,y+REACH+1))return false;
+        return any(occupied,y-REACH-CaveCeilingDrips.MAX_DROP,y+REACH-CaveCeilingDrips.MIN_DROP);
+    }
+
+    private static boolean any(IntPredicate occupied,int lo,int hi) {
+        for(int sy=lo>>4;sy<=(hi>>4);sy++)if(occupied.test(sy))return true;
+        return false;
+    }
+
+    private record Discovery(Cache cache,long key) implements Runnable {
+        @Override public void run() {
+            if(EPOCH.get()!=cache.epoch)return;
+            int cx=(int)(key>>32),cz=(int)key;
+            List<CaveCeilingDrips.Source> made=null;RuntimeException problem=null;
+            try {made=CaveDripSources.modeled(cache.model,cx<<4,cz<<4,MODELED_PER_CHUNK);}
+            catch(RuntimeException failure){problem=failure;}
+            if(EPOCH.get()==cache.epoch)cache.completed.add(new Prepared(cache.epoch,key,made,problem));
+        }
+    }
+
+    /** Snapshot at most eight jobs. If the worker won the race, its completion still owns the pending key. */
+    private static void discardStale(Cache cache,LongPredicate keep) {
+        if(cache.preparation.pending.isEmpty())return;
+        for(var task:PREPARER.getQueue().toArray())
+            if(task instanceof Discovery job&&job.cache==cache&&!keep.test(job.key)&&PREPARER.remove(job))
+                cache.preparation.cancel(job.key);
+    }
+
     /** Offers at most {@code allowance} pure model jobs; no loaded level reference crosses onto the worker. */
-    private static int schedule(ServerLevel level,Cache cache,int centreX,int centreZ,int allowance,long tick) {
+    private static int schedule(ServerLevel level,Cache cache,Viewer viewer,int allowance,long tick) {
         int offered=0;
-        for(long key:nearChunks(centreX,centreZ)) {
+        for(long key:nearChunks(viewer.x>>4,viewer.z>>4)) {
             if(offered>=allowance)break;
             if(!cache.preparation.offer(key,tick))continue;
-            int cx=(int)(key>>32),cz=(int)key;long epoch=cache.epoch;
-            if(level.getChunkSource().getChunkNow(cx,cz)==null) {cache.preparation.cancel(key);continue;}
+            if(!relevant(level,viewer,key)) {cache.preparation.cancel(key);continue;}
             try {
-                PREPARER.execute(()->{
-                    List<CaveCeilingDrips.Source> made=null;RuntimeException problem=null;
-                    try {made=CaveDripSources.modeled(cache.model,cx<<4,cz<<4,MODELED_PER_CHUNK);}
-                    catch(RuntimeException failure){problem=failure;}
-                    if(EPOCH.get()==epoch)cache.completed.add(new Prepared(epoch,key,made,problem));
-                });
+                PREPARER.execute(new Discovery(cache,key));
                 offered++;
             } catch(RejectedExecutionException full) {cache.preparation.cancel(key);break;}
         }

@@ -14,7 +14,8 @@
       "org.realisticworldgen.fabric.RealisticWorldgen"
     ],
     "client": [
-      "org.realisticworldgen.client.PlanetClient"
+      "org.realisticworldgen.client.PlanetClient",
+      "org.realisticworldgen.client.ChromiumTrimModels"
     ]
   },
   "mixins": [

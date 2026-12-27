@@ -7,6 +7,18 @@
     "#c:raw_materials/silver",
     "#c:raw_materials/platinum",
     "#c:raw_materials/bauxite",
-    "#c:raw_materials/uranium"
+    "#c:raw_materials/uranium",
+    "#c:raw_materials/pentlandite",
+    "#c:raw_materials/ilmenite",
+    "#c:raw_materials/cobaltite",
+    "#c:raw_materials/graphite",
+    "#c:raw_materials/barite",
+    "#c:raw_materials/pyrolusite",
+    "#c:raw_materials/magnesite",
+    "#c:raw_materials/monazite",
+    "#c:raw_materials/molybdenite",
+    "#c:raw_materials/bismuthinite",
+    "#c:raw_materials/spodumene",
+    "#c:raw_materials/columbite"
   ]
 }

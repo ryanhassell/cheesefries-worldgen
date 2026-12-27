@@ -2,13 +2,15 @@
   "parent": "realistic_worldgen:prospecting/lens",
   "display": {
     "icon": {
-      "id": "realistic_worldgen:raw_zinc"
+      "id": "realistic_worldgen:oxide_rock"
     },
     "title": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_zinc.title"
+      "translate": "advancements.realistic_worldgen.field_notes.spongy_rust.title",
+      "fallback": "Spongy Rust"
     },
     "description": {
-      "translate": "advancements.realistic_worldgen.prospecting.survey_zinc.description"
+      "translate": "advancements.realistic_worldgen.field_notes.spongy_rust.description",
+      "fallback": "Look for spongy patches in rusty rock. Compare loose stones nearby. More than one kind of metal can share an outcrop."
     },
     "show_toast": false,
     "announce_to_chat": false

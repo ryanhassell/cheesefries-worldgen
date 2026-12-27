@@ -126,20 +126,38 @@ public final class FaunaClimate {
         boolean southern = model.grid.latitude(cell) < 0;
         double hCell = model.height(cell);
         var published = SeasonService.ready(level) ? SeasonService.published(level) : null;
-        if (published != null && published.landIndexOfCell() != null && cell < published.landIndexOfCell().length) {
-            int li = published.landIndexOfCell()[cell];
+        int li = landIndex(published, cell);
+        if (li >= 0) {
             var f = published.field();
-            if (li >= 0 && f != null && li < f.size() && Double.isFinite(f.tWeek(li)) && Double.isFinite(f.tDay(li))) {
-                return new CellSample(hCell, f.tDay(li), f.tWeek(li), f.mode(li), f.annualMean(li), coarse, anomaly, southern);
-            }
+            return new CellSample(hCell, f.tDay(li), f.tWeek(li), f.mode(li), f.annualMean(li), coarse, anomaly, southern);
         }
+        double week = fallbackWeek(model, cell, seasonTick);
+        double[] stat = statics(model, cell, slice);
+        return new CellSample(hCell, coarse, week, (byte) stat[0], stat[1], coarse, anomaly, southern);
+    }
+
+    private static int landIndex(SeasonService.Published published, int cell) {
+        if (published == null || published.landIndexOfCell() == null || cell >= published.landIndexOfCell().length) return -1;
+        int li = published.landIndexOfCell()[cell];
+        var f = published.field();
+        return li >= 0 && f != null && li < f.size() && Double.isFinite(f.tWeek(li)) && Double.isFinite(f.tDay(li)) ? li : -1;
+    }
+
+    private static double fallbackWeek(PlanetModel model, int cell, long seasonTick) {
         double week = 0;
         for (int k = 0; k < WEEK_SAMPLES; k++) {
             week += SurfaceMicroclimate.airCelsius(model, cell, Math.floorMod(seasonTick - k * WEEK_SAMPLE_STEP_TICKS, Year.TICKS));
         }
-        week /= WEEK_SAMPLES;
-        double[] stat = statics(model, cell, slice);
-        return new CellSample(hCell, coarse, week, (byte) stat[0], stat[1], coarse, anomaly, southern);
+        return week / WEEK_SAMPLES;
+    }
+
+    /** For the frog gates, where a decision can permanently remove an animal. A field can become
+     *  ready or advance inside one cache bucket. Read just the week, without caching either buffer. */
+    static double currentWeek(PlanetModel model, BlockPos pos, long seasonTick, SeasonService.Published published) {
+        int cell = model.grid.cellAt(pos.getX() + .5, pos.getZ() + .5);
+        int li = landIndex(published, cell);
+        double week = li >= 0 ? published.field().tWeek(li) : fallbackWeek(model, cell, seasonTick);
+        return lapse(week, model.height(cell), pos.getY());
     }
 
     /** The mode and the annual mean of a cell from 32 daily samples, kept per level (they never change). */
@@ -179,11 +197,7 @@ public final class FaunaClimate {
         if (model == null || pos == null) throw new IllegalArgumentException("fauna climate needs a model and a position");
         int cell = model.grid.cellAt(pos.getX() + .5, pos.getZ() + .5);
         double coarse = SurfaceMicroclimate.airCelsius(model, cell, seasonTick);
-        double week = 0;
-        for (int k = 0; k < WEEK_SAMPLES; k++) {
-            week += SurfaceMicroclimate.airCelsius(model, cell, Math.floorMod(seasonTick - k * WEEK_SAMPLE_STEP_TICKS, Year.TICKS));
-        }
-        week /= WEEK_SAMPLES;
+        double week = fallbackWeek(model, cell, seasonTick);
         double[] stat = computeStatics(model, cell);
         boolean southern = model.grid.latitude(cell) < 0;
         return reading(new CellSample(model.height(cell), coarse, week, (byte) stat[0], stat[1], coarse, 0.0, southern), seasonTick, pos.getY());

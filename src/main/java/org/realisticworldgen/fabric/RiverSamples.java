@@ -90,19 +90,20 @@ final class RiverSamples {
     /** Only a failed ordinary pan start can get here. The pan stays idle and costs no durability. */
     static InteractionResult tryRock(UseOnContext context) {
         var player=context.getPlayer();
-        if(player==null||!player.isShiftKeyDown()||player.isUsingItem()||player.isSpectator()
+        if(player==null||!player.isAlive()||!player.isShiftKeyDown()||player.isUsingItem()||player.isSpectator()
                 ||context.getHand()!=InteractionHand.MAIN_HAND||context.getLevel().dimension()!=Level.OVERWORLD)
             return InteractionResult.PASS;
         var lens=player.getOffhandItem();
         if(!lens.is(GoldPanContent.HAND_LENS)||player.getCooldowns().isOnCooldown(lens)) return InteractionResult.PASS;
         var pos=context.getClickedPos();
         if(player instanceof ServerPlayer server) {
-            if(!(server.level().getChunkSource().getGenerator() instanceof PlanetChunkGenerator)
-                    ||!HandLensItem.sees(pos,server.pick(server.blockInteractionRange(),1f,false)))
+            if(!(server.level().getChunkSource().getGenerator() instanceof PlanetChunkGenerator))
                 return InteractionResult.PASS;
+            var hit=LensCue.first(pos,server.pick(server.blockInteractionRange(),1f,false));
+            if(hit==null) return InteractionResult.PASS;
             var line=compare(lens,pos,server.level().getBlockState(pos),true);
             if(line==null) return InteractionResult.PASS;
-            server.sendOverlayMessage(line);
+            LensCue.emit(server,hit,HandLensItem.comparison(line,LensCue.Tier.NEUTRAL));
             server.getCooldowns().addCooldown(lens,12);
         } else if(compare(lens,pos,context.getLevel().getBlockState(pos),false)==null) return InteractionResult.PASS;
         return InteractionResult.SUCCESS;

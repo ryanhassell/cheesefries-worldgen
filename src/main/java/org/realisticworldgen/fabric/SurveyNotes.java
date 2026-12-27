@@ -13,9 +13,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.HitResult;
@@ -134,21 +132,14 @@ final class SurveyNotes {
 
     // Ordinary Use in air. A specimen hit, sneak observations and the sky-clear gesture keep priority.
     static InteractionResult use(Player player,InteractionHand hand,ItemStack lens) {
-        if(hand!=InteractionHand.MAIN_HAND||player.isUsingItem()||player.isSpectator()
+        if(hand!=InteractionHand.MAIN_HAND||player.isUsingItem()||player.isSpectator()||!player.isAlive()
                 ||player.getCooldowns().isOnCooldown(lens)) return InteractionResult.PASS;
         var map=player.getOffhandItem();
         var lead=SurveyTable.lead(map);
         if(lead==null||player.pick(player.blockInteractionRange(),1f,false).getType()!=HitResult.Type.MISS)
             return InteractionResult.PASS;
-        if(player instanceof ServerPlayer server) {
-            var level=server.level();
-            var planet=level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator g
-                    ?g.config:null;
-            var paper=planet!=null&&level.getWorldBorder().isWithinBounds(lead.x()+.5,lead.z()+.5)
-                    ?MapItem.getSavedData(map,level):null;
-            server.sendOverlayMessage(compare(map,lead,server.blockPosition(),paper,planet));
-            server.getCooldowns().addCooldown(lens,12);
-        }
+        // There is no visible face on a miss. Keep gesture priority and timing without a readout.
+        if(player instanceof ServerPlayer server) server.getCooldowns().addCooldown(lens,12);
         return InteractionResult.SUCCESS;
     }
 }

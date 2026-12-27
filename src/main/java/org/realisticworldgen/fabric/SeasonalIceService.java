@@ -14,6 +14,8 @@ import org.realisticworldgen.fabric.season.Seasons;
 import org.realisticworldgen.fabric.season.SurfaceAir;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
+import org.realisticworldgen.planet.RiverTypes;
+import org.realisticworldgen.planet.riverform.RiverType;
 import org.realisticworldgen.planet.SeasonalTemperature;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.Year;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 
 /** Exposed source water freezes from the shore. Vanilla blocks retain their normal physics.
  * A private chunk attachment distinguishes weather ice from player and worldgen ice. */
@@ -63,6 +66,36 @@ public final class SeasonalIceService {
     public static void changed(LevelChunk chunk,BlockPos pos,BlockState before,BlockState after) {
         if(before.getBlock()!=after.getBlock()&&(before.is(Blocks.BRITTLE_ICE)||before.is(Blocks.ICE))
                 &&chunk.getLevel() instanceof ServerLevel)replace(chunk,pos,null);
+    }
+
+    /** One query at the selected block or underfoot. Never infer a block's strength from regional ice depth. */
+    public static String surfaceReport(ServerLevel level,BlockPos pos,boolean lake) {
+        var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+        return chunk==null?null:surfaceReport(entries(chunk),pos,lake,chunk::getBlockState);
+    }
+
+    static String surfaceReport(List<WinterIce> records,BlockPos pos,boolean lake,Function<BlockPos,BlockState> read) {
+        var state=read.apply(pos);
+        var above=state.isAir()||state.is(Blocks.SNOW)?state:null;
+        if(above!=null) {
+            pos=pos.below();
+            state=read.apply(pos);
+        }
+        if(lake&&state.is(Blocks.WATER)&&state.getFluidState().isSource()
+                &&(above!=null?above:read.apply(pos.above())).isAir())
+            return "Open water here. Lake ice thickness is a regional estimate.";
+        if(!state.is(Blocks.ICE)&&!state.is(Blocks.BRITTLE_ICE))return null;
+        for(var entry:records) {
+            if(!entry.at(pos))continue;
+            if(entry.stage().solid()!=state.is(Blocks.ICE))return null;
+            return switch(entry.stage()) {
+                case FREEZING -> "Brittle ice forming here. It can crack underfoot.";
+                case SOLID -> "Ordinary ice here.";
+                case SOFTENING -> "Ordinary ice here is starting to soften.";
+                case THAWING -> "Brittle ice thawing here. It can crack underfoot.";
+            }+" Lake ice thickness is a regional estimate.";
+        }
+        return null;
     }
 
     public static boolean frozenSource(ServerLevel level,BlockPos pos) {
@@ -147,7 +180,14 @@ public final class SeasonalIceService {
             if(Double.isFinite(column.fallingWater())||channelOwnsSurface)return false;
         }
         var climate=history(level,model,cell,WeatherClockService.observe(level));
-        return WinterIce.starts(climate.current()-lapse(model,cell,pos));
+        if(!WinterIce.starts(climate.current()-lapse(model,cell,pos)))return false;
+        // Match the river's winter biome and steam. Reuse the current's reach and
+        // station only for a cold, slow channel. Standing lakes have no current.
+        return !current.present()||!geothermal(model.riverTypes(),current);
+    }
+
+    static boolean geothermal(RiverTypes types,RiverCurrents.Current current) {
+        return types.at(current.reach(),current.parameter())==RiverType.GEOTHERMAL;
     }
 
     static boolean warmEnough(ServerLevel level,PlanetModel model,BlockPos pos) {

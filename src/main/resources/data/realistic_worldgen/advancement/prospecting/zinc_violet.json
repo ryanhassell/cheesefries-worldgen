@@ -10,6 +10,7 @@
       "translate": "advancements.realistic_worldgen.prospecting.zinc_violet.description"
     },
     "announce_to_chat": false,
+    "hidden": true,
     "show_toast": false
   },
   "criteria": {

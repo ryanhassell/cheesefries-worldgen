@@ -33,6 +33,7 @@ import org.realisticworldgen.planet.PlacerHost;
 import org.realisticworldgen.planet.PlanetModel;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
@@ -209,6 +210,7 @@ public final class GoldPanning {
                     visible==StreamGarnet.Sign.TRACE?LensCue.Tier.TRACE:LensCue.Tier.NEUTRAL);
             return new Result(Kind.PLAIN,gem,pan);
         }
+        var known=SampleKnowledge.known(player);
         if(grey!=StreamPlatinum.Sign.NONE) {
             var grain=grey==StreamPlatinum.Sign.NUGGET
                     ?first(PlacerLoot.roll(level,pos,player,tool,StreamPlatinum.TABLE,random.nextLong())):ItemStack.EMPTY;
@@ -218,7 +220,7 @@ public final class GoldPanning {
             if(grey!=StreamPlatinum.Sign.NUGGET||recovered) {
                 PlatinumCheck.observed(tool,player.getOffhandItem(),comparing,grey,recovered);
                 report(player,pos,grain,FieldSurvey.pan(player,RiverSamples.platinum(pos,grey,grain),
-                        Component.translatable(grey.key(false))),
+                        platinumLine(grey,known)),
                         grey==StreamPlatinum.Sign.TRACE?LensCue.Tier.TRACE:LensCue.Tier.NEUTRAL);
             }
             return new Result(Kind.PLAIN,grain,pan);
@@ -226,7 +228,7 @@ public final class GoldPanning {
         if(draw.showsTin()) {
             var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
             deliver(level,player,at,tin);
-            report(player,pos,tin,FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),draw.line()),
+            report(player,pos,tin,FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),tinLine(draw,known)),
                     draw.spent()||draw.recovered()?LensCue.Tier.NEUTRAL:LensCue.Tier.TRACE);
             return new Result(Kind.PLAIN,tin,pan);
         }
@@ -243,13 +245,41 @@ public final class GoldPanning {
         }
         deliver(level,player,at,find);
         if(silver) offer(player,new ItemStack(NewOreItems.SILVER_NUGGET));
-        var line=silver&&!SampleKnowledge.unknown(player,find)?Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver")
-                :fieldLine(pan,reading);
+        var line=washLine(pan,reading,silver,known);
         line=OchreStreams.pan(level,pos,state,pan,line);
         var cue=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,pos,bed,host,isGravel,
                 platinum,gravel.seen(),pan,residue(pan,reading));
         report(player,pos,find,FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line),cue);
         return new Result(Kind.PLAIN,find,pan);
+    }
+
+    // Only change the description. The original draw and recovered item still drive the lens journal.
+    static Component platinumLine(StreamPlatinum.Sign sign,Set<String> known) {
+        if(sign==StreamPlatinum.Sign.NUGGET&&!known.contains(Deposits.Ore.PLATINUM.id()))
+            return Component.translatable(StreamPlatinum.Sign.TRACE.key(true));
+        return Component.translatable(sign.key(false));
+    }
+
+    static Component tinLine(StreamTin.Draw draw,Set<String> known) {
+        // A trace has no stack to check, but the grain size is still visible.
+        if(draw.spent()||known.contains(Deposits.Ore.TIN.id())) return draw.line();
+        boolean coarse=draw.tin().coarse();
+        return Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.field",
+                FieldSurvey.text(coarse?"grain.coarse":"grain.fine"),
+                FieldSurvey.text(coarse?"bearing.bank.tin":"repeat"));
+    }
+
+    static Component washLine(PanYield.Pan pan,PlacerGold.Reading reading,boolean silver,Set<String> known) {
+        // Raw vanilla gold can also carry the bonus. Neither stack alone authorizes naming both.
+        if(silver&&known.contains(Deposits.Ore.GOLD.id())&&known.contains(Deposits.Ore.SILVER.id()))
+            return Component.translatable("message."+RealisticWorldgen.ID+".gold_pan.silver");
+        return fieldLine(pan,reading);
+    }
+
+    static Component silverLine(Component recovered,boolean copied,Set<String> known) {
+        // Resolve the observation before filtering. A copied item has no bank to describe.
+        if(recovered==null||known.contains(Deposits.Ore.SILVER.id())) return recovered;
+        return copied?null:FieldSurvey.text("bearing.bank.silver");
     }
 
     static boolean gold(Item item) {
@@ -315,7 +345,7 @@ public final class GoldPanning {
         if(find.is(NewOreItems.SILVER_NUGGET)) {
             var lens=player.isShiftKeyDown()?GildedFind.journal(level,player.getOffhandItem()):ItemStack.EMPTY;
             var line=GildedFind.recovered(gilded,find,pos,lens,copied);
-            FieldSurvey.feedback(player,pos,line,null);
+            FieldSurvey.feedback(player,pos,silverLine(line,copied,SampleKnowledge.known(player)),null);
         } else if(!copied&&gilded instanceof GildedBlock.River&&!find.isEmpty()&&gold(find.getItem())
                 &&player.isShiftKeyDown()&&player.getOffhandItem().is(GoldPanContent.HAND_LENS)&&level.dimension()==Level.OVERWORLD
                 &&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator) {

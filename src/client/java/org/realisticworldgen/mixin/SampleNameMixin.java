@@ -40,10 +40,12 @@ abstract class SampleNameMixin {
 
 @Mixin(SlotWidget.class)
 abstract class SampleSlotMixin {
-    @WrapOperation(method = "updateTooltip", require = 1, allow = 1, at = @At(value = "INVOKE",
+    @WrapOperation(method = {"updateTooltip", "updateTooltipNarration"}, require = 2, allow = 2, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/inventory/SlotWidget$TooltipProvider;forSlot(Lnet/minecraft/world/inventory/Slot;)Lnet/minecraft/client/gui/components/Tooltip;"))
     private Tooltip realistic_worldgen$tableTooltip(SlotWidget.TooltipProvider provider, Slot slot, Operation<Tooltip> original) {
         if (slot instanceof ResultSlot result && CraftingPreview.hidden(result, slot.getItem())) {
+            // A directly hidden output (gold flakes -> nugget) has its own two-line guidance.
+            if (SampleDisplay.hidden(slot.getItem())) return original.call(provider, slot);
             if (slot.getItem().getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT).hideTooltip()) return null;
             return Tooltip.create(CraftingPreview.label());
         }

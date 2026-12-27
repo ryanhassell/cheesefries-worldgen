@@ -42,12 +42,18 @@ public final class SampleDisplay {
         return trim.material().equals(addition.get(DataComponents.PROVIDES_TRIM_MATERIAL)) && hidden.test(addition);
     }
 
+    /** All tooltip entry points show the same instruction without exposing the stack's identity. */
+    public static List<Component> unidentifiedLines() {
+        return List.of(label(), Component.translatable("tooltip.realistic_worldgen.unidentified_sample")
+                .withStyle(ChatFormatting.GRAY));
+    }
+
     /** Like vanilla, a hidden tooltip stays hidden except in the creative catalogue. */
     public static List<Component> lines(ItemStack stack, TooltipFlag flag) {
-        var lines = new ArrayList<Component>(1);
-        if (flag.isCreative() || !stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT).hideTooltip())
-            lines.add(label());
-        return lines;
+        if (!flag.isCreative() && stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT).hideTooltip())
+            return new ArrayList<>();
+        // Other Fabric tooltip callbacks may append rows.
+        return new ArrayList<>(unidentifiedLines());
     }
 
     /** Do not put a viewer-dependent name into vanilla's shared asynchronous search index. */

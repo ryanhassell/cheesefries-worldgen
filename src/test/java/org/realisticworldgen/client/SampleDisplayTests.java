@@ -38,7 +38,8 @@ class SampleDisplayTests {
         var before = sample.copy();
         for (var flag : List.of(TooltipFlag.Default.NORMAL, TooltipFlag.Default.ADVANCED,
                 TooltipFlag.Default.NORMAL.asCreative(), TooltipFlag.Default.ADVANCED.asCreative())) {
-            assertEquals(List.of(Component.translatable("item.realistic_worldgen.unidentified_sample")),
+            assertEquals(List.of(Component.translatable("item.realistic_worldgen.unidentified_sample"),
+                            Component.translatable("tooltip.realistic_worldgen.unidentified_sample").withStyle(net.minecraft.ChatFormatting.GRAY)),
                     SampleDisplay.lines(sample, flag));
             assertEquals(custom, sample.getHoverName());
             assertEquals(before.getItemName(), sample.getItemName());
@@ -46,7 +47,7 @@ class SampleDisplayTests {
         }
         sample.set(DataComponents.TOOLTIP_DISPLAY, new TooltipDisplay(false, true, new LinkedHashSet<>()));
         assertTrue(SampleDisplay.lines(sample, TooltipFlag.ADVANCED).isEmpty());
-        assertEquals(List.of(SampleDisplay.label()), SampleDisplay.lines(sample, TooltipFlag.Default.NORMAL.asCreative()));
+        assertEquals(SampleDisplay.unidentifiedLines(), SampleDisplay.lines(sample, TooltipFlag.Default.NORMAL.asCreative()));
     }
 
     @Test void privateSearchDoesNotMutateTheIndexOrLearnFromAnotherReader() {

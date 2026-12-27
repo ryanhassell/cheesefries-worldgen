@@ -7,6 +7,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.planet.WeatherEventState;
 
 import java.util.ArrayList;
@@ -79,7 +80,7 @@ final class LocalSnow implements AirEffect {
     }
 
     static boolean visible(boolean localWeather,float snow,boolean underwater) {
-        return localWeather&&snow>=.04F&&!underwater;
+        return localWeather&&snow>=AtmosphereWeatherAdapter.FLAKE_MIN&&!underwater;
     }
     static boolean candidateVisible(boolean loaded,int firstOpenY,double spawnY) {
         return loaded&&Double.isFinite(spawnY)&&spawnY>=firstOpenY;

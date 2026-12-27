@@ -66,7 +66,7 @@ final class GuideDiscoveriesTests {
         assertEquals(1+saved.samples().size()+saved.finds().size()+(saved.other().size()+7)/8,
                 saved.book(0).pages().size());
         assertEquals(24,saved.finds().size());
-        assertEquals(Set.of("peridot","raw_bauxite","uranium"),saved.other());
+        assertEquals(Set.of("peridot","raw_bauxite","uranium","bronze_nugget","chromium_nugget","gallium_nugget"),saved.other());
         assertEquals(45,saved.book(0).pages().size());
         var index=saved.book(0).pages().subList(1+saved.samples().size()+saved.finds().size(),
                 saved.book(0).pages().size());

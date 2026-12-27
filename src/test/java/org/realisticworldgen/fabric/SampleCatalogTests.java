@@ -47,7 +47,7 @@ class SampleCatalogTests {
             "spodumene", "columbite", "tourmaline");
 
     @Test void onlyLooseMineralsJoinTheCatalogInFieldOrder() {
-        assertEquals(NEW_FINDS, SampleCatalog.ids().stream().skip(30).toList());
+        assertEquals(NEW_FINDS, SampleCatalog.ids().stream().skip(30).limit(NEW_FINDS.size()).toList());
         for (var path : NEW_FINDS) {
             assertEquals(path, family(path));
             assertEquals(Component.translatable("item.realistic_worldgen." + path), SampleCatalog.name(path));
@@ -82,6 +82,7 @@ class SampleCatalogTests {
             assertEquals(AdditionalMinerals.host(id), page.hosts.getFirst().getPath());
             assertTrue(expected.contains(id), id);
         }
+        expected.addAll(Set.of("bronze_nugget", "chromium_nugget", "gallium_nugget"));
         assertEquals(expected, SampleCatalog.ids());
         assertThrows(UnsupportedOperationException.class, () -> SampleCatalog.ids().clear());
         assertEquals(Component.translatable("item.realistic_worldgen.raw_bauxite"), SampleCatalog.name("raw_bauxite"));
@@ -91,12 +92,28 @@ class SampleCatalogTests {
         assertEquals(Component.empty(), SampleCatalog.name(null));
     }
 
+    @Test void nuggetsUseTheMetalDiscoveryWithoutConfusingAlloysOrOtherNamespaces() {
+        for (var metal : List.of("gold","copper","iron")) {
+            assertEquals(metal, SampleCatalog.family(Identifier.parse("minecraft:" + metal + "_nugget")));
+            assertNull(family(metal + "_nugget"));
+            assertNull(SampleCatalog.family(Identifier.parse("minecraft:" + metal + "_ingot")));
+        }
+        for (var metal : List.of("silver","lead","zinc","tin","platinum"))
+            assertEquals(metal, family(metal + "_nugget"));
+        for (var item : List.of("bronze_nugget","chromium_nugget","gallium_nugget")) {
+            assertEquals(item, family(item));
+            assertEquals(Component.translatable("item.realistic_worldgen." + item), SampleCatalog.name(item));
+        }
+        assertNull(SampleCatalog.family(Identifier.parse("other:silver_nugget")));
+        assertNull(family("unknown_nugget"));
+    }
+
     @Test void noCurrencyFinishedGoodsHostsOtherModsOrItemlessFaces() {
         for (var key : List.of("minecraft:diamond", "minecraft:emerald", "minecraft:raw_gold",
                 "minecraft:diamond_ore", "minecraft:deepslate_copper_ore", "minecraft:brick",
                 "other:raw_tin", "other:apatite", "other:shale_iron_ore", "c:gems/ruby"))
             assertNull(SampleCatalog.family(Identifier.parse(key)), key);
-        for (var path : List.of("silver_nugget", "raw_gold", "nickel_ingot", "silver_cut", "silver_block",
+        for (var path : List.of("silver_ingot", "raw_gold", "nickel_ingot", "silver_cut", "silver_block",
                 "uranium_glass", "peridotite", "gabbro", "anorthosite", "phosphorite", "skarn", "oxide_rock",
                 "calcite_speleothem", "ore_float_iron", "massive_chromite", "gabbro_nickel_ore",
                 "anorthosite_titanium_ore", "phosphorite_apatite_ore", "skarn_tungsten_ore",

@@ -189,9 +189,7 @@ public final class AtmosphereFacade {
     // A camera sample may differ from a chunk-centre sample. Given the same intensities,
     // use the block precipitation threshold for both forms, including the fade into sound.
     private static float shown(float intensity) {
-        double threshold = AtmosphereWeatherAdapter.PHASE_MIN;
-        double value = validIntensity(intensity);
-        return value <= threshold ? 0 : (float) ((value - threshold) / (1 - threshold));
+        return AtmosphereWeatherAdapter.shown(intensity);
     }
 
     private static float validIntensity(float intensity) {

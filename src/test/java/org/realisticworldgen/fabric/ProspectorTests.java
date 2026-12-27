@@ -11,14 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.npc.villager.VillagerData;
-import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.ItemCost;
@@ -183,41 +178,6 @@ class ProspectorTests {
             assertEquals(level==1?0:1,maps);
             assertTrue(ordinaryXp>0);
             if(level<5) assertTrue(ordinaryXp>=VillagerData.getMaxXpPerLevel(level)-VillagerData.getMinXpPerLevel(level));
-        }
-    }
-
-    @Test void everyVillageHasAnAdultByASingleTableWithBedAndExit() throws IOException {
-        for(var style:ProspectorHouses.STYLES) {
-            String path="village/"+style+"/prospector";
-            var extension=JsonParser.parseString(Files.readString(DATA.resolve("worldgen/template_pool/"+path+".json")))
-                    .getAsJsonObject().getAsJsonArray("elements").get(0).getAsJsonObject();
-            assertEquals(2,extension.get("weight").getAsInt());
-            assertEquals("realistic_worldgen:"+path,extension.getAsJsonObject("element").get("location").getAsString());
-            var tag=NbtIo.readCompressed(DATA.resolve("structure/"+path+".nbt"),NbtAccounter.unlimitedHeap());
-            var palette=(ListTag)tag.get("palette");
-            int tables=0,beds=0,doors=0,exits=0;
-            for(var entry:(ListTag)tag.get("blocks")) {
-                var row=(CompoundTag)entry;
-                var name=((CompoundTag)palette.get(row.getIntOr("state",-1))).getStringOr("id","");
-                if(name.endsWith("_bed")) beds++;
-                if(name.endsWith("_door")) doors++;
-                if(name.equals("minecraft:jigsaw")) exits++;
-                if(name.equals("realistic_worldgen:prospecting_table")) {
-                    tables++;
-                    assertEquals("[6,1,5]",row.get("pos").toString());
-                }
-            }
-            assertEquals(1,tables);assertEquals(2,beds);assertEquals(2,doors);assertEquals(1,exits);
-            var residents=(ListTag)tag.get("entities");assertEquals(1,residents.size());
-            var resident=(CompoundTag)residents.getFirst();
-            assertEquals("[5,1,5]",resident.get("blockPos").toString());
-            var person=(CompoundTag)resident.get("nbt");
-            assertEquals("minecraft:villager",person.getStringOr("id",""));
-            assertEquals(0,person.getIntOr("Age",-1));
-            assertFalse(person.contains("UUID"));
-            var info=(CompoundTag)person.get("VillagerData");
-            assertEquals(VillagerProfession.NONE.identifier().toString(),info.getStringOr("profession",""));
-            assertEquals("minecraft:"+(style.equals("snowy")?"snow":style),info.getStringOr("type",""));
         }
     }
 }

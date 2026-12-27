@@ -3,13 +3,13 @@
     {
       "element": {
         "element_type": "minecraft:single_pool_element",
-        "location": "realistic_worldgen:village/snowy/prospector",
+        "location": "realistic_worldgen:village/snowy/workshop",
         "processors": {
           "processors": []
         },
         "projection": "rigid"
       },
-      "weight": 2
+      "weight": 3
     }
   ],
   "fallback": "minecraft:empty"

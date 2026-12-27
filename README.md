@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.104
+# Cheesefries’ World Generator 0.15.105
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -6,7 +6,13 @@ For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.17
 
 ## What’s new
 
-Explore fresh terrain for 20 new minerals and eight new building stones. Turn graphite into a map, line a blast furnace with magnesite or trim armor with topaz. Start with a piece of flint at the [Prospecting Table](#prospecting-table) to identify your first sample.
+Your Atlas now surveys up to 135 nearby chunks, five times the previous area. It fills the nearest terrain first and adds more as chunks load. Your existing Atlas, pins and discoveries carry over. Revisit older routes to widen them.
+
+Look for compact prospector workshops in each of the five village styles. A survey banner marks an occupied workshop. Abandoned villages can have weathered, empty workshops. Explore new chunks to find them in an existing world.
+
+All 11 nugget types now follow the discovery rules. The Prospector’s Guide has its own cover, including on existing copies. Look for rose campion, yellow violet, tufted alyssum and milkvetch in the field. Picking or inspecting a flower opens its field note.
+
+Fresh snow in a loaded area needs local snowfall strong enough to show flakes. The ice halo respects cloud distance. Standing in quicksand now sinks you slowly. Sprinting and jumping pull you deeper. Hold sneak and move toward a clear, level bank to climb out.
 
 ## Overview
 
@@ -80,6 +86,8 @@ Craft the table in two columns. Put paper on the left and flint on the right in 
 
 ### Your first discovery
 
+Gold, copper and iron nuggets from vanilla Minecraft follow the same discovery rules as the eight other nugget types. Testing one nugget identifies its mineral family for you. A friend tests their own sample.
+
 1. **Look at the rock.** Combine two brass ingots and a glass pane to make a Brass Hand Lens. Use it on an exposed seam and watch the spot you touched for a few particles. The lens gives no text readout. Pairing it with a book or map won’t identify a sample or point you to a deposit. An iron pickaxe works on all 20 new ores. Bring a sample and a block of the surrounding rock back to the table.
 2. **Test the sample.** Picking up, placing or examining an **Unidentified Sample** won’t reveal its name. Put it on the **left** and flint on the **right**, then choose **Test**. You keep both. To test and record in one step, start with a plain book or your Prospector’s Guide instead of flint. A plain book becomes a guide.
 3. **Catch up later.** If you started with flint, leave the left slot empty, put a plain book on the right and choose **Record**. Use the same steps to update an older guide. New discoveries also update the first guide you carry. Reading another player’s guide doesn’t teach you their discoveries.
@@ -112,7 +120,7 @@ In the Pocket Atlas, press **O** to cycle between symbols, pictures and hidden f
 
 ### Field finds
 
-The guide has 24 field finds alongside the 19 surveyed ores. Each field find has a host you can check at the table. Only the surveyed ores have charts. **Other tested finds** records raw bauxite, peridot and raw uranium without a rock check or chart.
+The guide has 24 field finds alongside the 19 surveyed ores. Each field find has a host you can check at the table. Only the surveyed ores have charts. **Other tested finds** records raw bauxite, peridot, raw uranium, and nuggets of bronze, chromium and gallium. These six entries have no host check or chart.
 
 <details>
 <summary>Show mineral locations, recipes and armor trims</summary>
@@ -195,7 +203,7 @@ New Small and Medium planets created with Biomes can generate drowned karst towe
 
 The Atlas sends explored terrain in fewer server ticks when compressed pages fit together. With controller support enabled, the client prepares the gamepad library during startup to avoid a pause when you open the book.
 
-Look for copper flowers near green or blue stains. Near a zinc violet, cubic pits in rusty rock suggest lead and spongy patches suggest zinc. The pan’s first advancement explains where to try red sand. A copied silver find no longer points to a false source.
+Look for wild rose campion near green or blue stains. Near a yellow violet, cubic pits in rusty rock suggest lead and spongy patches suggest zinc. The pan’s first advancement explains where to try red sand. A copied silver find no longer points to a false source.
 
 The rain renderer filters out narrow columns that could form an isolated beam. Rapids are easier to locate by ear, and players on an exposed volcanic rim can hear a quiet warning before a volley. Canyon wrens can use more dry badlands ledges, and some bird burrows can now use suitable sites near chunk boundaries.
 
@@ -215,9 +223,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.104. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.105. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.104.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.105.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -231,7 +239,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.104 · World Generator 0.15.104 · Biomes 0.6.104 · Mobs 0.62.104 · Weather & Effects 0.1.104
+Core 0.14.105 · World Generator 0.15.105 · Biomes 0.6.105 · Mobs 0.62.105 · Weather & Effects 0.1.105
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

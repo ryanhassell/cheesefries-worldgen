@@ -26,7 +26,7 @@ public final class SampleCatalog {
 
     private static Map<Identifier,String> samples() {
         var items = new LinkedHashMap<Identifier,String>();
-        // Only the registered host pairs have BlockItems. Vanilla ores and currency stay visible.
+        // Only registered host pairs have BlockItems. Vanilla ore blocks and ingots stay visible.
         for (var row : HostOreTable.ROWS) items.put(Identifier.parse(row.blockId()), row.ore().id());
         for (var row : HostOreTable.MOD_ROWS) items.put(Identifier.parse(row.blockId()), row.ore());
         for (var ore : List.of(Ore.TIN, Ore.LEAD, Ore.ZINC, Ore.SILVER, Ore.PLATINUM, Ore.URANIUM))
@@ -43,6 +43,16 @@ public final class SampleCatalog {
         items.put(id("peridot"), "peridot");
         items.put(id(PeridotContent.ORE_ID), "peridot");
         for (var find : ProspectorGuide.Supplement.values()) items.put(find.item, find.item.getPath());
+
+        // A loose grain from the pan is as much a specimen as a piece of raw ore.
+        // Preserve the family's existing save key, including when the drop is a vanilla item.
+        for (var ore : List.of(Ore.IRON, Ore.COPPER, Ore.GOLD))
+            items.put(Identifier.withDefaultNamespace(ore.id() + "_nugget"), ore.id());
+        for (var ore : List.of(Ore.TIN, Ore.LEAD, Ore.ZINC, Ore.SILVER, Ore.PLATINUM))
+            items.put(id(ore.id() + "_nugget"), ore.id());
+        // Refined byproducts and alloys have their own notes. They cannot attest to an ore deposit.
+        for (String nugget : List.of("bronze_nugget", "chromium_nugget", "gallium_nugget"))
+            items.put(id(nugget), nugget);
         return Collections.unmodifiableMap(items);
     }
 

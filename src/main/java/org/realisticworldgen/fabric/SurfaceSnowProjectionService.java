@@ -19,9 +19,11 @@ import org.realisticworldgen.planet.SurfaceSnowBudget;
 import org.realisticworldgen.planet.SurfaceSnowVisualLedger;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.WeatherEventState;
+import org.realisticworldgen.planet.atmosphere.WeatherSample;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Bounded loaded-column adapter from persisted cell SWE to owned surface-snow blocks. */
 public final class SurfaceSnowProjectionService {
@@ -49,6 +51,7 @@ public final class SurfaceSnowProjectionService {
         /** The same physical field the pass reads for its own cells; its neighbours feed the depth blend (SX-9). */
         private final PhysicalSnow field;
         private final boolean firstPacket;
+        private final AtmosphereWeatherAdapter.FramePair falling;
         private final Set<Long> powderGrowth=new HashSet<>();
         LiveSnow(ServerLevel level,PlanetModel model,long fingerprint,PhysicalSnow field,boolean firstPacket) {
             this.firstPacket=firstPacket;
@@ -58,6 +61,8 @@ public final class SurfaceSnowProjectionService {
             router=PrecipitationRouterService.router(level);
             ledgerWorld=ledgerWorld(router,now);
             atmosphereEvents=ledgerWorld&&AtmosphereWeatherAdapter.active(level);
+            // Pin one current bracket per live pass. A held storm cannot authorize new deposits.
+            falling=firstPacket?null:AtmosphereWeatherAdapter.liveStorms(AtmosphereService.snapshot(level),clock.targetWeatherTick());
         }
         int natural(SurfaceSnowBudget.State physical,int cell,long packed) {
             return blendedLayers(model.grid,fingerprint,packed,cell,physical,field,(c,state)->pack(c,state).metres());
@@ -86,13 +91,15 @@ public final class SurfaceSnowProjectionService {
                     ?PowderSnowStormPolicy.naturalLayers((Double.isNaN(blended)?live.depthMetres():blended)
                     *SurfaceStormSnowVisualPolicy.FRESH_SNOW_DENSITY_KG_M3,pos.asLong(),SnowDepthField.salt(fingerprint)):0;
             natural=retainedPowderTarget(existingLayers,natural,
-                    naturalStorm&&temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C);
+                    naturalStorm&&temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C
+                            &&(natural<=existingLayers||firstPacket||fallingSnow(at(pos),true)));
             // The formation threshold is not a melt threshold: existing powder survives at -5 C after a -6 C storm.
             // The commanded-snow layer left with the legacy override: a powder target is natural only (commanded stays 0).
             return new PowderTarget(natural,0);
         }
-        /** True while snow is actually falling on the cell: only then may a visible column grow. */
-        boolean snowing(SurfaceSnowBudget.State physical,int cell){return cell(cell,physical).snowing();}
+        private WeatherSample at(BlockPos pos) {
+            return AtmosphereWeatherAdapter.nearGround(level,model,falling,pos.getX()+.5,pos.getZ()+.5);
+        }
         boolean claimPowder(BlockPos pos){return powderGrowth.add(pos.asLong());}
         /** The projected pack of a cell (water and depth), cached for the pass: shared by the cell's own column and by its neighbours' blends. */
         private PackDepth pack(int cell,SurfaceSnowBudget.State physical) {
@@ -157,6 +164,21 @@ public final class SurfaceSnowProjectionService {
     static boolean snowingNow(PrecipitationRouter router,boolean ledgerWorld,int cell,long now,boolean vanillaPrecipitation) {
         if(!ledgerWorld)return vanillaPrecipitation;
         return router.interval(cell,Math.max(0,now-SNOWFALL_WINDOW_TICKS),now,now).solidMm()>0;
+    }
+    // Recent cell water can outlast a storm or fall elsewhere. Only check the receiving block
+    // for a proposed increase. Preserve the original pre-send rule and never gate recession.
+    static int projectionTarget(int observed,int absolute,boolean firstPacket,boolean recent,Supplier<WeatherSample> local) {
+        int next=accumulationTarget(observed,absolute,firstPacket);
+        if(next<=observed)return next;
+        return gatedTarget(observed,next,recent&&(firstPacket||fallingSnow(local.get(),false)));
+    }
+    // Test the same signal as the client's flake emitter before separating sleet for powder.
+    static boolean fallingSnow(WeatherSample sample,boolean powder) {
+        if(sample==null||AtmosphereWeatherAdapter.shown(sample.snowIntensity)<AtmosphereWeatherAdapter.FLAKE_MIN)
+            return false;
+        var n=AtmosphereWeatherAdapter.natural(sample,1);
+        if(powder)n=AtmosphereWeatherAdapter.powderWeather(sample,n);
+        return n.snow()>AtmosphereWeatherAdapter.PHASE_MIN&&n.snow()>n.rain();
     }
     /** Visible growth follows snowfall: a column never rises while no snow is falling, so a deep pack cannot fill in by itself. */
     static int gatedTarget(int observed,int target,boolean snowing) {
@@ -872,7 +894,7 @@ public final class SurfaceSnowProjectionService {
             if(command>0&&owned)storm.record(live.fingerprint,cell,packed,command);
             floor=command;
         }
-        int target=gatedTarget(old,accumulationTarget(old,absolute,catchup),live.snowing(physical,cell));
+        int target=projectionTarget(old,absolute,catchup,live.cell(cell,physical).snowing(),()->live.at(pos));
         if(deferSurfaceMelt(sweptSurface,pos,weather,old,target))return;
         boolean exposed=level.canSeeSky(skyProbe(pos,here));
         // Outside a qualifying powder storm, world-generated cover retains its distinct unmarked provenance. It may

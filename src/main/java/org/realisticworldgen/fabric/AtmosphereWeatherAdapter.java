@@ -55,6 +55,12 @@ public final class AtmosphereWeatherAdapter {
 
     /** An intensity above this is precipitation (rain or snow) at a block. */
     public static final double PHASE_MIN = 0.05;
+    /** Shared threshold in display units. New cover must wait for visible flakes. */
+    public static final float FLAKE_MIN = .04F;
+    public static float shown(float intensity) {
+        if(!Float.isFinite(intensity)||intensity<=PHASE_MIN) return 0;
+        return (float)((Math.min(1,intensity)-PHASE_MIN)/(1-PHASE_MIN));
+    }
     /** A class is left at this share of its entry threshold. */
     public static final double LEAVE = 0.8;
     /** Game ticks a class is held against a decay to a less severe class. */

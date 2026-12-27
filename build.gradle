@@ -93,3 +93,18 @@ tasks.register('verifyMod') {
     }
 }
 check.dependsOn verifyMod
+
+// Run the stock probes on a disposable headless Fabric world, separate from the development instance.
+tasks.register('stockGameTest', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.test.output
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
+    workingDir = temporaryDir
+    maxHeapSize = '1024m'
+    jvmArgs '-XX:ActiveProcessorCount=2'
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'fabric-api.gametest', 'true'
+    systemProperty 'fabric.classPathGroups', [sourceSets.main, sourceSets.test]*.output*.asPath.join(File.pathSeparator * 2)
+    args 'nogui'
+}

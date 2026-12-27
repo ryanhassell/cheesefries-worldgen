@@ -559,86 +559,103 @@ public final class AtlasService implements AutoCloseable {
                 block.is(Blocks.BRITTLE_ICE)||block.is(WorldgenContent.SEASONAL_ICE)||
                 block.is(Blocks.PACKED_ICE)||block.is(Blocks.BLUE_ICE)||block.is(Blocks.FROSTED_ICE);
     }
-    // Masks use raw chunk positions relative to the visitor, before wrapping for storage.
-    // Keep only bits for successful observations, never references to chunks.
-    record Visit(String dimension,int x,int z,boolean submerged,long footprint,long sampled,long missing,int retryAt) {
-        static final int RADIUS=3, WIDTH=2*RADIUS+1, COUNT=27, RETRY_TICKS=20;
-        private static final long[] FOOTPRINTS=footprints();
-        static long bit(int dx,int dz) {return 1L<<((dz+RADIUS)*WIDTH+dx+RADIUS);}
+    // Chunk offsets are relative to the visitor, before wrapping for storage. Keep only
+    // masks, never chunk references. A new survey starts with the former 27-chunk view.
+    record Visit(String dimension,int x,int z,boolean submerged,int quadrant,
+                 BitSet sampled,BitSet pending,BitSet missing,int retryAt) {
+        static final int RADIUS=6, WIDTH=2*RADIUS+1, COUNT=135, BATCH=27, RETRY_TICKS=20;
+        private static final int[][] ORDER=orders();
+        static int index(int dx,int dz) {return (dz+RADIUS)*WIDTH+dx+RADIUS;}
 
-        // Rank once from the centre of the southeast half-chunk quadrant in quarter-chunk
-        // units. Stable row order breaks ties. Rotate that selection for the other quadrants.
-        private static long[] footprints() {
+        // Rank once from the southeast quadrant's centre, in quarter chunks. Stable row
+        // order breaks ties. Rotate the same nearest-first list for the other quadrants.
+        private static int[][] orders() {
             var cells=new ArrayList<Integer>(WIDTH*WIDTH);
             for(int i=0;i<WIDTH*WIDTH;i++) cells.add(i);
             cells.sort(Comparator.comparingInt(i->{
                 int dx=4*(i%WIDTH-RADIUS)-1,dz=4*(i/WIDTH-RADIUS)-1;
                 return dx*dx+dz*dz;
             }));
-            long[] masks=new long[4];
-            for(int i:cells.subList(0,COUNT)) {
-                int dx=i%WIDTH-RADIUS,dz=i/WIDTH-RADIUS;
-                masks[3]|=bit(dx,dz);
-                masks[2]|=bit(-dz,dx);
-                masks[0]|=bit(-dx,-dz);
-                masks[1]|=bit(dz,-dx);
+            int[][] order=new int[4][COUNT];
+            for(int rank=0;rank<COUNT;rank++) {
+                int i=cells.get(rank),dx=i%WIDTH-RADIUS,dz=i/WIDTH-RADIUS;
+                order[3][rank]=index(dx,dz);
+                order[2][rank]=index(-dz,dx);
+                order[0][rank]=index(-dx,-dz);
+                order[1][rank]=index(dz,-dx);
             }
-            return masks;
-        }
-        static long footprint(int blockX,int blockZ) {
-            return FOOTPRINTS[((blockX&8)>>3)|((blockZ&8)>>2)];
+            return order;
         }
 
-        static Visit at(Visit last,String dimension,int x,int z,boolean submerged,boolean force) {
-            long retained=0;
-            if(!force&&last!=null&&last.submerged==submerged&&last.dimension.equals(dimension)) {
-                if(x==last.x&&z==last.z) return last;
-                // Shift the successful visits, including nearby chunks just outside the current
-                // footprint. Stepping back across a boundary should not repeat the whole survey.
-                for(long bits=last.sampled;bits!=0;bits&=bits-1) {
-                    int i=Long.numberOfTrailingZeros(bits);
+        static Visit at(Visit last,String dimension,int blockX,int blockZ,boolean submerged,boolean force,int tick) {
+            int x=blockX>>4,z=blockZ>>4,q=((blockX&8)>>3)|((blockZ&8)>>2);
+            boolean reuse=!force&&last!=null&&last.submerged==submerged&&last.dimension.equals(dimension);
+            if(reuse&&x==last.x&&z==last.z&&q==last.quadrant) {
+                // Finish the full sweep before retrying, even when the centre is still loading.
+                if(!last.pending.isEmpty()||last.missing.isEmpty()||tick-last.retryAt<0) return last;
+                return new Visit(dimension,x,z,submerged,q,last.sampled,last.missing,new BitSet(),0);
+            }
+            var retained=new BitSet(WIDTH*WIDTH);
+            if(reuse) {
+                // Keep successes just outside the circle too, so a step back is cheap.
+                for(int i=last.sampled.nextSetBit(0);i>=0;i=last.sampled.nextSetBit(i+1)) {
                     int dx=i%WIDTH-RADIUS+last.x-x,dz=i/WIDTH-RADIUS+last.z-z;
-                    if(Math.abs(dx)<=RADIUS&&Math.abs(dz)<=RADIUS) retained|=bit(dx,dz);
+                    if(Math.abs(dx)<=RADIUS&&Math.abs(dz)<=RADIUS) retained.set(index(dx,dz));
                 }
             }
-            return new Visit(dimension,x,z,submerged,0,retained,0,0);
+            var pending=new BitSet(WIDTH*WIDTH);
+            for(int i:ORDER[q]) if(!retained.get(i)) pending.set(i);
+            return new Visit(dimension,x,z,submerged,q,retained,pending,new BitSet(),0);
         }
-        long wanted(long area,int tick) {
-            if(area!=footprint) return area&~sampled;
-            return tick-retryAt>=0?missing:0;
+
+        BitSet batch() {
+            if(pending.cardinality()<=BATCH) return (BitSet)pending.clone();
+            var batch=new BitSet(WIDTH*WIDTH);
+            int count=0;
+            for(int i:ORDER[quadrant]) if(pending.get(i)) {
+                batch.set(i);
+                if(++count==BATCH) break;
+            }
+            return batch;
+        }
+
+        // Commit only when the I/O queue has accepted the samples. Skip height- and
+        // seam-excluded cells until the next survey. Only unloaded chunks need a retry.
+        Visit recorded(BitSet batch,BitSet successes,BitSet unavailable,int tick) {
+            var left=(BitSet)pending.clone();left.andNot(batch);
+            var done=(BitSet)sampled.clone();done.or(successes);
+            var retry=(BitSet)missing.clone();retry.or(unavailable);
+            return new Visit(dimension,x,z,submerged,quadrant,done,left,retry,tick+RETRY_TICKS);
         }
     }
 
     /** Records the loaded chunks around a player. Returns whether any sampling work was done. */
     private boolean observe(ServerPlayer player,boolean force) {
         var level=player.level();if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator)) return false;
-        int cx=player.getBlockX()>>4,cz=player.getBlockZ()>>4;
         String dimension=level.dimension().identifier().toString();
         var id=player.getUUID();boolean submerged=player.isUnderWater();int tick=server.getTickCount();
-        var visit=Visit.at(lastVisit.get(id),dimension,cx,cz,submerged,force);
-        long area=Visit.footprint(player.getBlockX(),player.getBlockZ());
-        long wanted=visit.wanted(area,tick);
-        if(wanted==0) {
-            if(area!=visit.footprint) lastVisit.put(id,new Visit(dimension,cx,cz,submerged,area,visit.sampled,0,0));
+        var visit=Visit.at(lastVisit.get(id),dimension,player.getBlockX(),player.getBlockZ(),submerged,force,tick);
+        if(visit.pending.isEmpty()) {
+            if(visit!=lastVisit.get(id)) lastVisit.put(id,visit);
             return false;
         }
-        long missing=0,sampled=visit.sampled;
+        var wanted=visit.batch();
+        var missing=new BitSet(Visit.WIDTH*Visit.WIDTH);
+        var sampled=new BitSet(Visit.WIDTH*Visit.WIDTH);
         org.realisticworldgen.planet.PlanetModel model=null;
         long start=System.nanoTime();
         var config=generator.config;int sea=config.seaLevel(),halfChunks=(config.side()+31)/32;
-        var samples=new ArrayList<AtlasSample>(Long.bitCount(wanted));
-        for(long bits=wanted;bits!=0;bits&=bits-1) {
-            int i=Long.numberOfTrailingZeros(bits);
-            long bit=1L<<i;
-            int x=cx+i%Visit.WIDTH-Visit.RADIUS,z=cz+i/Visit.WIDTH-Visit.RADIUS;
+        var samples=new ArrayList<AtlasSample>(wanted.cardinality());
+        for(int i=wanted.nextSetBit(0);i>=0;i=wanted.nextSetBit(i+1)) {
+            int x=visit.x+i%Visit.WIDTH-Visit.RADIUS,z=visit.z+i/Visit.WIDTH-Visit.RADIUS;
             // R226: on a seamless cube the chunks past an edge are other faces' real chunks, turned; the atlas samples
             // blocks by raw position, so it records only the chunks that are where they stand.
             if(generator.cubeSeams!=null&&!generator.cubeSeams.onNetChunk(x,z)) continue;
             var chunk=level.getChunkSource().getChunkNow(x,z);
-            if(chunk==null) {missing|=bit;continue;}
+            if(chunk==null) {missing.set(i);continue;}
             int bx=x*16+8,bz=z*16+8,y=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE,8,8);
             if(y>player.getY()+32&&!submerged) continue;
-            sampled|=bit;
+            sampled.set(i);
             var pos=new BlockPos(bx,y,bz);var block=chunk.getBlockState(pos);var biome=level.getBiome(pos);
             if(model==null) model=generator.model();
             var column=model.column(bx,bz);
@@ -686,7 +703,7 @@ public final class AtlasService implements AutoCloseable {
         if(samples.isEmpty()||submit(()->{
             var own=store(personal);for(var sample:samples) own.record(sample);
             if(publish) {var common=store(new StoreKey(dimension,"shared",config.side()));for(var sample:samples) common.record(sample);}
-        })) lastVisit.put(id,new Visit(dimension,cx,cz,submerged,area,sampled,missing,tick+Visit.RETRY_TICKS));
+        })) lastVisit.put(id,visit.recorded(wanted,sampled,missing,tick));
         return true;
     }
     private static boolean debugAllowed(ServerPlayer player) {return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());}

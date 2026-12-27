@@ -22,7 +22,7 @@ abstract class SampleCreativeMixin {
     @ModifyArg(method = "lambda$new$4", index = 0, require = 2, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/Tooltip;createForItem(Ljava/util/List;Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/client/gui/components/Tooltip;"))
     private List<Component> realistic_worldgen$noSampleTags(List<Component> rows, ItemStack stack) {
-        return !rows.isEmpty() && SampleDisplay.hidden(stack) ? List.of(SampleDisplay.label()) : rows;
+        return !rows.isEmpty() && SampleDisplay.hidden(stack) ? SampleDisplay.unidentifiedLines() : rows;
     }
 
     @ModifyExpressionValue(method = "refreshSearchResults", at = @At(value = "INVOKE",

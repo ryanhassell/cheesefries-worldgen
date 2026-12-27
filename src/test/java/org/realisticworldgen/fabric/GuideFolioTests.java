@@ -25,7 +25,7 @@ final class GuideFolioTests {
         var before = volume.copy();
         var folio = GuideFolio.open(volume);
         assertNotNull(folio);
-        assertEquals(46, folio.total());
+        assertEquals(49, folio.total());
         assertEquals(43, folio.comparable());
         assertEquals(6, folio.pairCount());
         assertEquals(1, folio.minerals().size());
@@ -80,7 +80,7 @@ final class GuideFolioTests {
         assertEquals(folio.pairCount(), folio.pairs().size());
         assertEquals("diamond", plates.get(16).key());
         assertEquals("rhodochrosite", plates.get(32).key());
-        assertEquals(Set.of("raw_bauxite", "peridot", "uranium"),
+        assertEquals(Set.of("raw_bauxite", "peridot", "uranium", "bronze_nugget", "chromium_nugget", "gallium_nugget"),
                 plates.stream().filter(p -> p.host() == null).map(GuideFolio.Plate::key).collect(Collectors.toSet()));
         assertTrue(plates.stream().allMatch(p -> (p.host() != null) == p.matched()));
     }

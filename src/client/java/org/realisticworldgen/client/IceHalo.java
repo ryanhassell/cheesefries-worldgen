@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.ShadowMask;
 import org.realisticworldgen.fabric.AtmosphereContent;
 
@@ -40,6 +41,10 @@ final class IceHalo implements AirEffect {
      *  ring: about a degree, from the width of {@link RainbowGeometry#PATCH}. */
     static final double SHIFT=RainbowGeometry.PATCH*.4;
 
+    private final Air.SurveyClock clock=new Air.SurveyClock();
+    // Keep the 24 sector and two dog hit ranges so the moving draw edge never needs an extra mask survey.
+    private final double[] ranges=new double[SECTORS+2];
+    private double edge=CloudDistanceFade.fadeEnd();
     private final boolean[] sector=new boolean[SECTORS];
     private final boolean[] dog=new boolean[2];
     private int covered,gate;
@@ -49,40 +54,59 @@ final class IceHalo implements AirEffect {
     @Override public double cap() {return 4;}
 
     @Override public double want(Air.State s) {
+        if(clock.changed(s)) gate=0;
         if(s.skipCloudParticles()) {
             gate=0;covered=0;dog[0]=dog[1]=false;strength=0;return 0;
         }
         if(s.underwater||!s.skyOpen||!s.sunUp||s.sunY<.04||s.rain>.05F||s.thunder>0||s.temperature>COLD
                 ||ColdAir.glittering(s)) {covered=0;dog[0]=dog[1]=false;strength=0;return 0;}
-        if(--gate<=0) {gate=GATE;read(s);}
+        if(--gate<=0) read(s);
         if(strength<=0) return 0;
+        double end=CloudDistanceFade.fadeEnd();
+        if(end!=edge) select(end);
         return strength*(RATE_RING*covered/SECTORS+RATE_DOG*((dog[0]?1:0)+(dog[1]?1:0)));
     }
 
     /** Which sectors of the ring, and which dogs, stand in cloud from where the player is. */
     private void read(Air.State s) {
+        survey(s,ShadowMaskSource.current(s));
+    }
+
+    void survey(Air.State s,ShadowMask mask) {
+        gate=GATE;
         covered=0;dog[0]=dog[1]=false;strength=0;
-        // The shared mask answers which directions stand in cloud (CR8). With no mask there is no cloud to bend light (CR25).
-        var mask=ShadowMaskSource.current(s);
         if(mask==null) return;
         // Colder is more of the cloud frozen; the sun just over the horizon has too little light left to bend.
         strength=Math.clamp((COLD-s.temperature)/.6,.3,1)*Math.clamp((s.sunY-.04)/.08,0,1);
         double radius=AirHalo.halo();
         for(int i=0;i<SECTORS;i++) {
             var d=RainbowGeometry.direction(s.sunX,s.sunY,s.sunZ,(i+.5)*Math.PI*2/SECTORS,radius);
-            sector[i]=mappedCloud(s,mask,d);
-            if(sector[i]) covered++;
+            ranges[i]=range(s,mask,d);
         }
         for(int side=0;side<2;side++) {
             var d=AirHalo.dog(s.sunX,s.sunY,s.sunZ,side==0?-1:1);
-            dog[side]=d!=null&&mappedCloud(s,mask,d);
+            ranges[SECTORS+side]=d==null?Double.POSITIVE_INFINITY:range(s,mask,d);
         }
+        select(CloudDistanceFade.fadeEnd());
     }
 
-    /** Whether the first cloud the shared mask holds along a direction lies within the fair reach. */
-    private static boolean mappedCloud(Air.State s,ShadowMask mask,double[] direction) {
+    private void select(double end) {
+        edge=end;
+        covered=0;
+        for(int i=0;i<SECTORS;i++) {
+            sector[i]=visible(ranges[i],end);
+            if(sector[i]) covered++;
+        }
+        for(int i=0;i<2;i++) dog[i]=visible(ranges[SECTORS+i],end);
+    }
+
+    private static boolean visible(double distance,double end) {
+        return distance<=ShadowMask.HALF_SPAN&&CloudDistanceFade.opacity(distance,end)>0;
+    }
+
+    private static double range(Air.State s,ShadowMask mask,double[] direction) {
         var hit=CloudShadowVolume.maskFirst(mask,s.x,s.y,s.z,direction[0],direction[1],direction[2],true);
-        return hit!=null&&Math.hypot(hit.x()-s.x,hit.z()-s.z)<=ShadowMask.HALF_SPAN;
+        return hit==null?Double.POSITIVE_INFINITY:Math.hypot(hit.x()-s.x,hit.z()-s.z);
     }
 
     @Override public void emit(Air.State s,double share) {

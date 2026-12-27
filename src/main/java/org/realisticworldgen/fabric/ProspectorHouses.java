@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -18,11 +19,16 @@ final class ProspectorHouses {
         var pools=access.lookupOrThrow(Registries.TEMPLATE_POOL);
         for(String style:STYLES) {
             String village="village/"+style+"/";
-            var houses=pools.getValue(Identifier.withDefaultNamespace(village+"houses"));
-            var extension=pools.getValue(ProspectorContent.id(village+"prospector"));
-            if(houses!=null&&extension!=null&&houses!=extension&&houses.size()>0)
-                append(houses,extension,(ProspectorPoolAccessor)houses);
+            install(pools,village);
+            install(pools,village+"zombie/");
         }
+    }
+
+    private static void install(Registry<StructureTemplatePool> pools,String village) {
+        var houses=pools.getValue(Identifier.withDefaultNamespace(village+"houses"));
+        var extension=pools.getValue(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,village+"prospector"));
+        if(houses!=null&&extension!=null&&houses!=extension&&houses.size()>0&&extension.size()>0)
+            append(houses,extension,(ProspectorPoolAccessor)houses);
     }
 
     static void append(StructureTemplatePool houses,StructureTemplatePool extension,ProspectorPoolAccessor access) {

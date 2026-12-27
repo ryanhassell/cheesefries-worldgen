@@ -43,7 +43,9 @@ final class SaltPatinaTests {
         for (var family : List.of(Blocks.COPPER_CHEST, Blocks.COPPER_DOOR, Blocks.COPPER_TRAPDOOR,
                 Blocks.COPPER_GRATE, Blocks.COPPER_BULB, Blocks.COPPER_BARS, Blocks.COPPER_CHAIN,
                 Blocks.COPPER_LANTERN, Blocks.COPPER_GOLEM_STATUE, Blocks.CHISELED_COPPER, Blocks.LIGHTNING_ROD)) {
-            family.forEach(block -> assertNull(SaltItem.result(block.defaultBlockState())));
+            for (var block : family.asList())
+                for (var state : block.getStateDefinition().getPossibleStates())
+                    assertNull(SaltItem.result(state), state::toString);
         }
         for (var block : List.of(Blocks.STONE, Blocks.COPPER_ORE, Blocks.RAW_COPPER_BLOCK, Blocks.IRON_BLOCK))
             assertNull(SaltItem.result(block.defaultBlockState()));

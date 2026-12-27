@@ -1,1 +1,8 @@
-{"replace":false,"values":[{"id":"realistic_worldgen:freshwater_pearl","required":false}]}
+{
+  "replace": false,
+  "values": [
+    {"id": "realistic_worldgen:freshwater_pearl", "required": false},
+    "realistic_worldgen:silver_ingot",
+    "realistic_worldgen:platinum_ingot"
+  ]
+}

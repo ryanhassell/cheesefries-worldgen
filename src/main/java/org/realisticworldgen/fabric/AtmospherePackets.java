@@ -220,15 +220,25 @@ public final class AtmospherePackets {
             try {
                 if (canWindow) {
                     var state = PLAYERS.computeIfAbsent(id, k -> new WindowSchedule.State());
+                    boolean prime = primeExpired(canPoint, state, snapshot, game);
                     var plan = WindowSchedule.plan(state, level.dimension().identifier().toString(), ahead.sourceId(),
                             ahead.step(), game, WindowSchedule.stagger(hash), player.getX(), player.getZ());
-                    if (plan.send()) state.deliver(() ->
-                            sendFrames(player, snapshot, state, plan, clock, supportsMotion));
+                    if (plan.send()) {
+                        state.deliver(() -> {
+                            if (prime) {
+                                var terrain = AtmosphereWeatherAdapter.surface(generator.model());
+                                ServerPlayNetworking.send(player, new Point(WindowCodec.encodePoint(
+                                        point(level, snapshot, terrain, player, clock, true))));
+                            }
+                            sendFrames(player, snapshot, state, plan, clock, supportsMotion);
+                        });
+                        if (prime) continue; // Includes this tick's point if it was already due.
+                    }
                 }
                 if (canPoint && WindowSchedule.pointDue(game, hash)) {
                     if (surface == null) surface = WeatherSampler.surfaceOf(generator.model());
                     ServerPlayNetworking.send(player, new Point(WindowCodec.encodePoint(
-                            point(level, snapshot, surface, player, clock))));
+                            point(level, snapshot, surface, player, clock, false))));
                 }
             } catch (RuntimeException e) {
                 // One log line per 1,200 ticks; the held frames on the client stay (rule 5).
@@ -256,6 +266,14 @@ public final class AtmospherePackets {
      */
     static boolean served(boolean planetGenerator, boolean atmosphereAuthority, AtmosphereService.AtmosphereSnapshot s) {
         return planetGenerator && (atmosphereAuthority || (s != null && s.fadesEverything()));
+    }
+
+    // The stored frames predate a pause. On a fresh join a stalled first point would let
+    // the intro ramp show an already expired shower. Queue its age before the first frame.
+    static boolean primeExpired(boolean canPoint, WindowSchedule.State state,
+                                AtmosphereService.AtmosphereSnapshot snapshot, long game) {
+        return canPoint && state.sentStep() == Long.MIN_VALUE && snapshot.stale()
+                && staleTicks(snapshot, game) >= AtmosphereWeatherAdapter.STALE_FADE_TICKS;
     }
 
     /** Ticks since the snapshot went stale, clamped to the u16 of the point packet; 0 when it is not stale. */
@@ -299,9 +317,11 @@ public final class AtmospherePackets {
     }
 
     private static WindowCodec.Point point(ServerLevel level, AtmosphereService.AtmosphereSnapshot s,
-                                           WeatherSampler.Surface surface, ServerPlayer player, WindowCodec.Clock clock) {
+                                           WeatherSampler.Surface surface, ServerPlayer player, WindowCodec.Clock clock, boolean joining) {
         double x = player.getX(), y = player.getY(), z = player.getZ();
-        double ground = Heights.free(level,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        double ground = !joining || level.hasChunk(bx >> 4, bz >> 4)
+                ? Heights.free(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) : Double.NaN;
         return pointAt(s, surface, clock, x, y, z, ground);
     }
 

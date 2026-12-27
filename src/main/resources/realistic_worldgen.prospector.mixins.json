@@ -5,6 +5,7 @@
   "mixins": [
     "ProspectorPoolAccessor",
     "ProspectorRestockMixin",
+    "ProspectorDisconnectMixin",
     "ShoreSandPlacementMixin"
   ],
   "injectors": {

@@ -11,7 +11,12 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.ageing.AgeShape;
@@ -99,6 +104,64 @@ public final class SaltPatinaGameTests {
         level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
         test.assertTrue(use(player, pos, Direction.UP).consumesAction() && salt.getCount() == 2
                 && level.getBlockState(pos.above()).is(WorldgenContent.SALT_PILE), "Normal salt placement broken");
+        test.succeed();
+    }
+
+    @GameTest public void useFromEitherHandOnWetSlab(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        var slab = Blocks.CUT_COPPER_SLAB.weathering();
+        var wet = slab.unaffected().defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP)
+                .setValue(SlabBlock.WATERLOGGED, true);
+        level.setBlockAndUpdate(pos, wet);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos).relative(Direction.UP, .5), Direction.UP, pos, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WorldgenContent.SALT));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WorldgenContent.SALT));
+
+        var main = player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        test.assertTrue(main.consumesAction() && player.getMainHandItem().isEmpty()
+                && player.getOffhandItem().is(WorldgenContent.SALT) && player.getOffhandItem().getCount() == 1
+                && level.getBlockState(pos) == slab.exposed().withPropertiesOf(wet)
+                && level.getBlockState(pos.above()).isAir(), "First click must spend only the main hand on the wet top slab");
+
+        var pass = player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        test.assertTrue(pass == InteractionResult.PASS && level.getBlockState(pos) == slab.exposed().withPropertiesOf(wet),
+                "Second click must pass through the empty main hand");
+        var off = player.gameMode.useItemOn(player, level, player.getOffhandItem(), InteractionHand.OFF_HAND, hit);
+        test.assertTrue(off.consumesAction() && player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()
+                && level.getBlockState(pos) == slab.weathered().withPropertiesOf(wet)
+                && level.getBlockState(pos.above()).isAir(), "Second click must spend only the offhand and retain slab properties");
+        test.succeed();
+    }
+
+    @GameTest public void saltLeavesBothDoorHalvesToVanilla(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.north(2)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WorldgenContent.SALT));
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        var lower = Blocks.COPPER_DOOR.weathering().unaffected().defaultBlockState()
+                .setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER);
+        var upper = lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER);
+        for (var target : List.of(pos, pos.above())) {
+            level.setBlock(pos, lower, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            level.setBlockAndUpdate(pos.above(), upper);
+            var shape = level.getBlockState(target).getShape(level, target).bounds();
+            var point = Vec3.atLowerCornerOf(target).add(.5, .5, shape.minZ);
+            var hit = new BlockHitResult(point, Direction.NORTH, target, false);
+            var use = player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+            test.assertTrue(use.consumesAction() && player.getMainHandItem().is(WorldgenContent.SALT)
+                    && player.getMainHandItem().getCount() == 1
+                    && level.getBlockState(pos) == lower.setValue(DoorBlock.OPEN, true)
+                    && level.getBlockState(pos.above()) == upper.setValue(DoorBlock.OPEN, true),
+                    "Both halves must open together without patina or salt cost at " + target);
+        }
         test.succeed();
     }
 }

@@ -8,6 +8,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.RiverCurrentPackets;
 import org.realisticworldgen.fabric.RiverCurrentRuntime;
+import org.realisticworldgen.fabric.RiverFlow;
+import org.realisticworldgen.planet.RiverFlowSample;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Immutable current snapshot safe for chunk render workers and ordinary client fluid queries. */
@@ -126,6 +128,15 @@ public final class RiverCurrentView {
 
     private static Vec3 velocity(BlockGetter ignored, BlockPos pos) {
         return velocityAt(sample(pos.getX(), pos.getZ()), pos.getY());
+    }
+
+    // Spray weights need the same sample for up to 256 emitters per tick. Read the window once
+    // per emitter instead of three times with a temporary range and block position.
+    static RiverFlowSample sprayColumn(int x,int z) {
+        var c=sample(x,z);
+        if(c==null) return null;
+        var v=velocityAt(c,c.minY());
+        return v==null?null:RiverFlow.clientSample(v,c.rapid()&255,c.minY(),c.maxY());
     }
 
     // Include the surface and step lip carried by RiverFlow.sample and the water sprite.

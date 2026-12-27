@@ -1,10 +1,22 @@
-# Cheesefries’ World Generator 0.15.108
+# Cheesefries’ World Generator 0.15.109
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+A paid chart and the inputs still in your Prospecting Table now return to your inventory if you disconnect before collecting them. If your inventory is full and the items cannot stack, check the ground where you disconnected.
+
+You can pay a beacon with a silver or platinum ingot. Full silver storage blocks count toward the pyramid, including tarnished and waxed blocks. Cut blocks, stairs and slabs do not count.
+
+To brew Luck, put up to three Awkward Potions in a fueled brewing stand, then add one loose opal. Add the gem by hand as the last ingredient and leave the brewing stand undisturbed to record the sample when brewing finishes. One gem brews the whole batch. Gunpowder turns a drink into a splash potion. Dragon’s breath turns the splash version into a lingering potion.
+
+The two beads in a cave pearl pair sit farther apart. Bring a torch to see them through the water.
+
+Snow under a new glass roof can still melt, but it stops getting deeper. Discarded blizzard flakes stop taking up particle slots. Old showers that have already faded on the server stay clear when you join on a slow connection. A tornado releases you when you reach shelter or move clear of its reach. River spray ends where the water freezes, dries up or leaves the loaded area.
+
+## Earlier changes in r124
 
 New Planet worlds can have small pockets of banded agate with rock crystals in cave walls. Use an ordinary pick for loose shards or Silk Touch for a whole cluster. Put one shard above two copper ingots for a spyglass. Shards can also take the place of quartz in observers, comparators and daylight detectors.
 
@@ -249,9 +261,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.108. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.109. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.108.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.109.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -265,7 +277,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.108 · World Generator 0.15.108 · Biomes 0.6.108 · Mobs 0.62.108 · Weather & Effects 0.1.108
+Core 0.14.109 · World Generator 0.15.109 · Biomes 0.6.109 · Mobs 0.62.109 · Weather & Effects 0.1.109
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

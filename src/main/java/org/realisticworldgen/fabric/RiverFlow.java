@@ -54,11 +54,14 @@ public final class RiverFlow {
         if(range==null)return null;
         int y=range[0];
         Vec3 v=RiverCurrentRuntime.velocity(level,new BlockPos(x,y,z));
-        if(v==null)return null;
+        return v==null?null:clientSample(v,RiverCurrentRuntime.clientRapidByte(level,x,z),range[0],range[1]);
+    }
+
+    /** Also used when all three pieces are already available from a single immutable client column. */
+    public static RiverFlowSample clientSample(Vec3 v,int rapidByte,int minY,int maxY) {
         double speed=Math.hypot(v.x,v.z);
         if(!(speed>0)||!Double.isFinite(speed))return null;
-        int rapidByte=RiverCurrentRuntime.clientRapidByte(level,x,z);
-        return make(-1L,v.x/speed,v.z/speed,speed,1,speed,(rapidByte>>6)-1,(rapidByte&63)/63f,range[0],range[1]);
+        return make(-1L,v.x/speed,v.z/speed,speed,1,speed,(rapidByte>>6)-1,(rapidByte&63)/63f,minY,maxY);
     }
 
     /** Physical water velocity in b/t (no game-rule strength), null outside river water. */

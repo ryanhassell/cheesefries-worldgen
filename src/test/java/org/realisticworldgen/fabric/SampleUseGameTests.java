@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
@@ -17,12 +18,15 @@ import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.planet.FluxSlots;
@@ -279,6 +283,118 @@ public final class SampleUseGameTests {
             player.closeContainer();
         }
         test.succeed();
+    }
+
+    private static BrewingStandBlockEntity prepared(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.BREWING_STAND.defaultBlockState());
+        var stand = (BrewingStandBlockEntity) level.getBlockEntity(pos);
+        stand.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.AWKWARD));
+        stand.setItem(4, new ItemStack(Items.BLAZE_POWDER));
+        return stand;
+    }
+
+    @GameTest(maxTicks = 460)
+    public void opalCreditBelongsToSupplierEvenAfterClosing(GameTestHelper test) {
+        var stand = prepared(test);
+        var supplier = actor(test);
+        open(test, supplier, site(test), BrewingStandMenu.class);
+        put(test, supplier, 3, NewOreItems.OPAL);
+        supplier.closeContainer();
+        known(test, supplier);
+        var collector = actor(test);
+        var menu = open(test, collector, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(((BrewingStandMenu)menu).getBrewingTicks() > 0, "Expected a running brew");
+            known(test, supplier);
+            known(test, collector);
+        });
+        test.runAfterDelay(420, () -> {
+            test.assertTrue(stand.getItem(3).isEmpty() && ItemStack.matches(stand.getItem(0),
+                    PotionContents.createItemStack(Items.POTION, Potions.LUCK)), "Expected a spent gem and Luck");
+            known(test, supplier, "opal");
+            known(test, collector);
+            menu.clicked(0, 0, ContainerInput.QUICK_MOVE, collector);
+            test.assertTrue(stand.getItem(0).isEmpty() && collector.getInventory().countItem(Items.POTION) == 1,
+                    "Other player collected the result");
+            known(test, collector);
+            collector.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void identicalGemTakeoverDoesNotReassignAnActiveBrew(GameTestHelper test) {
+        var stand = prepared(test);
+        var first = actor(test);
+        open(test, first, site(test), BrewingStandMenu.class);
+        put(test, first, 3, NewOreItems.OPAL);
+        first.closeContainer();
+        var second = actor(test);
+        var menu = open(test, second, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(((BrewingStandMenu)menu).getBrewingTicks() > 0, "Expected a running brew");
+            var original = stand.getItem(3);
+            menu.clicked(3, 0, ContainerInput.QUICK_MOVE, second);
+            test.assertTrue(stand.getItem(3).isEmpty() && second.getInventory().countItem(NewOreItems.OPAL) == 1,
+                    "Take original");
+            put(test, second, 3, NewOreItems.OPAL);
+            test.assertTrue(original != stand.getItem(3), "Expected an identical replacement");
+            known(test, first);
+            known(test, second);
+            second.closeContainer();
+        });
+        test.runAfterDelay(420, () -> {
+            test.assertTrue(stand.getItem(3).isEmpty() && ItemStack.matches(stand.getItem(0),
+                    PotionContents.createItemStack(Items.POTION, Potions.LUCK)), "Vanilla brew must still finish");
+            known(test, first);
+            known(test, second);
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void oneOpalBrewsThreeBottlesWithoutSharingDiscoveries(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.BREWING_STAND.defaultBlockState());
+        var stand = (BrewingStandBlockEntity) level.getBlockEntity(pos);
+        var bottles = new Item[]{Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION};
+        for (int i = 0; i < bottles.length; i++)
+            stand.setItem(i, PotionContents.createItemStack(bottles[i], Potions.AWKWARD));
+        var gems = new ItemStack(NewOreItems.OPAL, 2);
+        test.assertTrue(stand.canPlaceItem(3, gems), "Stand rejected loose opal");
+        stand.setItem(3, gems);
+        stand.setItem(4, new ItemStack(Items.BLAZE_POWDER));
+        test.runAfterDelay(420, () -> {
+            test.assertTrue(ItemStack.matches(stand.getItem(3), new ItemStack(NewOreItems.OPAL)),
+                    "One opal per batch");
+            for (int i = 0; i < bottles.length; i++)
+                test.assertTrue(ItemStack.matches(stand.getItem(i), PotionContents.createItemStack(bottles[i], Potions.LUCK)),
+                        "Wrong Luck bottle in slot " + i);
+            var first = actor(test);
+            var menu = open(test, first, pos, BrewingStandMenu.class);
+            blockedShift(test, first, 0);
+            menu.clicked(0, 0, ContainerInput.QUICK_MOVE, first);
+            test.assertTrue(stand.getItem(0).isEmpty() && first.getInventory().countItem(Items.POTION) == 1,
+                    "First pickup after freeing space");
+            first.closeContainer();
+            var second = actor(test);
+            var other = open(test, second, pos, BrewingStandMenu.class);
+            other.clicked(0, 0, ContainerInput.QUICK_MOVE, second);
+            other.clicked(1, 0, ContainerInput.QUICK_MOVE, second);
+            test.assertTrue(stand.getItem(1).isEmpty() && stand.getItem(2).is(Items.LINGERING_POTION)
+                    && second.getInventory().countItem(Items.POTION) == 0
+                    && second.getInventory().countItem(Items.SPLASH_POTION) == 1, "One bottle per pickup");
+            test.assertTrue(SampleKnowledge.unknown(second, stand.getItem(3)), "Stand exposed the remaining sample");
+            known(test, first);
+            known(test, second);
+            second.closeContainer();
+            test.succeed();
+        });
     }
 
     @GameTest

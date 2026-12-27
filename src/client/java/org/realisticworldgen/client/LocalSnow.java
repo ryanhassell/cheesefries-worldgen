@@ -18,14 +18,23 @@ import java.util.List;
 final class LocalSnow implements AirEffect {
     static final int BLIZZARD_LIFETIME=30,MAX_TRACKED_BLIZZARD_FLAKES=768;
     record Spawn(double x,double y,double z,double dx,double dy,double dz) {}
-    private record Tracked(Particle particle,double sway,double fallUnit) {}
+    private record Tracked(Particle particle,double sway,double fallUnit,int startStep) {}
     private final List<Tracked> tracked=new ArrayList<>();
     private ClientLevel trackedLevel;
+    private int motionStep;
+
+    private static boolean frozen(Air.State s) {
+        return s.level!=null&&!s.level.tickRateManager().runsNormally();
+    }
+
+    void track(Particle particle,long key) {
+        tracked.add(new Tracked(particle,(unit(mix(key+3))-.5)*.10,unit(mix(key+4)),motionStep));
+    }
 
     @Override public String name(){return "local snow";}
     @Override public double cap(){return 24;}
     @Override public double want(Air.State s) {
-        if(!visible(s.localWeather,s.snow,s.underwater)||!AtmosphereView.localPrecipitation(s)||aboveCloudBase(s))return 0;
+        if(!visible(s.localWeather,s.snow,s.underwater)||frozen(s)||!AtmosphereView.localPrecipitation(s)||aboveCloudBase(s))return 0;
         return (blizzard(s)?24:20)*s.snow;
     }
     /** P2-7. A camera at or above the cloud base of a snowing deck sees no flakes at its level (atmosphere authority only). */
@@ -40,11 +49,14 @@ final class LocalSnow implements AirEffect {
     }
     @Override public void voice(Air.State s) {
         if(trackedLevel!=s.level) {tracked.clear();trackedLevel=s.level;}
-        // Leaving blizzard mode only stops new flakes (see emit). Live flakes keep their motion and expire on their own
-        // lifetime, so a storm that dips below the threshold does not pop its whole field at once.
+        if(tracked.isEmpty()||frozen(s))return;
+        // A reload or full particle group can discard a flake without ever ticking or removing it.
+        // Keep wind through the admission tick and full lifetime, even after the storm ends.
+        // Count advancing callbacks so clock corrections cannot age out a visible flake.
+        motionStep++;
         for(var iterator=tracked.iterator();iterator.hasNext();) {
             var flake=iterator.next();
-            if(!flake.particle().isAlive()) {iterator.remove();continue;}
+            if(!flake.particle().isAlive()||motionStep-flake.startStep()>BLIZZARD_LIFETIME+1) {iterator.remove();continue;}
             var motion=LocalPrecipitationWind.blizzardMotion(s.windX,s.windZ,flake.sway(),flake.fallUnit());
             flake.particle().setParticleSpeed(motion.x(),motion.y(),motion.z());
         }
@@ -73,8 +85,7 @@ final class LocalSnow implements AirEffect {
             if(particle!=null) {
                 particle.setLifetime(BLIZZARD_LIFETIME);
                 particle.setParticleSpeed(flake.dx,flake.dy,flake.dz);
-                long key=seed(s.time,i,s.x,s.z);
-                tracked.add(new Tracked(particle,(unit(mix(key+3))-.5)*.10,unit(mix(key+4))));
+                track(particle,seed(s.time,i,s.x,s.z));
             }
         }
     }

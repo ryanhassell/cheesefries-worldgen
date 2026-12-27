@@ -25,15 +25,19 @@
           "texture": "#all"
         },
         "north": {
+          "uv": [9, 4, 11, 6],
           "texture": "#all"
         },
         "south": {
+          "uv": [9, 4, 11, 6],
           "texture": "#all"
         },
         "east": {
+          "uv": [9, 4, 11, 6],
           "texture": "#all"
         },
         "west": {
+          "uv": [9, 4, 11, 6],
           "texture": "#all"
         }
       }

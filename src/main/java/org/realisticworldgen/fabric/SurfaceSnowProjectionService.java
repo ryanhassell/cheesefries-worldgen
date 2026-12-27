@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -896,7 +897,8 @@ public final class SurfaceSnowProjectionService {
         }
         int target=projectionTarget(old,absolute,catchup,live.cell(cell,physical).snowing(),()->live.at(pos));
         if(deferSurfaceMelt(sweptSurface,pos,weather,old,target))return;
-        boolean exposed=level.canSeeSky(skyProbe(pos,here));
+        // Only placement and growth need exposure. Maintenance must still thaw buried markers.
+        boolean exposed=target>0&&(!owned||target>old)&&receivesSnow(level,skyProbe(pos,here));
         // Outside a qualifying powder storm, world-generated cover retains its distinct unmarked provenance. It may
         // deepen without being adopted into the ordinary daily ledger, which keeps cold-biome cover from disappearing
         // merely because the persisted daily SWE started empty.
@@ -956,7 +958,7 @@ public final class SurfaceSnowProjectionService {
                 ?WeatherLoggedCoverService.genericCapacity(level,pos,state,WeatherLoggedCoverData.Kind.POWDER)
                 :WeatherLoggedCoverGeometry.capacityLayers(level,pos,attached.host(),WeatherLoggedCoverData.Kind.POWDER);
         if(attachedCapacity>0)offset=1;
-        if(offset==0||!level.canSeeSky(skyProbe(pos,state)))return false;
+        if(offset==0||!receivesSnow(level,skyProbe(pos,state)))return false;
         int initial=attached!=null&&(attached.kind()==WeatherLoggedCoverData.Kind.SNOW
                 ||attached.kind()==WeatherLoggedCoverData.Kind.POWDER)?attached.layers()
                 :powderInitialLayers(state,convertingOwnedSnow);
@@ -990,7 +992,7 @@ public final class SurfaceSnowProjectionService {
             if(!powder.put(fingerprint,packed,column))return;
         }
         int desired=powderAccumulationTarget(existing,Math.max(target.natural(),commanded),catchup);
-        if(desired==existing||desired>existing&&!level.canSeeSky(powderSkyProbe(base,column))||!live.claimPowder(base))return;
+        if(desired==existing||desired>existing&&!receivesSnow(level,powderSkyProbe(base,column))||!live.claimPowder(base))return;
         if(desired==0){retirePowder(level,base,column);powder.remove(packed);return;}
         var next=new PowderSnowLayerSavedData.Column(column.cell(),column.sourceIdentity(),column.stackOffset(),
                 column.baseCapacity(),commanded,
@@ -1166,6 +1168,12 @@ public final class SurfaceSnowProjectionService {
     private static int layers(net.minecraft.world.level.block.state.BlockState state) {
         if(state.is(WorldgenContent.SURFACE_SNOW))return state.getValue(SnowLayerBlock.LAYERS);
         return SnowloggedVegetationBlock.layers(state);
+    }
+    // Marker maintenance can revisit a column below a newly built glass roof. Full
+    // skylight alone is not a path for flakes. Match the motion height in WeatherShelter.
+    static boolean receivesSnow(LevelReader level,BlockPos probe) {
+        return level.canSeeSky(probe)
+                &&Heights.free(level,Heightmap.Types.MOTION_BLOCKING,probe.getX(),probe.getZ())<=probe.getY();
     }
     static BlockPos skyProbe(BlockPos anchor,net.minecraft.world.level.block.state.BlockState state) {
         var original=SnowloggedVegetationBlock.Original.fromVanilla(state);

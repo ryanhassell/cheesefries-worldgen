@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:silver_block",
+    "realistic_worldgen:film_silver_block",
+    "realistic_worldgen:black_silver_block",
+    "realistic_worldgen:waxed_silver_block",
+    "realistic_worldgen:waxed_film_silver_block",
+    "realistic_worldgen:waxed_black_silver_block"
+  ]
+}

@@ -34,6 +34,7 @@ import org.realisticworldgen.planet.TornadoLiftPolicy;
 import org.realisticworldgen.planet.TornadoLiftPolicy.LiftClass;
 import org.realisticworldgen.planet.TornadoLiftPolicy.Release;
 import org.realisticworldgen.planet.TornadoLiftPolicy.Velocity;
+import org.realisticworldgen.planet.atmosphere.RankineProfile;
 import org.realisticworldgen.planet.atmosphere.VortexView;
 
 import java.util.ArrayList;
@@ -77,7 +78,13 @@ public final class VortexEntityEffects {
     }
 
     /** The copied scalars of one tornado this tick (the sampler's views are pooled); velocity in blocks per tick. */
-    record Funnel(long id, int kind, double cx, double cz, double rc, double vPeak, int sense, double vx, double vz) {}
+    record Funnel(long id, int kind, double cx, double cz, double rc, double vPeak, int sense, double vx, double vz) {
+        // A held player may move under cover or teleport while another player keeps this funnel in view.
+        // Keep the normal throw at the capture boundary, inside the wider wind field.
+        boolean reachesPlayer(double distance, double eyeY, double firstFreeY) {
+            return eyeY >= firstFreeY && distance < RankineProfile.TAPER_END_RC * rc;
+        }
+    }
 
     private static final class Cap {
         final UUID uuid; final int entityId; final long funnel; final LiftClass cls; final boolean player, item;
@@ -288,6 +295,11 @@ public final class VortexEntityEffects {
             double ground = Heights.free(chunk, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
             double dx = delta(e.getX(), f.cx(), wrap), dz = delta(e.getZ(), f.cz(), wrap);
             double dist = Math.hypot(dx, dz);
+            if (c.player && !f.reachesPlayer(dist, e.getEyeY(), ground)) {
+                st.ledger.release(c.funnel);
+                it.remove();
+                continue;
+            }
             double wind = TornadoLiftPolicy.localWind(dx, dz, f.vPeak(), f.rc(), f.sense());
             c.orbit++;
             if (!e.onGround()) c.airborne++;

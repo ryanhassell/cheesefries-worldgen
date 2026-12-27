@@ -9,6 +9,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
@@ -21,6 +23,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -103,6 +107,35 @@ class GeneratedCanopySnowTests {
         assertEquals(151, Heights.top(chunk, Heightmap.Types.WORLD_SURFACE, 15, 0));
         PlanetChunkGenerator.ownGeneratedSurfaceSnow(chunk, Blocks.SNOW.defaultBlockState());
         assertEquals(Map.of(ground.above(), 1, ground.above(7), 3), chunk.writes);
+    }
+
+    @Test void glassOverAnExistingLayerTransmitsSkylightButStopsFreshSnow() {
+        var chunk = new Plot();
+        chunk.setPersistedStatus(ChunkStatus.BIOMES);
+        var roof = new BlockPos(-1, 149, 0);
+        chunk.setBlockState(roof, Blocks.GLASS.defaultBlockState(), 0);
+        Heightmap.primeHeightmaps(chunk, ChunkStatus.FINAL_HEIGHTMAPS);
+        // No tags in standalone bootstrap. With only glass and air these maps have the same top.
+        Heightmap.copyHeightmap(chunk, Heightmap.Types.WORLD_SURFACE, Heightmap.Types.MOTION_BLOCKING);
+        chunk.initializeLightSources();
+        var level = (LevelReader) Proxy.newProxyInstance(LevelReader.class.getClassLoader(),
+                new Class<?>[]{LevelReader.class}, (self, method, args) -> switch (method.getName()) {
+                    case "getBrightness" -> {
+                        assertSame(LightLayer.SKY, args[0]);
+                        var p = (BlockPos) args[1];
+                        yield p.getY() >= chunk.getSkyLightSources().getLowestSourceY(p.getX() & 15, p.getZ() & 15) ? 15 : 0;
+                    }
+                    case "getHeight" -> {
+                        assertSame(Heightmap.Types.MOTION_BLOCKING, args[0]);
+                        yield Heights.free(chunk, Heightmap.Types.MOTION_BLOCKING, (int) args[1], (int) args[2]);
+                    }
+                    default -> InvocationHandler.invokeDefault(self, method, args);
+                });
+        assertTrue(level.canSeeSky(roof.below(4)));
+        assertFalse(SurfaceSnowProjectionService.receivesSnow(level, roof.below(4)));
+        assertFalse(SurfaceSnowProjectionService.receivesSnow(level, roof));
+        assertTrue(SurfaceSnowProjectionService.receivesSnow(level, roof.above()));
+        assertTrue(SurfaceSnowProjectionService.receivesSnow(level, roof.west().below(4)));
     }
 
     @Test void openGroundIsTaggedOnlyOnceAndSnowBlocksStayPermanent() {

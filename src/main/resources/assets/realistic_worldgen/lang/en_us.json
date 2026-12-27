@@ -1488,6 +1488,7 @@
   "message.realistic_worldgen.pipe_study.seek.interior": "Check serpentinite or peridotite",
   "message.realistic_worldgen.pipe_study.seek.diamond": "Seek kimberlite · May be barren",
   "message.realistic_worldgen.pipe_study.complete": "Pipe study complete",
+  "tooltip.realistic_worldgen.opal.brew": "Brew with an Awkward Potion for Luck.",
   "tooltip.realistic_worldgen.garnet.pipe": "Hold offhand. Use a lens on breccia or tuff.",
   "message.realistic_worldgen.fossil.brush": "Bone block · Hold a brush offhand and use the lens",
   "message.realistic_worldgen.fossil.unmatched": "Bone block · No matching fossil bed here",

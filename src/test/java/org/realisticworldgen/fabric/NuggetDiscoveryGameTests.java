@@ -140,4 +140,41 @@ public final class NuggetDiscoveryGameTests {
         bag.clearContent();
         test.succeed();
     }
+
+    @GameTest public void paidChartAndStudyInputsReturnBeforeLogoutSave(GameTestHelper test) {
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west().below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, ProspectorContent.TABLE.defaultBlockState());
+        var owner = test.makeMockServerPlayerInLevel();
+        owner.setGameMode(GameType.SURVIVAL);
+        owner.snapTo(Vec3.atBottomCenterOf(pos.west()));
+        var bag = owner.getInventory();
+        bag.clearContent();
+        var menu = open(test, owner, pos);
+        bag.setItem(0, new ItemStack(Items.EMERALD, ProspectorOrders.price(0)));
+        bag.setItem(1, new ItemStack(Items.COMPASS));
+        menu.getSlot(FIND).set(new ItemStack(Items.IRON_NUGGET));
+        menu.getSlot(REFERENCE).set(new ItemStack(Items.FLINT));
+        var target = new MineralSurvey.Find(ProspectorGuide.ALL.getFirst().ore, new BlockPos(-4800, 80, 5600), 9);
+        var draft = new ProspectorOrders.Draft(target, new byte[128 * 128]);
+        var paid = ProspectorOrders.complete(bag, 0, draft, (x,z) -> null, () -> true,
+                data -> new net.minecraft.world.level.saveddata.maps.MapId(8102));
+        test.assertTrue(bag.isEmpty() && paid.chart().is(Items.FILLED_MAP), "Expected one paid chart");
+        var expected = paid.chart().copy();
+        menu.getSlot(RESULT).set(paid.chart());
+
+        owner.disconnect();
+        test.assertTrue(owner.hasDisconnected() && owner.containerMenu == owner.inventoryMenu
+                && menu.getSlot(RESULT).getItem().isEmpty(), "Table must close before player save");
+        menu.removed(owner);
+        test.assertTrue(bag.countItem(Items.IRON_NUGGET) == 1 && bag.countItem(Items.FLINT) == 1
+                && bag.countItem(Items.FILLED_MAP) == 1 && bag.countItem(Items.EMERALD) == 0
+                && bag.countItem(Items.COMPASS) == 0
+                && bag.getNonEquipmentItems().stream().anyMatch(item -> ItemStack.matches(expected, item)),
+                "Expected original chart, no duplicate, no refund, both study inputs");
+        bag.clearContent();
+        test.succeed();
+    }
 }

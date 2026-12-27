@@ -4,6 +4,7 @@ import org.realisticworldgen.planet.season.GroundTint;
 import org.realisticworldgen.planet.season.SeasonLocal;
 import org.realisticworldgen.planet.season.SeasonWindow;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Objects;
@@ -346,16 +347,38 @@ public final class SeasonRemesh implements SeasonClientField.Listener {
         for (int cz = v[2]; cz <= v[3]; cz++) {
             rows[cz - v[2]] = cellRange(w, cz * 16.0 + 0.5, cz * 16.0 + 15.5, cb, false);
         }
+        // Adjacent columns often blend exactly the same cells. Reuse only this
+        // packet's two change bits, never residency, palette results or weights.
+        int[] previousX = null;
+        int[] kinds = new int[rows.length];
+        boolean any = false;
         for (int cx = v[0]; cx <= v[1]; cx++) {
             int[] xr = cellRange(w, cx * 16.0 + 0.5, cx * 16.0 + 15.5, cb, true);
-            for (int cz = v[2]; cz <= v[3]; cz++) {
-                int[] zr = rows[cz - v[2]];
-                int kinds = touches(w, changed, xr, zr) ? SEASONAL : 0;
-                if (touches(w, ground, xr, zr)) kinds |= GROUND;
-                if (kinds != 0) enqueueColumn(e, cx, cz, kinds);
+            if (!Arrays.equals(previousX, xr)) {
+                previousX = xr;
+                any = classifyRows(w, changed, ground, xr, rows, kinds);
+            }
+            if (!any) continue;
+            for (int i = 0; i < kinds.length; i++) {
+                if (kinds[i] != 0) enqueueColumn(e, cx, v[2] + i, kinds[i]);
             }
         }
         prioritizeView(v);
+    }
+
+    private static boolean classifyRows(SeasonWindow w, Set<Long> changed, Set<Long> ground,
+                                        int[] xr, int[][] rows, int[] kinds) {
+        boolean any = false;
+        int mask = 0;
+        for (int i = 0; i < rows.length; i++) {
+            if (i == 0 || !Arrays.equals(rows[i - 1], rows[i])) {
+                mask = touches(w, changed, xr, rows[i]) ? SEASONAL : 0;
+                if (touches(w, ground, xr, rows[i])) mask |= GROUND;
+            }
+            kinds[i] = mask;
+            any |= mask != 0;
+        }
+        return any;
     }
 
     private static boolean touches(SeasonWindow w, Set<Long> changed, int[] xr, int[] zr) {

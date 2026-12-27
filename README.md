@@ -1,4 +1,4 @@
-# Cheesefries’ World Generator 0.15.99
+# Cheesefries’ World Generator 0.15.100
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
@@ -6,7 +6,7 @@ For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.17
 
 ## What’s new
 
-Look for bumpy cream patches on the dry walls of limestone and karst caves. Mine one with a wooden pickaxe or better to collect saltpeter. Deep underwater, the selection outline now follows the two heights of a manganese nodule pile. Wet tidal mud no longer has hard stripes of packed mud at sea level. When a storm command follows a time change in the same tick, the storm starts where you requested it.
+Right-click a Prospecting Table to study a sample, add discoveries to your guide or order a mineral chart. The table works without a villager. Take a Brass Hand Lens to a peridotite cliff to tell Massive Chromite from iron ore. Blast it with fluorite to collect chromium for stainless gear.
 
 ## Overview
 
@@ -74,11 +74,24 @@ With Mobs installed, paw prints show where you first observed each animal form. 
 
 **Canyon wren nests.** Search newly explored dry rockfalls for a narrow shelf with a wall behind it and a drop in front. Nests can contain one to three eggs if Mobs is installed and the server has `customSpawnRates=true` in `config/cheesefries-mobs.properties`. With the default settings, the nests are empty.
 
-## Prospecting maps
+## Prospecting Table
 
-On a Planet world, wait for a prospector to stand near their own prospecting table. Hold a compass in your main hand and a sample such as coal or raw iron in your offhand. Right-click the table to request a map for that mineral. You keep the sample. If the prospector confirms a deposit, buy the map from them with emeralds and a compass. Coal, iron and copper unlock at Apprentice. Gem maps require a Master.
+Craft the table in two columns. Put paper beside flint in the top row. Fill both rows below with planks. Place it and right-click, even with empty hands. You can use it far from a village.
 
-Prospectors check the natural ore left at a site when offering, verifying or restocking charts. Putting mined ore back in its original spot no longer makes a depleted seam look promising.
+**Study a sample.** Put raw copper in the left slot and a plain book in the next slot. Choose **Record** to turn the book into a Prospector’s Guide. Take the copper back. Try diorite on the left with the guide on the right to check a host rock. Keep using the same guide as you travel. Shift-click moves a suitable item into a free slot. Closing the screen returns the contents to you or drops them at your feet if your inventory is full.
+
+**Order a chart.** On a Cheesefries planet, choose one of the 19 minerals on the right. Keep a plain compass and plain emeralds in your inventory or hotbar. Click **Buy chart** and collect the map from the slot below the button. Every successful chart costs one compass plus the price shown. Named items and lodestone compasses stay untouched.
+
+| Emeralds | Minerals |
+| --- | --- |
+| 10 | Coal, iron, copper |
+| 14 | Tin, lead, zinc, redstone, fluorite, lapis |
+| 20 | Silver, gold, platinum |
+| 26 | Garnet, jade, opal, emerald, diamond, ruby, sapphire |
+
+A survey checks loaded terrain around the table for natural ore. If it finds no accessible deposit, you keep your payment. Try again in another area. Buying a chart takes no sample and leaves villager trades alone.
+
+Prospectors still work at these tables and can trade their own maps. Replacing a mined block cannot restore a depleted seam for a survey.
 
 **Following the X.** Hold a Brass Hand Lens in your main hand and the purchased prospecting map in your offhand. Use the lens in the air while standing upright. The action bar points toward the X and estimates the distance along the ground. Check the site with a Prospecting Table once you are within 64 blocks.
 
@@ -92,11 +105,11 @@ Keep the marked brick in your offhand. Sneak-use the lens on a matching outcrop 
 
 **Tracing garnets upstream.** Hold a gold pan in your main hand and a compass in your offhand. In a flowing river, hold Use for four seconds on plain gravel beneath one or two blocks of water. Red grains or a garnet can give you the local upstream bearing. At a fork, pan each branch before choosing which way to go.
 
-**Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At a Prospecting Table, stand up and use the lens in your main hand with the purchased map in your offhand. One reading lets you compare minerals. A second clue lets you check the distance to X.
+**Comparing pans with a map.** Try gold, silver, tin, platinum, ruby or sapphire. Hold a Brass Hand Lens in your offhand and crouch as you finish panning to log a clue. At the table, place the lens on the left and the map on the right. Choose **Compare**. One reading lets you compare minerals. A second clue lets you check the distance to X.
 
 Take two matching pan readings 8–192 blocks apart. The search area extends 96 blocks from the coarser sample, or from the latest one if you can’t tell them apart. Pair a pan with a matching clue on land instead and the search area extends 48 blocks from that clue.
 
-To check the actual site, bring a Prospecting Table within 64 blocks of X. Swap hands and use a single map on the table with the lens in your offhand to record the rock and depth. Expose the ore, then crouch and use the lens on it to finish your survey.
+At a table within 64 blocks of X, put your map on the left and choose **Check X**. Add a Brass Hand Lens on the right and choose **Write notes** to save the rock and depth on the map. Expose the ore, then crouch and use the lens on it to finish your survey.
 
 **Diamond Gravel.** Follow garnets upstream and look for flecked gravel. Brush the block or use a Gold Pan where one or two blocks of water cover it. Wade in with your head above water, aim at the gravel and hold Use for four seconds. Washing leaves ordinary gravel. If you already started brushing, the pan recovers the same find. Some washes turn up nothing.
 
@@ -114,7 +127,7 @@ Inspect ore with a Brass Hand Lens, mine it or confirm a site at a prospecting t
 
 Hold a hand lens in your main hand and raw copper, raw iron or a nugget in your other hand. Use the lens on a matching ore face to check whether it fits a local deposit. This comparison leaves the ore and your field notes intact.
 
-To compare a field survey with a purchased Prospector chart, sneak and use the lens on copper float and green gossan, or on iron float and banded rust. With both clues recorded, stand normally, hold the chart in your offhand and use the lens on a prospecting table. A matching local chart tells you where the last clue lies relative to the X.
+To compare a field survey with a purchased Prospector chart, sneak and use the lens on copper float and green gossan, or on iron float and banded rust. With both clues recorded, place the lens on the left and the chart on the right at a Prospecting Table. Choose **Compare**. A matching local chart tells you where the last clue lies relative to the X.
 
 ## Exploring a planet
 
@@ -126,7 +139,7 @@ To compare a field survey with a purchased Prospector chart, sneak and use the l
 
 A gold pan now follows the supply of the river at your feet through a bend. This also corrects where gilded gravel forms in new chunks.
 
-For tin, silver or platinum, record two matching river observations with a Brass Hand Lens. Hold the lens in your main hand and one plain book or your guide in your offhand. Use the prospecting table while standing to add the reference. You keep both readings. Bring the host rock separately for a comparison.
+For tin, silver or platinum, record two matching river observations with a Brass Hand Lens. Place the lens beside a plain book or your guide at the table and choose **Record**. You keep both readings. Bring the host rock separately for a comparison.
 
 ## Clouds and maps
 
@@ -134,9 +147,11 @@ For tin, silver or platinum, record two matching river observations with a Brass
 - Thin cloud streaks break up more naturally. Growing rain banks suppress short, detached columns and fade in as they fill. Distant tornadoes meet the cloud base more closely.
 - The Globe blends the edge of the precipitation layer across the closing meridian. The Atlas reuses unchanged survey data when you reopen it. First visits and changed areas still need a survey.
 
-## A lead on a new deposit
+## Finding chromite and making stainless gear
 
-At a claimed prospecting table with a Master nearby, stand upright and use a compass with your Prospector’s Guide in your offhand. The Master can suggest a map and its row in the trade list. Advice depends on the charts currently for sale and your own discoveries. You still have to buy the map and visit the site.
+Look for black seams in green peridotite in newly explored cliffs and caves. Check them with a Brass Hand Lens. **Massive Chromite** yields Raw Chromite with a stone pickaxe or better. A reading of **Peridotite Iron Ore** means you found iron.
+
+Blast Raw Chromite for iron nuggets. To collect chromium too, add fluorite in the flux slot and leave space for the chromium nuggets in the byproduct slot. Craft nine into an ingot. Combine the ingot with an iron tool, weapon or piece of armor to add the Stainless upgrade. It keeps your name, enchantments and existing damage. The upgrade doubles tool and weapon durability and increases armor durability by 60%.
 
 To search for garnets, wade into the shallows near a river mouth. Keep your head above water and aim your gold pan at sand under one or two blocks of water. Hold Use for four seconds. A promising wash can yield garnet.
 
@@ -152,7 +167,7 @@ New Small and Medium planets created with Biomes can generate drowned karst towe
 
 The Atlas sends explored terrain in fewer server ticks when compressed pages fit together. With controller support enabled, the client prepares the gamepad library during startup to avoid a pause when you open the book.
 
-Crouch and use the brass hand lens on a copper flower and a green or blue stain, in either order. Or try a wild zinc violet and rust. Cubic pits suggest lead, while spongy rust suggests zinc. Once you have both clues, hold a book or guide in your offhand and use the lens on a prospecting table to record the comparison. The lens can also tell you when halite has enough exposed faces for a salt lick. The pan’s first advancement explains where to try red sand. A copied silver find no longer points to a false source.
+Crouch and use the brass hand lens on a copper flower and a green or blue stain, in either order. Or try a wild zinc violet and rust. Cubic pits suggest lead, while spongy rust suggests zinc. Once you have both clues, place the lens on the left and a plain book or guide on the right at a Prospecting Table. Choose **Record**. The lens can also tell you when halite has enough exposed faces for a salt lick. The pan’s first advancement explains where to try red sand. A copied silver find no longer points to a false source.
 
 The rain renderer filters out narrow columns that could form an isolated beam. Rapids are easier to locate by ear, and players on an exposed volcanic rim can hear a quiet warning before a volley. Canyon wrens can use more dry badlands ledges, and some bird burrows can now use suitable sites near chunk boundaries.
 
@@ -172,9 +187,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.99. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.100. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.99.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.100.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -188,7 +203,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.99 · World Generator 0.15.99 · Biomes 0.6.99 · Mobs 0.62.99 · Weather & Effects 0.1.99
+Core 0.14.100 · World Generator 0.15.100 · Biomes 0.6.100 · Mobs 0.62.100 · Weather & Effects 0.1.100
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

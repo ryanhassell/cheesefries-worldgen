@@ -6,6 +6,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.realisticworldgen.planet.riverform.ChannelLayer;
 import org.realisticworldgen.planet.riverform.RiverFeatures;
+import org.realisticworldgen.planet.riverform.RiverType;
 
 /** R247. Where the planet holds each biome and landform this mod adds, answered from the model's own site lists and rules:
  *  planet-wide, never a block scan bounded by a radius.
@@ -71,6 +72,11 @@ public final class PlanetSites {
             Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier"))
                     ?sabkhaClaim(planet.createResolver(null),biome)
                     :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
+            if(kind.id().equals("deep_cave_lake")) {
+                // A generator without the optional holder still has the physical chamber.
+                if(planet.named(PlanetBiomeSource.Named.DEEP_CAVE_LAKE).isEmpty()) return this;
+                check=deepLakeClaim(model.seed,planet.createResolver(null),biome);
+            }
             return new Query(model,x,z,radius,limit,deadline,check);
         }
         /** A tidal flat, glacier margin or silt bank can pass its own quart but land in a neighbouring biome.
@@ -112,6 +118,19 @@ public final class PlanetSites {
     @FunctionalInterface public interface Claim {
         boolean at(int quartX,int quartY,int quartZ);
         default boolean atBlock(int x,int y,int z) {return at(x>>2,y>>2,z>>2);}
+    }
+    // A curved bank can lie on either side of a quart boundary. Only the zoomed biome
+    // at the player's feet decides the name. Requiring the raw quart too loses valid banks.
+    static Claim deepLakeClaim(long seed,net.minecraft.world.level.biome.NoiseBiomeResolver source,
+                               net.minecraft.resources.Identifier id) {
+        var zoom=new net.minecraft.world.level.biome.BiomeManager(source,
+                net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(seed));
+        return new Claim() {
+            public boolean at(int x,int y,int z) {return source.getNoiseBiome(x,y,z).is(id);}
+            public boolean atBlock(int x,int y,int z) {
+                return zoom.getBiome(new net.minecraft.core.BlockPos(x,y,z)).is(id);
+            }
+        };
     }
     @FunctionalInterface interface CheckedProbe<T> {List<Site> probe(Query query,T item);}
     /** A locatable thing. `biome` is the one a player is sent to; `alsoBiomes` are the others the same search
@@ -161,6 +180,8 @@ public final class PlanetSites {
     private static final Map<String,Sands.Kind> BEACHES=new HashMap<>();
 
     // ---- The registrations: one line per biome or landform. ----
+    // The ranked point can be half a block from its block centre, plus one neighbour on either axis.
+    static final double DELTA_LANDING_SLACK=1.5*Math.sqrt(2);
     static {
         register(new Kind("waterfall","waterfalls",null,Ground.SURFACE,sites(m->m.rivers.waterfalls(),PlanetSites::fall,PlanetSites::fallSite,0,
                 m->"no river crosses a resistant knickpoint")));
@@ -168,7 +189,8 @@ public final class PlanetSites {
         // RIVER-TYPES-V2 RT-4: /planet locate river_type <type>, one kind per type (a modifier type is found by its modifier bit), found from the type store (17 stations per reach).
         for(var type:org.realisticworldgen.planet.riverform.RiverType.values())
             register(new Kind(PlanetSites.RIVER_TYPE+type.name().toLowerCase(Locale.ROOT),type.name().toLowerCase(Locale.ROOT).replace('_',' ')+" river",null,Ground.SURFACE,
-                    sites(m->m.riverTypes().sites(type),PlanetSites::riverTypePoint,PlanetSites::riverTypeSite,0,
+                    sites(m->m.riverTypes().sites(type),PlanetSites::riverTypePoint,PlanetSites::riverTypeSite,
+                            type==RiverType.DELTA?DELTA_LANDING_SLACK:0,
                             m->"none of its river stations is classified "+type.name().toLowerCase(Locale.ROOT).replace('_',' '))));
         register(new Kind("frozen_waterfall","frozen waterfalls",null,Ground.SURFACE,sites(m->FrozenFalls.of(m).falls(),(m,f)->new double[]{f.x()+.5,f.z()+.5},
                 PlanetSites::frozenFallSite,0,m->"none of its waterfalls stands where the winter freezes moving water")));
@@ -454,8 +476,8 @@ public final class PlanetSites {
                 case SEDIMENT_DELTA->"subterranean_delta";
                 default->habitat.name().toLowerCase(Locale.ROOT);
             };
-            register(new Kind(id,id.replace('_',' '),"realistic_worldgen:"+id,Ground.CAVE,cells(PlanetSites::karstRiverGate,
-                    (m,c)->riverCavernProbe(m,c,habitat),RIVER_REACH,PlanetSites::tileGroup,
+            register(new Kind(id,id.replace('_',' '),"realistic_worldgen:"+id,Ground.CAVE,checkedCells(PlanetSites::karstRiverGate,
+                    (q,c)->riverCavernProbe(q.model(),c,habitat,habitat==RiverCaveHabitats.Type.DEEP_LAKE?q:null),RIVER_REACH,PlanetSites::tileGroup,
                     m->"no accepted river chamber has this habitat and a supported two-block-high landing in the searched area")));
         }
         for(var sand:new Sands.Kind[]{Sands.Kind.BLACK,Sands.Kind.OLIVINE,Sands.Kind.CORAL,Sands.Kind.PINK,Sands.Kind.QUARTZ,Sands.Kind.PEBBLE}) {
@@ -813,9 +835,36 @@ public final class PlanetSites {
         var p=m.rivers.point(site.cell(),site.t());return m.grid.block(m.grid.face(site.cell()),p.x(),p.z());
     }
     private static List<Site> riverTypeSite(PlanetModel m,org.realisticworldgen.planet.RiverTypes.Site site) {
+        double[] at=riverTypePoint(m,site);
+        if(site.type()==RiverType.DELTA) {
+            // Two mouths can share an outlet. The continuous station may round onto the other
+            // reach, so use the same block owner as /planet river before advertising this delta.
+            at=deltaLanding(at,(x,z)->{
+                var w=RiverTypes.where(m,x,z);
+                return w!=null&&w.cell()==site.cell()&&m.riverTypes().at(w.cell(),w.t())==RiverType.DELTA;
+            });
+            if(at==null) return List.of();
+        }
         double width=2*m.rivers.width(site.cell(),site.t(),0);
-        return List.of(surface(m,riverTypePoint(m,site),String.format(Locale.ROOT,"%s reach, %.0f m wide",
+        return List.of(surface(m,at,String.format(Locale.ROOT,"%s reach, %.0f m wide",
                 site.type().name().toLowerCase(Locale.ROOT).replace('_',' '),width)));
+    }
+
+    @FunctionalInterface interface DeltaColumn {boolean owns(int x,int z);}
+    static double[] deltaLanding(double[] at,DeltaColumn delta) {
+        int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);
+        if(delta.owns(x,z)) return at;
+        double best=Double.POSITIVE_INFINITY;
+        double[] result=null;
+        for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++) {
+            if(dx==0&&dz==0) continue;
+            double a=x+dx+.5-at[0],b=z+dz+.5-at[1],d=a*a+b*b;
+            if(d<best&&delta.owns(x+dx,z+dz)) {
+                best=d;
+                result=new double[]{x+dx+.5,z+dz+.5};
+            }
+        }
+        return result;
     }
 
     // ---- Waterfalls. ----
@@ -2016,12 +2065,16 @@ public final class PlanetSites {
     }
 
     static List<Site> riverCavernProbe(PlanetModel m,int cell,RiverCaveHabitats.Type habitat) {
+        return riverCavernProbe(m,cell,habitat,null);
+    }
+    private static List<Site> riverCavernProbe(PlanetModel m,int cell,RiverCaveHabitats.Type habitat,Query lake) {
         if(m.config.topology()!=PlanetConfig.Topology.BOUNDED) return List.of();
         double[] at=cellCentre(m,cell);var p=m.grid.facePoint(at[0],at[1]);
         int tx=(int)Math.floor((p.u()+1)*m.config.side()*.5/1024),tz=(int)Math.floor((p.v()+1)*m.config.side()*.5/1024);
         var features=RiverCaveFeatures.of(m);var habitats=RiverCaveHabitats.of(m);var out=new ArrayList<Site>();
         boolean gorge=habitat==RiverCaveHabitats.Type.CASCADE_GORGE;
         for(var body:features.bodiesInTiles(p.face(),tx,tz,tx,tz)) {
+            if(lake!=null&&(lake.expired()||body.type()!=RiverCaveFeatures.Type.LAKE_CHAMBER)) continue;
             int y0=body.head()+1;Site found=null;
             // a fall shaft's gorge sits below its water head, so with the cascade walk on it searches every y of the body
             boolean allY=gorge&&CASCADE_WALK&&body.type()==RiverCaveFeatures.Type.FALL_SHAFT;
@@ -2032,6 +2085,8 @@ public final class PlanetSites {
                 if(floor!=RiverCaveFeatures.Block.FLOOR&&floor!=RiverCaveFeatures.Block.BANK
                         &&RiverCaveDeltas.of(m).code(x,y-1,z)!=RiverCaveDeltas.Block.SEDIMENT) continue;
                 if(habitats.typeAt(x,y,z)!=habitat) continue;
+                // Rank sees a single seat per body. Keep walking this bank after a radius or biome miss.
+                if(lake!=null&&!lake.matches(x,y,z)) continue;
                 found=new Site(x,y,z,String.format(Locale.ROOT,"%s, %.0f blocks wide; water at Y %d",body.type().name().toLowerCase(Locale.ROOT),body.across()*2,body.head()));
             }
             if(found!=null) out.add(found);

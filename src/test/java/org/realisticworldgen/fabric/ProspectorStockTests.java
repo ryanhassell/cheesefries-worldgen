@@ -1,9 +1,13 @@
 package org.realisticworldgen.fabric;
 
+import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.ItemCost;
@@ -21,27 +25,12 @@ import org.realisticworldgen.planet.Deposits;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.realisticworldgen.fabric.MineralSurvey.*;
 import static org.realisticworldgen.fabric.ProspectorTests.ORIGIN;
-import static org.realisticworldgen.fabric.SurveyOrder.Result.*;
 import static org.realisticworldgen.planet.Deposits.Ore.*;
 
-class SurveyOrderTests {
+class ProspectorStockTests {
     @BeforeAll static void setup() {ProspectorTests.setup();}
 
-    @Test void everySampleRequiresItsRealTradeRankAndAnIdleOwner() {
-        assertEquals(19,ProspectorGuide.ALL.size());
-        for(var entry:ProspectorGuide.ALL) {
-            int level=District.forOre(entry.ore).ordinal()+2;
-            for(int rank=1;rank<=5;rank++) {
-                assertEquals(BUSY,SurveyOrder.denied(true,rank,entry.ore));
-                assertEquals(rank<level?LOCKED:null,SurveyOrder.denied(false,rank,entry.ore));
-            }
-        }
-        assertTrue(SurveyOrder.elapsed(null,0));
-        assertFalse(SurveyOrder.elapsed(900L,999));
-        assertTrue(SurveyOrder.elapsed(900L,1000));
-    }
-
-    @Test void aDifferentOreDoesNotSpendTheLoadedBudgetOrSubstituteForTheSample() {
+    @Test void targetedSurveyRejectsOtherOresBeforeReadingChunks() {
         var f=new MasterSurveyTests.Field();
         var calls=List.of(RADIUS,EXTENDED);
         assertNull(survey(ORIGIN,District.WORKINGS,IRON,f::bodies,f));
@@ -91,38 +80,67 @@ class SurveyOrderTests {
                 new ItemStack(Items.FILLED_MAP),3,20,.05f);
     }
 
-    @Test void sameVeinDifferentOresDoNotRotateOrReplenishASpentTrade() {
-        var f=new Vein();var rack=new MerchantOffers();
-        var original=blank();f.draw(original.getResult(),GOLD);
+    @Test void differentOresInOneVeinKeepTheirOwnStockAndMapIds() {
+        var f=new Vein();
+        var rack=new MerchantOffers();
+        var original=blank();
+        f.draw(original.getResult(),GOLD);
         original.setToOutOfStock();
         rack.add(original);
+        var silver=blank();
+        f.draw(silver.getResult(),SILVER);
+        rack.add(silver);
         assertEquals(GOLD,SurveyTable.lead(original.getResult()).ore());
-        assertEquals(READY,SurveyOrder.order(rack,SILVER,()->true,SurveyOrderTests::blank,s->f.draw(s,SILVER)));
-        assertSame(original,rack.getFirst());assertTrue(original.isOutOfStock());
-        var silver=rack.getLast();
         assertEquals(SILVER,SurveyTable.lead(silver.getResult()).ore());
         assertSame(silver,rack.getRecipeFor(silver.getCostA(),silver.getCostB(),1));
         var purchased=silver.assemble();
-        assertEquals(LISTED,SurveyOrder.order(rack,SILVER,()->fail(),()->fail(),s->fail()));
-        assertEquals(SOLD,SurveyOrder.order(rack,GOLD,()->fail(),()->fail(),s->fail()));
         ProspectorRestock.renew(rack,5,f,n->0,l->null);
         assertEquals(List.of(original,silver),rack);
+        assertTrue(original.isOutOfStock());
         f.mined=true;
         ProspectorRestock.renew(rack,5,f,n->0,l->null);
         assertEquals(List.of(original),rack);
-        assertEquals(MISS,SurveyOrder.order(rack,SILVER,()->true,SurveyOrderTests::blank,s->f.draw(s,SILVER)));
-        assertEquals(List.of(original),rack);assertEquals(2,f.ids);
+        assertTrue(original.isOutOfStock());
+        var miss=new ItemStack(Items.FILLED_MAP);
+        f.draw(miss,SILVER);
+        assertFalse(miss.has(DataComponents.MAP_ID));
+        assertEquals(2,f.ids);
         assertEquals(SILVER,SurveyTable.lead(purchased).ore());
+        assertEquals(new MapId(2),purchased.get(DataComponents.MAP_ID));
     }
 
-    @Test void coldBusyCappedOrRemovedTradesNeverSurvey() {
-        var rack=new MerchantOffers();
-        assertEquals(BUSY,SurveyOrder.order(rack,IRON,()->false,()->fail(),s->fail()));
-        assertEquals(UNAVAILABLE,SurveyOrder.order(rack,IRON,()->true,()->null,s->fail()));
-        assertEquals(MISS,SurveyOrder.order(rack,IRON,()->true,SurveyOrderTests::blank,s->{}));
-        assertTrue(rack.isEmpty());
-        for(int i=0;i<32;i++) rack.add(blank());
-        assertEquals(FULL,SurveyOrder.order(rack,IRON,()->fail(),()->fail(),s->fail()));
-        assertEquals(32,rack.size());
+    private static MerchantOffer supplies() {
+        return new MerchantOffer(new ItemCost(Items.EMERALD,5),Optional.empty(),new ItemStack(Items.COMPASS),6,15,.05f);
+    }
+
+    @Test void previousMasterKeepsHisTradeRowsUsesAndDiscountThroughReloadAndPayment() {
+        var stock=new MerchantOffers();
+        stock.add(supplies());
+        stock.add(new MasterSurveyTests.Field().listing(2));
+        stock.add(ProspectorTests.offer(new ProspectorTests.Bed()));
+        stock.getLast().increaseUses();
+        var ops=RegistryOps.create(JsonOps.INSTANCE,RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+        var old=MerchantOffers.CODEC.encodeStart(ops,stock).getOrThrow();
+        var rows=MerchantOffers.CODEC.parse(ops,old).getOrThrow();
+        var sale=rows.getLast();
+        sale.setSpecialPriceDiff(-3);
+        var snapshot=MerchantOffers.CODEC.encodeStart(ops,rows).getOrThrow();
+        for(int i=0;i<3;i++)
+            assertEquals(DIAMOND,SurveyTable.lead(sale.assemble()).ore());
+        assertEquals(snapshot,MerchantOffers.CODEC.encodeStart(ops,rows).getOrThrow());
+        assertEquals(1,sale.getUses());
+        assertEquals(23,sale.getCostA().getCount());
+        var gems=new ItemStack(Items.EMERALD,23);
+        var compass=new ItemStack(Items.COMPASS);
+        assertSame(sale,rows.getRecipeFor(gems,compass,2));
+        assertFalse(sale.take(gems,ItemStack.EMPTY));
+        assertTrue(sale.take(gems,compass));
+        sale.increaseUses();
+        assertTrue(gems.isEmpty()&&compass.isEmpty());
+        var bought=sale.assemble();
+        assertEquals(DIAMOND,SurveyTable.lead(bought).ore());
+        assertEquals(stock.getLast().getResult().get(DataComponents.MAP_ID),bought.get(DataComponents.MAP_ID));
+        assertEquals(2,sale.getUses());
+        assertEquals(-3,sale.getSpecialPriceDiff());
     }
 }

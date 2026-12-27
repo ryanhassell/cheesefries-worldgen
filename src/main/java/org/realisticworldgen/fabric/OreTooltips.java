@@ -53,6 +53,10 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(StainlessRecipe.stainless(stack)) {
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.stainless").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         if(item==LeadContent.BOOTS) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.lead_boots").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.lead_boots.sink").withStyle(ChatFormatting.GOLD));
@@ -90,6 +94,9 @@ public final class OreTooltips {
         if(Block.byItem(item)==WorldgenContent.HALITE) key="tooltip.realistic_worldgen.salt_ledge";
         if(SpringStrike.rock(Block.byItem(item))) key="tooltip.realistic_worldgen.spring_strike";
         if(item==Items.RED_SAND) key="tooltip.realistic_worldgen.ochre_stream";
+        if(item==NewOreItems.RAW_CHROMITE) key="tooltip.realistic_worldgen.raw_chromite";
+        if(item==NewOreItems.CHROMIUM_NUGGET) key="tooltip.realistic_worldgen.chromium_nugget";
+        if(item==NewOreItems.CHROMIUM_INGOT) key="tooltip.realistic_worldgen.chromium_ingot";
         if(item==NewOreItems.RAW_URANIUM) key="tooltip.realistic_worldgen.prospect.raw_uranium";
         if(item==GoldPanContent.GOLD_FLAKE) key="tooltip.realistic_worldgen.gold_flake";
         if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";
@@ -101,6 +108,8 @@ public final class OreTooltips {
         if(Block.byItem(item) instanceof GildedBlock) key="tooltip.realistic_worldgen.gilded";
         if(key==null) key=IndicatorFlowers.hint(Block.byItem(item));
         if(key==null) key=keyOf(item);
+        if(ProspectorGuide.specimen(stack)!=null)
+            lines.add(1,ProspectorGuide.text("show_find").copy().withStyle(ChatFormatting.GRAY));
         if(key==null) return;
         lines.add(1,Component.translatable(key).withStyle(ChatFormatting.GRAY));
     }

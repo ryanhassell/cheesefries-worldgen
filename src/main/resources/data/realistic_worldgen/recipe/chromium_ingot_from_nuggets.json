@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget",
+    "realistic_worldgen:chromium_nugget"
+  ],
+  "result": {
+    "id": "realistic_worldgen:chromium_ingot",
+    "count": 1
+  }
+}

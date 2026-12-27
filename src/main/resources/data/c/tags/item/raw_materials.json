@@ -1,5 +1,6 @@
 {
   "values": [
+    "#c:raw_materials/chromite",
     "#c:raw_materials/tin",
     "#c:raw_materials/lead",
     "#c:raw_materials/zinc",

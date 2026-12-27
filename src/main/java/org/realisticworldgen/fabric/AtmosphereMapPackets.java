@@ -57,6 +57,9 @@ public final class AtmosphereMapPackets {
     public static final double CELL_VELOCITY_STEP = 0.2, SYSTEM_VELOCITY_STEP = 0.25;
     /** Precipitation of this ledger rate (mm per tick) draws at full strength; the square root keeps light rain visible. */
     static final double FULL_RATE = 0.1, MIN_RATE = 0.002;
+
+    /** First heavy radar bin (48 of 63, 194 of 255), expressed as a local liquid rate in mm/tick. */
+    public static final double HEAVY_RAIN_RATE = FULL_RATE * (47.5 / 63) * (47.5 / 63);
     private static final Map<UUID, Long> LAST_REQUEST = new HashMap<>();
 
     private AtmosphereMapPackets() {}

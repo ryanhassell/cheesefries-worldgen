@@ -154,7 +154,7 @@ public final class StyleABackend implements CloudBackend {
         SceneSnapshot.View view = new SceneSnapshot.View(frame.cameraX(), frame.cameraY(), frame.cameraZ(), frame.gameTime(),
                 environment.dayTime(partial), CloudDistanceFade.capRange(fieldRange), CloudDistanceFade.capRange(deckRange), low,
                 mid, high);
-        if (worker.due(frame.gameTime(), frame.cameraX(), frame.cameraZ())) {
+        if (worker.due(frame.gameTime(), frame.cameraX(), frame.cameraZ(), low, mid, high)) {
             ground = environment.ground(frame.cameraX(), frame.cameraZ());
             CloudWorker.Cycle cycle = worker.cycle(source, view, ground);
             visible = cycle.visible();

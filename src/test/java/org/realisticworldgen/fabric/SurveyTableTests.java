@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.Deposit;
 import org.realisticworldgen.planet.Deposits;
 import org.realisticworldgen.planet.Deposits.Ore;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.PlanetModel;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.realisticworldgen.fabric.ProspectorTests.PIPE;
@@ -130,6 +132,32 @@ class SurveyTableTests {
         @Override public Ore ore(BlockState state) {return state.is(Blocks.DIAMOND_ORE)?Ore.DIAMOND:null;}
     }
 
+    @Test void coldChecksNeverBuildGeologyOrInvalidateAStoredReading() {
+        var model=new PlanetModel(847L,new PlanetConfig(4096,64,12,.7,1,.45,63,PlanetConfig.Topology.BOUNDED,true));
+        var f=new SurveyNotesTests.Field();
+        var old=f.record(27);
+        assertNotNull(old);
+        var before=f.map.copy();
+        var retry=Component.translatable("menu.realistic_worldgen.prospector.order.cold");
+        f.column.reads=0;
+        for(int depth:List.of(27,65)) {
+            f.column.depth=depth;
+            var cold=readyGeology(model,f.lead);
+            assertEquals(retry,read(f.x,f.lead,f.paper,(cx,cz)->f.column,cold));
+            assertEquals(retry,read(f.x,f.lead,f.paper,(cx,cz)->f.column,cold,f.map,s->fail("discovery")));
+            assertEquals(Component.translatable("message.realistic_worldgen.prospecting_table.unloaded"),
+                    read(f.x,f.lead,f.paper,(cx,cz)->null,cold,f.map));
+        }
+        assertNull(model.derived(Deposits.class));
+        assertEquals(0,f.column.reads);
+        assertTrue(ItemStack.matches(before,f.map));
+        assertEquals(old,SurveyNotes.read(f.map,f.lead));
+        // A ready, loaded negative recheck must still mark the note as uncertain.
+        f.column.depth=27;
+        read(f.x,f.lead,f.paper,(cx,cz)->f.column,List::of,f.map);
+        assertTrue(SurveyNotes.read(f.map,f.lead).uncertain());
+    }
+
     @Test void oneColumnOneBodyListAndNoDeeperThanTheMerchantsLimit() {
         var b=new Column();
         for(int depth:new int[]{0,1,4,5,12,13,63,64}) {
@@ -170,5 +198,19 @@ class SurveyTableTests {
         assertTrue(lang.get("map.realistic_worldgen.prospector.survey").getAsString().contains("prospecting table"));
         for(String key:List.of("nearby","unloaded","unsupported","unconfirmed","exposed","depth"))
             assertTrue(lang.has("message.realistic_worldgen.prospecting_table."+key));
+    }
+
+    @Test void tablePromptsExplainBothSlotOrdersAndKeepTheFieldBearingSeparate() throws Exception {
+        var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
+        for(String hint:List.of("tip","land_tip")) {
+            String compare=lang.get(PanChart.KEY+hint).getAsString().toLowerCase(java.util.Locale.ROOT);
+            assertTrue(compare.contains("lens first")&&compare.contains("map second"),hint);
+        }
+        for(String key:List.of(SurveyNotes.KEY+"how",SurveyNotes.KEY+"uncertain",PanChart.KEY+"check",PanChart.KEY+"land_check")) {
+            String write=lang.get(key).getAsString().toLowerCase(java.util.Locale.ROOT);
+            assertTrue(write.contains("map first")&&write.contains("lens second"),key);
+        }
+        for(String hint:List.of("follow","field"))
+            assertTrue(lang.get(SurveyNotes.KEY+hint).getAsString().contains("in air"),hint);
     }
 }

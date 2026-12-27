@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlastFurnaceBlockEntity;
 import org.realisticworldgen.fabric.NewOreItems;
-import org.realisticworldgen.planet.BlastByproducts;
+import org.realisticworldgen.fabric.Chromite;
 import org.realisticworldgen.planet.FluxMixinTargets;
 import org.realisticworldgen.planet.FluxSlots;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,8 +36,7 @@ public abstract class BlastByproductMixin {
         var flux=items.get(FluxSlots.FLUX);
         var slot=items.get(FluxSlots.BYPRODUCT);
         var slotId=slot.isEmpty()?null:BuiltInRegistries.ITEM.getKey(slot.getItem()).toString();
-        var outcome=BlastByproducts.roll(BuiltInRegistries.ITEM.getKey(input.getItem()).toString(),
-                BuiltInRegistries.ITEM.getKey(result.getItem()).toString(),flux.is(NewOreItems.FLUORITE),
+        var outcome=Chromite.blast(input,result,flux.is(NewOreItems.FLUORITE),
                 slotId,slot.getCount(),slot.getMaxStackSize(),REALISTIC_WORLDGEN$RANDOM);
         if(outcome.byproduct()!=null) {
             if(slot.isEmpty()) items.set(FluxSlots.BYPRODUCT,new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(outcome.byproduct()))));

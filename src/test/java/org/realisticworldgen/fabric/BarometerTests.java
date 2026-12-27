@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.StormWarningPolicy;
@@ -116,6 +117,36 @@ class BarometerTests {
         assertEquals(Trend.STEADY, stable.trend());
         assertEquals("1009.3", stable.formatted());
         assertEquals(3, stable.dial());
+    }
+
+    private static WeatherFrame cyclone(int step, double x) {
+        var grid = new AtmosGrid(1, 1, 512, 8, 512, PlanetConfig.Topology.BOUNDED);
+        var state = new AtmosState(step, 100, 1);
+        var storm = new TropicalCyclone();
+        storm.id = 7;
+        storm.stage = TropicalCyclone.Stage.HURRICANE;
+        storm.x = x;
+        storm.z = 8;
+        storm.vmax = 45;
+        storm.rmw = 900;
+        state.cyclones.add(storm);
+        return FrameQuantizer.build(state, new AtmosDiagnostics(1), grid, 1, 0, 0, 0);
+    }
+
+    @Test void inspectionFollowsTheLocalPressureThroughAStormEvenOnAFlatRegionalGrid() {
+        var storm = new AtmosphereService.AtmosphereSnapshot(Health.RUNNING, "", cyclone(0, 958), cyclone(1, 908),
+                cyclone(2, 958), 2, 50, 0, Long.MIN_VALUE, 2, 0, 0, 0, 0, 0, 0, 0, null, null, null);
+        long station = BlockPos.asLong(8, 0, 8);
+        var cache = new BarometerReading.Cache();
+        var dial = cache.read(storm, 50, 0, station, BarometerTests::sample);
+        var approach = cache.inspect(storm, 51, 0, station, p -> fail("dial already sampled"));
+        assertEquals(dial.hPa(), approach.hPa());
+        assertEquals(Trend.FALLING, approach.trend());
+        assertSame(approach, cache.inspect(storm, 52, 0, station, p -> fail()));
+        assertSame(BarometerReading.STALE, cache.inspect(storm, 52, 1, station, p -> fail()));
+        assertEquals(Trend.RISING, cache.inspect(storm, 100, 0, station, BarometerTests::sample).trend());
+        assertEquals(Trend.STEADY, cache.inspect(series(Health.RUNNING, 2, 0, 0, 0),
+                100, 0, station, BarometerTests::sample).trend());
     }
 
     @Test void liveCacheCannotHideBacklogPauseOrChangeOfSource() {

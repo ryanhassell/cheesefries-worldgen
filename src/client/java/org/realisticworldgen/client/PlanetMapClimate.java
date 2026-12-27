@@ -6,6 +6,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.client.season.SeasonClientClock;
 import org.realisticworldgen.client.season.SeasonClientField;
+import org.realisticworldgen.fabric.AtmosphereMapPackets;
 import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.fabric.season.SeasonClockPackets;
 import org.realisticworldgen.planet.PlanetConfig.Topology;
@@ -120,10 +121,17 @@ final class PlanetMapClimate {
         lastX = x;
         lastY = ground;
         lastZ = z;
-        lastReading = now.introRamp() >= 1 ? new Reading(air, phase(point),
+        lastReading = now.introRamp() >= 1 ? new Reading(air, localFall(point),
                 windCovered(now, x + .5, z + .5) ? wind(point) : Wind.NONE)
                 : new Reading(air, "", Wind.NONE);
         return lastReading;
+    }
+
+    // The regional grid can miss a local eyewall. Keep specific hazards ahead of rain.
+    private static String localFall(WeatherSample point) {
+        String kind = phase(point);
+        return point.rainMmPerTick >= AtmosphereMapPackets.HEAVY_RAIN_RATE && "Rain".equals(kind)
+                ? "Heavy rain" : kind;
     }
 
     // Being inside the packet is insufficient. WeatherSampler repeats the last

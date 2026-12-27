@@ -213,6 +213,7 @@ final class HandLensItem extends Item {
         }
         // A chart is a mineral key here. Only the table checks the marked column.
         var lead=SurveyTable.lead(map);
+        if(block==Chromite.ORE) return Component.translatable(KEY+"chromite");
         var detail=OreTooltips.keyForBlock(block);
         if(detail!=null) return oreLine(block.getName(),Component.translatable(detail),HostOreContent.oreOf(block),lead);
         if(lead!=null) {

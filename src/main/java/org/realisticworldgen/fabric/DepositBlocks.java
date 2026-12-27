@@ -184,11 +184,13 @@ final class DepositBlocks {
     static void lay(PlanetModel model,Deposits deposits,int minX,int minZ,int floor,Top top,Store store) {
         init();
         var ochre=new OchreStreams();
-        var ribs=layBodies(model,deposits.near(minX,minZ,minX+15,minZ+15),minX,minZ,floor,top,store,
+        var nearby=deposits.near(minX,minZ,minX+15,minZ+15);
+        var ribs=layBodies(model,nearby,minX,minZ,floor,top,store,
                 (x,z)->SurfaceProspecting.dry(model,x,z),(x,z)->model.lithology.profile(x,z),ochre);
         placers(model,deposits,minX,minZ,top,store);
         if(ribs!=null) ribs.finish(store);
         ochre.paint(minX,minZ,top,store,(x,z)->RiverCurrents.of(model).flow(x,z));
+        ChromitePod.lay(model,minX,minZ,top,store,nearby);
     }
     /** The deposits of {@code list} laid into the chunk, nothing else: the seam a test lays a fixture body through. */
     static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {

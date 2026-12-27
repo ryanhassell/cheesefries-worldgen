@@ -72,10 +72,6 @@ final class SurveyNotes {
             new Note(lead,old.id,old.rock,old.top,old.first,true).write(map);
     }
 
-    static boolean writing(InteractionHand hand,ItemStack offhand,boolean spectator) {
-        return hand==InteractionHand.MAIN_HAND&&!spectator&&offhand.is(GoldPanContent.HAND_LENS);
-    }
-
     static Component save(ItemStack map,SurveyTable.Lead lead,SurveyTable.Sample sample,Component label) {
         String rock=BuiltInRegistries.BLOCK.getKey(sample.rock()).toString();
         new Note(lead,map.get(DataComponents.MAP_ID).id(),rock,sample.top(),sample.first(),false).write(map);

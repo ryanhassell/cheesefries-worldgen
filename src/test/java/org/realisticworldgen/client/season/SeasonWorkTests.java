@@ -186,6 +186,40 @@ class SeasonWorkTests {
         assertEquals(121 + 73, world.marked);
     }
 
+    @Test void adjacentBlendRangesKeepSeparateGroundAndFoliageRequestsOnReturn() {
+        // Two 64-block cells touch in a four-column strip. Anthocyanin only
+        // changes the foliage key, frost also changes the ground key.
+        var before = new SeasonLocal.Cell[17 * 17];
+        var after = new SeasonLocal.Cell[17 * 17];
+        int a = 8 * 17 + 8, b = a + 1;
+        before[a] = before[b] = new SeasonLocal.Cell(1, 1, 1, 0, 1, 0, false, false,
+                false, false, false, 0, (byte) 0, 0, 64);
+        after[a] = new SeasonLocal.Cell(1, 1, 1, 0, 1, 1, false, false,
+                false, false, false, 0, (byte) 0, 0, 64);
+        after[b] = new SeasonLocal.Cell(1, 1, 1, 0, 1, 0, false, true,
+                false, false, false, 0, (byte) 0, 0, 64);
+        var old = new SeasonClientField.Snapshot(null, new SeasonWindow(8192, 128, false, 56, 56, 17, 17, 0, before));
+        var now = new SeasonClientField.Snapshot(null, new SeasonWindow(8192, 128, false, 56, 56, 17, 17, 1, after));
+        var world = new World();
+        var work = new SeasonRemesh(() -> world, 48);
+        for (boolean leaves : new boolean[]{false, true}) {
+            world.leaves = leaves;
+            world.centerX = leaves ? -1 : 0;
+            world.seen.clear();
+            world.marked = 0;
+            work.windowChanged(leaves ? now : old, leaves ? old : now);
+            assertEquals(12 * 8, work.pendingColumns());
+            drain(world, work);
+            var expected = new HashSet<Long>();
+            for (int x = leaves ? -2 : 2; x <= 9; x++)
+                for (int z = -2; z <= 5; z++) expected.add(SeasonRemesh.pack(x, 4, z));
+            assertEquals(expected, world.seen);
+            assertEquals(expected.size(), world.marked);
+            work.windowChanged(now, now);
+            assertEquals(0, work.pendingColumns());
+        }
+    }
+
     @Test void immediateModeStillFiltersUnloadedColumnsAndChecksOnlyOverlaps() {
         var world = new World();
         world.loaded = false;

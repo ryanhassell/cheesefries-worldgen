@@ -1,6 +1,8 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.core.BlockPos;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
+import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -19,8 +21,11 @@ record BarometerReading(float hPa, Trend trend) {
     static BarometerReading of(WeatherSample sample) {
         if (sample == null || !Float.isFinite(sample.pressureHpa) || sample.pressureHpa < 800
                 || sample.pressureHpa > 1200 || !Float.isFinite(sample.tendencyHpaPerMin)) return UNAVAILABLE;
-        float rate = sample.tendencyHpaPerMin;
-        return new BarometerReading(sample.pressureHpa,
+        return measured(sample.pressureHpa, sample.tendencyHpaPerMin);
+    }
+
+    private static BarometerReading measured(float pressure, double rate) {
+        return new BarometerReading(pressure,
                 rate < -.05f ? Trend.FALLING : rate > .05f ? Trend.RISING : Trend.STEADY);
     }
 
@@ -37,8 +42,33 @@ record BarometerReading(float hPa, Trend trend) {
 
     /** One small cache per server level. No retained world, sample, grid or weather frames. */
     static final class Cache {
+        private static final int LIMIT = 128;
         private final Map<Long, BarometerReading> readings = new HashMap<>();
+        private final Map<Long, BarometerReading> inspections = new HashMap<>();
         private long source, step, bucket;
+
+        // Only a player checking the dial needs a trend. The regional tendency omits the
+        // vortex deficit included in the displayed hPa. Compare the same station at both
+        // published endpoints, independent of click history, mounting height and terrain.
+        BarometerReading inspect(AtmosphereService.AtmosphereSnapshot snapshot, long tick, long pending,
+                                 long chunk, Function<AtmosphereWeatherAdapter.FramePair, WeatherSample> sampler) {
+            var current = read(snapshot, tick, pending, chunk, sampler);
+            if (!current.live()) return current;
+            var existing = inspections.get(chunk);
+            if (existing != null) return existing;
+            var pair = AtmosphereWeatherAdapter.framesAt(snapshot, tick);
+            var a = pair.a();
+            var b = pair.b();
+            if (a.vortices().length != 0 || b.vortices().length != 0) {
+                int x = BlockPos.getX(chunk), z = BlockPos.getZ(chunk);
+                var sample = WeatherSampler.sample(a, b, x, 0, z, Double.NaN, a.tick(), null);
+                float start = sample.pressureHpa;
+                WeatherSampler.sample(a, b, x, 0, z, Double.NaN, b.tick(), sample);
+                current = measured(current.hPa(), (sample.pressureHpa - start) * 1_200.0 / (b.tick() - a.tick()));
+            }
+            if (inspections.size() < LIMIT) inspections.put(chunk, current);
+            return current;
+        }
 
         BarometerReading read(AtmosphereService.AtmosphereSnapshot snapshot, long tick, long pending,
                               long chunk, Function<AtmosphereWeatherAdapter.FramePair, WeatherSample> sampler) {
@@ -49,6 +79,7 @@ record BarometerReading(float hPa, Trend trend) {
             long now = Math.floorDiv(tick, AtmosphereWeatherAdapter.CACHE_TICKS);
             if (source != pair.a().sourceId() || step != pair.a().step() || bucket != now) {
                 readings.clear();
+                inspections.clear();
                 source = pair.a().sourceId();
                 step = pair.a().step();
                 bucket = now;
@@ -56,7 +87,7 @@ record BarometerReading(float hPa, Trend trend) {
             var existing = readings.get(chunk);
             if (existing != null) return existing;
             var reading = of(sampler.apply(pair));
-            if (readings.size() < 128 && reading.live()) readings.put(chunk, reading);
+            if (readings.size() < LIMIT && reading.live()) readings.put(chunk, reading);
             return reading;
         }
     }

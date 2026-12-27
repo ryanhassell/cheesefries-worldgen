@@ -34,10 +34,10 @@ public final class ProspectorRestock {
                 ||!(trader.level() instanceof ServerLevel world)||world.dimension()!=Level.OVERWORLD
                 ||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator)) return;
         renew(trader.getOffers(),trader.getVillagerData().level(),MineralSurvey.loaded(world),
-                trader.getRandom()::nextInt,level->listing(trader,world,level,false));
+                trader.getRandom()::nextInt,level->listing(trader,world,level));
     }
 
-    static MerchantOffer listing(Villager trader,ServerLevel world,int level,boolean quote) {
+    private static MerchantOffer listing(Villager trader,ServerLevel world,int level) {
         var access=world.registryAccess();
         var trade=access.lookupOrThrow(Registries.VILLAGER_TRADE)
                 .get(ProspectorContent.id("prospector/"+LISTINGS.get(level-2))).orElse(null);
@@ -51,7 +51,7 @@ public final class ProspectorRestock {
                 .create(LootContextParamSets.VILLAGER_TRADE);
         var context=new LootContext.Builder(params).create(set.randomSequence());
         if(set.calculateNumberOfTrades(context)<set.trades().size()) return null;
-        return quote?ProspectingMap.quote(trade.value(),context,level):trade.value().getOffer(context);
+        return trade.value().getOffer(context);
     }
 
     static void renew(MerchantOffers offers,int level,MineralSurvey.Loaded chunks,IntUnaryOperator pick,

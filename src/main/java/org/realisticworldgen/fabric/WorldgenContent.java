@@ -593,6 +593,7 @@ public final class WorldgenContent {
         HostOreContent.register();
         NewOreItems.register();
         PeridotContent.register();
+        Chromite.register();
         BronzeContent.register();
         LeadContent.register();
         RadiationContent.register();

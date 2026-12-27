@@ -20,6 +20,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.realisticworldgen.fabric.AtmosphereMapPackets.*;
 
 class AtmosphereMapCycloneTests {
+    @Test void localHeavyThresholdTracksTheFirstHeavyWireBin() {
+        for (int i = 0; i <= 10000; i++) {
+            double rate = i / 100000.0;
+            int value = Byte.toUnsignedInt(AtmosphereMapPackets.precipByte(rate, 1));
+            assertEquals(AtmosphereMapPackets.strengthOf(value) > 193,
+                    rate >= AtmosphereMapPackets.HEAVY_RAIN_RATE);
+        }
+    }
+
     private static final int SIDE = 65536;
     private static final Request VIEW = new Request(7, 0, 0, 12288);
 

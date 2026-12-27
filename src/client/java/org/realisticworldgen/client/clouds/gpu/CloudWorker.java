@@ -273,8 +273,7 @@ public final class CloudWorker<R> implements AutoCloseable {
     private boolean haveSource;
     private long lastCycleTick = NEVER;
     private boolean cycleHasSource;
-    private double lastCamX;
-    private double lastCamZ;
+    private SceneSnapshot.View lastView;
     private double lastFadeEnd;
     private boolean cycleRequested;
     private boolean closed;
@@ -353,8 +352,8 @@ public final class CloudWorker<R> implements AutoCloseable {
                 || CloudDistanceFade.needsReplan(lastFadeEnd)) {
             return true;
         }
-        double dx = camX - lastCamX;
-        double dz = camZ - lastCamZ;
+        double dx = camX - lastView.camX();
+        double dz = camZ - lastView.camZ();
         return !(dx * dx + dz * dz < SkyTileGrid.RECOMPUTE_BLOCKS * SkyTileGrid.RECOMPUTE_BLOCKS);
     }
 
@@ -391,8 +390,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         SceneSnapshot.View v = SceneSnapshot.sanitize(view);
         long tick = v.gameTick();
         lastCycleTick = tick;
-        lastCamX = v.camX();
-        lastCamZ = v.camZ();
+        lastView = v;
         lastFadeEnd = CloudDistanceFade.fadeEnd();
 
         boolean live = source.live();
@@ -549,6 +547,40 @@ public final class CloudWorker<R> implements AutoCloseable {
         topUps++;
         submit(source, SceneSnapshot.sanitize(view), ground, lastCells, chosen);
         return chosen.size();
+    }
+
+    // At short Cloud Distance a whole fade band can fit inside the usual
+    // 96-block movement threshold. Plan on this frame's pose, not the next
+    // one: a quick reversal could otherwise keep replanning the wrong side.
+    public boolean due(long tick, double camX, double camZ, SceneSnapshot.Drift low, SceneSnapshot.Drift mid,
+                       SceneSnapshot.Drift high) {
+        if (due(tick, camX, camZ)) return true;
+        double r = lastFadeEnd;
+        if (closed || !cycleHasSource || !(r > 0) || r - CloudDistanceFade.fadeStart(r) >= SkyTileGrid.RECOMPUTE_BLOCKS
+                || r != CloudDistanceFade.fadeEnd() || !mesher.mapDriven()) return false;
+        for (int g = 0; g < SkyTileGrid.GROUPS; g++) {
+            SceneSnapshot.Drift drift = g == 0 ? low : g == 1 ? mid : high;
+            if (drift == null) drift = SceneSnapshot.Drift.ZERO;
+            double x = camX - drift.x(), z = camZ - drift.z();
+            var old = lastView.drift(g);
+            double ox = lastView.camX() - old.x(), oz = lastView.camZ() - old.z();
+            if (x == ox && z == oz) continue;
+            // Diameter below one tile: at most four candidates per group.
+            int x1 = SkyTileGrid.tileIndex(x + r), z1 = SkyTileGrid.tileIndex(z + r);
+            for (int tx = SkyTileGrid.tileIndex(x - r); tx <= x1; tx++) {
+                for (int tz = SkyTileGrid.tileIndex(z - r); tz <= z1; tz++) {
+                    var tile = new SkyTileGrid.TileKey(g, tx, tz);
+                    if (SkyTileGrid.horizontalDistance(tile, ox, oz) < r
+                            || SkyTileGrid.horizontalDistance(tile, x, z) >= r) continue;
+                    Schedule s = schedule.get(SkyTileGrid.id(tile));
+                    // A cut can cancel an unsent tile. Retry it on return, but
+                    // never keep replacing a busy worker's plan on a rapid reversal.
+                    if (s == null || (!s.delivered && s.visibleCycle != cycles && band == null
+                            && mapPlan.isEmpty() && planned() == 0 && outstanding() == 0)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private Job nextPlanned() {
@@ -1005,6 +1037,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         mesher.mapForget();
         lastCells = List.of();
         lastCycleTick = NEVER;
+        lastView = null;
         haveSource = false;
     }
 

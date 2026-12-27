@@ -1,5 +1,7 @@
 package org.realisticworldgen.client;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.*;
 import org.realisticworldgen.atlas.AtlasSample;
 import org.realisticworldgen.atlas.AtlasStore;
@@ -18,9 +20,11 @@ final class AtlasShores {
     }
 
     private final ArrayDeque<Long> queue=new ArrayDeque<>();
-    private final Map<Long,Mask> water=new HashMap<>();
+    // Long.hashCode folds our packed key to x ^ z. A dense page has many
+    // collisions, and copying its tree bins for the printer allocates per cell.
+    private final Long2ObjectOpenHashMap<Mask> water=new Long2ObjectOpenHashMap<>();
     private static final Mask DRY=new Mask(0,0),WATER=new Mask(-1L,0),ICE=new Mask(-1L,-1L);
-    private final Map<Long,Mask> surveyedWet=new HashMap<>();
+    private final Long2ObjectOpenHashMap<Mask> surveyedWet=new Long2ObjectOpenHashMap<>();
     private Map<Long,Mask> published;
     private Object level;
     private MapRaster.Camera camera;
@@ -80,7 +84,7 @@ final class AtlasShores {
         if(world==null||points==cells&&sameWindow(c)) return;
         points=cells;
         camera=c;
-        var visible=new LinkedHashSet<Long>();
+        var visible=new LongLinkedOpenHashSet(); // survey order feeds the bounded queue
         surveyedWet.clear();
         double limit=c.span()*.5+8;
         for(var cell:cells) {
@@ -95,10 +99,13 @@ final class AtlasShores {
             }
         }
         if(water.keySet().retainAll(visible)) {
+            // Iterator removals do not shrink the backing table. After zooming
+            // in, avoid cloning a wide page on every print. Leave room for pans.
+            water.trim(Math.max(16,visible.size()*2));
             published=null;
             changed=true;
         }
-        boolean removed=queue.removeIf(id->!visible.remove(id));
+        boolean removed=queue.removeIf(id->!visible.remove(id.longValue()));
         if(removed||!visible.isEmpty()) {
             queue.addAll(visible);
             left=0;
@@ -122,7 +129,7 @@ final class AtlasShores {
             queue.addLast(id);
             Mask bits=read.water((int)(id>>32),id.intValue());
             boolean wasEmpty=water.isEmpty();
-            Mask old=bits==null?water.remove(id):water.put(id,bits);
+            Mask old=bits==null?water.remove(id.longValue()):water.put(id.longValue(),bits);
             if(Objects.equals(old,bits)) continue;
             // Always publish the latest measurements on the next print. Entering or
             // leaving local mode changes smoothing even if the mask matches the survey.
@@ -132,7 +139,7 @@ final class AtlasShores {
                 // Without a local mask AtlasInk.survey fills the whole chunk. A matching
                 // arrival or unload changes no pixels while other local masks remain.
                 Mask measured=bits!=null?bits:old;
-                if(!measured.equals(surveyedWet.getOrDefault(id,DRY))) changed=true;
+                if(!measured.equals(surveyedWet.getOrDefault(id.longValue(),DRY))) changed=true;
                 else if(measured.wet()!=0) confirmedWater=true;
             }
         }
@@ -165,7 +172,9 @@ final class AtlasShores {
         submitted|=changed;
         changed=confirmedWater=false;
         nextPrint=tick+BATCH;
-        if(published==null) published=water.isEmpty()?Map.of():Collections.unmodifiableMap(new HashMap<>(water));
+        // Clone the two backing arrays once. Masks are immutable, and later
+        // readings or a page change must not mutate an in-flight snapshot.
+        if(published==null) published=water.isEmpty()?Map.of():Collections.unmodifiableMap(water.clone());
         return published;
     }
 }

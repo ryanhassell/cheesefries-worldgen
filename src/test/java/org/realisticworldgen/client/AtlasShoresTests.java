@@ -18,6 +18,41 @@ class AtlasShoresTests {
                 MapStyle.defaults(),lod,wrap?MapProjection.wrapped(4096):MapProjection.bounded(4096));
     }
 
+    @Test void denseDiagonalPanRetainsQueueOrderAndImmutableWorkerPages() {
+        // All packed (x,x) keys have the same Long.hashCode, including zero.
+        var cells=new ArrayList<AtlasStore.Cell>();
+        for(int x=-16;x<=24;x++) cells.add(cell(x,x));
+        var work=new AtlasShores();
+        var seen=new ArrayList<Integer>();
+        AtlasShores.Read read=(x,z)->{
+            assertEquals(x,z);
+            seen.add(x);
+            return x==0?new AtlasShores.Mask(-1L,-1L):water(x);
+        };
+        var first=camera(8,512,0,false);
+        work.tick(this,first,cells,read);
+        var old=work.snapshot(this,first,cells);
+        assertEquals(16,old.size());
+        var next=camera(136,512,0,false);
+        for(int i=0;i<3;i++) work.tick(this,next,cells,read);
+        var page=work.snapshot(this,next,cells);
+        var order=new ArrayList<Integer>();
+        for(int x=-16;x<=16;x++) order.add(x);
+        for(int x=-8;x<0;x++) order.add(x); // retained tail precedes new arrivals
+        for(int x=17;x<=24;x++) order.add(x);
+        assertEquals(order,seen);
+        assertSame(page,work.snapshot(this,next,cells));
+        assertThrows(UnsupportedOperationException.class,()->page.entrySet().iterator().next().setValue(water(0)));
+        work.clear();
+        assertEquals(33,page.size());
+        for(int x=-16;x<=24;x++) {
+            long id=((long)x<<32)^(x&0xffffffffL);
+            assertEquals(x<0?water(x):null,old.get(id));
+            assertEquals(x < -8?null:x==0?new AtlasShores.Mask(-1L,-1L):water(x),page.get(id));
+        }
+    }
+
+
     @Test void movingWithinTheSameShoreWindowDoesNotRevisitTheSurvey() {
         var page=new AbstractList<AtlasStore.Cell>() {
             final List<AtlasStore.Cell> cells=new ArrayList<>();

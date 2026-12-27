@@ -49,6 +49,33 @@ class PlanetMapPrecipitationTests {
                 f, f, 0, 0, AtmosphereNow.Player.CALM, AtmosphereNow.Player.CALM, List.of(), List.of());
     }
 
+    @Test void heavyLocalRainUsesTheCachedSurveyAndKeepsHazardsFirst() {
+        var point = new WeatherSample();
+        int[] calls = {0};
+        var climate = new PlanetMapClimate((n, x, y, z, ground) -> { calls[0]++; return point; });
+        var f = frame(1, 10, -6, 0);
+        var now = live(f, false);
+        var tile = survey(64);
+        point.rainIntensity = .994f;
+        point.rainMmPerTick = .085904f;
+        var wall = climate.observe(now, SIDE, tile, 0, 0);
+        assertEquals("Heavy rain", wall.phase());
+        assertSame(wall, climate.observe(now, SIDE, tile, 0, 0));
+        assertEquals("", climate.observe(now, SIDE, null, 0, 0).phase());
+        assertEquals("", climate.observe(live(f, true), SIDE, tile, 0, 0).phase());
+        assertEquals(1, calls[0]);
+        point.hailMm = 12;
+        assertEquals("Hail 12 mm", climate.observe(now, SIDE, tile, 1, 0).phase());
+        point.hailMm = 0;
+        point.freezingRain = .8f;
+        assertEquals("Freezing rain", climate.observe(now, SIDE, tile, 2, 0).phase());
+        point.freezingRain = 0;
+        point.rainMmPerTick = .056f;
+        assertEquals("Rain", climate.observe(now, SIDE, tile, 3, 0).phase());
+        point.rainMmPerTick = .057f;
+        assertEquals("Heavy rain", climate.observe(now, SIDE, tile, 4, 0).phase());
+    }
+
     @Test void sameWarmLayerCanGiveRainGlazeOrPelletsAtDifferentHeights() {
         var now = live(frame(1, 6, -8, 0), false);
         var low = display.observe(now, SIDE, survey(64), 0, 0);

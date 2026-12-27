@@ -18,12 +18,12 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.realisticworldgen.planet.Deposit;
 import org.realisticworldgen.planet.Deposits;
 import org.realisticworldgen.planet.Deposits.Ore;
+import org.realisticworldgen.planet.PlanetModel;
 
 /** Check just the X already bought. Neither the shared chart nor the merchant's other copies change. */
 final class SurveyTable {
     private SurveyTable() {}
     static final int RANGE=64;
-    static final int COOLDOWN=20;
     private static final String KEY="message."+RealisticWorldgen.ID+".prospecting_table.";
     record Lead(Ore ore,int x,int z) {}
     record Sample(Block rock,int depth,int top) {
@@ -58,8 +58,14 @@ final class SurveyTable {
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return Component.translatable(KEY+"unsupported");
         return read(table,lead,MapItem.getSavedData(stack,level),MineralSurvey.loaded(level),
-                ()->Deposits.of(generator.model()).near(lead.x,lead.z,lead.x,lead.z),note?stack:ItemStack.EMPTY,
+                readyGeology(generator.model(),lead),note?stack:ItemStack.EMPTY,
                 sample->MineralDiscoveries.surveyed(player,lead,sample));
+    }
+
+    // A cold planet is not a negative survey. Never start or wait for the global index on a click.
+    static Supplier<List<Deposit>> readyGeology(PlanetModel model,Lead lead) {
+        var deposits=model.derived(Deposits.class);
+        return deposits==null?null:()->deposits.near(lead.x,lead.z,lead.x,lead.z);
     }
 
     static Component read(BlockPos table,Lead lead,MapItemSavedData map,MineralSurvey.Loaded chunks,Supplier<List<Deposit>> geology) {
@@ -90,6 +96,7 @@ final class SurveyTable {
         if(writing&&notebook.getCount()!=1) return SurveyNotes.text("single");
         var ground=chunks.chunk(lead.x>>4,lead.z>>4);
         if(ground==null) return Component.translatable(KEY+"unloaded");
+        if(geology==null) return Component.translatable("menu."+RealisticWorldgen.ID+".prospector.order.cold");
         var match=sample(lead,ground,geology);
         if(match==null) {
             if(writing) SurveyNotes.unconfirmed(notebook,lead);

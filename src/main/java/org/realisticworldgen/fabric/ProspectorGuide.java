@@ -9,10 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.Filterable;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -71,6 +68,45 @@ final class ProspectorGuide {
     }
     static final List<Entry> ALL=List.of(Entry.values());
 
+    /** These are the items a player can carry. They have no survey district or chart order. */
+    enum Supplement {
+        RAW_CHROMITE("raw_chromite","item",RealisticWorldgen.ID+":peridotite"),
+        MANGANESE_NODULE("manganese_nodule","block","minecraft:clay","minecraft:gravel"),
+        SALTPETER("saltpeter","item",RealisticWorldgen.ID+":limestone",RealisticWorldgen.ID+":karst"),
+        // One documented support for a brushable seam in a coal bed, not a predictor of amber.
+        AMBER("amber","item","minecraft:stone");
+
+        final Identifier item;
+        final String title;
+        final List<Identifier> hosts;
+        Supplement(String path,String kind,String... examples) {
+            item=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,path);
+            title=kind+"."+RealisticWorldgen.ID+"."+path;
+            hosts=java.util.Arrays.stream(examples).map(Identifier::parse).toList();
+        }
+        String key() {return "field."+item.getPath();}
+        Component nameLabel() {return Component.translatable(title);}
+        Component hint() {return text("hint."+item.getPath());}
+        Component page(boolean matched) {
+            return nameLabel().copy().withStyle(ChatFormatting.DARK_GREEN).append("\n\n")
+                    .append(text("find."+item.getPath()).copy().withStyle(ChatFormatting.BLACK)).append("\n\n")
+                    .append(matched?text("study."+item.getPath()).copy().withStyle(ChatFormatting.DARK_BLUE)
+                            :text("bring",hint()).copy().withStyle(ChatFormatting.DARK_RED));
+        }
+    }
+    static final List<Supplement> FINDS=List.of(Supplement.values());
+
+    static Supplement specimen(ItemStack stack) {
+        if(stack.isEmpty()) return null;
+        var id=BuiltInRegistries.ITEM.getKey(stack.getItem());
+        for(var f:FINDS) if(f.item.equals(id)) return f;
+        return null;
+    }
+
+    private static Identifier blockId(ItemStack stack) {
+        return stack.getItem() instanceof BlockItem block?BuiltInRegistries.BLOCK.getKey(block.getBlock()):null;
+    }
+
     record Pair(Entry first,Entry second) {
         boolean ready(EnumSet<Entry> matched) {return matched.contains(first)&&matched.contains(second);}
         Component page() {return text("pair."+first.ore.id());}
@@ -119,9 +155,17 @@ final class ProspectorGuide {
         return null;
     }
 
-    /** Stable ore IDs only. No coordinates, name strings, player IDs, or copies of submitted stacks. */
-    record Collection(EnumSet<Entry> samples,EnumSet<Entry> matched) {
-        Collection() {this(EnumSet.noneOf(Entry.class),EnumSet.noneOf(Entry.class));}
+    /** Stable ore IDs and separate field flags only. Keep the original edition until a find is added. */
+    record Collection(EnumSet<Entry> samples,EnumSet<Entry> matched,
+                      EnumSet<Supplement> finds,EnumSet<Supplement> compared) {
+        Collection() {this(EnumSet.noneOf(Entry.class),EnumSet.noneOf(Entry.class),
+                EnumSet.noneOf(Supplement.class),EnumSet.noneOf(Supplement.class));}
+        boolean empty() {return samples.isEmpty()&&finds.isEmpty();}
+        int matches() {return matched.size()+compared.size();}
+        boolean accepts(Identifier host) {
+            for(var f:finds) if(f.hosts.contains(host)) return true;
+            return false;
+        }
         int pairs() {
             int count=0;
             for(var pair:PAIRS) if(pair.ready(matched)) count++;
@@ -130,14 +174,18 @@ final class ProspectorGuide {
         CompoundTag tag() {
             var t=new CompoundTag();
             for(var e:samples) t.putBoolean(e.ore.id(),matched.contains(e));
+            for(var f:finds) t.putBoolean(f.key(),compared.contains(f));
             return t;
         }
         WrittenBookContent book(int generation) {
             var pages=new ArrayList<Filterable<Component>>();
-            pages.add(Filterable.passThrough(text("intro",Integer.toString(samples.size()),
-                    Integer.toString(matched.size()),Integer.toString(pairs()))));
+            pages.add(Filterable.passThrough(finds.isEmpty()
+                    ?text("intro",Integer.toString(samples.size()),Integer.toString(matched.size()),Integer.toString(pairs()))
+                    :text("expanded",Integer.toString(samples.size()),Integer.toString(matched.size()),
+                            Integer.toString(pairs()),Integer.toString(finds.size()),Integer.toString(compared.size()))));
             for(var e:samples) pages.add(Filterable.passThrough(e.page(matched.contains(e))));
             for(var pair:PAIRS) if(pair.ready(matched)) pages.add(Filterable.passThrough(pair.page()));
+            for(var f:finds) pages.add(Filterable.passThrough(f.page(compared.contains(f))));
             return new WrittenBookContent(Filterable.passThrough(TITLE),AUTHOR,generation,List.copyOf(pages),true);
         }
         ItemStack write(ItemStack source) {
@@ -169,13 +217,43 @@ final class ProspectorGuide {
             found.samples.add(e);
             if(flag.get()) found.matched.add(e);
         }
+        for(var f:FINDS) {
+            var flag=raw.getBoolean(f.key());
+            if(flag.isEmpty()) continue;
+            found.finds.add(f);
+            if(flag.get()) found.compared.add(f);
+        }
         // Even a marked book must be our exact edition. Never rewrite player pages or a newer format.
-        if(found.samples.isEmpty()||!raw.equals(found.tag())||!pages.equals(found.book(pages.generation()))) return null;
+        if(found.empty()||!raw.equals(found.tag())||!pages.equals(found.book(pages.generation()))) return null;
         return found;
     }
 
     record Result(Component line,ItemStack replacement) {}
     static Result say(String key,Object... args) {return new Result(text(key,args),ItemStack.EMPTY);}
+
+    // Item identity only. No observation, survey, origin claim or item consumption.
+    static Result recordFind(Supplement find,ItemStack off) {
+        if(off.isEmpty()) return say("sample",find.nameLabel(),find.hint());
+        var host=blockId(off);
+        if(host!=null) return find.hosts.contains(host)
+                ?say("fits_find",find.nameLabel(),Component.translatable(off.getItem().getDescriptionId()))
+                :say("other",find.hint());
+        var guide=read(off);
+        if(guide==null) return say("single");
+        if(!guide.finds.add(find)) return guide.compared.contains(find)?say("known",find.nameLabel())
+                :say("pending",find.nameLabel(),find.hint());
+        return new Result(text("added",find.nameLabel(),find.hint()),guide.write(off));
+    }
+
+    // These three placeable blocks do not become generic hosts or chart samples. In a
+    // guide comparison require the corresponding page. examine() verifies the entire book.
+    static Identifier additionalHost(ItemStack main,ItemStack book) {
+        var id=blockId(main);
+        if(id==null||!marked(book)) return null;
+        var flags=book.get(DataComponents.CUSTOM_DATA).copyTag().getCompoundOrEmpty(TAG);
+        for(var f:FINDS) if(f.hosts.contains(id)&&flags.getBoolean(f.key()).isPresent()) return id;
+        return null;
+    }
 
     static Result examine(Entry entry,Identifier host,ItemStack off) {
         if(entry!=null&&!off.is(Items.BOOK)&&!marked(off)) {
@@ -191,16 +269,20 @@ final class ProspectorGuide {
                     :say("pending",entry.nameLabel(),entry.hint());
             return new Result(text("added",entry.nameLabel(),entry.hint()),guide.write(off));
         }
-        if(host==null||guide.samples.isEmpty()) return say("first");
-        int old=guide.matched.size(),pairs=guide.pairs();
+        if(host==null||guide.empty()) return say("first");
+        int old=guide.matches(),pairs=guide.pairs();
         boolean familiar=false;
         for(var e:guide.samples) if(e.hosts.contains(host)) {
             familiar=true;
             guide.matched.add(e);
         }
+        for(var f:guide.finds) if(f.hosts.contains(host)) {
+            familiar=true;
+            guide.compared.add(f);
+        }
         if(!familiar) return say("absent");
-        if(guide.matched.size()==old) return say("done");
-        return new Result(text(guide.pairs()>pairs?"paired":"matched",guide.matched.size()-old),guide.write(off));
+        if(guide.matches()==old) return say("done");
+        return new Result(text(guide.pairs()>pairs?"paired":"matched",guide.matches()-old),guide.write(off));
     }
 
     // A pair of observations can teach a guide page. It is never a specimen for a
@@ -234,30 +316,46 @@ final class ProspectorGuide {
         };
     }
 
-    /** Called after the ordinary map check. Return the same disposition on both logical sides. */
-    static boolean use(ItemStack main,Player player,InteractionHand hand) {
-        if(hand!=InteractionHand.MAIN_HAND) return false;
-        Entry entry;
-        boolean flower=false;
+    private record Study(Entry entry,Supplement find,Identifier host,boolean flower) {}
+
+    // Both UI eligibility and server-side study use this dispatch. Never build pages during
+    // menu redraws. A marker is only a hint until read() verifies the exact edition.
+    private static Study plan(ItemStack main,ItemStack off) {
+        if(main.isEmpty()||main.is(Items.FILLED_MAP)||main.is(Items.COMPASS)) return null;
+        boolean book=off.is(Items.BOOK)||marked(off);
         if(main.getItem() instanceof HandLensItem) {
-            if(player==null||player.isShiftKeyDown()||player.isSpectator()) return false;
-            var book=player.getOffhandItem();
-            if(!book.is(Items.BOOK)&&!marked(book)) return false;
+            if(!book) return null;
             var notes=FieldSurvey.read(main);
-            entry=flowerEntry(notes);
-            flower=entry!=null;
-            if(!flower) entry=riverEntry(notes);
-            if(entry==null) return false;
-        } else entry=sample(main);
-        var host=entry==null?rock(main):null;
-        if(entry==null&&(host==null||player==null||!marked(player.getOffhandItem()))) return false;
-        if(player instanceof ServerPlayer server&&!server.isSpectator()&&!server.getCooldowns().isOnCooldown(main)) {
-            var result=examine(entry,host,server.getOffhandItem());
-            if(!result.replacement.isEmpty()) server.setItemInHand(InteractionHand.OFF_HAND,result.replacement);
-            server.sendOverlayMessage(flower&&!result.replacement.isEmpty()
-                    ?text("suggests",entry.nameLabel(),entry.hint()):result.line);
-            server.getCooldowns().addCooldown(main,8);
+            var entry=flowerEntry(notes);
+            if(entry!=null) return new Study(entry,null,null,true);
+            entry=riverEntry(notes);
+            return entry==null?null:new Study(entry,null,null,false);
         }
-        return true;
+        var find=specimen(main);
+        var entry=find==null?sample(main):null;
+        if(find!=null||entry!=null) {
+            if(!book&&!off.isEmpty()&&rock(off)==null) {
+                var id=blockId(off);
+                if(find==null||id==null||FINDS.stream().noneMatch(f->f.hosts.contains(id))) return null;
+            }
+            return new Study(entry,find,null,false);
+        }
+        if(!marked(off)) return null;
+        var host=rock(main);
+        if(host==null) host=additionalHost(main,off);
+        return host==null?null:new Study(null,null,host,false);
+    }
+
+    static boolean canStudy(ItemStack main,ItemStack off) {return plan(main,off)!=null;}
+
+    /** Slot zero is retained. Only a nonempty replacement goes into slot one. Null leaves the
+     * inputs for other activities, including charts. No player, level or menu state is read. */
+    static Result study(ItemStack main,ItemStack off) {
+        var plan=plan(main,off);
+        if(plan==null) return null;
+        if(plan.find!=null) return recordFind(plan.find,off);
+        var result=examine(plan.entry,plan.host,off);
+        return plan.flower&&!result.replacement.isEmpty()
+                ?new Result(text("suggests",plan.entry.nameLabel(),plan.entry.hint()),result.replacement):result;
     }
 }

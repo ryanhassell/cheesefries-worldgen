@@ -28,10 +28,12 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import org.realisticworldgen.planet.StormWarningPolicy;
+import org.realisticworldgen.planet.atmosphere.WeatherSample;
 
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 
 /** A wall dial backed by the published weather frames. Comparator queries only read block state. */
 public final class BarometerBlock extends Block {
@@ -72,7 +74,7 @@ public final class BarometerBlock extends Block {
         BlockPos pos = context.getClickedPos();
         var state = defaultBlockState().setValue(FACING, face);
         if (!state.canSurvive(context.getLevel(), pos)) return null;
-        return context.getLevel() instanceof ServerLevel server ? display(state, read(server, pos)) : state;
+        return context.getLevel() instanceof ServerLevel server ? display(state, read(server, pos, false)) : state;
     }
 
     @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks,
@@ -103,7 +105,7 @@ public final class BarometerBlock extends Block {
 
     @Override protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!level.isLoaded(pos) || !level.getBlockState(pos).is(this)) return;
-        refresh(state, level, pos);
+        refresh(state, level, pos, false);
         ThermometerBlock.finishTick(level, pos, state);
     }
 
@@ -111,7 +113,7 @@ public final class BarometerBlock extends Block {
                                                          BlockHitResult hit) {
         if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
         if (!server.isLoaded(pos)) return InteractionResult.PASS;
-        var reading = refresh(state, server, pos);
+        var reading = refresh(state, server, pos, true);
         var trend = Component.translatable(KEY + reading.trend().name().toLowerCase(Locale.ROOT));
         var threat = reading.live() && player instanceof ServerPlayer viewer
                 ? StormWarningService.approaching(server, viewer) : null;
@@ -130,8 +132,8 @@ public final class BarometerBlock extends Block {
         return state.setValue(LIVE, reading.live()).setValue(LEVEL, reading.live() ? reading.dial() : state.getValue(LEVEL));
     }
 
-    private BarometerReading refresh(BlockState state, ServerLevel level, BlockPos pos) {
-        var reading = read(level, pos);
+    private BarometerReading refresh(BlockState state, ServerLevel level, BlockPos pos, boolean inspect) {
+        var reading = read(level, pos, inspect);
         var next = display(state, reading);
         // Every change here changes the signal. No support or collision geometry changes.
         if (next != state && level.setBlock(pos, next, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE))
@@ -143,14 +145,17 @@ public final class BarometerBlock extends Block {
         if (state.getValue(LIVE) && !level.getBlockState(pos).is(this)) ThermometerBlock.notifyComparators(level, pos, this);
     }
 
-    private static BarometerReading read(ServerLevel level, BlockPos pos) {
+    private static BarometerReading read(ServerLevel level, BlockPos pos, boolean inspect) {
         if (!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return BarometerReading.UNAVAILABLE;
         var clock = WeatherClockService.observe(level);
         var snapshot = AtmosphereService.snapshot(level);
         int x = (pos.getX() & ~15) + 8, z = (pos.getZ() & ~15) + 8;
         var cache = CACHES.computeIfAbsent(level, ignored -> new BarometerReading.Cache());
-        return cache.read(snapshot, clock.targetWeatherTick(), clock.pendingTicks(), BlockPos.asLong(x, 0, z),
-                pair -> AtmosphereWeatherAdapter.nearGround(level, generator.model(), pair, x, z));
+        long station = BlockPos.asLong(x, 0, z);
+        Function<AtmosphereWeatherAdapter.FramePair, WeatherSample> sample =
+                pair -> AtmosphereWeatherAdapter.nearGround(level, generator.model(), pair, x, z);
+        return inspect ? cache.inspect(snapshot, clock.targetWeatherTick(), clock.pendingTicks(), station, sample)
+                : cache.read(snapshot, clock.targetWeatherTick(), clock.pendingTicks(), station, sample);
     }
 }

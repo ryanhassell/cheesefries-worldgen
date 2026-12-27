@@ -133,7 +133,10 @@ public final class StyleBBackend implements CloudBackend {
             }
             detail = d;
         }
-        boolean due = worker.due(frame.gameTime(), frame.cameraX(), frame.cameraZ());
+        SceneSnapshot.Drift low = environment.drift(CloudSource.GROUP_LOW);
+        SceneSnapshot.Drift mid = environment.drift(CloudSource.GROUP_MID);
+        SceneSnapshot.Drift high = environment.drift(CloudSource.GROUP_HIGH);
+        boolean due = worker.due(frame.gameTime(), frame.cameraX(), frame.cameraZ(), low, mid, high);
         if (due) {
             // The rain at the camera, once a cycle, switches the 6 km cull (design 2.3).
             budget.rain(source.rainIntensity(frame.cameraX(), frame.cameraZ()));
@@ -144,9 +147,6 @@ public final class StyleBBackend implements CloudBackend {
         budget.ramp(frame.gameTime(), Math.max(field, deck));
         double fieldRange = budget.cullRange(field);
         double deckRange = budget.cullRange(deck);
-        SceneSnapshot.Drift low = environment.drift(CloudSource.GROUP_LOW);
-        SceneSnapshot.Drift mid = environment.drift(CloudSource.GROUP_MID);
-        SceneSnapshot.Drift high = environment.drift(CloudSource.GROUP_HIGH);
         float partial = frame.partialTicks();
         // The cloud distance fade: the worker plans (meshes, uploads) no tile whose nearest point is beyond the fade end; the
         // frame view below keeps the full ranges so the per-tile range dissolve does not stack on the per-pixel fade.

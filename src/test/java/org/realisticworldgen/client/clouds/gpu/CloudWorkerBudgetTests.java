@@ -1,6 +1,7 @@
 package org.realisticworldgen.client.clouds.gpu;
 
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.client.clouds.CloudDistanceFade;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
 import org.realisticworldgen.client.clouds.SkyTileGrid;
@@ -76,6 +77,70 @@ class CloudWorkerBudgetTests {
         public boolean mapDriven() { return true; }
         public Long build(CloudWorker.Job job) { return job.key(); }
     };
+
+    @Test void shortFadeCannotLoseTheWholeDeckInsideOneMovementInterval() {
+        var source = new SceneFixtureSource(SceneFixtureSource.Scene.S3);
+        double saved = CloudDistanceFade.fadeEnd();
+        try (var worker = new CloudWorker<>(MESH, Runnable::run)) {
+            CloudDistanceFade.set(CloudDistanceFade.cloudEnd(2));
+            var left = new SceneSnapshot.View(-40, 90, 384, 0, 6000, 32, 32, null, null, null);
+            var right = new SceneSnapshot.View(40, 90, 384, 1, 6000, 32, 32, null, null, null);
+            var seen = worker.cycle(source, left, GroundSnapshot.EMPTY).visible();
+            worker.drain(null);
+            assertEquals(3, seen.length);
+            assertTrue(worker.readyForHandover(seen));
+            assertFalse(worker.due(1, 40, 384));
+            var still = SceneSnapshot.Drift.ZERO;
+            assertFalse(worker.due(1, -32, 384, still, still, still), "zero opacity at tangency");
+            assertTrue(worker.due(1, 40, 384, still, still, still), "after moving 80 blocks all three visible tiles are new");
+            seen = worker.cycle(source, right, GroundSnapshot.EMPTY).visible();
+            worker.drain(null);
+            assertEquals(3, seen.length);
+            assertTrue(worker.readyForHandover(seen));
+            for (int g = 0; g < 3; g++) {
+                assertEquals(1, worker.lastBuilt(SkyTileGrid.id(new SkyTileGrid.TileKey(g, 0, 0))));
+            }
+            // A quick return over already built tiles must not keep restarting captures.
+            assertFalse(worker.due(2, -40, 384, still, still, still));
+            assertFalse(worker.due(2, 40, 384, still, still, still));
+            var drift = new SceneSnapshot.Drift(0, 364);
+            assertTrue(worker.due(2, 40, 384, still, drift, still), "mid deck drifts across Z");
+            assertTrue(worker.due(21, -40, 384));
+        } finally {
+            CloudDistanceFade.set(saved);
+        }
+    }
+
+    @Test void shortReturnRetriesDiscardedFirstBuildOnlyAfterWorkDrains() {
+        var source = new SceneFixtureSource(SceneFixtureSource.Scene.S3);
+        var tasks = new java.util.ArrayDeque<Runnable>();
+        double saved = CloudDistanceFade.fadeEnd();
+        try (var worker = new CloudWorker<>(MESH, tasks::addLast)) {
+            CloudDistanceFade.set(32);
+            var still = SceneSnapshot.Drift.ZERO;
+            // The landing drops the original queued tile. The player returns
+            // before either build runs, then holds that pose on a paused clock.
+            for (int i = 0; i < 41; i++) {
+                double x = i % 2 == 0 ? -40 : 40;
+                var view = new SceneSnapshot.View(x, 90, 384, 0, 6000, 32, 32, still, still, still);
+                if (worker.due(0, x, 384, still, still, still)) worker.cycle(source, view, GroundSnapshot.EMPTY);
+                else worker.topUp(source, view, GroundSnapshot.EMPTY);
+            }
+            assertEquals(2, worker.cycles());
+            while (!tasks.isEmpty()) tasks.removeFirst().run();
+            worker.drain(null);
+            assertTrue(worker.due(0, -40, 384, still, still, still));
+            var back = new SceneSnapshot.View(-40, 90, 384, 0, 6000, 32, 32, still, still, still);
+            var seen = worker.cycle(source, back, GroundSnapshot.EMPTY).visible();
+            while (!tasks.isEmpty()) tasks.removeFirst().run();
+            worker.drain(null);
+            assertTrue(worker.readyForHandover(seen));
+            assertFalse(worker.due(0, 40, 384, still, still, still));
+        } finally {
+            CloudDistanceFade.set(saved);
+        }
+    }
+
 
     @Test void mapCapturesAndMeshSubmissionsShareOneQueueLimit() {
         var source = new SceneFixtureSource(SceneFixtureSource.Scene.S3);

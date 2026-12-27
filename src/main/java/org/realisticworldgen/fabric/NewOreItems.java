@@ -32,6 +32,7 @@ public final class NewOreItems {
             PLATINUM_NUGGET=make("platinum_nugget"),BRONZE_NUGGET=make("bronze_nugget"),GALLIUM_NUGGET=make("gallium_nugget");
     public static final Item RUBY=make("ruby"),SAPPHIRE=make("sapphire"),GARNET=make("garnet"),JADE=make("jade"),FLUORITE=make("fluorite"),OPAL=make("opal"),PERIDOT=make("peridot");
     public static final Item SALTPETER=make("saltpeter"),AMBER=make("amber");
+    public static final Item RAW_CHROMITE=make("raw_chromite"),CHROMIUM_NUGGET=make("chromium_nugget"),CHROMIUM_INGOT=make("chromium_ingot");
 
     /** Every item, by path under the mod's namespace, in registration (and creative tab) order. */
     public static Map<String,Item> all() {return Collections.unmodifiableMap(BY_ID);}

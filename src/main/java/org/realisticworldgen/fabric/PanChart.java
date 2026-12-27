@@ -3,12 +3,7 @@ package org.realisticworldgen.fabric;
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.MapItem;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.realisticworldgen.fabric.FieldSurvey.Kind;
 import org.realisticworldgen.planet.Deposits.Ore;
@@ -44,23 +39,6 @@ final class PanChart {
                 Component.translatable(SalmonReading.KEY+PlanetCommands.direction(dx,dz)));
         if(note==null) return text("land_check",where);
         return text(note.first()==0?"land_surface":"land_buried",where);
-    }
-
-    // Reverse the hands used to write a section. Never call SurveyTable.check or edit either stack.
-    static boolean use(ItemStack lens,Player player,InteractionHand hand) {
-        if(hand!=InteractionHand.MAIN_HAND||!(lens.getItem() instanceof HandLensItem)
-                ||player==null||player.isSpectator()||player.isShiftKeyDown()) return false;
-        var map=player.getOffhandItem();
-        var lead=SurveyTable.lead(map);
-        if(lead==null) return false;
-        if(player instanceof ServerPlayer server&&!server.getCooldowns().isOnCooldown(lens)) {
-            var level=server.level();
-            var paper=level.dimension()==Level.OVERWORLD&&level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator
-                    ?MapItem.getSavedData(map,level):null;
-            server.sendOverlayMessage(compare(lens,map,lead,paper));
-            server.getCooldowns().addCooldown(lens,SurveyTable.COOLDOWN);
-        }
-        return true;
     }
 
     static Component compare(ItemStack lens,ItemStack map,SurveyTable.Lead lead,MapItemSavedData paper) {

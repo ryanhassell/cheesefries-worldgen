@@ -100,6 +100,7 @@ public final class PlanetClient implements ClientModInitializer {
         RiverLifeClient.register();
         var menus=(WritableRegistry<MenuScreens.ScreenConstructor<?,?>>)BuiltInClientRegistries.MENU_SCREEN;
         // NO-19: the blast furnace screen for the mod's own five-slot menu.
+        MenuScreens.register(menus,org.realisticworldgen.fabric.ProspectorMenu.TYPE,ProspectorScreen::new);
         MenuScreens.register(menus,org.realisticworldgen.fabric.FluxBlastFurnaceMenu.TYPE,FluxBlastFurnaceScreen::new);
 
         MenuScreens.register(menus,org.realisticworldgen.fabric.LeadLinedChestMenu.TYPE,net.minecraft.client.gui.screens.inventory.ContainerScreen::new);
@@ -194,6 +195,8 @@ public final class PlanetClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_ink"),AtlasInk.LIBRARY);
         AtlasWildlife.install();
         ProspectingSites.install();
+        ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.ProspectorMenu.Report.TYPE,
+                (packet,context)->packet.apply(context.client().player));
         MountedView.install();
         org.realisticworldgen.fabric.CartographyContent.open=atlas->{
             var client=net.minecraft.client.Minecraft.getInstance();

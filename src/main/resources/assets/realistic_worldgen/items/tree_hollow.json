@@ -1,6 +1,160 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "realistic_worldgen:item/tree_hollow"
+    "type": "minecraft:select",
+    "property": "minecraft:block_state",
+    "block_state_property": "bare",
+    "cases": [
+      {
+        "when": "true",
+        "model": {
+          "type": "minecraft:select",
+          "property": "minecraft:block_state",
+          "block_state_property": "wood",
+          "cases": [
+            {
+              "when": "spruce",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_spruce_bare"
+              }
+            },
+            {
+              "when": "birch",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_birch_bare"
+              }
+            },
+            {
+              "when": "jungle",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_jungle_bare"
+              }
+            },
+            {
+              "when": "acacia",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_acacia_bare"
+              }
+            },
+            {
+              "when": "cherry",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_cherry_bare"
+              }
+            },
+            {
+              "when": "dark_oak",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_dark_oak_bare"
+              }
+            },
+            {
+              "when": "pale_oak",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_pale_oak_bare"
+              }
+            },
+            {
+              "when": "mangrove",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_mangrove_bare"
+              }
+            },
+            {
+              "when": "poplar",
+              "model": {
+                "type": "minecraft:model",
+                "model": "realistic_worldgen:block/tree_hollow_open_poplar_bare"
+              }
+            }
+          ],
+          "fallback": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_oak_bare"
+          }
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:select",
+      "property": "minecraft:block_state",
+      "block_state_property": "wood",
+      "cases": [
+        {
+          "when": "spruce",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_spruce"
+          }
+        },
+        {
+          "when": "birch",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_birch"
+          }
+        },
+        {
+          "when": "jungle",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_jungle"
+          }
+        },
+        {
+          "when": "acacia",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_acacia"
+          }
+        },
+        {
+          "when": "cherry",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_cherry"
+          }
+        },
+        {
+          "when": "dark_oak",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_dark_oak"
+          }
+        },
+        {
+          "when": "pale_oak",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_pale_oak"
+          }
+        },
+        {
+          "when": "mangrove",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_mangrove"
+          }
+        },
+        {
+          "when": "poplar",
+          "model": {
+            "type": "minecraft:model",
+            "model": "realistic_worldgen:block/tree_hollow_open_poplar"
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "realistic_worldgen:item/tree_hollow"
+      }
+    }
   }
 }

@@ -221,6 +221,7 @@ public final class SeasonCommands {
 
     private static String rateWords(int rateMilli) {
         if (rateMilli == 0) return "calendar locked";
+        if (rateMilli == SeasonCalendar.PLAY_RATE_MILLI) return "80 Minecraft days per season";
         return rateMilli == SeasonCalendar.RATE_NORMAL_MILLI ? "normal speed"
                 : String.format(Locale.ROOT, "%.2fx speed", rateMilli / 1000.0);
     }
@@ -255,12 +256,23 @@ public final class SeasonCommands {
         return plan(s, ctx -> SeasonSetPlan.planSkip(ctx.base(), days, confirm));
     }
 
+    // The public catch-up indicator covers only backlogs over a day. A temporary full-speed
+    // segment is already visible on the command tick, even before the clock observes its jump.
+    static boolean movePending(Seasons.Snapshot snap) {
+        return snap.pendingTicks() > 0
+                || snap.calendar().segments().getLast().fromWeatherTick() > snap.processedWeatherTick();
+    }
+
     /** Builds the {@link SeasonSetPlan.State} from the published snapshot, asks the planner, and carries the answer out. */
     private static int plan(CommandSourceStack s, Function<Ctx, SeasonSetPlan.Plan> planner) {
         ServerLevel level = planetLevel(s);
         if (level == null) return 0;
         var snap = Seasons.snapshotOf(level);
         var model = MobSpawns.planet(level);
+        if (!snap.catchingUp() && movePending(snap)) {
+            s.sendFailure(Component.literal("Wait for the current season change to finish."));
+            return 0;
+        }
         var base = stateFor(snap, false, model == null ? 0 : model.grid.count);
         var ctx = new Ctx(base, snap, topologyOf(model), Seasons.seasonLatitude(level, BlockPos.containing(s.getPosition())));
         var plan = planner.apply(ctx);
@@ -287,17 +299,21 @@ public final class SeasonCommands {
             s.sendFailure(Component.literal("Season: " + move.message() + "."));
             return 0;
         }
-        if (!move.rateChanges().isEmpty()) {
-            s.sendFailure(Component.literal("Season: the calendar is not at the normal rate, which is " + LATER + "."));
-            return 0;
-        }
         if (!(level.clockManager() instanceof net.minecraft.world.clock.ServerClockManager clocks)
                 || level.dimensionType().defaultClock().isEmpty()) {
             s.sendFailure(Component.literal("Season: this dimension has no day clock to move."));
             return 0;
         }
         long to = level.getDefaultClockTime() + move.ticks();
+        // The command moves calendar days, independent of the normal play speed. The planner
+        // supplies a full-rate interval for exactly the requested skip, then restores the old rate.
+        var before = Seasons.snapshotOf(level).calendar();
+        var calendar = before;
+        for (var change : move.rateChanges()) {
+            calendar = calendar.withRate(change.atWeatherTick(), change.rateMilli());
+        }
         clocks.setTotalTicks(level.dimensionType().defaultClock().get(), to);
+        if (calendar != before) Seasons.setCalendar(level, calendar);
         String text = "Season: " + move.message() + ". Crops and furnaces do not run during the skip (vanilla /time behaviour); "
                 + "the sky holds until the weather has caught up.";
         RealisticWorldgen.LOGGER.info("[season] {} moved the day clock {} days ({} ticks) to {}; estimated catch-up {} s",

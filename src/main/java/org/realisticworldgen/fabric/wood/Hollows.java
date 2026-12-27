@@ -5,6 +5,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -136,9 +138,23 @@ public final class Hollows {
                 ||server.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING);
     }
 
+    /** A hollow still counts as a log for leaves, but cannot support a cocoa pod.
+     * Check again at the cut in case the player planted after the bird chose its site. */
+    public static boolean canExcavate(LevelReader level,BlockPos pos) {
+        if(!mayBore(level)||!boreable(level,pos)) return false;
+        if(!level.getBlockState(pos).is(BlockTags.SUPPORTS_COCOA)) return true;
+        for(var face:Direction.Plane.HORIZONTAL) {
+            var side=pos.relative(face);
+            if(!level.hasChunkAt(side)) return false;
+            var state=level.getBlockState(side);
+            if(state.is(Blocks.COCOA)&&state.getValue(CocoaBlock.FACING)==face.getOpposite()) return false;
+        }
+        return true;
+    }
+
     /** A hole just begun in a log, facing the side there is room on: the first stroke of a woodpecker's work. */
     public static BlockState bored(LevelReader level,BlockPos pos) {
-        if(!mayBore(level)||!boreable(level,pos)) return null;
+        if(!canExcavate(level,pos)) return null;
         var face=openFace(level,pos);
         return face==null?null:TreeHollowBlock.of(level.getBlockState(pos),face,TreeHollowBlock.Held.BORE);
     }
@@ -160,7 +176,7 @@ public final class Hollows {
             if(tall<TRUNK_LEAST+1) continue;
             int up=2+random.nextInt(Math.max(1,Math.min(6,tall-2)));
             var at=base.above(Math.min(up,tall-2));
-            if(!boreable(level,at)) continue;
+            if(!canExcavate(level,at)) continue;
             if(clutchNear(level,at,6)) continue;
             return at;
         }

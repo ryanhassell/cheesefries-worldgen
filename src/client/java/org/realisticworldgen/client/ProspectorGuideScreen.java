@@ -17,6 +17,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.realisticworldgen.client.GuideSelection.Rect;
 import org.realisticworldgen.fabric.GuideFolio;
 import org.realisticworldgen.fabric.GuideFolio.Plate;
@@ -28,13 +29,14 @@ public final class ProspectorGuideScreen extends Screen {
     private static final int INK = 0xff362621, VERDIGRIS = 0xff17554e, OXIDE = 0xff8c3b24;
     private static final int CREAM = 0xffffefd0, GOLD = 0xffffcd78, GHOST = 0xff44736b;
     private static final int BRASS = 0xffba8346, RUBBING = 0xffac7840;
-    private static final int EDGE = 173, MID = 234, TEXT_WIDTH = 122;
+    private static final int EDGE = 173, MID = 234, TEXT_WIDTH = 122, COMPACT_LINES = 15;
     private static final FontDescription TYPE = new FontDescription.Resource(
             Identifier.fromNamespaceAndPath("realistic_worldgen", "assay"));
 
     private final GuideFolio book;
     private final GuideSelection selection;
     private final Map<String, ItemStack> icons = new HashMap<>();
+    private final ItemStack chartIcon = new ItemStack(Items.MAP);
     private float scale;
     private int left, top, line;
     private double mx, my;
@@ -161,11 +163,20 @@ public final class ProspectorGuideScreen extends Screen {
     // scroll controls only if a translation or a resource pack needs extra lines.
     private record Leaf(String title, ItemStack first, ItemStack second, ItemStack rock,
                         Component field, Component host, Component detail, boolean matched,
-                        List<FormattedCharSequence> lines, int divider, int after, int visible) {
+                        List<FormattedCharSequence> lines, int divider, int after, int visible, Rect chart) {
         int limit() { return Math.max(0, lines.size() - visible); }
-        boolean compact() { return visible == 15; }
+        boolean compact() { return visible == COMPACT_LINES; }
         int step() { return compact() ? 9 : 10; }
         int startY() { return first.isEmpty() || compact() ? 68 : 83; }
+    }
+
+    private static int mountY(boolean compact) { return compact ? 49 : 56; }
+
+    // Use the recorded plate, never its position in the tray. A first find can be any mineral.
+    static Rect chartArea(GuideFolio book, GuideSelection selection, boolean compact) {
+        if (selection.pairs() || selection.selected() >= book.minerals().size()) return null;
+        var plate = book.minerals().get(selection.selected());
+        return plate.survey() < 0 ? null : new Rect(270, mountY(compact) - 8, 16, 16);
     }
 
     private Leaf describe() {
@@ -217,11 +228,11 @@ public final class ProspectorGuideScreen extends Screen {
             if (detail != null) lines.addAll(font.split(detail, width));
             // Reserve a little more writing space on long pages before allowing scroll.
             // The type stays full size, only the specimen mount and leading change.
-            if (lines.size() > visible) visible = 15;
+            if (lines.size() > visible) visible = COMPACT_LINES;
             if (lines.size() <= visible || pass > 0) break;
         }
         return new Leaf(title, first, second, rock, field, host, detail, matched,
-                List.copyOf(lines), divider, after, visible);
+                List.copyOf(lines), divider, after, visible, chartArea(book, selection, visible == COMPACT_LINES));
     }
 
     private void enlarged(GuiGraphicsExtractor g, ItemStack stack, int cx, int cy, int size) {
@@ -236,13 +247,14 @@ public final class ProspectorGuideScreen extends Screen {
     private void notes(GuiGraphicsExtractor g) {
         heading(g, leaf.title(), MID, 19, VERDIGRIS, TEXT_WIDTH);
         g.fill(EDGE, 31, EDGE + TEXT_WIDTH, 32, RUBBING);
-        int centre = leaf.compact() ? 49 : 56;
+        int centre = mountY(leaf.compact());
         if (leaf.first().isEmpty()) {
             GuideBinding.outcrop(g, MID - 28, 39);
         } else if (leaf.second().isEmpty()) {
             enlarged(g, leaf.first(), MID, centre, leaf.compact() ? 2 : 3);
             g.fill(EDGE + 5, centre, MID - 31, centre + 1, BRASS);
-            g.fill(MID + 31, centre, EDGE + TEXT_WIDTH - 5, centre + 1, BRASS);
+            if (leaf.chart() != null) g.item(chartIcon, leaf.chart().x(), leaf.chart().y());
+            else g.fill(MID + 31, centre, EDGE + TEXT_WIDTH - 5, centre + 1, BRASS);
         } else {
             enlarged(g, leaf.first(), MID - 27, centre, 2);
             heading(g, "&", MID, centre - 4, OXIDE, 10);
@@ -293,6 +305,7 @@ public final class ProspectorGuideScreen extends Screen {
         if (selection.page() > 0 && over(BACK)) return label("prev");
         if (selection.page() + 1 < selection.pages() && over(NEXT)) return label("next");
         if (leaf.limit() > 0 && (over(PREVIOUS_LINE) || over(NEXT_LINE))) return label("more");
+        if (leaf.chart() != null && over(leaf.chart())) return label("chart_tip");
         int hit = selection.hit(mx, my);
         if (hit == -1) return null;
         if (hit >= found()) return label("empty_tip");
@@ -312,6 +325,7 @@ public final class ProspectorGuideScreen extends Screen {
         if (leaf.host() != null)
             voice.append(" ").append(label(leaf.matched() ? "matched" : "host")).append(" ").append(leaf.host()).append(".");
         if (leaf.detail() != null) voice.append(" ").append(leaf.detail());
+        if (leaf.chart() != null) voice.append(" ").append(label("chart_tip"));
         return voice.append(" ").append(label("key_help"));
     }
 

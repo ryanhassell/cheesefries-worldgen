@@ -13,6 +13,7 @@ import org.realisticworldgen.fabric.WeatherLoggedCoverData.Entry;
 import org.realisticworldgen.fabric.WeatherLoggedCoverData.Kind;
 import org.realisticworldgen.fabric.WeatherLoggedCoverData.Timing;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 import org.realisticworldgen.planet.WeatherEventState;
 
 import java.util.LinkedHashSet;
@@ -142,11 +143,12 @@ public final class WeatherLoggedCoverService {
         var clock=WeatherClockService.observe(level);
         int chunks=Math.min(MAX_CHUNKS_PER_TICK,active.size());
         var frame=RainPuddleService.rainFrame(level,clock);
-        for(int n=0;n<chunks;n++)tickChunk(level,generator,clock,frame,active);
+        var calendar=AtmosphereService.calendar(level,clock);
+        for(int n=0;n<chunks;n++)tickChunk(level,generator,clock,calendar,frame,active);
     }
 
     private static void tickChunk(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                  RainPuddleService.RainFrame frame,LinkedHashSet<Long> active) {
+                                  SeasonCalendar calendar,RainPuddleService.RainFrame frame,LinkedHashSet<Long> active) {
         long key=active.iterator().next();active.remove(key);
         int cx=ChunkPos.getX(key),cz=ChunkPos.getZ(key);LevelChunk chunk=level.getChunkSource().getChunkNow(cx,cz);
         if(chunk==null){untrack(level,key);return;}
@@ -156,7 +158,7 @@ public final class WeatherLoggedCoverService {
         int checked=Math.min(MAX_ENTRIES_PER_CHUNK_PASS,entries.size());
         var batch=WeatherLoggedCoverAccess.maintenanceBatch(level,chunk);
         var reloads=RELOADED.get(level);boolean reloaded=reloads!=null&&reloads.contains(key);
-        for(int n=0;n<checked;n++)maintain(level,generator,clock,frame,
+        for(int n=0;n<checked;n++)maintain(level,generator,clock,calendar,frame,
                 entries.get((start+n)%entries.size()),reloaded,batch);
         batch.commit();
         CURSORS.get(level).put(key,(start+checked)%Math.max(1,entries.size()));
@@ -165,7 +167,7 @@ public final class WeatherLoggedCoverService {
     }
 
     private static void maintain(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                 RainPuddleService.RainFrame frame,Entry persisted,boolean reloaded,
+                                 SeasonCalendar calendar,RainPuddleService.RainFrame frame,Entry persisted,boolean reloaded,
                                  WeatherLoggedCoverAccess.MaintenanceBatch batch) {
         BlockPos pos=BlockPos.of(persisted.position());Entry entry=batch.get(pos);
         if(entry==null) {
@@ -195,8 +197,9 @@ public final class WeatherLoggedCoverService {
         if(entry.kind()==Kind.PUDDLE&&!frame.wet(sample,exposed)) {
             batch.remove(pos,Kind.PUDDLE,entry.host());return;
         }
-        double temperature=SurfaceMicroclimate.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,
-                clock.processedWeatherTick(),clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius();
+        double temperature=SurfaceMicroclimate.sampleAtSeason(generator.model(),pos.getX()+.5,pos.getZ()+.5,
+                clock.processedWeatherTick(),clock.sunOffsetTicks(),calendar.seasonTick(clock.processedWeatherTick()),
+                sample.rain(),sample.convective()).surfaceCelsius();
         if(entry.kind()==Kind.PUDDLE) {
             if(IceSheetPolicy.freezingRain(IceSheetPolicy.icingEvent(sample.event().kind()),
                     sample.event().intensity(),temperature,exposed)) {
@@ -213,7 +216,7 @@ public final class WeatherLoggedCoverService {
         var prior=new IceSheetSavedData.Entry(entry.position(),entry.layers(),entry.timing().deadlineTick(),
                 entry.timing().warmSinceTick(),entry.timing().lastObservedTick());
         var transition=freezing?IceSheetPolicy.advance(prior,now,true,temperature,growth)
-                :thawTransition(generator,clock,pos,prior,now,temperature,growth,reloaded);
+                :thawTransition(generator,clock,calendar,pos,prior,now,temperature,growth,reloaded);
         if(transition.change()==IceSheetPolicy.Change.THAW_TO_PUDDLE) {
             if(!frame.wet(sample,exposed)) {batch.remove(pos,Kind.ICE,entry.host());return;}
             int cell=generator.model().grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
@@ -228,7 +231,7 @@ public final class WeatherLoggedCoverService {
     }
 
     private static IceSheetPolicy.Transition thawTransition(PlanetChunkGenerator generator,
-            WeatherClockService.Advance clock,BlockPos pos,IceSheetSavedData.Entry entry,long now,
+            WeatherClockService.Advance clock,SeasonCalendar calendar,BlockPos pos,IceSheetSavedData.Entry entry,long now,
             double surfaceCelsius,long growthTicks,boolean reloaded) {
         if(entry.lastObservedTick()>=0&&now>=entry.lastObservedTick()
                 &&now-entry.lastObservedTick()<=IceSheetPolicy.MAX_CONTINUITY_GAP_TICKS)
@@ -240,7 +243,7 @@ public final class WeatherLoggedCoverService {
         var model=generator.model();int cell=model.grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
         double elevation=ThermometerReading.elevationAboveClimate(model,cell,pos.getY());
         var warm=WeatherThawExposure.warmIntervals(model,cell,
-                elevation,from,weatherNow);
+                elevation,from,weatherNow,calendar);
         return warm.isEmpty()?IceSheetPolicy.advance(entry,now,false,surfaceCelsius,growthTicks)
                 :IceSheetPolicy.advanceWarmIntervals(entry,now,weatherNow,warm);
     }

@@ -111,6 +111,13 @@ public final class Nests {
      *  Visit chunks lazily so a bird reusing its own nest never has to inspect the whole colony. */
     static List<BlockPos> nearLoaded(BlockPos from,int reach,int most,int minSectionY,
                                      Predicate<BlockState> matches,LongFunction<LevelChunkSection[]> ready) {
+        return nearLoaded(from,reach,most,minSectionY,matches,ready,p->true);
+    }
+    // Palette checks only see the state. Test claims, access and occupancy at the actual position
+    // before counting a hit, so a blocked or occupied first choice never hides a free one.
+    static List<BlockPos> nearLoaded(BlockPos from,int reach,int most,int minSectionY,
+                                     Predicate<BlockState> matches,LongFunction<LevelChunkSection[]> ready,
+                                     Predicate<BlockPos> usable) {
         var out=new ArrayList<BlockPos>();
         int x0=(from.getX()-reach)>>4,z0=(from.getZ()-reach)>>4;
         int width=((from.getX()+reach)>>4)-x0+1,depth=((from.getZ()+reach)>>4)-z0+1;
@@ -140,7 +147,9 @@ public final class Nests {
                     int bottom=(base+i)<<4;
                     for(int y=Math.max(low,bottom);y<=Math.min(high,bottom+15);y++) {
                         if(!matches.test(section.getBlockState(x&15,y&15,z&15)))continue;
-                        out.add(new BlockPos(x,y,z));
+                        var hit=new BlockPos(x,y,z);
+                        if(!usable.test(hit)) continue;
+                        out.add(hit);
                         if(out.size()>=most)return out;
                     }
                 }
@@ -255,6 +264,7 @@ public final class Nests {
      *  platform goes on top of the leaves, a cup into the fork where a log meets them, a purse under a branch tip. */
     private static BlockPos inCanopy(LevelReader level,BlockPos.MutableBlockPos cursor,int x,int z,int fromY,
                                      BirdNestBlock.Kind kind) {
+        if(!level.hasChunkAt(x,z)) return null;
         for(int y=fromY+28;y>fromY-8;y--) {
             cursor.set(x,y,z);
             if(!level.getBlockState(cursor).is(BlockTags.LEAVES)) continue;
@@ -268,7 +278,7 @@ public final class Nests {
     }
     private static boolean nearLog(LevelReader level,BlockPos at) {
         for(var side:net.minecraft.core.Direction.values())
-            if(level.getBlockState(at.relative(side)).is(BlockTags.LOGS)) return true;
+            if(level.hasChunkAt(at.relative(side))&&level.getBlockState(at.relative(side)).is(BlockTags.LOGS)) return true;
         return false;
     }
     /** Whether a nest of this kind would stand at this position and there is room for it. A hollow is the exception
@@ -296,7 +306,7 @@ public final class Nests {
                 // lays -- so it counts beside a bare cavity and a drift of the tree's own litter.
                 return isNest(here,kind)&&(held==TreeHollowBlock.Held.EMPTY||held==TreeHollowBlock.Held.NEST||held.litter());
             }
-            return Hollows.mayBore(level)&&Hollows.boreable(level,at);
+            return Hollows.canExcavate(level,at);
         }
         if(!kind.onBlock()) return false;
         if(!org.realisticworldgen.fabric.NestPlacement.open(level,at,here,false)) return false;
@@ -411,8 +421,7 @@ public final class Nests {
     }
     // A player may have filled the hollow between site selection, lining and laying.
     private static boolean canWork(LevelReader level,BlockPos at,BlockState state) {
-        return level.hasChunkAt(at)&&level.getBlockState(at)==state
-                &&(!(state.getBlock() instanceof TreeHollowBlock)||isNest(state,BirdNestBlock.Kind.HOLLOW));
+        return level.hasChunkAt(at)&&level.getBlockState(at)==state&&anyNest(state);
     }
     /** One more egg laid in a nest. A hollow carries its clutch's species (BN-7: woodpecker, duck, robin, hummingbird):
      *  the first egg of a clutch names it, a later egg joins only a clutch of its own species, and adding to a clutch
@@ -433,10 +442,10 @@ public final class Nests {
         }
         if(state.getBlock() instanceof TreeHollowBlock) {
             int eggs=state.getValue(TreeHollowBlock.HELD).eggs();
-            if(eggs>=TreeHollowBlock.CLUTCH) return;
+            if(!species.inHollow()||!finished(state)||eggs>=TreeHollowBlock.CLUTCH) return;
             var next=state.setValue(TreeHollowBlock.HELD,state.getValue(TreeHollowBlock.HELD).withEggs(eggs+1));
-            if(eggs==0&&species.inHollow()) next=next.setValue(TreeHollowBlock.SPECIES,species);
-            else if(species.inHollow()&&species!=state.getValue(TreeHollowBlock.SPECIES)) return;
+            if(eggs==0) next=next.setValue(TreeHollowBlock.SPECIES,species);
+            else if(species!=state.getValue(TreeHollowBlock.SPECIES)) return;
             level.setBlock(at,next,3);
             level.playSound(null,at,net.minecraft.sounds.SoundEvents.CHICKEN_EGG,net.minecraft.sounds.SoundSource.BLOCKS,.4F,1.5F);
             return;
@@ -456,7 +465,7 @@ public final class Nests {
     /** BN-9. WHAT KIND OF NEST IS REALLY AT A PLACE: the block says, and a bird whose preferred kind is another (the duck
      *  that took a hollow instead of a scrape) follows the block. {@code fallback} when the place holds no nest block yet. */
     public static BirdNestBlock.Kind kindAt(LevelReader level,BlockPos at,BirdNestBlock.Kind fallback) {
-        if(at==null) return fallback;
+        if(at==null||!level.hasChunkAt(at)) return fallback;
         var state=level.getBlockState(at);
         return anyNest(state)?kindOf(state):fallback;
     }
@@ -477,7 +486,7 @@ public final class Nests {
     /** The nest a bird is standing at, if it is still there and still its kind. A bird whose nest has been taken down
      *  finds this out here rather than by walking to the place and standing over a hole. */
     public static BlockState standing(LevelReader level,BlockPos at,BirdNestBlock.Kind kind) {
-        if(at==null) return null;
+        if(at==null||!level.hasChunkAt(at)) return null;
         var state=level.getBlockState(at);
         return isNest(state,kind)?state:null;
     }

@@ -4,6 +4,7 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import org.realisticworldgen.fabric.MaterialSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -12,9 +13,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -305,8 +308,23 @@ public final class TreeHollowBlock extends Block {
     // ---------------------------------------------------------------- placing and turning
 
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
-        // A hollow a player places opens towards them, in oak, empty: somewhere to put a store of one's own.
-        return defaultBlockState().setValue(FACING,context.getHorizontalDirection().getOpposite());
+        // BlockItem reapplies its entire block-state component after placement. A portable shell
+        // may only specify the wood and its bark. The opening always faces its new owner.
+        var shell=context.getItemInHand().getOrDefault(DataComponents.BLOCK_STATE,BlockItemStateProperties.EMPTY);
+        return placedShell(defaultBlockState(),shell,context.getHorizontalDirection());
+    }
+    static BlockState placedShell(BlockState empty,BlockItemStateProperties shell,Direction look) {
+        var facing=empty.setValue(FACING,look.getOpposite());
+        if(shell.isEmpty()) return facing; // Original creative item.
+        var wood=shell.get(WOOD);
+        var bare=shell.get(BARE);
+        if(wood==null||bare==null||shell.properties().size()!=2) return null;
+        return facing.setValue(WOOD,wood).setValue(BARE,bare);
+    }
+    @Override protected ItemStack getCloneItemStack(LevelReader level,BlockPos pos,BlockState state,boolean includeData) {
+        var stack=new ItemStack(this);
+        stack.set(DataComponents.BLOCK_STATE,BlockItemStateProperties.EMPTY.with(WOOD,state).with(BARE,state));
+        return stack;
     }
     @Override protected BlockState rotate(BlockState state,Rotation rotation) {
         return state.setValue(FACING,rotation.rotate(state.getValue(FACING)));
@@ -328,7 +346,7 @@ public final class TreeHollowBlock extends Block {
         return WoodlandContent.TREE_HOLLOW.defaultBlockState().setValue(FACING,facing).setValue(WOOD,wood)
                 .setValue(BARE,Wood.bare(log)).setValue(HELD,held).setValue(SPECIES,species);
     }
-    /** The trunk a hollow was cut from, which is what breaking one gives back and what a filled-in hollow becomes. */
+    /** The original trunk, used when a hollow is filled in. Mining returns a portable shell. */
     public static BlockState log(BlockState hollow) {
         var wood=hollow.getValue(WOOD);
         return (hollow.getValue(BARE)?wood.stripped():wood.log()).defaultBlockState();
@@ -346,7 +364,7 @@ public final class TreeHollowBlock extends Block {
         var held=state.getValue(HELD);
         if(!held.gives()) return InteractionResult.PASS;
         if(level instanceof ServerLevel server) {
-            if(held.eggs()>0&&!NestEggInteraction.canEdit(server,pos,player)) return InteractionResult.FAIL;
+            if(!NestEggInteraction.canEdit(server,pos,player)) return InteractionResult.FAIL;
             var mouth=mouth(pos,state);
             java.util.function.BiConsumer<ServerLevel,ItemStack> out=(l,taken)->{
                 var drop=new net.minecraft.world.entity.item.ItemEntity(l,mouth.x,mouth.y,mouth.z,taken);
@@ -385,6 +403,9 @@ public final class TreeHollowBlock extends Block {
                                                     InteractionHand hand,BlockHitResult hit) {
         if(!level.hasChunkAt(pos)||level.getBlockState(pos)!=state) return InteractionResult.PASS;
         var held=state.getValue(HELD);
+        // Do not withdraw an existing store before the offhand gets a chance to offer its nest.
+        if(hand==InteractionHand.MAIN_HAND&&stack.isEmpty()&&player!=null
+                &&player.getOffhandItem().is(BirdContent.BIRD_NEST.asItem())) return InteractionResult.PASS;
         // R336, asked for from play: "we should be able to right click eggs in and out of nests" -- and IN is the half
         // that had never existed. An egg goes back on to whatever bed is in the hole, a woodpecker's chips or a woven
         // nest, and never into a bare cavity: an egg on bare wood is an egg on the floor. The clutch takes the species
@@ -405,8 +426,10 @@ public final class TreeHollowBlock extends Block {
             return InteractionResult.SUCCESS;
         }
         var next=deposit(state,stack);
+        if(next==null&&stack.is(BirdContent.BIRD_NEST.asItem())) return InteractionResult.FAIL;
         if(next==null) return NestEggInteraction.fallback(hand,stack,player);
-        if(!level.isClientSide()) {
+        if(level instanceof ServerLevel server) {
+            if(!NestEggInteraction.canDeposit(server,pos,player,hand,stack)) return InteractionResult.FAIL;
             if(!placedOne(level.setBlock(pos,next,3),stack,player!=null&&player.getAbilities().instabuild))
                 return InteractionResult.FAIL;
             MaterialSounds.get(level,BlockSoundSets.WOOD).placeSound().ifPresent(sound->
@@ -425,6 +448,12 @@ public final class TreeHollowBlock extends Block {
     static BlockState deposit(BlockState state,ItemStack stack) {
         var held=state.getValue(HELD);
         if(stack.isEmpty()||!held.room()||held.single(state.getValue(SPECIES))) return null;
+        // A hollow can represent a single plain cup. Never flatten a carried clutch, a named
+        // nest or a different shape into that one state, or overwrite an existing bed.
+        if(stack.is(BirdContent.BIRD_NEST.asItem())) {
+            if(held!=Held.EMPTY||!ItemStack.isSameItemSameComponents(stack,stack.getItem().getDefaultInstance())) return null;
+            return state.setValue(HELD,Held.NEST).setValue(SPECIES,BirdEggs.HOLE_DEFAULT);
+        }
         var into=Held.of(stack.getItem());
         // A hollow records the item kind only. Never strip a custom name or other components.
         if(into==null||into==held||!ItemStack.isSameItemSameComponents(stack,stack.getItem().getDefaultInstance())) return null;

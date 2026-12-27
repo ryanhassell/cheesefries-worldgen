@@ -210,7 +210,8 @@ public final class Seasons {
         var advance = WeatherClockService.observe(level);
         var data = level.getDataStorage().computeIfAbsent(SeasonCalendarSavedData.TYPE);
         long processed = advance.canonicalProcessedTick();
-        data.set(data.calendar().prune(processed));
+        long prior = advance.beforeProcessedTick();
+        data.set(data.calendar().forPlay(prior - prior % 20L).prune(processed));
         var snapshot = new Snapshot(processed, advance.pendingTicks(), data.calendar());
         SNAPSHOTS.put(level.dimension(), snapshot);
         SeasonClockPackets.tick(level, snapshot, advance.observation());

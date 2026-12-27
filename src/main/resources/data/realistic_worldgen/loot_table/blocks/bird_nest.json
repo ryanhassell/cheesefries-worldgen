@@ -13,12 +13,28 @@
               "kind",
               "eggs",
               "built",
-              "species"
-            ]
+              "species",
+              "hatch"
+            ],
+            "condition": {
+              "type": "minecraft:inverted",
+              "term": {
+                "type": "minecraft:match_block",
+                "blocks": "realistic_worldgen:bird_nest",
+                "state": {
+                  "kind": "cup",
+                  "built": "2",
+                  "eggs": "0"
+                }
+              }
+            }
           }
         }
       ],
-      "rolls": 1
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ],
   "random_sequence": "realistic_worldgen:blocks/bird_nest"

@@ -737,6 +737,7 @@ public final class PlanetMapScreen extends Screen {
     }
     private void drawBook(GuiGraphicsExtractor g,int mx,int my) {
         hovered=null;
+        if(highlight!=null) highlight=AtlasWildlife.retain(highlight,dimension(),WildlifeMap.sightings());
         lettering.clear();
         book.binding(g);
         if(rendered) {

@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.105
+# Cheesefries’ World Generator 0.15.106
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Prospecting Tables search the planet for chart targets in the background, including deposits far outside loaded terrain. Leave the menu open for delivery. Closing during the search cancels the order, and an unsuccessful search costs nothing. New planets make an extra placement attempt for scarce opal, jade and platinum where the host rock fits. Older planets retain their deposit layout.
+
+Craft a Bird Nest with three sticks and wheat, or a Tree Hollow with flint and a log. Add Mobs for local birds that visit them. Light rain is easier to see. Clouds, ice and thaw calculations follow the same local season, including when you return to an area. A second season skip waits until the first clock change has finished. Survey charts near map edges now line up with the sampled ore chunks.
+
+Changing worlds now clears the previous tornado positions before the next render. An open Atlas drops a selected paw print if its sighting is removed, moves or belongs to another dimension.
+
+## Earlier changes in r121
 
 Your Atlas now surveys up to 135 nearby chunks, five times the previous area. It fills the nearest terrain first and adds more as chunks load. Your existing Atlas, pins and discoveries carry over. Revisit older routes to widen them.
 
@@ -103,7 +111,7 @@ Use the arrows or scroll over the tray to change trays. Scroll over a long entry
 
 ### Ordering a chart
 
-On a Cheesefries planet, choose one of the 19 surveys on the right. Keep a plain compass and plain emeralds in your inventory or hotbar. Click **Buy chart** and take the map from the slot below the button. Each chart costs one compass plus the price shown. Named items and lodestone compasses stay untouched.
+On a Cheesefries planet, choose one of the 19 surveys on the right. Keep a plain compass and plain emeralds in your inventory or hotbar. Click **Buy chart**. The search can reach a faraway deposit without loading chunks. Leave the table open until the map appears in the slot below the button. Closing while the search runs cancels the order without payment. Each chart costs one compass plus the price shown. Named items and lodestone compasses stay untouched.
 
 | Emeralds | Minerals |
 | --- | --- |
@@ -223,9 +231,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.105. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.106. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.105.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.106.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -239,7 +247,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.105 · World Generator 0.15.105 · Biomes 0.6.105 · Mobs 0.62.105 · Weather & Effects 0.1.105
+Core 0.14.106 · World Generator 0.15.106 · Biomes 0.6.106 · Mobs 0.62.106 · Weather & Effects 0.1.106
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

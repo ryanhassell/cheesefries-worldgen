@@ -11,6 +11,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 import org.realisticworldgen.planet.WeatherClock;
 
 import org.realisticworldgen.fabric.season.SurfaceAir;
@@ -65,30 +66,31 @@ public final class WeatherSurfaceCoatingService {
         var clock=WeatherClockService.observe(level);
         // The router is the only gate: a level whose precipitation ledger is not answering has no weather to coat.
         if(!RegionalWeatherService.ledgerLevel(level,clock))return;
+        var calendar=AtmosphereService.calendar(level,clock);
         int chunks=Math.min(MAX_CHANGED_CHUNKS_PER_TICK,cursors.size());
         for(int count=0;count<chunks;count++) {
             var first=cursors.entrySet().iterator().next();long key=first.getKey();Cursor cursor=first.getValue();
             cursors.remove(key);cursors.put(key,cursor);
             LevelChunk chunk=level.getChunkSource().getChunkNow(ChunkPos.getX(key),ChunkPos.getZ(key));
             if(chunk==null){forget(level,key);continue;}
-            process(level,generator,clock,chunk,cursor);
+            process(level,generator,clock,calendar,chunk,cursor);
         }
     }
 
     private static void process(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                LevelChunk chunk,Cursor cursor) {
+                                SeasonCalendar calendar,LevelChunk chunk,Cursor cursor) {
         int centerX=chunk.getPos().getMiddleBlockX(),centerZ=chunk.getPos().getMiddleBlockZ();long now=clock.processedWeatherTick();
         var sample=RegionalWeatherService.at(level,generator.model(),clock,null,centerX+.5,centerZ+.5);
         int cell=generator.model().grid.cellAt(centerX+.5,centerZ+.5);
         // LW-31: the climate plus the atmosphere's surface anomaly at the chunk (0 where the atmosphere does not serve).
-        double surfaceC=siteCelsius(SurfaceMicroclimate.sampleWithSunOffset(generator.model(),centerX+.5,centerZ+.5,now,
-                clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius(),
+        double surfaceC=siteCelsius(SurfaceMicroclimate.sampleAtSeason(generator.model(),centerX+.5,centerZ+.5,now,
+                clock.sunOffsetTicks(),calendar.seasonTick(now),sample.rain(),sample.convective()).surfaceCelsius(),
                 SurfaceAir.frame(level,generator.model(),cell,clock).anomalyC());
         var source=clock.source();
         var history=level.getDataStorage().computeIfAbsent(WeatherSurfaceCoatingHistorySavedData.TYPE);
         recordKnownInterval(level,history,source,cell,now,sample,surfaceC);
         try(var batch=WeatherSurfaceCoatingAccess.maintenanceBatch(level,chunk)) {
-            maintain(level,chunk,cursor,batch,history,source,cell,now,sample,surfaceC);
+            maintain(level,chunk,cursor,batch,history,source,cell,now,sample,surfaceC,calendar);
             var broad=conditions(sample,surfaceC,0x3f);
             var retained=history.retained(source,cell,centerX+.5,centerZ+.5,now,0x3f,
                     WeatherSurfaceCoatingData.Kind.FROST,surfaceC);
@@ -99,14 +101,14 @@ public final class WeatherSurfaceCoatingService {
                 int local=Math.floorMod(cursor.topColumn++,256);
                 int x=chunk.getPos().getMinBlockX()+(local&15),z=chunk.getPos().getMinBlockZ()+(local>>>4);
                 int y=topOccupiedY(Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING,local&15,local>>>4));
-                visit(level,chunk,new BlockPos(x,y,z),batch,history,source,cell,now,sample,surfaceC);probes++;
+                visit(level,chunk,new BlockPos(x,y,z),batch,history,source,cell,now,sample,surfaceC,calendar);probes++;
             }
             for(int local=0;local<256&&probes<TOP_PROBES_PER_PASS+ENVELOPE_PROBES_PER_PASS;local++,probes++) {
                 int x=chunk.getPos().getMinBlockX()+(local&15),z=chunk.getPos().getMinBlockZ()+(local>>>4);
                 int top=topOccupiedY(Heights.top(chunk,Heightmap.Types.MOTION_BLOCKING,local&15,local>>>4));
                 int lower=lowestLoadedNeighborHeight(level,x,z,top);
                 int y=terrainEnvelopeY(top,lower,cursor.envelopePass);
-                visit(level,chunk,new BlockPos(x,y,z),batch,history,source,cell,now,sample,surfaceC);
+                visit(level,chunk,new BlockPos(x,y,z),batch,history,source,cell,now,sample,surfaceC,calendar);
             }
             cursor.envelopePass++;
             int emptySections=0;
@@ -121,7 +123,7 @@ public final class WeatherSurfaceCoatingService {
                 }
                 cursor.volumeIndex++;emptySections=0;
                 visit(level,chunk,new BlockPos(chunk.getPos().getMinBlockX()+localX,y,
-                        chunk.getPos().getMinBlockZ()+localZ),batch,history,source,cell,now,sample,surfaceC);probes++;
+                        chunk.getPos().getMinBlockZ()+localZ),batch,history,source,cell,now,sample,surfaceC,calendar);probes++;
             }
             batch.commit();
         }
@@ -130,7 +132,7 @@ public final class WeatherSurfaceCoatingService {
     private static void maintain(ServerLevel level,LevelChunk chunk,Cursor cursor,
                                  WeatherSurfaceCoatingAccess.MaintenanceBatch batch,
                                  WeatherSurfaceCoatingHistorySavedData history,WeatherClock.Source source,
-                                 int cell,long now,RegionalWeatherService.Sample sample,double surfaceC) {
+                                 int cell,long now,RegionalWeatherService.Sample sample,double surfaceC,SeasonCalendar calendar) {
         var entries=WeatherSurfaceCoatingAccess.entries(chunk);if(entries.isEmpty()){cursor.entryIndex=0;return;}
         int checked=Math.min(MAX_ENTRY_MAINTENANCE_PER_CHUNK,entries.size()),checkpoints=PENDING_CHECKPOINTS_PER_PASS;
         long chunkKey=chunk.getPos().pack();var pending=pending(level);
@@ -145,7 +147,7 @@ public final class WeatherSurfaceCoatingService {
             var model=generatorModel(level);
             var verified=modeledThaw(history.verified(source,cell,pos.getX()+.5,pos.getZ()+.5,
                     from,now,faces,working.kind(),surfaceC),model,cell,
-                    ThermometerReading.elevationAboveClimate(model,cell,pos.getY()),from);
+                    ThermometerReading.elevationAboveClimate(model,cell,pos.getY()),from,calendar);
             var next=replay(working,now,conditions,verified);
             if(next==null){batch.remove(pos);pending.remove(chunkKey,stored.position());continue;}
             boolean geometry=next.kind()!=stored.kind()||next.faceLayers()!=stored.faceLayers();
@@ -158,7 +160,7 @@ public final class WeatherSurfaceCoatingService {
     private static void visit(ServerLevel level,LevelChunk owner,BlockPos pos,
                               WeatherSurfaceCoatingAccess.MaintenanceBatch batch,
                               WeatherSurfaceCoatingHistorySavedData history,WeatherClock.Source source,
-                              int cell,long now,RegionalWeatherService.Sample sample,double surfaceC) {
+                              int cell,long now,RegionalWeatherService.Sample sample,double surfaceC,SeasonCalendar calendar) {
         if(pos.getY()<owner.getMinY()||pos.getY()>owner.getMaxY()||(pos.getX()>>4)!=owner.getPos().x()
                 ||(pos.getZ()>>4)!=owner.getPos().z()||batch.get(pos)!=null)return;
         BlockState host=level.getBlockState(pos);int faces=exposedFaces(level,pos,host);if(faces==0)return;
@@ -174,7 +176,7 @@ public final class WeatherSurfaceCoatingService {
             return;
         }
         var retained=modeledThaw(window.history(),model,cell,
-                ThermometerReading.elevationAboveClimate(model,cell,pos.getY()),window.from());
+                ThermometerReading.elevationAboveClimate(model,cell,pos.getY()),window.from(),calendar);
         WeatherSurfaceCoatingData.Entry next=replayNew(pos,host,conditions,retained);
         if(next==null&&kind!=null)next=initial(pos,host,kind,faces,conditions,now);
         if(next!=null)batch.put(pos,next);
@@ -308,7 +310,7 @@ public final class WeatherSurfaceCoatingService {
 
     static WeatherSurfaceCoatingHistorySavedData.Historical modeledThaw(
             WeatherSurfaceCoatingHistorySavedData.Historical history,
-            org.realisticworldgen.planet.PlanetModel model,int cell,double elevation,long from) {
+            org.realisticworldgen.planet.PlanetModel model,int cell,double elevation,long from,SeasonCalendar calendar) {
         if(history==null||model==null||from<0)throw new IllegalArgumentException("invalid coating thaw history");
         var steps=new java.util.ArrayList<WeatherSurfaceCoatingHistorySavedData.Step>(history.steps().size());
         long cursor=from;
@@ -316,7 +318,7 @@ public final class WeatherSurfaceCoatingService {
             var interval=step.interval();
             if(!step.thermalKnown()&&interval.exposure().isEmpty()) {
                 long segment=cursor;
-                for(var warm:WeatherThawExposure.warmIntervals(model,cell,elevation,cursor,step.endTick())) {
+                for(var warm:WeatherThawExposure.warmIntervals(model,cell,elevation,cursor,step.endTick(),calendar)) {
                     if(warm.fromInclusive()>segment)steps.add(new WeatherSurfaceCoatingHistorySavedData.Step(
                             warm.fromInclusive(),interval,true));
                     steps.add(new WeatherSurfaceCoatingHistorySavedData.Step(warm.toExclusive(),

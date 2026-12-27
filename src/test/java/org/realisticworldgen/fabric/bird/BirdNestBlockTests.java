@@ -20,9 +20,23 @@ class BirdNestBlockTests {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         // A private state definition keeps this test independent of mod registry initialization.
-        nest=new StateDefinition.Builder<Block,BlockState>(Blocks.STONE).add(EGGS,BUILT,HATCH,SPECIES)
+        nest=new StateDefinition.Builder<Block,BlockState>(Blocks.STONE).add(KIND,EGGS,BUILT,HATCH,SPECIES)
                 .create(Block::defaultBlockState,BlockState::new).any()
-                .setValue(EGGS,0).setValue(BUILT,STAGES).setValue(HATCH,0).setValue(SPECIES,DUCK);
+                .setValue(KIND,Kind.CUP).setValue(EGGS,0).setValue(BUILT,STAGES).setValue(HATCH,0).setValue(SPECIES,DUCK);
+    }
+
+    @Test void cavityBirdsAdoptingCupsCannotLayOnUnrelatedGroundNests() {
+        for(var species:java.util.List.of(ROBIN,HUMMINGBIRD)) {
+            assertTrue(species.inHollow());
+            for(var kind:KIND.getPossibleValues()) {
+                var site=nest.setValue(KIND,kind);
+                assertEquals(kind==Kind.CUP,laid(site,species)!=null,species+" on "+kind);
+            }
+            assertEquals(species,laid(nest,species).getValue(SPECIES));
+            assertNull(laid(laid(nest,species),DUCK));
+        }
+        assertNotNull(laid(nest.setValue(KIND,Kind.SCRAPE),DUCK));
+        assertNull(laid(nest,WOODPECKER));
     }
 
     @Test void twoPlayersCannotBothTakeTheLastEgg() {

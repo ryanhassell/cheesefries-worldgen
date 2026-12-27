@@ -1,0 +1,114 @@
+package org.realisticworldgen.client;
+
+import org.junit.jupiter.api.Test;
+import org.realisticworldgen.fabric.LocalWeatherPackets;
+import org.realisticworldgen.fabric.RainPuddlePolicy;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
+import org.realisticworldgen.planet.atmosphere.AtmosGrid;
+import org.realisticworldgen.planet.atmosphere.AtmosState;
+import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
+import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
+import org.realisticworldgen.planet.atmosphere.WeatherFrame;
+import org.realisticworldgen.planet.atmosphere.WindowCodec;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class LightShowerTests {
+    @Test void steadyLiquidBelowStormEntryMakesItThroughThePacketWindow() {
+        var grid = new AtmosGrid(1, 32, 512, 4, 16384, PlanetConfig.Topology.BOUNDED);
+        var timeline = new AtmosphereTimeline();
+        var eye = new AtmosphereTimeline.Probe(8, 65, 8, 63);
+        var feet = new AtmosphereTimeline.Probe(8, 64, 8, 63);
+        var gate = new CameraRain();
+        var dry = new CameraRain();
+        for (int tick = 0; tick <= 600; tick++) {
+            if (tick % 100 == 0) {
+                for (int i = tick == 0 ? 0 : tick / 100 + 2; i <= tick / 100 + 2; i++) {
+                    var state = new AtmosState(i, 100, grid.count());
+                    var d = new AtmosDiagnostics(grid.count());
+                    Arrays.fill(state.ts, 18);
+                    Arrays.fill(state.ta, 2);
+                    Arrays.fill(d.tDay, 18);
+                    Arrays.fill(d.rainFrac, 1);
+                    Arrays.fill(d.precip, i < 5 ? .0022f : 0);
+                    Arrays.fill(d.cloudLow, .7f);
+                    Arrays.fill(d.hMeanY, 63);
+                    var frame = FrameQuantizer.build(state, d, grid, 847, .25f, .5f, 0);
+                    var near = WeatherFrame.packetWindow(frame, 16, 16);
+                    var clock = new WindowCodec.Clock(tick, tick, 1);
+                    timeline.offerWindow(tick, WindowCodec.decode(WindowCodec.encode(near, null, clock)));
+                }
+            }
+            var n = timeline.advance(tick, eye, feet);
+            boolean covered = CameraRain.covered(n, 8, 8);
+            gate.update(n, this, this, 8, 65, 8, covered, .67f);
+            dry.update(n, this, this, 8, 65, 8, covered, .12f);
+            assertFalse(dry.visible(this));
+            assertFalse(RainPuddlePolicy.forms(n.camera().rain(), n.camera().snow(), true, true, true));
+            if (tick < 200 || tick >= 500) assertFalse(gate.visible(this));
+            if (tick >= 200 && tick <= 400) {
+                assertTrue(n.camera().rain() > .10 && n.camera().rain() < .15);
+                assertTrue(AtmosphereFacade.rain(n) > .04);
+                assertEquals(tick >= 200 + LocalWeatherPackets.SEND_TICKS - 1, gate.visible(this));
+            }
+        }
+    }
+
+    private static AtmosphereNow sample(int tick, float rain, float snow) {
+        var v = AtmosphereNow.Player.CALM.toVector();
+        v[0] = rain;
+        v[1] = snow;
+        var p = AtmosphereNow.Player.of(v);
+        return new AtmosphereNow(true, 1, 1, tick, tick, 0, 1, 1, false, null, null, 0, 0, p, p, List.of(), List.of());
+    }
+
+    @Test void requireContinuousLocalLiquidAndNeverConvertTheLightStartIntoStormHistory() {
+        var gate = new CameraRain();
+        int ticks = LocalWeatherPackets.SEND_TICKS;
+        for (int tick = 0; tick < ticks; tick++) {
+            for (int i = 0; i < 3; i++) gate.update(sample(tick, .12f, 0), this, this, 0, 64, 0, true, .66f);
+            assertEquals(tick == ticks - 1, gate.visible(this));
+        }
+        gate.update(sample(ticks, .12f, 0), this, this, 0, 64, 0, true, .15f);
+        assertFalse(gate.visible(this));
+        for (int tick = 1; tick <= ticks * 4; tick++) {
+            gate.update(sample(ticks + tick, .12f, 0), this, this, tick / ticks * 32, 64, 0, true, .66f);
+            assertFalse(gate.visible(this));
+            if (tick % ticks == 0) gate.clear();
+        }
+        for (int tick = 0; tick < 200; tick++) {
+            float rain = tick < 60 ? .08f : .12f;
+            var n = sample(tick, rain, tick >= 60 && tick < 120 ? .25f : 0);
+            gate.update(n, this, this, 0, 64, 0, true, tick >= 120 ? -1 : .66f);
+            assertFalse(gate.visible(this));
+        }
+        gate.update(sample(200, .16f, 0), this, this, 0, 64, 0, true, -1);
+        assertTrue(gate.visible(this));
+        gate.update(sample(201, .12f, 0), this, this, 0, 64, 0, true, -1);
+        assertTrue(gate.visible(this));
+        gate.update(sample(202, .12f, 0), this, this, 0, 64, 0, false, .7f);
+        assertFalse(gate.visible(this));
+    }
+
+    @Test void sustainedIntermediateShowerIsVisibleButDoesNotOpenTheDryBand() {
+        // Small 1 at (2776, -3944) has real light rain at .380442 regional moisture.
+        var gate = new CameraRain();
+        int ticks = LocalWeatherPackets.SEND_TICKS;
+        int tick = 0;
+        for (int i = 0; i < ticks; i++) {
+            gate.update(sample(tick++, .12f, 0), this, this, 0, 64, 0, true, .380442f);
+            assertEquals(i == ticks - 1, gate.visible(this));
+        }
+        for (float m : new float[]{.30f, .29f, -1, Float.NaN}) {
+            for (int i = 0; i <= ticks; i++) {
+                gate.update(sample(tick++, .12f, 0), this, this, 0, 64, 0, true, m);
+                assertFalse(gate.visible(this));
+            }
+        }
+    }
+}

@@ -106,12 +106,14 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
         }
         boolean occupied = result != null && result.hasItem();
         boolean holding = !menu.getCarried().isEmpty();
-        shortPayment = !occupied && !holding && !menu.afford(selected);
+        boolean waiting = menu.ordering();
+        shortPayment = !waiting && !occupied && !holding && !menu.afford(selected);
+        buy.setMessage(text(waiting ? "searching" : "buy"));
         buy.active = !occupied && menu.canBuy(selected);
-        Component label = text(holding ? "cursor" : occupied ? "collect" : shortPayment ? "payment" : buy.active ? "ready" : "unavailable");
+        Component label = text(waiting ? "working" : holding ? "cursor" : occupied ? "collect" : shortPayment ? "payment" : buy.active ? "ready" : "unavailable");
         if (reset || !label.equals(status)) {
             status = label;
-            Component help = holding ? hint : occupied || (!buy.active && !shortPayment) ? status
+            Component help = waiting || holding ? hint : occupied || (!buy.active && !shortPayment) ? status
                     : text(shortPayment ? "payment_tip" : "buy_tip");
             buy.setTooltip(Tooltip.create(offer(selected).copy().append("\n").append(help)));
         }

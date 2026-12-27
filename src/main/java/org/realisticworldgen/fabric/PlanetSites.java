@@ -40,6 +40,7 @@ public final class PlanetSites {
         /** An instance can exist even when every sampled landing is unsafe or claimed by a different biome. */
         boolean sampledMiss() {return complete&&examined>0&&hits.isEmpty();}
     }
+    private static final Claim NO_SHELF=(x,y,z)->false;
     /** One search: from block (x, z), at most {@code limit} hits within {@code radius} blocks, until {@code deadline} (System.nanoTime). */
     public record Query(PlanetModel model,double x,double z,double radius,int limit,long deadline,Claim claim) {
         public Query(PlanetModel model,double x,double z,double radius,int limit,long deadline) {
@@ -69,7 +70,11 @@ public final class PlanetSites {
                 if(planet.hasGlaciers()) lake=new LakeClaim(lake,(bx,bz)->Glaciers.of(model).at(bx,bz));
                 return new Query(model,x,z,radius,limit,deadline,lake);
             }
-            Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier")||kind.id().equals("mud_volcanoes"))
+            // Without the optional holder the generator skips the shelf pass altogether.
+            if(kind.id().equals("ice_shelf")&&!planet.hasIceShelves())
+                return new Query(model,x,z,radius,limit,deadline,NO_SHELF);
+            Claim check=(kind.id().equals("sabkha")||kind.id().equals("glacier")||kind.id().equals("ice_shelf")
+                    ||kind.id().equals("mud_volcanoes"))
                     ?sabkhaClaim(planet.createResolver(null),biome)
                     :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
             if(kind.id().equals("deep_cave_lake")) {
@@ -79,7 +84,7 @@ public final class PlanetSites {
             }
             return new Query(model,x,z,radius,limit,deadline,check);
         }
-        /** A tidal flat, glacier margin, silt bank or mud field can pass its own quart but land in a neighbouring biome.
+        /** A tidal flat, glacier margin, ice shelf, silt bank or mud field can pass its own quart but land in a neighbouring biome.
          *  Confirm the displayed waypoint before the probe stops trying this feature. */
         Claim sabkhaClaim(net.minecraft.world.level.biome.NoiseBiomeResolver source,net.minecraft.resources.Identifier id) {
             var zoom=new net.minecraft.world.level.biome.BiomeManager(source,
@@ -358,7 +363,7 @@ public final class PlanetSites {
                 m->funnel(m.glaciers().census(),m.glaciers().tongues().size(),new int[]{1,2,3},
                         "it has no cold, snow-fed mountain with a valley under it","its heads drew no valley long enough"))));
         register(new Kind("ice_shelf","ice shelves","realistic_worldgen:ice_shelf",Ground.SURFACE,
-                sites(m->IceShelves.of(m).shelves(),(m,s)->new double[]{s.x(),s.z()},PlanetSites::iceShelfSite,1.5*Math.sqrt(IceShelves.AREA_MAX)+IceShelves.DRIFT_MAX*.5,
+                checkedSites(m->IceShelves.of(m).shelves(),(m,s)->new double[]{s.x(),s.z()},PlanetSites::iceShelfSite,1.5*Math.sqrt(IceShelves.AREA_MAX)+IceShelves.DRIFT_MAX*.5,
                 m->funnel(IceShelves.of(m).census(),IceShelves.of(m).shelves().size(),new int[]{2,1},
                         "no ice on its land reaches a sea that freezes",
                         "the ice reaching its frozen seas arrives nowhere in a stream big enough to push a shelf out"))));
@@ -1835,26 +1840,37 @@ public final class PlanetSites {
     /** R395. On the plain a little in from the calving front, so the cliff edge and the sea are in front of the player:
      *  the node nearest thirty blocks in from the front on the side furthest from the outlets, on firm snow -- not a crack
      *  or a lake. Nothing where the shelf laid out as none. */
-    private static List<Site> iceShelfSite(PlanetModel m,IceShelves.Shelf s) {
-        var shelves=IceShelves.of(m);
+    private static List<Site> iceShelfSite(Query q,IceShelves.Shelf s) {
+        if(q.claim()==NO_SHELF) return List.of();
+        var shelves=IceShelves.of(q.model());
         var l=shelves.layout(s);
         if(!l.valid) return List.of();
-        double best=Double.MAX_VALUE;int bx=0,bz=0;boolean found=false;
-        for(int j=0;j<l.h;j++) for(int i=0;i<l.w;i++) {
+        double best=Double.MAX_VALUE;
+        Site landing=null;
+        Voxel claims=shelves::claims,matches=q::matches;
+        for(int j=0;j<l.h&&!q.expired();j++) for(int i=0;i<l.w;i++) {
             if(l.nodeKind(i,j)!=2) continue;
             float f=l.nodeFront(i,j);
             if(!(f>22&&f<44)) continue;
             int x=l.ox+i*l.step,z=l.oz+j*l.step;
             double rank=Math.abs(f-30)-.02*Math.hypot(x-s.x(),z-s.z());
             if(rank>=best) continue;
-            var a=shelves.at(x,z);
-            if(a==null||a.part()!=IceShelves.Part.SHELF||a.crack()||a.water()!=Integer.MIN_VALUE) continue;
-            if(GlacierSurface.pitRadiusSquared(a.shelf().seed(),x,z)<1) continue;
-            best=rank;bx=x;bz=z;found=true;
+            // The pit pattern is applied at the actual block in the displayed repeat.
+            double[] image=q.image(x+.5,z+.5);
+            if(Math.hypot(image[0]-q.x(),image[1]-q.z())>q.radius()) continue;
+            int bx=(int)Math.floor(image[0]),bz=(int)Math.floor(image[1]);
+            var site=shelfLanding(shelves.at(bx,bz),bx,bz,l.summary,claims,matches);
+            if(site==null) continue;
+            best=rank;landing=site;
         }
-        if(!found) return List.of();
-        var a=shelves.at(bx,bz);
-        return List.of(new Site(bx,a.top()+1,bz,l.summary));
+        return landing==null?List.of():List.of(landing);
+    }
+    static Site shelfLanding(IceShelves.At a,int x,int z,String note,Voxel claims,Voxel matches) {
+        if(a==null||a.part()!=IceShelves.Part.SHELF||a.crack()||a.water()!=Integer.MIN_VALUE) return null;
+        if(GlacierSurface.pitRadiusSquared(a.shelf().seed(),x,z)<1) return null;
+        int y=a.top()+1;
+        if(!claims.at(centre(x),centre(y),centre(z))||!matches.at(x,y,z)) return null;
+        return new Site(x,y,z,note);
     }
     /** R270. At the mouth of the ice cave at a snout, on the bank of the meltwater coming out of it, looking into it. */
     private static List<Site> snoutSite(PlanetModel m,Glaciers.Tongue t) {

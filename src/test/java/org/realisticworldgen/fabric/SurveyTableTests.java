@@ -70,7 +70,7 @@ class SurveyTableTests {
             stack.set(DataComponents.MAP_DECORATIONS,new MapDecorations(Map.of(key,valid)));
             assertNull(lead(stack),key);
         }
-        for(var pos:new double[]{Double.NaN,Double.POSITIVE_INFINITY,-104.5,-64,192}) {
+        for(var pos:new double[]{Double.NaN,Double.POSITIVE_INFINITY,-104.5,-30_000_000,30_000_000}) {
             var bad=new MapDecorations.Entry(MapDecorationTypes.RED_X,pos,-104,0);
             stack.set(DataComponents.MAP_DECORATIONS,new MapDecorations(Map.of(name,bad)));
             assertNull(lead(stack));

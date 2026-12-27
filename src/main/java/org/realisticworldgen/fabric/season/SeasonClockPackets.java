@@ -26,7 +26,7 @@ import org.realisticworldgen.planet.season.SeasonCalendar;
 public final class SeasonClockPackets {
     public static final long IDLE_PERIOD = 1_200L, CATCHING_UP_PERIOD = 200L;
 
-    /** The clock a client holds. {@code rateMilli} is 0 (locked) or 250..4000. */
+    /** The clock a client holds. {@code rateMilli} is 0 (locked) or 100..4000. */
     public record Payload(long seasonTick, int rateMilli, boolean catchingUp, boolean effectsEnabled) implements CustomPacketPayload {
         public static final Type<Payload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "season_clock_v1"));
         /** Typed on the plain buffer so a test can run it without a registry; play registration accepts it. */
@@ -48,9 +48,11 @@ public final class SeasonClockPackets {
 
     /** A normal night's skip can drain over several ticks without reaching the public catching-up
      *  threshold. Track that interval locally so the client receives the final processed time once. */
-    record Sent(SeasonCalendar calendar, boolean catchingUp, boolean effectsEnabled, boolean draining) {
+    record Sent(SeasonCalendar calendar, boolean catchingUp, boolean effectsEnabled, boolean draining,
+                SeasonCalendar.Segment active) {
         Sent(Seasons.Snapshot snapshot, boolean effectsEnabled) {
-            this(snapshot.calendar(), snapshot.catchingUp(), effectsEnabled, snapshot.pendingTicks() > 0);
+            this(snapshot.calendar(), snapshot.catchingUp(), effectsEnabled, snapshot.pendingTicks() > 0,
+                    snapshot.calendar().segmentAt(snapshot.processedWeatherTick()));
         }
     }
 

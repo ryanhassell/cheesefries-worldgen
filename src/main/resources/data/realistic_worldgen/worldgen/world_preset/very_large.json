@@ -22,6 +22,7 @@
         "old_growth_snags": true,
         "alpine_lake_beds": true,
         "tapered_sea_stacks": true,
+        "rare_host_beds": true,
         "planet": {
           "side": 1048576,
           "sea_level": 63,

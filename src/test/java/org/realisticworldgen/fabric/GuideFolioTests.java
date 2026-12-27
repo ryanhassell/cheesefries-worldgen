@@ -85,6 +85,25 @@ final class GuideFolioTests {
         assertTrue(plates.stream().allMatch(p -> (p.host() != null) == p.matched()));
     }
 
+    @Test void onlyRecordedSurveyMineralsHaveAnOrderAtTheTable() {
+        var book = GuideDiscoveries.merge(plain(), SampleCatalog.ids());
+        var volume = reload(book);
+        var before = volume.copy();
+        var pages = GuideFolio.open(volume).minerals();
+        assertEquals(19, ProspectorOrders.count());
+        assertEquals(ProspectorOrders.count(), pages.stream().filter(p -> p.survey() >= 0).count());
+        for (var page : pages) {
+            var index = page.survey();
+            if (index < 0) {
+                assertTrue(ALL.stream().noneMatch(entry -> entry.ore.id().equals(page.key())));
+            } else {
+                assertEquals(page.key(), ALL.get(index).ore.id());
+                assertTrue(ProspectorOrders.price(index) > 0);
+            }
+        }
+        assertTrue(ItemStack.matches(before, volume));
+    }
+
     @Test void ordinaryAndTamperedVolumesKeepVanillaReader() {
         assertNull(GuideFolio.open(null));
         assertNull(GuideFolio.open(ItemStack.EMPTY));

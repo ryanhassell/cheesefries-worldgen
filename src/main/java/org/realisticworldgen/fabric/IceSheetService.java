@@ -12,6 +12,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.realisticworldgen.fabric.season.SurfaceAir;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 import org.realisticworldgen.planet.WeatherEventState;
 
 import java.util.ArrayList;
@@ -60,12 +61,13 @@ public final class IceSheetService {
         long now=level.getGameTime();var storage=level.getDataStorage();
         var ice=storage.computeIfAbsent(IceSheetSavedData.TYPE);
         var puddles=storage.computeIfAbsent(RainPuddleSavedData.TYPE);
-        maintain(level,generator,clock,ice,puddles,now);
-        freezePuddles(level,generator,clock,ice,puddles,now);
+        var calendar=AtmosphereService.calendar(level,clock);
+        maintain(level,generator,clock,calendar,ice,puddles,now);
+        freezePuddles(level,generator,clock,calendar,ice,puddles,now);
     }
 
     private static void freezePuddles(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                      IceSheetSavedData ice,
+                                      SeasonCalendar calendar,IceSheetSavedData ice,
                                       RainPuddleSavedData puddles,long now) {
         var snapshot=puddles.entries();var positions=new ArrayList<>(snapshot.keySet());if(positions.isEmpty())return;
         long cursor=PUDDLE_CURSORS.getOrDefault(level,Long.MIN_VALUE);int start=after(positions,cursor),checked=0;
@@ -76,7 +78,7 @@ public final class IceSheetService {
                 double depth=RainPuddleService.ownedDepth(snapshot.get(packed),now);
                 if(!unfrozenPuddle(state))puddles.forget(packed);
                 else if(depth>0) {
-                    var weather=weather(level,generator,clock,pos,state);
+                    var weather=weather(level,generator,clock,calendar,pos,state);
                     boolean rain=IceSheetPolicy.freezingRain(weather.freezingEvent(),weather.intensity(),weather.surfaceCelsius(),weather.exposed());
                     // SN-24a: a cold night freezes an open puddle at the instant air (SurfaceAir <= -2 C), while the puddle is still eligible.
                     boolean cold=!rain&&RainPuddlePolicy.freezes(SurfaceAir.celsius(level,pos,generator.model(),clock));
@@ -97,7 +99,7 @@ public final class IceSheetService {
     }
 
     private static void maintain(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                 IceSheetSavedData ice,
+                                 SeasonCalendar calendar,IceSheetSavedData ice,
                                  RainPuddleSavedData puddles,long now) {
         long cursor=ICE_CURSORS.getOrDefault(level,Long.MIN_VALUE);
         var entries=ice.nextEntriesAfter(cursor,MAX_ICE_MAINTENANCE);if(entries.isEmpty())return;
@@ -112,12 +114,12 @@ public final class IceSheetService {
                     ice.put(new IceSheetSavedData.Entry(packed,material.layers(),entry.nextGrowthTick(),entry.warmSinceTick(),
                             entry.lastObservedTick()));
                 } else {
-                    var weather=weather(level,generator,clock,pos,state);
+                    var weather=weather(level,generator,clock,calendar,pos,state);
                     boolean freezing=IceSheetPolicy.freezingRain(weather.freezingEvent(),weather.intensity(),
                             weather.surfaceCelsius(),weather.exposed());
                     long growth=IceSheetPolicy.growthTicks(weather.intensity());
                     var transition=freezing?IceSheetPolicy.advance(entry,now,true,weather.surfaceCelsius(),growth)
-                            :thawTransition(generator,clock,pos,entry,now,
+                            :thawTransition(generator,clock,calendar,pos,entry,now,
                                     thawSurfaceCelsius(weather.surfaceCelsius(),SurfaceAir.celsius(level,pos,generator.model(),clock)),growth);
                     apply(level,pos,state,entry,transition,weather,puddles,ice,now);
                 }
@@ -136,7 +138,7 @@ public final class IceSheetService {
     }
 
     private static IceSheetPolicy.Transition thawTransition(PlanetChunkGenerator generator,
-            WeatherClockService.Advance clock,BlockPos pos,IceSheetSavedData.Entry entry,long now,
+            WeatherClockService.Advance clock,SeasonCalendar calendar,BlockPos pos,IceSheetSavedData.Entry entry,long now,
             double surfaceCelsius,long growthTicks) {
         if(entry.lastObservedTick()>=0&&now>=entry.lastObservedTick()
                 &&now-entry.lastObservedTick()<=IceSheetPolicy.MAX_CONTINUITY_GAP_TICKS)
@@ -148,7 +150,7 @@ public final class IceSheetService {
         var model=generator.model();int cell=model.grid.cellAt(pos.getX()+.5,pos.getZ()+.5);
         double elevation=ThermometerReading.elevationAboveClimate(model,cell,pos.getY());
         var warm=WeatherThawExposure.warmIntervals(model,cell,
-                elevation,from,weatherNow);
+                elevation,from,weatherNow,calendar);
         return warm.isEmpty()?IceSheetPolicy.advance(entry,now,false,surfaceCelsius,growthTicks)
                 :IceSheetPolicy.advanceWarmIntervals(entry,now,weatherNow,warm);
     }
@@ -188,11 +190,12 @@ public final class IceSheetService {
     }
 
     private static Weather weather(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
-                                   BlockPos pos,BlockState state) {
+                                   SeasonCalendar calendar,BlockPos pos,BlockState state) {
         var frame=RainPuddleService.rainFrame(level,clock);
         var sample=frame.at(level,generator,pos.getX()+.5,pos.getZ()+.5);
-        double temperature=SurfaceMicroclimate.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,
-                clock.processedWeatherTick(),clock.sunOffsetTicks(),sample.rain(),sample.convective()).surfaceCelsius();
+        double temperature=SurfaceMicroclimate.sampleAtSeason(generator.model(),pos.getX()+.5,pos.getZ()+.5,
+                clock.processedWeatherTick(),clock.sunOffsetTicks(),calendar.seasonTick(clock.processedWeatherTick()),
+                sample.rain(),sample.convective()).surfaceCelsius();
         boolean exposed=PlanetGlobalWeather.open(level,exposureProbe(pos,state));
         return new Weather(IceSheetPolicy.icingEvent(sample.event().kind()),sample.event().intensity(),temperature,
                 Math.hypot(sample.windXMps(),sample.windZMps()),exposed,frame.wet(sample,exposed));

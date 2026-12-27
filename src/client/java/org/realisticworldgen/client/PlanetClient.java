@@ -53,6 +53,7 @@ public final class PlanetClient implements ClientModInitializer {
         ReddThrows.forget();
         Surf.forget();
         LocalWeatherWind.forget();
+        StormFunnelRenderer.forget();
         WeatherLoggedCoverRenderer.forget();
         WeatherSurfaceCoatingRenderer.forget();
     }

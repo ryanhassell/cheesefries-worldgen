@@ -2,13 +2,19 @@ package org.realisticworldgen.fabric;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import java.util.function.IntFunction;
+import java.util.function.Consumer;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -20,10 +26,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
-import org.realisticworldgen.planet.Deposit;
-import org.realisticworldgen.planet.Deposits;
 
-/** Paid, local table surveys. The menu owns interaction and the empty result slot. */
+/** Paid, planet-wide table surveys. The menu owns interaction and the empty result slot. */
 final class ProspectorOrders {
     private ProspectorOrders() {}
     record Result(ItemStack chart,Component line) {}
@@ -113,50 +117,155 @@ final class ProspectorOrders {
         }
     }
 
-    static Result order(ServerPlayer player,BlockPos origin,int i) {
+    // Like /planet locate, start the cold index and all geometry work off the tick thread.
+    // Give table orders their own bounded queue so operator commands cannot starve them.
+    private static final ThreadPoolExecutor SEARCH=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(16),r->{
+        var t=new Thread(r,"prospecting-survey");
+        t.setDaemon(true);
+        t.setPriority(Thread.NORM_PRIORITY-1);
+        return t;
+    });
+    static {SEARCH.allowCoreThreadTimeOut(true);}
+
+    record Draft(MineralSurvey.Find target,byte[] sketch) {}
+
+    /** A pending order belongs to a single open menu. It owns no living object, stack, level or map ID.
+     * Never wait in broadcastChanges. If the bounded worker is full, keep the order in the menu until it fits. */
+    static final class Pending {
+        final int index;
+        private final AtomicBoolean cancelled=new AtomicBoolean();
+        private final FutureTask<Draft> task;
+        private boolean submitted;
+
+        Pending(int i,Function<BooleanSupplier,Draft> work) {
+            index=i;
+            task=new FutureTask<>(()->work.apply(cancelled::get));
+        }
+
+        boolean ready() {
+            if(!submitted&&!task.isDone()&&SEARCH.getQueue().remainingCapacity()>0) {
+                try {
+                    SEARCH.execute(task);
+                    submitted=true;
+                } catch(RejectedExecutionException full) {
+                    // Another world took the last slot. Retry on a later broadcast.
+                }
+            }
+            return task.isDone();
+        }
+
+        void cancel() {
+            cancelled.set(true);
+            task.cancel(false);
+            SEARCH.remove(task);
+        }
+
+        Draft result() {
+            return task.isCancelled()?null:task.resultNow();
+        }
+
+        Throwable problem() {
+            return task.exceptionNow();
+        }
+
+        boolean failed() {
+            return task.state()==Future.State.FAILED;
+        }
+    }
+
+    static Component preflight(Inventory inventory,int i,BooleanSupplier claim) {
+        int cost=price(i);
+        if(cost==0)return Component.translatable(KEY+"invalid");
+        if(!payment(inventory,cost,false))return Component.translatable(KEY+"payment",cost);
+        if(!claim.getAsBoolean())return Component.translatable(KEY+"wait");
+        return null;
+    }
+
+    /** Construct the worker from immutable input, never from an open menu or its owner. */
+    static Component start(ServerPlayer player,BlockPos origin,int i,Consumer<Pending> accept) {
         var world=player.level();
         if(world.dimension()!=Level.OVERWORLD||!(world.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
-            return fail("world");
-        // A click must never build the planet-wide deposit index.
-        var deposits=generator.model().derived(Deposits.class);
-        if(deposits==null) return fail("cold");
+            return Component.translatable(KEY+"world");
         var server=world.getServer();
-        var limits=LIMITS.computeIfAbsent(server,s->new Attempts());
-        int x=origin.getX(),z=origin.getZ();
-        var survey=new Survey(origin,r->deposits.near(x-r,z-r,x+r,z+r),
-                MineralSurvey.loaded(world),data->{
-                    var id=world.getFreeMapId();
-                    world.setMapData(id,data);
-                    return id;
-                });
-        return survey.buy(player.getInventory(),i,()->limits.claim(player.getUUID(),server.getTickCount()));
+        var attempts=LIMITS.computeIfAbsent(server,s->new Attempts());
+        var error=preflight(player.getInventory(),i,()->attempts.claim(player.getUUID(),server.getTickCount()));
+        if(error!=null)return error;
+        var ore=ProspectorGuide.ALL.get(i).ore;
+        BlockPos point=origin.immutable();
+        accept.accept(new Pending(i,cancelled->{
+            var model=generator.model();
+            if(cancelled.getAsBoolean())return null;
+            var target=ProspectingLocator.find(model,point,ore,cancelled);
+            if(target==null||cancelled.getAsBoolean())return null;
+            byte[] sketch=SurveySketch.draw(model,target.surface(),cancelled);
+            return sketch==null||cancelled.getAsBoolean()?null:new Draft(target,sketch);
+        }));
+        return null;
+    }
+
+    static Component searching(int i) {
+        return Component.translatable(KEY+"searching",name(i));
+    }
+
+    static Result finish(ServerPlayer owner,Pending pending) {
+        int i=pending.index;
+        if(pending.failed()) {
+            RealisticWorldgen.LOGGER.error("Planet survey for {} failed",ProspectorGuide.ALL.get(i).ore.id(),pending.problem());
+            return fail("failed");
+        }
+        var world=owner.level();
+        return complete(owner.getInventory(),i,pending.result(),MineralSurvey.loaded(world),
+                ()->owner.connection!=null&&owner.connection.isAcceptingMessages(),data->{
+            var id=world.getFreeMapId();
+            world.setMapData(id,data);
+            return id;
+        });
     }
 
     private static Result fail(String reason,Object... args) {
         return new Result(ItemStack.EMPTY,Component.translatable(KEY+reason,args));
     }
 
-    record Survey(BlockPos origin,IntFunction<List<Deposit>> bodies,MineralSurvey.Loaded chunks,
-                  Function<MapItemSavedData,MapId> save) {
-        Result buy(Inventory inventory,int i,BooleanSupplier claim) {
-            int cost=price(i);
-            if(cost==0) return fail("invalid");
-            if(!payment(inventory,cost,false)) return fail("payment",cost);
-            if(!claim.getAsBoolean()) return fail("wait");
-            var ore=ProspectorGuide.ALL.get(i).ore;
-            var find=MineralSurvey.survey(origin,MineralSurvey.District.forOre(ore),ore,bodies,chunks);
-            if(find==null) return fail("missing",name(i));
+    private static MapItemSavedData sheet(int x,int z) {
+        var map=MapItemSavedData.createFresh(x,z,(byte)1,true,true,Level.OVERWORLD);
+        int cx=SurveySketch.center(x),cz=SurveySketch.center(z);
+        if(map.centerX==cx&&map.centerZ==cz)return map;
+        // Vanilla's public factory always snaps to the grid. The save codec also supports
+        // off-grid centres. Keep every other vanilla default intact, including tracking.
+        var ops=net.minecraft.nbt.NbtOps.INSTANCE;
+        var tag=(net.minecraft.nbt.CompoundTag)MapItemSavedData.CODEC.encodeStart(ops,map).getOrThrow();
+        tag.putInt("xCenter",cx);
+        tag.putInt("zCenter",cz);
+        return MapItemSavedData.CODEC.parse(ops,tag).getOrThrow();
+    }
 
-            // Vanilla scale-one map, but finish the entire sketch before allocating its ID.
-            var pos=find.surface();
-            var data=MapItemSavedData.createFresh(pos.getX(),pos.getZ(),(byte)1,true,true,Level.OVERWORLD);
-            var chart=new ItemStack(Items.FILLED_MAP);
-            ProspectingMap.chart(chart,data,find,chunks);
-            if(!payment(inventory,cost,false)) return fail("payment",cost);
-            chart.set(DataComponents.MAP_ID,save.apply(data));
-            payment(inventory,cost,true);
-            inventory.setChanged();
-            return new Result(chart,Component.translatable(KEY+"ready",name(i)));
-        }
+    /** Called only on the server after revalidating the open menu and its empty output.
+     * Nothing from a stale search allocates map data or takes items. */
+    static Result complete(Inventory inventory,int i,Draft draft,MineralSurvey.Loaded chunks,
+                           BooleanSupplier connected,Function<MapItemSavedData,MapId> save) {
+        int cost=price(i);
+        if(cost==0)return fail("invalid");
+        if(draft==null||draft.target()==null)return fail("missing",name(i));
+        var find=draft.target();
+        var pos=find.surface();
+        if(find.ore()!=ProspectorGuide.ALL.get(i).ore||!SurveyTable.validCoordinate(pos.getX())
+                ||!SurveyTable.validCoordinate(pos.getZ())||draft.sketch()==null||draft.sketch().length!=128*128)
+            return fail("failed");
+        if(!payment(inventory,cost,false))return fail("payment",cost);
+        // A closed channel can precede ServerPlayer.disconnect() by a menu tick.
+        if(!connected.getAsBoolean())return fail("failed");
+        var data=sheet(pos.getX(),pos.getZ());
+        System.arraycopy(draft.sketch(),0,data.colors,0,data.colors.length);
+        var chart=new ItemStack(Items.FILLED_MAP);
+        // Overprint known terrain, but never load a missing chunk for the preview.
+        ProspectingMap.chart(chart,data,find,chunks);
+        if(!payment(inventory,cost,false))return fail("payment",cost);
+        // The channel may also close during the loaded-terrain preview.
+        if(!connected.getAsBoolean())return fail("failed");
+        chart.set(DataComponents.MAP_ID,save.apply(data));
+        payment(inventory,cost,true);
+        inventory.setChanged();
+        return new Result(chart,Component.translatable(KEY+"ready",name(i)));
     }
 }

@@ -92,6 +92,14 @@ public final class StormFunnelRenderer {
 
     private StormFunnelRenderer() {}
 
+    // A new level can tick before its first render. Leave queued geometry intact for its draw callback.
+    static void forget() {
+        level = null;
+        ticked = Long.MIN_VALUE;
+        FEED.clear();
+        PARENTS.clear();
+    }
+
     /** The tornadoes the client knows, nearest first (read-only; for the particle spawner of look E). */
     public static java.util.List<VortexFeed.Item> feedItems() {
         return FEED.items();
@@ -202,9 +210,8 @@ public final class StormFunnelRenderer {
     private static void refresh(ClientLevel world, double camX, double camY, double camZ) {
         double reach = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
         if (level != world) {
+            forget();
             level = world;
-            FEED.clear();
-            ticked = Long.MIN_VALUE;
         }
         long now = world.getGameTime();
         if (now == ticked) return;

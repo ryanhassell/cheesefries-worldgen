@@ -1,7 +1,11 @@
 package org.realisticworldgen.client;
 
+import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
+import org.realisticworldgen.fabric.LocalWeatherPackets;
 import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.atmosphere.AtmosColumn;
+import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 
@@ -18,18 +22,30 @@ final class CameraRain {
     private long source, game;
     private double weather, x, y, z;
     private boolean initialized, wet;
+    // One surface-climate publication interval of continuous local rain.
+    private static final int CONFIRM = LocalWeatherPackets.SEND_TICKS;
+    private int lightTicks;
 
     void clear() {
         world = viewer = null;
         initialized = wet = false;
+        lightTicks = 0;
     }
 
     boolean visible(Object level) {
-        return wet && level == world;
+        return (wet || lightTicks == CONFIRM) && level == world;
     }
 
     /** Called after the timeline and health corrections, never from a render pass or particle. */
     void update(AtmosphereNow now, Object level, Object player, double cx, double cy, double cz, boolean covered) {
+        float rain = now.camera().rain();
+        float moisture = rain > LEAVE && rain <= ENTER && level instanceof ClientLevel client
+                ? LocalWeatherView.regionalMoisture(client) : -1;
+        update(now, level, player, cx, cy, cz, covered, moisture);
+    }
+
+    void update(AtmosphereNow now, Object level, Object player, double cx, double cy, double cz, boolean covered,
+                float moisture) {
         if (!covered || !now.ready() || !(now.staleFactor() > 0) || !Double.isFinite(now.weatherTick())
                 || !Double.isFinite(cx) || !Double.isFinite(cy) || !Double.isFinite(cz)
                 || !Float.isFinite(now.camera().rain())) {
@@ -46,6 +62,15 @@ final class CameraRain {
         double threshold = hazard ? AtmosphereWeatherAdapter.PHASE_MIN
                 : continued && wet ? LEAVE : ENTER;
         wet = p.rain() > threshold;
+        // A light shower may spend its entire life between the ordinary start and stop thresholds.
+        // Allow confirmed local rain throughout the active moisture band.
+        // Keep the separate light latch so traces, dry country and lost coverage still clear it.
+        boolean light = !wet && p.rain() > LEAVE && now.feet().rain() > LEAVE
+                && p.snow() <= AtmosphereWeatherAdapter.PHASE_MIN && now.feet().snow() <= AtmosphereWeatherAdapter.PHASE_MIN
+                && moisture > (float) AtmosColumn.BAND_MOISTURE_ON && moisture <= 1
+                && !now.holding() && now.jumpBlend() == 0 && now.introRamp() == 1 && now.staleFactor() == 1
+                && now.extrapolateTicks() <= AtmosState.STEP_TICKS;
+        lightTicks = !light ? 0 : continued && now.gameTime() == game + 1 ? Math.min(CONFIRM, lightTicks + 1) : 1;
         world = level;
         viewer = player;
         source = now.sourceId();

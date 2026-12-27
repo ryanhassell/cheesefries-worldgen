@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "group": "tree_hollow",
+  "ingredients": [
+    "minecraft:stripped_spruce_log",
+    "minecraft:flint"
+  ],
+  "result": {
+    "id": "realistic_worldgen:tree_hollow",
+    "count": 1,
+    "components": {
+      "minecraft:block_state": {
+        "wood": "spruce",
+        "bare": "true"
+      }
+    }
+  }
+}

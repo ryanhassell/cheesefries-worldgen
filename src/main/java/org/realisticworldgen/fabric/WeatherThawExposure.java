@@ -4,6 +4,7 @@ import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.SeasonalTemperature;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.Year;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -29,13 +30,27 @@ public final class WeatherThawExposure {
     }
     private record TemperatureKey(int cell,long tick) {}
     private record QueryKey(int cell,long elevation,long from,long to) {}
+    private static final SeasonCalendar IDENTITY=SeasonCalendar.identity();
     private static final class Cache {
+        final SeasonCalendar calendar;
+        Cache(SeasonCalendar calendar){this.calendar=calendar;}
         final Map<TemperatureKey,Double> temperatures=bounded(MAX_TEMPERATURE_SAMPLES);
         final Map<QueryKey,Exposure> queries=bounded(MAX_QUERIES);
         final Map<QueryKey,List<WarmInterval>> intervals=bounded(MAX_INTERVAL_QUERIES);
     }
     private static final Map<PlanetModel,Cache> CACHES=new WeakHashMap<>();
     private WeatherThawExposure() {}
+
+    // Changing the season can change the answer for the same model and weather ticks.
+    // Keep a single bounded cache per model even across repeated calendar changes.
+    private static Cache cache(PlanetModel model,SeasonCalendar calendar) {
+        var cache=CACHES.get(model);
+        if(cache==null||!cache.calendar.equals(calendar)) {
+            cache=new Cache(calendar);
+            CACHES.put(model,cache);
+        }
+        return cache;
+    }
 
     public static boolean aboveFreezing(double celsius) {return Double.isFinite(celsius)&&celsius>0;}
 
@@ -51,7 +66,7 @@ public final class WeatherThawExposure {
             throw new IllegalArgumentException("invalid modeled thaw query");
         if(fromInclusive==toExclusive)return Exposure.NONE;
         long from=Math.max(fromInclusive,Math.max(0,toExclusive-MAX_LOOKBACK_TICKS));
-        var cache=CACHES.computeIfAbsent(model,ignored->new Cache());
+        var cache=cache(model,IDENTITY);
         var query=new QueryKey(cell,Double.doubleToLongBits(elevationAboveModel),from,toExclusive);
         var cached=cache.queries.get(query);if(cached!=null)return cached;
         double lapse=elevationAboveModel*PlanetModel.LAPSE_PER_METRE*SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
@@ -62,12 +77,17 @@ public final class WeatherThawExposure {
     /** Chronological warm spans retain completed melt even when the interval ends in a later freeze. */
     public static List<WarmInterval> warmIntervals(PlanetModel model,int cell,
                                                   double elevationAboveModel,long fromInclusive,long toExclusive) {
+        return warmIntervals(model,cell,elevationAboveModel,fromInclusive,toExclusive,IDENTITY);
+    }
+
+    static List<WarmInterval> warmIntervals(PlanetModel model,int cell,double elevationAboveModel,
+                                            long fromInclusive,long toExclusive,SeasonCalendar calendar) {
         if(model==null||cell<0||cell>=model.grid.count
                 ||!Double.isFinite(elevationAboveModel)||fromInclusive<0||toExclusive<fromInclusive)
             throw new IllegalArgumentException("invalid modeled warm intervals");
         if(fromInclusive==toExclusive)return List.of();
         long from=Math.max(fromInclusive,Math.max(0,toExclusive-MAX_LOOKBACK_TICKS));
-        var cache=CACHES.computeIfAbsent(model,ignored->new Cache());
+        var cache=cache(model,calendar);
         var query=new QueryKey(cell,Double.doubleToLongBits(elevationAboveModel),from,toExclusive);
         var cached=cache.intervals.get(query);if(cached!=null)return cached;
         double lapse=elevationAboveModel*PlanetModel.LAPSE_PER_METRE*SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
@@ -124,8 +144,9 @@ public final class WeatherThawExposure {
     private static double sample(Cache cache,PlanetModel model,int cell,long tick) {
         var key=new TemperatureKey(cell,tick);var found=cache.temperatures.get(key);if(found!=null)return found;
         double[] point=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));
-        double clear=SurfaceMicroclimate.sample(model,point[0],point[1],tick,0,0).surfaceCelsius();
-        double wet=SurfaceMicroclimate.sample(model,point[0],point[1],tick,1,0).surfaceCelsius();
+        long seasonTick=cache.calendar.seasonTick(tick);
+        double clear=SurfaceMicroclimate.sampleAtSeason(model,point[0],point[1],tick,0,seasonTick,0,0).surfaceCelsius();
+        double wet=SurfaceMicroclimate.sampleAtSeason(model,point[0],point[1],tick,0,seasonTick,1,0).surfaceCelsius();
         double value=Math.min(clear,wet);cache.temperatures.put(key,value);return value;
     }
 

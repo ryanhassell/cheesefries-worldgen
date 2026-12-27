@@ -25,6 +25,8 @@ final class SurveyTable {
     private SurveyTable() {}
     static final int RANGE=64;
     private static final String KEY="message."+RealisticWorldgen.ID+".prospecting_table.";
+    // Off-grid survey maps are valid. Validate the offset against the actual saved centre in supported().
+    static boolean validCoordinate(int c) {return c>-30_000_000&&c<30_000_000;}
     record Lead(Ore ore,int x,int z) {}
     record Sample(Block rock,int depth,int top) {
         int first() {return depth==0?0:4*((depth-1)/4)+1;}
@@ -47,7 +49,7 @@ final class SurveyTable {
             var ore=Ore.byId(entry.getKey().substring(ProspectorRestock.MARKER.length()));
             int x=(int)marker.x(),z=(int)marker.z();
             if(MineralSurvey.District.forOre(ore)==null||marker.x()!=x||marker.z()!=z
-                    ||!MineralSurvey.onPaper(x)||!MineralSurvey.onPaper(z)) return null;
+                    ||!validCoordinate(x)||!validCoordinate(z)) return null;
             found=new Lead(ore,x,z);
         }
         return found;

@@ -11,6 +11,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import org.realisticworldgen.fabric.bird.BirdNestBlock;
+import org.realisticworldgen.fabric.wood.TreeHollowBlock;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,9 +87,12 @@ public final class OreTooltips {
             PlatinumCheck.tooltip(stack,lines);
             return;
         }
-        var key=GossanContent.hint(Block.byItem(item));
-        if(Block.byItem(item)==WorldgenContent.HALITE) key="tooltip.realistic_worldgen.salt_ledge";
-        if(SpringStrike.rock(Block.byItem(item))) key="tooltip.realistic_worldgen.spring_strike";
+        var block=Block.byItem(item);
+        var key=GossanContent.hint(block);
+        if(block instanceof BirdNestBlock) key="tooltip.realistic_worldgen.bird_nest";
+        if(block instanceof TreeHollowBlock) key="tooltip.realistic_worldgen.tree_hollow";
+        if(block==WorldgenContent.HALITE) key="tooltip.realistic_worldgen.salt_ledge";
+        if(SpringStrike.rock(block)) key="tooltip.realistic_worldgen.spring_strike";
         if(item==Items.RED_SAND) key="tooltip.realistic_worldgen.ochre_stream";
         if(item==NewOreItems.RAW_CHROMITE) key="tooltip.realistic_worldgen.raw_chromite";
         if(item==NewOreItems.CHROMIUM_NUGGET) key="tooltip.realistic_worldgen.chromium_nugget";
@@ -100,8 +105,8 @@ public final class OreTooltips {
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.garnet.gravel").withStyle(ChatFormatting.GRAY));
             return;
         }
-        if(Block.byItem(item) instanceof GildedBlock) key="tooltip.realistic_worldgen.gilded";
-        if(key==null) key=IndicatorFlowers.hint(Block.byItem(item));
+        if(block instanceof GildedBlock) key="tooltip.realistic_worldgen.gilded";
+        if(key==null) key=IndicatorFlowers.hint(block);
         if(key==null) key=keyOf(item);
         if(ProspectorGuide.specimen(stack)!=null)
             lines.add(1,ProspectorGuide.text("show_find").copy().withStyle(ChatFormatting.GRAY));

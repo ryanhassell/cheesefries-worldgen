@@ -149,8 +149,8 @@ public final class BirdNestBlock extends Block {
         return switch(state.getValue(KIND)) {
             // A purse hangs: it needs something over it and nothing under it.
             case WOVEN->level.getBlockState(pos.above()).is(net.minecraft.tags.BlockTags.LEAVES);
-            // A platform is a raft laid across a canopy or a crag: leaves or any sturdy face will hold it.
-            case PLATFORM->under.is(net.minecraft.tags.BlockTags.LEAVES)||under.is(net.minecraft.tags.BlockTags.LOGS)
+            // Player-built branches work too, including persistent leaves and horizontal logs.
+            case CUP,PLATFORM->under.is(net.minecraft.tags.BlockTags.LEAVES)||under.is(net.minecraft.tags.BlockTags.LOGS)
                     ||under.isFaceSturdy(level,below,Direction.UP);
             default->under.isFaceSturdy(level,below,Direction.UP)||under.is(net.minecraft.tags.BlockTags.LEAVES);
         };
@@ -217,6 +217,7 @@ public final class BirdNestBlock extends Block {
      *  hatching nestlings, and it is empty or the same species'. */
     public static boolean fits(BlockState state,BirdEggs.Species species) {
         if(species==BirdEggs.Species.OSTRICH&&state.getValue(KIND)!=Kind.SCRAPE) return false;
+        if(species.inHollow()&&species.cupNester()&&state.getValue(KIND)!=Kind.CUP) return false;
         if(!species.onNestBlock()||state.getValue(HATCH)==EggClock.NESTLINGS) return false;
         return state.getValue(EGGS)==0||state.getValue(SPECIES)==species;
     }

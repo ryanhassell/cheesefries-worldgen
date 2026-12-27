@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SWS",
+    " S "
+  ],
+  "key": {
+    "S": "minecraft:stick",
+    "W": "minecraft:wheat"
+  },
+  "result": {
+    "id": "realistic_worldgen:bird_nest",
+    "count": 1
+  }
+}

@@ -15,6 +15,7 @@ import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.SurfaceSnowBudget;
 import org.realisticworldgen.planet.SurfaceSnowVisualLedger;
 import org.realisticworldgen.planet.Year;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import org.realisticworldgen.fabric.season.SurfaceAir;
 import java.util.ArrayList;
@@ -27,7 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.function.IntToDoubleFunction;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /** Bounded chunk-load catch-up for weather-owned snow, frost, and ice; never examines vanilla/player snow or ice. */
 final class SurfaceWeatherThawService {
@@ -37,7 +39,7 @@ final class SurfaceWeatherThawService {
     private record Cover(BlockPos pos,int cell,boolean snow,WeatherLoggedCoverData.Entry attachment) {
         Cover(BlockPos pos,int cell,boolean snow){this(pos,cell,snow,null);}
     }
-    private record ThermalHistory(double current,double previous,double before) {}
+    record ThermalHistory(double current,double previous,double before) {}
     private SurfaceWeatherThawService() {}
 
     static void register() {
@@ -166,14 +168,17 @@ final class SurfaceWeatherThawService {
         var storm=level.getDataStorage().computeIfAbsent(SurfaceStormSnowSavedData.TYPE);
         boolean markerModelMatches=markers.initialized()
                 &&markers.state().modelFingerprint()==clock.source().modelFingerprint();
-        var warmth=new HashMap<Integer,ThermalHistory>();
+        var calendar=AtmosphereService.calendar(level,clock);
+        var cache=new HashMap<Integer,ThermalHistory>();
         // LW-31: the current sample reads the climate plus the atmosphere's surface anomaly (0 where it does not serve).
-        IntToDoubleFunction anomaly=cell->SurfaceAir.frame(level,model,cell,clock).anomalyC();
+        Function<Integer,ThermalHistory> sample=cell->thermalHistory(model,cell,now,clock.sunOffsetTicks(),
+                SurfaceAir.frame(level,model,cell,clock).anomalyC(),calendar);
+        IntFunction<ThermalHistory> warmth=cell->cache.computeIfAbsent(cell,sample);
         var foreignRemoved=new HashMap<Integer,Set<Long>>();
         WeatherLoggedCoverAccess.MaintenanceBatch melt=null;
         for(var cover:covers) {
             if(!cover.snow()) {
-                if(settledWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
+                if(settledWarmth(model,cover,warmth)) {
                     var state=level.getBlockState(cover.pos());
                     if(state.is(WorldgenContent.SEASONAL_ICE))
                         WorldgenContent.SEASONAL_ICE.meltSeasonally(level,cover.pos());
@@ -209,7 +214,7 @@ final class SurfaceWeatherThawService {
                 // A saved attachment can outlast its snow marker. Even the last layer under a new
                 // roof must thaw. Use the generated-snow cadence and wait out any clock backlog.
                 if(unmarkedSnowCover(entry,markers,storm,clock.source().modelFingerprint(),cover.cell(),clock.pendingTicks())
-                        &&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
+                        &&settledGeneratedWarmth(model,cover,boundary,warmth)) {
                     if(melt==null)melt=WeatherLoggedCoverAccess.maintenanceBatch(level,chunk);
                     if(melt.get(cover.pos())==entry) {
                         if(entry.layers()==1)melt.remove(cover.pos());
@@ -224,7 +229,7 @@ final class SurfaceWeatherThawService {
             if(SnowloggedVegetationBlock.isSnowlogged(generated)) {
                 int target=unmarkedPlantTarget(SnowloggedVegetationBlock.kind(generated),SnowloggedVegetationBlock.layers(generated),
                         cover.pos().asLong(),markers,storm,clock.source().modelFingerprint(),cover.cell(),clock.pendingTicks());
-                if(target>=0&&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
+                if(target>=0&&settledGeneratedWarmth(model,cover,boundary,warmth)) {
                     int flags=net.minecraft.world.level.block.Block.UPDATE_ALL;
                     if(target==0)SnowloggedVegetationBlock.restore(level,cover.pos(),flags);
                     else SnowloggedVegetationBlock.placeOrSet(level,cover.pos(),target,flags);
@@ -232,7 +237,7 @@ final class SurfaceWeatherThawService {
                 continue;
             }
             if(generated.is(WorldgenContent.SURFACE_SNOW)
-                    &&settledGeneratedWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly)) {
+                    &&settledGeneratedWarmth(model,cover,boundary,warmth)) {
                 // Melt one layer per pass, never a whole drift in one step; the last layer is removed (no drops, no effect).
                 if(generated.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS)>1)
                     level.setBlock(cover.pos(),generated.setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS,
@@ -275,7 +280,7 @@ final class SurfaceWeatherThawService {
             boolean empty=!stale&&physical.nextWeatherTick()>=boundary
                     &&thawLayers(model.grid,snow.cells()::get,cover.cell(),physical,cover.pos(),clock.source().modelFingerprint())==0
                     &&storm.floor(clock.source().modelFingerprint(),cover.cell(),cover.pos().asLong())==0;
-            if((stale||empty&&settledWarmth(model,cover,now,clock.sunOffsetTicks(),warmth,anomaly))&&removeOwned(level,cover.pos())) {
+            if((stale||empty&&settledWarmth(model,cover,warmth))&&removeOwned(level,cover.pos())) {
                 storm.retire(cover.pos().asLong());
                 removed.computeIfAbsent(cover.cell(),ignored->new HashSet<>()).add(cover.pos().asLong());
             }
@@ -470,33 +475,32 @@ final class SurfaceWeatherThawService {
         return Arrays.copyOf(candidates,count);
     }
 
-    private static boolean settledWarmth(PlanetModel model,Cover cover,long now,long sunOffset,Map<Integer,ThermalHistory> cache,
-                                         IntToDoubleFunction anomaly) {
+    private static boolean settledWarmth(PlanetModel model,Cover cover,IntFunction<ThermalHistory> warmth) {
         int cell=cover.cell();
-        var history=cache.computeIfAbsent(cell,key->thermalHistory(model,key,now,sunOffset,anomaly.applyAsDouble(key)));
+        var history=warmth.apply(cell);
         double elevation=ThermometerReading.elevationAboveClimate(model,cell,cover.pos().getY());
         double lapse=elevation*PlanetModel.LAPSE_PER_METRE
                 *org.realisticworldgen.planet.SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
         return WeatherThawExposure.aboveFreezing(history.current()-lapse);
     }
 
-    private static boolean settledGeneratedWarmth(PlanetModel model,Cover cover,long now,long sunOffset,
-                                                   Map<Integer,ThermalHistory> cache,IntToDoubleFunction anomaly) {
-        long boundary=now-Math.floorMod(now,Year.TICKS_A_DAY);if(boundary<2*Year.TICKS_A_DAY)return false;
-        var history=cache.computeIfAbsent(cover.cell(),key->thermalHistory(model,key,now,sunOffset,anomaly.applyAsDouble(key)));
+    private static boolean settledGeneratedWarmth(PlanetModel model,Cover cover,long boundary,IntFunction<ThermalHistory> warmth) {
+        if(boundary<2*Year.TICKS_A_DAY)return false;
+        var history=warmth.apply(cover.cell());
         double elevation=ThermometerReading.elevationAboveClimate(model,cover.cell(),cover.pos().getY());
         double lapse=elevation*PlanetModel.LAPSE_PER_METRE
                 *org.realisticworldgen.planet.SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
         return settledGeneratedWarmth(boundary,history.current()-lapse,history.previous()-lapse,history.before()-lapse);
     }
 
-    private static ThermalHistory thermalHistory(PlanetModel model,int cell,long now,long sunOffset,double anomalyC) {
+    static ThermalHistory thermalHistory(PlanetModel model,int cell,long now,long sunOffset,double anomalyC,
+                                         SeasonCalendar calendar) {
         double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));
-        double current=siteCelsius(SurfaceMicroclimate.sampleWithSunOffset(model,p[0],p[1],now,sunOffset,0,0).surfaceCelsius(),
-                anomalyC);
+        double current=siteCelsius(SurfaceMicroclimate.sampleAtSeason(model,p[0],p[1],now,sunOffset,
+                calendar.seasonTick(now),0,0).surfaceCelsius(),anomalyC);
         long boundary=now-Math.floorMod(now,Year.TICKS_A_DAY);
-        double previous=boundary>=Year.TICKS_A_DAY?dayMean(model,p,boundary-Year.TICKS_A_DAY):Double.NaN;
-        double before=boundary>=2*Year.TICKS_A_DAY?dayMean(model,p,boundary-2*Year.TICKS_A_DAY):Double.NaN;
+        double previous=boundary>=Year.TICKS_A_DAY?dayMean(model,p,boundary-Year.TICKS_A_DAY,calendar):Double.NaN;
+        double before=boundary>=2*Year.TICKS_A_DAY?dayMean(model,p,boundary-2*Year.TICKS_A_DAY,calendar):Double.NaN;
         return new ThermalHistory(current,previous,before);
     }
 
@@ -514,8 +518,10 @@ final class SurfaceWeatherThawService {
                 &&WeatherThawExposure.aboveFreezing(previous)&&WeatherThawExposure.aboveFreezing(before);
     }
 
-    private static double dayMean(PlanetModel model,double[] p,long dayStart) {
-        return (SurfaceMicroclimate.sample(model,p[0],p[1],dayStart+6_000,0,0).surfaceCelsius()
-                +SurfaceMicroclimate.sample(model,p[0],p[1],dayStart+18_000,0,0).surfaceCelsius())*.5;
+    private static double dayMean(PlanetModel model,double[] p,long dayStart,SeasonCalendar calendar) {
+        // These are completed weather days. A rate change or a lock can lie between the two samples.
+        long morning=dayStart+6_000,night=dayStart+18_000;
+        return (SurfaceMicroclimate.sampleAtSeason(model,p[0],p[1],morning,0,calendar.seasonTick(morning),0,0).surfaceCelsius()
+                +SurfaceMicroclimate.sampleAtSeason(model,p[0],p[1],night,0,calendar.seasonTick(night),0,0).surfaceCelsius())*.5;
     }
 }

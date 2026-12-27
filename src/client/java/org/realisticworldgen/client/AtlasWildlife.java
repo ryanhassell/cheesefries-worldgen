@@ -7,6 +7,11 @@ import org.realisticworldgen.client.season.SeasonClientField;
 /** Optional client bridge. Worldgen can run without the Mobs registry. */
 public final class AtlasWildlife {
     private AtlasWildlife() {}
+    // A full journal refresh can revoke a form or replace a first location while the Atlas is open.
+    static WildlifeMap.Sighting retain(WildlifeMap.Sighting selected, String dimension,
+                                       java.util.List<WildlifeMap.Sighting> sightings) {
+        return selected.dimension().equals(dimension) && sightings.contains(selected) ? selected : null;
+    }
     static void install() {
         WildlifeMap.install(AtlasWildlife::available,AtlasWildlife::show);
     }

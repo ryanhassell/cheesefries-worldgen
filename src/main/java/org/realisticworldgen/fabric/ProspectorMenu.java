@@ -20,6 +20,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +38,9 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     private final BlockPos table;
     private final ContainerLevelAccess access;
     private boolean closed;
+    // Zero is idle. Synchronize the selected mineral separately from transient study reports.
+    private final DataSlot ordering=DataSlot.standalone();
+    private ProspectorOrders.Pending pending;
     private long lastStudy=Long.MIN_VALUE;
     private Report feedback;
     private Task cached;
@@ -93,6 +97,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
             @Override public boolean mayPlace(ItemStack stack){return false;}
         });
         addStandardInventorySlots(inventory,10,130);
+        addDataSlot(ordering);
     }
 
     @Override public boolean stillValid(Player player) {
@@ -104,6 +109,11 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     @Override public void removed(Player player) {
         if(closed||player!=inventory.player)return;
         closed=true;
+        if(pending!=null) {
+            pending.cancel();
+            pending=null;
+            ordering.set(0);
+        }
         super.removed(player);
         // Handles disconnect, death and full inventories exactly as a crafting table does.
         if(level!=null)clearContainer(player,tray);
@@ -115,8 +125,9 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     public ItemStack icon(int i){return ProspectorOrders.icon(i);}
     public int price(int i){return ProspectorOrders.price(i);}
     public boolean afford(int i){return i>=0&&i<count()&&ProspectorOrders.afford(inventory,i);}
+    public boolean ordering(){return ordering.get()>0;}
     public boolean canBuy(int i){
-        return !closed&&getCarried().isEmpty()&&tray.getItem(RESULT).isEmpty()&&afford(i);
+        return !closed&&!ordering()&&getCarried().isEmpty()&&tray.getItem(RESULT).isEmpty()&&afford(i);
     }
 
     private enum Task { EMPTY, SECOND, INVALID, QUIET, ASSAY, BIND, RECORD, ROCK, GUIDE, TEST, READ, ANNOTATE, METALS }
@@ -192,6 +203,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         return cached;
     }
     public boolean canStudy(){
+        if(ordering())return false;
         return !closed&&getCarried().isEmpty()&&switch(task()) {
             case EMPTY,SECOND,INVALID,QUIET -> false;
             default -> true;
@@ -208,6 +220,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         });
     }
     public Component hint(){
+        if(ordering())return ProspectorOrders.searching(ordering.get()-1);
         // A delayed study response must never narrate a newly inserted lens.
         if(feedback==null)return instructions();
         if(feedback.button==STUDY&&(lens(tray.getItem(FIND))||lens(tray.getItem(REFERENCE))))return Component.empty();
@@ -216,6 +229,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     // Keep study results while browsing. A late reply for a different mineral must not
     // look like a rejection of the newly selected chart.
     public Component hint(int selected) {
+        if(ordering())return hint();
         if(!getCarried().isEmpty())return text("hint.cursor");
         if(feedback!=null&&!feedback.appliesTo(selected)&&tray.getItem(RESULT).isEmpty())return instructions();
         return hint();
@@ -275,9 +289,35 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         return text("recorded");
     }
 
+    /** Resolve the task on the normal server menu tick. No callback can pay a later menu with a recycled ID. */
+    @Override public void broadcastChanges() {
+        if(pending!=null&&pending.ready()) {
+            var work=pending;
+            pending=null;
+            ordering.set(0);
+            if(inventory.player instanceof ServerPlayer owner&&owner.containerMenu==this
+                    &&!owner.hasDisconnected()&&!owner.isRemoved()&&stillValid(owner)
+                    &&tray.getItem(RESULT).isEmpty()) {
+                var result=ProspectorOrders.finish(owner,work);
+                if(!result.chart().isEmpty())tray.setItem(RESULT,result.chart());
+                report(owner,result.line(),ORDER+work.index);
+                return;
+            }
+        }
+        super.broadcastChanges();
+    }
+
+    private void report(ServerPlayer owner,Component line,int button) {
+        // Send the updated slots and progress field before their report.
+        super.broadcastChanges();
+        feedback=new Report(containerId,line,button);
+        if(owner.connection!=null&&ServerPlayNetworking.canSend(owner,Report.TYPE))
+            ServerPlayNetworking.send(owner,feedback);
+    }
+
     @Override public boolean clickMenuButton(Player player,int button) {
         if(!(player instanceof ServerPlayer owner)||level==null||owner.isRemoved()||owner.hasDisconnected()
-                ||owner.containerMenu!=this||!stillValid(owner)
+                ||owner.containerMenu!=this||pending!=null||!stillValid(owner)
                 ||!getCarried().isEmpty())return false;
         Component line;
         if(button==STUDY) {
@@ -289,15 +329,16 @@ public final class ProspectorMenu extends AbstractContainerMenu {
             line=study(owner);
         } else {
             if(button<ORDER||button>=ORDER+count()||!tray.getItem(RESULT).isEmpty())return false;
-            var order=ProspectorOrders.order(owner,table,button-ORDER);
-            if(!order.chart().isEmpty())tray.setItem(RESULT,order.chart());
-            line=order.line();
+            line=ProspectorOrders.start(owner,table,button-ORDER,job->{
+                pending=job;
+                ordering.set(job.index+1);
+            });
+            if(pending!=null) {
+                super.broadcastChanges();
+                return true;
+            }
         }
-        // Send any changed item before its report. A later edit clears that report.
-        broadcastChanges();
-        feedback=new Report(containerId,line,button);
-        if(owner.connection!=null&&ServerPlayNetworking.canSend(owner,Report.TYPE))
-            ServerPlayNetworking.send(owner,feedback);
+        report(owner,line,button);
         return true;
     }
 

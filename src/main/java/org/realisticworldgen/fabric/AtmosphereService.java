@@ -15,6 +15,9 @@ import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.WeatherClock;
 import org.realisticworldgen.planet.Year;
+import org.realisticworldgen.planet.season.SeasonCalendar;
+import org.realisticworldgen.fabric.season.SeasonCalendarSavedData;
+import org.realisticworldgen.fabric.season.Seasons;
 import org.realisticworldgen.planet.atmosphere.AtmosClimatology;
 import org.realisticworldgen.planet.atmosphere.AtmosCodec;
 import org.realisticworldgen.planet.atmosphere.AtmosphereReadout;
@@ -717,7 +720,8 @@ public final class AtmosphereService {
         }
         Input first = new Input(clock.targetWeatherTick(), level.getDefaultClockTime(), clock.observation(),
                 level.getGameTime(), clock.targetWeatherTick(),
-                StormGameRules.naturalGenesisAllowed(level.getServer()), WeatherSpeedRules.scale(level.getServer()));
+                StormGameRules.naturalGenesisAllowed(level.getServer()), WeatherSpeedRules.scale(level.getServer()),
+                calendar(level, clock));
         Engine engine = new Engine(name, model, model.seed, sourceId(clock.source()), data.payload(), first);
         in.runs.put(level, new Run(level, data, engine, true));
     }
@@ -870,13 +874,23 @@ public final class AtmosphereService {
         }
     }
 
+    // Server thread only. Startup can precede the first END_LEVEL_TICK publication.
+    static SeasonCalendar calendar(ServerLevel level, WeatherClockService.Advance clock) {
+        if (!Seasons.serviceEnabled()) return Input.IDENTITY;
+        var snapshot = Seasons.snapshotOf(level);
+        if (snapshot != null) return snapshot.calendar();
+        long prior = clock.beforeProcessedTick();
+        return level.getDataStorage().computeIfAbsent(SeasonCalendarSavedData.TYPE).calendar().forPlay(prior - prior % 20L);
+    }
+
     private static void offer(Run run) {
         ServerLevel level = run.level();
         Engine engine = run.engine();
         var clock = WeatherClockService.observe(level);
         long game = level.getGameTime();
         engine.offer(clock.targetWeatherTick(), level.getDefaultClockTime(), clock.observation(), game,
-                StormGameRules.naturalGenesisAllowed(level.getServer()), WeatherSpeedRules.scale(level.getServer()));
+                StormGameRules.naturalGenesisAllowed(level.getServer()), WeatherSpeedRules.scale(level.getServer()),
+                calendar(level, clock));
         if (Math.floorMod(game, SAVE_REQUEST_TICKS) == 0) engine.requestSaveAt(game);
         byte[] payload = engine.takePayload();
         if (payload != null) run.data().setPayload(payload);
@@ -986,7 +1000,14 @@ public final class AtmosphereService {
      * seen at a forward jump or at the start, below which a lag is an expected catch-up and is not warned about.
      */
     record Input(long targetWeatherTick, long observedDayTime, WeatherClock.Observation observation, long gameTick,
-                 long catchUpUntil, boolean naturalGenesis, double motionScale) {
+                 long catchUpUntil, boolean naturalGenesis, double motionScale, SeasonCalendar calendar) {
+        private static final SeasonCalendar IDENTITY = SeasonCalendar.identity();
+
+        Input(long targetWeatherTick, long observedDayTime, WeatherClock.Observation observation, long gameTick,
+              long catchUpUntil, boolean naturalGenesis, double motionScale) {
+            this(targetWeatherTick, observedDayTime, observation, gameTick, catchUpUntil, naturalGenesis, motionScale, IDENTITY);
+        }
+
         Input(long targetWeatherTick, long observedDayTime, WeatherClock.Observation observation, long gameTick,
               long catchUpUntil) {
             this(targetWeatherTick, observedDayTime, observation, gameTick, catchUpUntil, false,
@@ -1138,10 +1159,15 @@ public final class AtmosphereService {
         /** The server thread's newest observation; a forward jump raises the catch-up mark (no lag warning below it). */
         void offer(long target, long dayTime, WeatherClock.Observation observation, long gameTick,
                    boolean naturalGenesis, double motionScale) {
+            offer(target, dayTime, observation, gameTick, naturalGenesis, motionScale, latest.calendar());
+        }
+
+        void offer(long target, long dayTime, WeatherClock.Observation observation, long gameTick,
+                   boolean naturalGenesis, double motionScale, SeasonCalendar calendar) {
             Input prev = latest;
             long mark = prev == null ? target : prev.catchUpUntil();
             if (observation == WeatherClock.Observation.JUMPED) mark = Math.max(mark, target);
-            latest = new Input(target, dayTime, observation, gameTick, mark, naturalGenesis, motionScale);
+            latest = new Input(target, dayTime, observation, gameTick, mark, naturalGenesis, motionScale, calendar);
         }
 
         // Standalone engine drivers offer a clock without a server or game rules.
@@ -1153,13 +1179,13 @@ public final class AtmosphereService {
         void setMotionScale(double scale) {
             Input in = latest;
             latest = new Input(in.targetWeatherTick(), in.observedDayTime(), in.observation(), in.gameTick(),
-                    in.catchUpUntil(), in.naturalGenesis(), scale);
+                    in.catchUpUntil(), in.naturalGenesis(), scale, in.calendar());
         }
 
         void setNaturalGenesis(boolean allowed) {
             Input in = latest;
             latest = new Input(in.targetWeatherTick(), in.observedDayTime(), in.observation(), in.gameTick(),
-                    in.catchUpUntil(), allowed, in.motionScale());
+                    in.catchUpUntil(), allowed, in.motionScale(), in.calendar());
         }
 
         boolean naturalGenesis() {
@@ -1595,7 +1621,7 @@ public final class AtmosphereService {
             sched = new AtmosphereScheduler.State(s.step, frameTick, AtmosphereScheduler.NO_TICK, c.health()).afterRestart();
             savedNext = !jumped && p.next() != null && p.next().step() == s.step ? p.next() : null;
             frames.clear();
-            frames.put(s.step, calmFrame(s, frameTick, sunNow(in, frameTick), Health.CATCHING_UP));
+            frames.put(s.step, calmFrame(s, frameTick, sunNow(in, frameTick), Health.CATCHING_UP, in));
             phase = Phase.RUN;
             publishLedgerView();
             health = Health.CATCHING_UP;
@@ -1629,14 +1655,14 @@ public final class AtmosphereService {
                 priorClosedThrough = earlier.store().openStartTick();
                 runEpoch++;
             }
-            state = stepper.climatology(tick, sun);
+            state = stepper.climatology(tick, sun, in.calendar());
             beginRebuiltLedger(tick, earlier == null ? Map.of() : earlier.store().consumersSnapshot());
             sched = AtmosphereScheduler.State.start(state.step, tick);
             publishedBracket = AtmosphereScheduler.NO_TICK;
             retryInput = null;
             savedNext = null;
             frames.clear();
-            frames.put(state.step, calmFrame(state, tick, sun, Health.CATCHING_UP));
+            frames.put(state.step, calmFrame(state, tick, sun, Health.CATCHING_UP, in));
             health = Health.CATCHING_UP;
             reason = "waiting for the first regional frame";
             status = "regional atmosphere initialized";
@@ -1707,7 +1733,7 @@ public final class AtmosphereService {
             StepResult r = null;
             RuntimeException error = null;
             try {
-                r = stepper.step(state, input);
+                r = stepper.step(state, input, in.calendar());
             } catch (RuntimeException e) {
                 error = e;
             }
@@ -1733,7 +1759,7 @@ public final class AtmosphereService {
             noteRefusals(r.diag());
             if (r.closedSlice() != null) lastSlice = SliceSummary.of(r.closedSlice());
             publishLedgerView();
-            frames.put(state.step, frame(state, r.diag(), Health.RUNNING));
+            frames.put(state.step, frame(state, r.diag(), Health.RUNNING, in));
             // Only the run-ahead pair can still be published (3.6); the published pair is held by reference. Pruning here
             // keeps a long catch-up (up to 1,920 fast steps) from holding a whole-planet frame per step.
             frames.headMap(state.step - KEPT_FRAMES).clear();
@@ -1886,10 +1912,10 @@ public final class AtmosphereService {
         // ---- frames ----
 
         /** Frame {@code k + 1} from step {@code k}'s result: its state and the diagnostics of the step that produced it. */
-        WeatherFrame frame(AtmosState s, AtmosDiagnostics d, Health h) {
+        WeatherFrame frame(AtmosState s, AtmosDiagnostics d, Health h, Input in) {
             long tick = s.step * AtmosState.STEP_TICKS;
             long sun = Math.floorMod(d.sunTick + d.span, (long) Year.TICKS_A_DAY);
-            return FrameQuantizer.build(s, d, grid, sourceId, season(tick), sun / (float) Year.TICKS_A_DAY, h.code);
+            return FrameQuantizer.build(s, d, grid, sourceId, Year.phase(in.calendar().seasonTick(tick)), sun / (float) Year.TICKS_A_DAY, h.code);
         }
 
         /**
@@ -1899,6 +1925,11 @@ public final class AtmosphereService {
          * restored state until its first stepped frame exists.
          */
         WeatherFrame calmFrame(AtmosState s, long tick, long sunTick, Health h) {
+            return calmFrame(s, tick, sunTick, h, latest);
+        }
+
+        private WeatherFrame calmFrame(AtmosState s, long tick, long sunTick, Health h, Input in) {
+            long seasonTick = in.calendar().seasonTick(tick);
             int n = grid.count();
             AtmosDiagnostics d = new AtmosDiagnostics(n);
             for (int i = 0; i < n; i++) {
@@ -1910,17 +1941,13 @@ public final class AtmosphereService {
                 float lcl = (float) CloudGeometry.lclBlocks(ts, rh);
                 d.lcl[i] = lcl;
                 d.el[i] = lcl;
-                d.tDay[i] = (float) AtmosClimatology.tDay(statics.tModel(i), statics.latC(i), tick);
+                d.tDay[i] = (float) AtmosClimatology.tDay(statics.tModel(i), statics.latC(i), seasonTick);
             }
             d.step = s.step;
             d.sunTick = sunTick;
-            d.motionScale = latest.motionScale();
-            return FrameQuantizer.build(s, d, grid, sourceId, season(tick),
+            d.motionScale = in.motionScale();
+            return FrameQuantizer.build(s, d, grid, sourceId, Year.phase(seasonTick),
                     Math.floorMod(sunTick, (long) Year.TICKS_A_DAY) / (float) Year.TICKS_A_DAY, h.code);
-        }
-
-        private static float season(long tick) {
-            return Math.floorMod(tick, Year.TICKS) / (float) Year.TICKS;
         }
 
         private long sunNow(Input in, long frameTick) {

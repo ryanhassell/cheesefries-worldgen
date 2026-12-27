@@ -10,7 +10,7 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 import org.realisticworldgen.planet.season.SeasonCalendar;
 
 /** The season calendar of one planet level (SEASONS.md 3.1), id {@code realistic_worldgen:season_calendar}, schema 1.
- *  A missing record is the identity calendar, so an existing world opens with every behaviour unchanged. The stored form is
+ *  A missing record starts at identity. Seasons.publish anchors the slower rate to the existing date. The stored form is
  *  the flat long list of {@link SeasonCalendar#toLongs()}; a record that fails validation is an error (the level then
  *  starts from the identity calendar, as for every saved data type). */
 public final class SeasonCalendarSavedData extends SavedData {

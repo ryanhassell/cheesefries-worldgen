@@ -28,6 +28,20 @@ import static org.realisticworldgen.fabric.ProspectorTests.ORIGIN;
 import static org.realisticworldgen.fabric.ProspectorTests.PIPE;
 
 class ProspectorOrdersTests {
+    /** Replay the old loaded-chunk geology fixtures against the same server checkout. */
+    private record Survey(net.minecraft.core.BlockPos origin,
+                          java.util.function.IntFunction<java.util.List<org.realisticworldgen.planet.Deposit>> bodies,
+                          MineralSurvey.Loaded chunks,
+                          java.util.function.Function<net.minecraft.world.level.saveddata.maps.MapItemSavedData,MapId> save) {
+        Result buy(Inventory inventory,int i,java.util.function.BooleanSupplier claim) {
+            var error=preflight(inventory,i,claim);
+            if(error!=null)return new Result(ItemStack.EMPTY,error);
+            var ore=ProspectorGuide.ALL.get(i).ore;
+            var target=MineralSurvey.survey(origin,MineralSurvey.District.forOre(ore),ore,bodies,chunks);
+            return complete(inventory,i,new Draft(target,new byte[128*128]),chunks,()->true,save);
+        }
+    }
+
     private static final UUID BUYER=new UUID(1,2);
     private static final int DIAMOND=16;
 
@@ -201,5 +215,125 @@ class ProspectorOrdersTests {
         assertTrue(attempts.claim(new UUID(2,1),Integer.MAX_VALUE));
         assertFalse(attempts.claim(new UUID(1,2),Integer.MIN_VALUE+9));
         assertTrue(attempts.claim(BUYER,Integer.MIN_VALUE+10));
+    }
+
+    @Test void aDistantUnloadedChartHasTerrainAnExactMarkerAndOnePayment() {
+        var d=new Desk();
+        var target=new MineralSurvey.Find(ProspectorGuide.ALL.get(DIAMOND).ore,
+                new net.minecraft.core.BlockPos(-18030,97,42005),21);
+        byte[] colors=new byte[128*128];
+        java.util.Arrays.fill(colors,(byte)52);
+        var sale=complete(d.inventory,DIAMOND,new Draft(target,colors),(x,z)->null,()->true,map->{
+            assertEquals(Level.OVERWORLD,map.dimension);
+            assertEquals(1,map.scale);
+            assertNotSame(colors,map.colors);
+            assertArrayEquals(colors,map.colors);
+            assertTrue(SurveyTable.supported(new SurveyTable.Lead(target.ore(),-18030,42005),map));
+            return new MapId(++d.ids);
+        });
+        var lead=SurveyTable.lead(sale.chart());
+        assertNotNull(lead);
+        assertEquals(target.ore(),lead.ore());
+        assertEquals(-18030,lead.x());
+        assertEquals(42005,lead.z());
+        assertEquals(1,d.ids);
+        assertEquals(1,d.inventory.getTimesChanged());
+        assertEquals(1,d.inventory.getItem(8).getCount());
+        assertEquals(32,d.inventory.getItem(35).getCount());
+    }
+
+    @Test void targetsAtPaperSeamsKeepTheExactOreColumnAndAnAlignedTerrainSketch() {
+        for(int x:new int[]{-321,-64,191,192,1013}) for(int z:new int[]{-64,59,449}) {
+            var d=new Desk();
+            var pos=new net.minecraft.core.BlockPos(x,83,z);
+            var hit=new MineralSurvey.Find(ProspectorGuide.ALL.get(DIAMOND).ore,pos,24);
+            byte[] colors=new byte[128*128];
+            int u=64+Math.floorDiv(x-SurveySketch.center(x),2);
+            int v=64+Math.floorDiv(z-SurveySketch.center(z),2);
+            colors[u+v*128]=25;
+            var sale=complete(d.inventory,DIAMOND,new Draft(hit,colors),(cx,cz)->null,()->true,map->{
+                assertEquals(SurveySketch.center(x),map.centerX);
+                assertEquals(SurveySketch.center(z),map.centerZ);
+                assertEquals(0,map.centerX&1);
+                assertEquals(0,map.centerZ&1);
+                assertTrue(SurveyTable.supported(new SurveyTable.Lead(hit.ore(),x,z),map));
+                assertArrayEquals(colors,map.colors);
+                return new MapId(++d.ids);
+            });
+            assertEquals(new SurveyTable.Lead(hit.ore(),x,z),SurveyTable.lead(sale.chart()));
+            assertEquals(1,d.ids);
+            assertEquals(1,d.inventory.getTimesChanged());
+        }
+    }
+
+    @Test void neverBillAStaleOrPartialBackgroundResult() {
+        var d=new Desk();
+        var point=new net.minecraft.core.BlockPos(643,68,811);
+        var ore=ProspectorGuide.ALL.get(DIAMOND).ore;
+        var ok=new Draft(new MineralSurvey.Find(ore,point,9),new byte[128*128]);
+        var wrong=new Draft(new MineralSurvey.Find(ProspectorGuide.ALL.get(0).ore,point,2),ok.sketch());
+        var partial=new Draft(ok.target(),new byte[1]);
+        for(var bad:new Draft[]{null,wrong,partial}) {
+            var report=complete(d.inventory,DIAMOND,bad,(x,z)->fail("no chunk reads"),()->true,map->fail("no save"));
+            assertTrue(report.chart().isEmpty());
+        }
+        d.inventory.getItem(8).set(DataComponents.CUSTOM_NAME,Component.literal("Keep me"));
+        var unpaid=complete(d.inventory,DIAMOND,ok,(x,z)->fail("payment changed"),()->true,map->fail("no map"));
+        assertTrue(unpaid.chart().isEmpty());
+        assertTrue(unpaid.line().toString().contains(".order.payment"));
+        assertEquals(0,d.inventory.getTimesChanged());
+        assertEquals(50,d.inventory.getItem(35).getCount());
+        assertEquals(2,d.inventory.getItem(8).getCount());
+    }
+
+    @Test void aClosedChannelStopsCheckoutEvenBeforeDisconnectTeardown() {
+        var hit=new MineralSurvey.Find(ProspectorGuide.ALL.get(DIAMOND).ore,ORIGIN,7);
+        var draft=new Draft(hit,new byte[128*128]);
+        // Close before delivery, close on the first preview lookup, or stay connected.
+        for(int closeAt:new int[]{0,1,-1}) {
+            var d=new Desk();
+            var sale=complete(d.inventory,DIAMOND,draft,(x,z)->{
+                d.queries++;
+                return null;
+            },()->closeAt<0||d.queries<closeAt,map->new MapId(++d.ids));
+            boolean paid=closeAt<0;
+            assertEquals(paid?1:2,d.inventory.getItem(8).getCount());
+            assertEquals(closeAt==0?0:256,d.queries);
+            assertEquals(paid,!sale.chart().isEmpty());
+            assertEquals(paid?1:0,d.ids);
+            assertEquals(paid?1:0,d.inventory.getTimesChanged());
+            assertEquals(paid?0:8,d.inventory.getItem(0).getCount());
+            assertEquals(paid?32:50,d.inventory.getItem(35).getCount());
+        }
+    }
+
+    @Test void searchRunsOffThreadAndCanBeAbandonedBeforeItCompletes() throws Exception {
+        var main=Thread.currentThread();
+        var started=new java.util.concurrent.CountDownLatch(1);
+        var finish=new java.util.concurrent.CountDownLatch(1);
+        var stopped=new java.util.concurrent.CountDownLatch(1);
+        var thread=new java.util.concurrent.atomic.AtomicReference<Thread>();
+        var sawCancel=new java.util.concurrent.atomic.AtomicBoolean();
+        var pending=new Pending(0,stop->{
+            thread.set(Thread.currentThread());
+            started.countDown();
+            try {
+                finish.await(5,java.util.concurrent.TimeUnit.SECONDS);
+                sawCancel.set(stop.getAsBoolean());
+            } catch(InterruptedException e) {throw new AssertionError(e);}
+            finally {stopped.countDown();}
+            return null;
+        });
+        try {
+            assertFalse(pending.ready());
+            assertTrue(started.await(3,java.util.concurrent.TimeUnit.SECONDS));
+            assertNotSame(main,thread.get());
+            assertFalse(pending.ready());
+            pending.cancel();
+        } finally {finish.countDown();}
+        assertTrue(stopped.await(3,java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(sawCancel.get());
+        assertTrue(pending.ready());
+        assertNull(pending.result());
     }
 }

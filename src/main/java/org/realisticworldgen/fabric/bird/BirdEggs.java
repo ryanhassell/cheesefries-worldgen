@@ -98,7 +98,7 @@ public final class BirdEggs {
         DUCK("duck",0xD6D8B8,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,10,1.0F,null),
         /** Grey heron: pale blue-green, a few smudges at the blunt end, on a stick platform in a treetop. */
         HERON("heron",0xA8C6B4,Marking.BLOTCHED,BirdNestBlock.Kind.PLATFORM,Young.ALTRICIAL,6,1.0F,null),
-        /** Robin: the pale blue that is named for it, in a woven bed in a vacant tree hollow (user rule). */
+        /** Robin: the pale blue that is named for it, in a woven cup or a vacant tree hollow. */
         ROBIN("robin",0x9ED6DC,Marking.PLAIN,BirdNestBlock.Kind.HOLLOW,Young.ALTRICIAL,12,1.4F,null),
 
         HUMMINGBIRD("hummingbird",0xFAFAF6,Marking.PLAIN,BirdNestBlock.Kind.HOLLOW,Young.ALTRICIAL,8,1.4F,null),
@@ -124,7 +124,7 @@ public final class BirdEggs {
         ROCK_DOVE("rock_dove",0xF4F2EC,Marking.PLAIN,BirdNestBlock.Kind.LEDGE,Young.NESTLINGS,40,1.0F,null),
         MALEO("maleo",0xE3A879,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,8,1.05F,null),
         MACAW("macaw",0xF2EEDD,Marking.PLAIN,BirdNestBlock.Kind.HOLLOW,Young.NESTLINGS,40,.94F,null),
-        /** Canary: pale green, freckled, in a scrape beside a mature erica. Never a tree hollow. */
+        /** Canary: pale green, freckled, in a shrub scrape or a leafy cup. Never a tree hollow. */
         CANARY("canary",0xC7DFD5,Marking.FRECKLED,BirdNestBlock.Kind.SCRAPE,Young.ALTRICIAL,6,1.4F,null),
         OSTRICH("ostrich",0xF2E6C9,Marking.PLAIN,BirdNestBlock.Kind.SCRAPE,Young.PRECOCIAL,6,.85F,null);
 
@@ -153,9 +153,13 @@ public final class BirdEggs {
         public float pitch() {return pitch;}
         /** The registered entity id (path in this mod's namespace) its chicks are. Defaults to the species name. */
         public String entity() {return entity;}
+        /** A leafy fork or a ready-made cup is an alternative to the species' usual site. */
+        public boolean cupNester() {
+            return this==ROBIN||this==HUMMINGBIRD||this==CANARY||this==CANYON_WREN;
+        }
         /** Whether the species is a value of {@code bird_nest}'s SPECIES property. */
         public boolean onNestBlock() {
-            return switch(this) {case HERON,PENGUIN,DUCK,CANYON_WREN,DIPPER,PTARMIGAN,SNOW_BUNTING,FLAMINGO,ROCK_DOVE,CANARY,OSTRICH->true;default->false;};
+            return switch(this) {case HERON,PENGUIN,DUCK,DIPPER,PTARMIGAN,SNOW_BUNTING,FLAMINGO,ROCK_DOVE,OSTRICH->true;default->cupNester();};
         }
         /** Whether the species may hold a clutch in a tree hollow (BN-7 puts exactly these on the hollow). */
         public boolean inHollow() {

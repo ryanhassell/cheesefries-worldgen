@@ -92,6 +92,7 @@ public final class StyleABackend implements CloudBackend {
     private final CloudWorker<StyleABuild> worker;
     private final StyleAObjects<GpuBuffer> objects = new StyleAObjects<>();
     private final GpuTileBuffers gpu = new GpuTileBuffers();
+    private TileStore<GpuBuffer> lastStore;
     private List<StyleAObjects.Draw<GpuBuffer>> draws = List.of();
     private GroundSnapshot ground = GroundSnapshot.EMPTY;
     private CloudDetail detail;
@@ -124,6 +125,7 @@ public final class StyleABackend implements CloudBackend {
             return;
         }
         TileStore<GpuBuffer> store = frame.store();
+        lastStore = store;
         CloudSource source = environment.source();
         if (source == null) {
             objects.clear(store, gpu);
@@ -561,10 +563,7 @@ public final class StyleABackend implements CloudBackend {
         coverageConstructionFailed = false;
     }
 
-    /**
-     * Stops the worker, closes the private atlas and forgets the meshes. The shared
-     * store frees the meshes once they go unseen.
-     */
+    /** The switch closes outside a pass. Retire only this backend's handles, even while game time is paused. */
     @Override
     public void close() {
         closed = true;
@@ -578,7 +577,8 @@ public final class StyleABackend implements CloudBackend {
                 releaseCoverage();
             } finally {
                 worker.close();
-                objects.abandon();
+                if (lastStore != null) objects.clear(lastStore, gpu);
+                lastStore = null;
                 draws = List.of();
             }
         }

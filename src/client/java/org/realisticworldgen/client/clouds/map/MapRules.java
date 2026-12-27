@@ -51,7 +51,8 @@ public final class MapRules {
     private static final int HSTAMP_MASK = 0x7F;
     private static final int SINCE_CLAMP_HALF = 200;
 
-    private static final int K_RESET = 1, K_FLIP = 2, K_SCUD = 3, K_HEIGHT = 4;
+    private static final int STAMP_PERIOD = MapLevels.STAMP_MASK + 1;
+    private static final int K_RESET = 1, K_FLIP = 2, K_SCUD = 3, K_HEIGHT = 4, K_AGE = 5;
 
     private MapRules() {}
 
@@ -255,7 +256,7 @@ public final class MapRules {
         return Arrays.asList(out);
     }
 
-    /** Takes the decisions of one tile from the current state; changes only the tile's own rule state and cell pending bits. */
+    /** Takes the decisions of one tile from the current state; updates rule state and age stamps only before apply. */
     private static boolean decide(CloudMap map, MapTile tile, long tick, Target target, CloudMap.TileDecisions d) {
         int group = tile.group(), level = tile.level(), tx = tile.tx(), tz = tile.tz();
         if (!map.tileAuthoritative(group, level, tx, tz)) {
@@ -268,6 +269,9 @@ public final class MapRules {
         int half = (int) (tick / 10);
         long last = st.lastTick;
         st.lastTick = tick;
+        // Only a retained finest tile has no finer writer since lastTick. A large forward
+        // jump can skip the stamp maintenance interval or land inside a false cooldown.
+        boolean leap = level == 0 && tick - last >= 20L * (STAMP_PERIOD / 2);
         // Establish the bank on two observations. Up to two normal sampling cycles allow
         // for a late or missed pass. Same-tick repeats and stale tiles never qualify.
         long recent = tick > last && tick - last <= 2 * NON_EDGE_EVAL_TICKS ? st.wet : 0;
@@ -303,6 +307,13 @@ public final class MapRules {
                 long region = 1L << ((j * 8 / tc) * 8 + (i * 8 / tc));
                 boolean extra = false;
                 if (seeded) {
+                    if (leap) {
+                        int age = MapLevels.stampAge(word, sec);
+                        if (age < FLIP_CAP_SECONDS || age >= STAMP_PERIOD / 2) {
+                            word = MapLevels.withStamp(word, sec - STAMP_PERIOD / 8);
+                            map.setWord(group, level, cx, cz, word, CloudMap.ChangeKind.AGE, tick);
+                        }
+                    }
                     int e = edge ? edgeTicks : nonEdgeTicks;
                     int phase = (int) Long.remainderUnsigned(MapHash.cell(geometrySeed, group, level, ccx, ccz, MapHash.PURPOSE_PHASE), e);
                     if (Math.floorDiv(tick + phase, e) <= Math.floorDiv(last + phase, e)) {
@@ -369,7 +380,13 @@ public final class MapRules {
                             d.tt[n] = tt;
                             d.flags[n] = 0;
                             n++;
+                            continue;
                         }
+                    }
+                    if (ageSettled(word, sec) != word) {
+                        d.cx[n] = cx;
+                        d.cz[n] = cz;
+                        d.kind[n++] = K_AGE;
                     }
                     continue;
                 }
@@ -446,6 +463,14 @@ public final class MapRules {
         return true;
     }
 
+    // A top or base step, even one held back by a neighbour, must not starve this
+    // maintenance. A real flip stays untouched, as does an apparent short rewind.
+    private static int ageSettled(int word, int sec) {
+        int age = MapLevels.stampAge(word, sec);
+        return age >= STAMP_PERIOD / 4 && age < STAMP_PERIOD / 2
+                ? MapLevels.withStamp(word, sec - STAMP_PERIOD / 8) : word;
+    }
+
     /** Applies the decisions of one tile, in cell order, with the live neighbours for the heights. */
     private static Result apply(CloudMap map, CloudMap.TileDecisions d, long tick) {
         int group = d.tile.group(), level = d.tile.level();
@@ -462,6 +487,8 @@ public final class MapRules {
             boolean tOn = (flags & 1) != 0, tScud = (flags & 2) != 0, edge = (flags & 4) != 0;
             int ls = MapLevels.layerUnits(level);
             switch (kind) {
+                case K_AGE -> map.setWord(group, level, cx, cz, ageSettled(old, sec),
+                        CloudMap.ChangeKind.AGE, tick);
                 case K_RESET -> {
                     int w = tOn ? MapLevels.word(true, tScud, d.tb[k], d.tt[k], sec - FLIP_CAP_SECONDS)
                             : MapLevels.word(false, false, 0, 0, sec - FLIP_CAP_SECONDS);
@@ -512,11 +539,14 @@ public final class MapRules {
                             nb = b;
                         }
                     }
+                    int settled = ageSettled(old, sec);
                     if (nb != b || nt != t) {
                         lv.pending[slot] = (short) (sec & HSTAMP_MASK);
-                        if (map.setWord(group, level, cx, cz, MapLevels.withHeights(old, nb, nt), CloudMap.ChangeKind.HEIGHT, tick)) {
+                        if (map.setWord(group, level, cx, cz, MapLevels.withHeights(settled, nb, nt), CloudMap.ChangeKind.HEIGHT, tick)) {
                             steps++;
                         }
+                    } else if (settled != old) {
+                        map.setWord(group, level, cx, cz, settled, CloudMap.ChangeKind.AGE, tick);
                     }
                 }
                 default -> throw new IllegalStateException("kind " + kind);

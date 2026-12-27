@@ -303,7 +303,6 @@ public final class CloudStyleRouter {
                     STORE.markSeen(CloudProbe.PROBE_KEY, gameTime);
                 }
                 STORE.drain(GPU, TileStore.budgetBytes(effectiveDetail()), gameTime);
-                STORE.evictUnseen(GPU, gameTime);
                 if (probe != null) {
                     guardedProbe(() -> probe.prepare(STORE, UNIFORMS, frame.cameraX(), frame.cameraY(), frame.cameraZ(),
                             frame.viewRotationProjection()));
@@ -314,6 +313,9 @@ public final class CloudStyleRouter {
                     guardedBackend(SWITCH.pending(), b -> b.prepare(f));
                     guardedBackend(SWITCH.active(), b -> b.prepare(f));
                 }
+                // After a long Clouds Off interval, let both styles renew their live handles first.
+                // A clean map tile need not be meshed again, even after the store's unseen timeout.
+                STORE.evictUnseen(GPU, gameTime);
             } catch (RuntimeException e) {
                 fail("prepare", e);
                 frame = null;

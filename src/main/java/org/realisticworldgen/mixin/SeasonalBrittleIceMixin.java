@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrittleIceBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import org.realisticworldgen.fabric.SeasonalIceService;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,8 +21,11 @@ abstract class SeasonalBrittleIceMixin {
     private void realisticWorldgen$breakThrough(BlockState state,Level level,BlockPos pos,CallbackInfo ci) {
         if(level instanceof ServerLevel server&&SeasonalIceService.frozenSource(server,pos)
                 &&level.getBlockState(pos).is(Blocks.BRITTLE_ICE)) {
-            if(level.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState()))
+            if(level.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState())) {
                 level.levelEvent(2001,pos,Block.getId(state));
+                // Preserve the vibration from vanilla destroyBlock while restoring the source directly.
+                level.gameEvent(GameEvent.BLOCK_DESTROY,pos,GameEvent.Context.of(state));
+            }
             ci.cancel();
         }
     }

@@ -24,6 +24,25 @@ class UraniumSurveyTests {
     static ItemStack blank() {return new ItemStack(Items.COMPASS);}
     static void log(ItemStack lens,Clue clue,int x) {FieldSurvey.record(lens,new Sample(clue,x,0));}
 
+    @Test void fieldPairCanTravelWithoutTransferringACounterOrInventingCredit() {
+        var lens=blank();
+        var flower=new BlockPos(-7261,139,-1732);
+        var pile=new BlockPos(-7274,131,-1734);
+        var face=new BlockPos(-7274,131,-1738);
+        FieldSurvey.record(lens,new Sample(MILKVETCH,flower));
+        FieldSurvey.record(lens,new Sample(URANIUM,pile));
+        var shared=lens.copy();
+        var notes=FieldSurvey.read(shared);
+        assertEquals(Ore.URANIUM,notes.target());
+        assertEquals(LensCue.Tier.CLEAR,HandLensItem.comparison(notes.status(),LensCue.Tier.TRACE));
+        assertTrue(notes.local(face));
+        var noCounter=FieldSurvey.finish(shared,face,Ore.URANIUM,ItemStack.EMPTY,NEVER,NEVER);
+        assertEquals(FieldSurvey.text("counter"),noCounter);
+        assertEquals(LensCue.Tier.NEUTRAL,HandLensItem.comparison(noCounter,LensCue.Tier.CLEAR));
+        assertEquals(notes,FieldSurvey.read(shared));
+        assertEquals(notes,FieldSurvey.read(lens));
+    }
+
     @Test void signsWorkInEitherOrderAndIdentifyTheMissingObservation() {
         for(var first:List.of(MILKVETCH,URANIUM)) {
             var lens=blank();

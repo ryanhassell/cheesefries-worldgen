@@ -67,6 +67,7 @@ public final class StyleBBackend implements CloudBackend {
     private final CloudWorker<StyleABuild> worker;
     private final StyleAObjects<GpuBuffer> objects = new StyleAObjects<>();
     private final GpuTileBuffers gpu = new GpuTileBuffers();
+    private TileStore<GpuBuffer> lastStore;
     private final StyleBBudget budget = new StyleBBudget();
     /** Keys of the tiles and storms built at least once since the last reset, and those in range at the last cycle. */
     private final Set<Long> built = new HashSet<>();
@@ -111,6 +112,7 @@ public final class StyleBBackend implements CloudBackend {
             return;
         }
         TileStore<GpuBuffer> store = frame.store();
+        lastStore = store;
         CloudSource source = environment.source();
         if (source == null) {
             forgetMeshes(store);
@@ -281,15 +283,13 @@ public final class StyleBBackend implements CloudBackend {
         // The frame uniform ring is the router's; style B keeps no ring of its own.
     }
 
-    /**
-     * Stops the worker and forgets every mesh without touching the GPU (this may run inside a render pass): the shared
-     * store frees the meshes once they go unseen.
-     */
+    /** The switch closes outside a pass. Retire only this backend's handles, even while game time is paused. */
     @Override
     public void close() {
         closed = true;
         worker.close();
-        objects.abandon();
+        if (lastStore != null) objects.clear(lastStore, gpu);
+        lastStore = null;
         built.clear();
         draws = List.of();
         rims = List.of();

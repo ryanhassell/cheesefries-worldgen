@@ -396,6 +396,12 @@ final class FieldSurvey {
         var level=player.level();
         if(level.dimension()!=Level.OVERWORLD||!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))
             return text("unsupported");
+        if(IndicatorFlowers.species(state.getBlock())!=null) {
+            var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+            // Ordinary observation already taught the page. Only a wild sign can enter the survey.
+            if(chunk==null||chunk.getBlockState(pos)!=state||MineralDiscoveries.wasPlaced(chunk,pos.asLong()))
+                return ordinary;
+        }
         return inspect(lens,pos,state,ordinary,player.getOffhandItem(),ore->{
             // A silk-touched replacement can have the correct host and exact body coordinates.
             var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);

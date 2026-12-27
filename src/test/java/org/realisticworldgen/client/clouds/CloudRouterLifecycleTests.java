@@ -42,6 +42,24 @@ class CloudRouterLifecycleTests {
         }
     }
 
+    @Test void aReturningSkyRenewsBothBackendsBeforeEvictingUnseenTiles() throws IOException {
+        // Clouds Off skips prepare while game time advances. After 201 ticks, evicting first
+        // strands clean map tiles without a GPU handle or a request to mesh them again.
+        try (var in = CloudStyleRouter.class.getResourceAsStream("CloudStyleRouter.class")) {
+            var method = ClassFile.of().parse(in.readAllBytes()).methods().stream()
+                    .filter(m -> m.methodName().equalsString("prepare")).findFirst().orElseThrow();
+            var calls = new java.util.ArrayList<String>();
+            for (var op : method.code().orElseThrow()) {
+                if (op instanceof InvokeInstruction call) {
+                    switch (call.name().stringValue()) {
+                        case "drain", "guardedBackend", "evictUnseen" -> calls.add(call.name().stringValue());
+                    }
+                }
+            }
+            assertEquals(java.util.List.of("drain", "guardedBackend", "guardedBackend", "evictUnseen"), calls);
+        }
+    }
+
     @Test void levelSwapWithoutACloudPassRetiresTheBackendAndQueuedTiles() throws Exception {
         var store = CloudStyleRouter.store();
         var switchField = CloudStyleRouter.class.getDeclaredField("SWITCH");

@@ -52,11 +52,17 @@ final class HandLensItem extends Item {
                 ||player.getCooldowns().isOnCooldown(context.getItemInHand())) return InteractionResult.PASS;
         var pos=context.getClickedPos();
         var map=context.getHand()==InteractionHand.MAIN_HAND?player.getOffhandItem():ItemStack.EMPTY;
+        boolean plain=observationOnly(player,player.isShiftKeyDown(),map);
         if(player instanceof ServerPlayer server) {
             // Confirm the first visible hit before reading a block or recording any observation.
             var hit=LensCue.first(pos,server.pick(server.blockInteractionRange(),1f,false));
             if(hit==null) return InteractionResult.PASS;
             var state=server.level().getBlockState(pos);
+            // A concealed sample cannot select a comparison or record a site.
+            if(plain) {
+                var tier=observe(state,ItemStack.EMPTY,page->note(server,page));
+                return tier==null?InteractionResult.PASS:respond(server,context,hit,tier);
+            }
             // A metal comparison is read-only, including a mismatch or a placed decoy.
             if(OutcropCheck.equipped(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),map,state)) {
                 if(OutcropCheck.silent(server.isCreative(),server.level().dimension())) return InteractionResult.PASS;
@@ -116,6 +122,7 @@ final class HandLensItem extends Item {
             return respond(server,context,hit,tier);
         }
         var state=context.getLevel().getBlockState(pos);
+        if(plain) return observe(state,ItemStack.EMPTY,page->{})==null?InteractionResult.PASS:InteractionResult.SUCCESS;
         if(OutcropCheck.equipped(context.getHand(),player.isShiftKeyDown(),false,map,state))
             return OutcropCheck.silent(player.isCreative(),context.getLevel().dimension())
                     ?InteractionResult.PASS:InteractionResult.SUCCESS;
@@ -149,6 +156,11 @@ final class HandLensItem extends Item {
         if(criterion==null||criterion.trigger()!=CriteriaTriggers.IMPOSSIBLE) return;
         var book=player.getAdvancements();
         if(!book.getOrStartProgress(entry).isDone()) book.award(entry,OBSERVED);
+    }
+
+    // Sneak-use logs the clicked sign. Only a counter can finish the uranium survey.
+    static boolean observationOnly(Player viewer,boolean sneaking,ItemStack reference) {
+        return !sneaking&&SampleKnowledge.unknown(viewer,reference);
     }
 
     static boolean studyRefusal(BlockState hit,BlockState current,boolean placed) {

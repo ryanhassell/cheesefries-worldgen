@@ -187,6 +187,46 @@ class CloudStyleSwitchTests {
         }
     }
 
+    @Test void closingEitherPausedStyleReleasesItsMeshesAndCancelsOnlyItsOwnUploads() throws InterruptedException {
+        var store = new TileStore<GpuBuffer>();
+        var sky = new Sky();
+        sky.sky = new SceneFixtureSource(SceneFixtureSource.Scene.S3, true);
+        var frame = new CloudStyleRouter.Frame(0, null, 16, 384, 90, 384, 0, 0, 1024, null, store, null);
+        double saved = CloudDistanceFade.fadeEnd();
+        try {
+            CloudDistanceFade.setRenderDistance(6);
+            for (boolean a : new boolean[]{true, false}) {
+                try (CloudBackend active = a ? new StyleABackend(sky) : new StyleBBackend(sky)) {
+                    long until = System.nanoTime() + 5_000_000_000L;
+                    while (!active.nearReady() && System.nanoTime() < until) {
+                        store.drain(GPU, TileStore.BUDGET_LOW, 0);
+                        active.prepare(frame);
+                        Thread.sleep(1);
+                    }
+                    assertTrue(active.nearReady());
+                    assertEquals(0, store.pending());
+                    var resident = store.entries();
+                    assertFalse(resident.isEmpty());
+                    try (CloudBackend pending = a ? new StyleBBackend(sky) : new StyleABackend(sky)) {
+                        until = System.nanoTime() + 5_000_000_000L;
+                        while (store.pending() == 0 && System.nanoTime() < until) {
+                            pending.prepare(frame);
+                            Thread.sleep(1);
+                        }
+                        assertTrue(store.pending() > 0);
+                    }
+                    assertEquals(0, store.pending(), "cancel before the next drain");
+                    assertEquals(resident, store.entries(), "preserve the active sibling");
+                }
+                assertEquals(0, store.size(), "no game ticks elapsed during the handover");
+                assertEquals(store.allocations(), store.frees());
+            }
+        } finally {
+            store.clear(GPU);
+            CloudDistanceFade.set(saved);
+        }
+    }
+
     // Exercise the shipping queue and both meshers with only the buffer writes stubbed. Hold game time at tick zero.
     private static void warmUp(CloudBackend backend, Sky sky) throws InterruptedException {
         var store = new TileStore<GpuBuffer>();

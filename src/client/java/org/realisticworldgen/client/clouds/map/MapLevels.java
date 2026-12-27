@@ -4,7 +4,7 @@ package org.realisticworldgen.client.clouds.map;
  * The cell word and the level arithmetic of the cloud map (CLOUD-MAP.md 2.1 and 2.4). One cell is one {@code int}:
  * {@code on} (bit 0), {@code scud} (bit 1), {@code base} (bits 2 to 9) and {@code top} (bits 10 to 17) in 4-block units
  * above {@link CloudMap#Y0}, and {@code stamp} (bits 18 to 31): the weather second of the last on or scud change, mod
- * 16,384. An off cell is exactly its stamp: scud, base and top are 0.
+ * 16,384. Expired stamps may be rebased during long sessions, keeping them older than the cooldown. An off cell is exactly its stamp: scud, base and top are 0.
  *
  * <p>Pure: no Minecraft types, no state.
  */

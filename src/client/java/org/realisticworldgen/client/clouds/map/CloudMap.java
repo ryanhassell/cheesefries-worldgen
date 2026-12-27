@@ -45,7 +45,7 @@ public final class CloudMap {
     private static final int NO_CELL = Integer.MIN_VALUE;
 
     /** Why a cell changed. */
-    public enum ChangeKind { RESET, EDGE, NUCLEATION, SCUD, HEIGHT, DERIVED }
+    public enum ChangeKind { RESET, EDGE, NUCLEATION, SCUD, HEIGHT, DERIVED, AGE }
 
     /** Observes every word change (tests and statistics). */
     public interface Listener {
@@ -701,23 +701,27 @@ public final class CloudMap {
         Level lv = level(group, lvl);
         int slot = slotOf(lvl, cx, cz);
         int old = lv.words[slot];
+        // Expired cooldown maintenance carries only the stamp up the derived levels.
+        if (kind == ChangeKind.AGE) word = MapLevels.withStamp(old, MapLevels.stamp(word));
         if (old == word) {
             return false;
         }
         boolean wasEdge = lv.edge(slot);
         lv.words[slot] = word;
-        refreshEdgeAround(lv, lvl, cx, cz);
-        markDirty(group, lvl, cx, cz);
+        if (kind != ChangeKind.AGE) {
+            refreshEdgeAround(lv, lvl, cx, cz);
+            markDirty(group, lvl, cx, cz);
+        }
         if (listener != null) {
             listener.changed(group, lvl, cx, cz, old, word, wasEdge, kind, tick);
         }
-        cascade(group, lvl, cx, cz, tick);
+        cascade(group, lvl, cx, cz, tick, kind == ChangeKind.AGE);
         return true;
     }
 
     private final int[] childBuf = new int[4];
 
-    private void cascade(int group, int lvl, int cx, int cz, long tick) {
+    private void cascade(int group, int lvl, int cx, int cz, long tick, boolean ageOnly) {
         if (lvl >= LEVELS - 1) {
             return;
         }
@@ -752,7 +756,7 @@ public final class CloudMap {
         if (anySeeded) {
             pl.setSeeded(ps, true);
         }
-        setWord(group, lvl + 1, px, pz, derived, ChangeKind.DERIVED, tick);
+        setWord(group, lvl + 1, px, pz, derived, ageOnly ? ChangeKind.AGE : ChangeKind.DERIVED, tick);
     }
 
     void setPending(int group, int lvl, int cx, int cz, short value) {

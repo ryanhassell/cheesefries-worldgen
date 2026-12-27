@@ -1,10 +1,20 @@
-# Cheesefries’ World Generator 0.15.110
+# Cheesefries’ World Generator 0.15.111
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Switch clouds back on after a long pause and the current cloud bank returns immediately. Changing cloud styles while the world is paused releases the previous style’s buffers and cancels its unused uploads. Long sessions and large clock jumps no longer restart a quiet cloud cell’s cooldown.
+
+Blizzards and sandstorms stop adding gust sounds during `/tick freeze`. Running water at a drop needs a valid, loaded source before it can throw spray. Breaking through seasonal brittle ice restores the water and sends one block-break vibration.
+
+An untested nugget in your off hand can no longer reveal a match through the hand lens. Test the sample at a Prospecting Table first. The lens checks what the player holding it has learned.
+
+Planting an indicator flower in a garden can still teach its field-guide entry. It won’t mark the garden as a natural deposit. Removing or replacing the plant clears that location’s exclusion.
+
+## Earlier changes in r126
 
 Study quartzite at a Prospecting Table. Add greisen or calcite in the other slot and choose **Compare**. Either order works and you keep both rocks. The notes name only metals you have already discovered. Switching samples while a reply travels to you clears the old comparison.
 
@@ -279,9 +289,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.110. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.111. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.110.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.111.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -295,7 +305,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.110 · World Generator 0.15.110 · Biomes 0.6.110 · Mobs 0.62.110 · Weather & Effects 0.1.110
+Core 0.14.111 · World Generator 0.15.111 · Biomes 0.6.111 · Mobs 0.62.111 · Weather & Effects 0.1.111
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

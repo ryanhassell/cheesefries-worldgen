@@ -33,6 +33,20 @@ class OutcropCheckTests {
         }
     }
 
+    @Test void aFreshReaderCannotUseTheLensToSortUntestedGrains() {
+        for(var metal:List.of(Items.IRON_NUGGET,Items.COPPER_NUGGET,Items.GOLD_NUGGET)) {
+            var holder=metal.builtInRegistryHolder();
+            if(!holder.areComponentsBound()) holder.bindComponents(DataComponents.COMMON_ITEM_COMPONENTS);
+            var grain=new ItemStack(metal);
+            // A missing personal attachment is the empty set on either side.
+            assertTrue(HandLensItem.observationOnly(null,false,grain));
+            assertFalse(HandLensItem.observationOnly(null,true,grain));
+        }
+        for(var visible:List.of(Items.RAW_COPPER,Items.RAW_IRON,Items.BRICK,Items.COMPASS))
+            assertFalse(HandLensItem.observationOnly(null,false,new ItemStack(visible)));
+        assertFalse(HandLensItem.observationOnly(null,false,ItemStack.EMPTY));
+    }
+
     @Test void onlyTheTwoBoulderMetalsArmAComparison() {
         for(var item:List.of(Items.RAW_IRON,Items.IRON_NUGGET)) assertSame(Ore.IRON,OutcropCheck.reference(new ItemStack(item)));
         for(var item:List.of(Items.RAW_COPPER,Items.COPPER_NUGGET)) assertSame(Ore.COPPER,OutcropCheck.reference(new ItemStack(item)));

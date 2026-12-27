@@ -69,6 +69,12 @@ public final class MineralDiscoveries {
         if(chunk!=null&&chunk.getBlockState(pos).is(block)) edit(chunk,pos,true);
     }
 
+    // Track garden plants only on live chunks. Remove the exclusion even on a washout.
+    public static void changedIndicator(LevelChunk chunk,BlockPos pos,BlockState before,BlockState after) {
+        if(IndicatorFlowers.species(after.getBlock())!=null) edit(chunk,pos,true);
+        else if(IndicatorFlowers.species(before.getBlock())!=null) edit(chunk,pos,false);
+    }
+
     /** Live chunk writes only. Keep the mark on the new quartzite, never on ore or a natural neighbour.
      *  A shoulder over ordinary stone can restore a two-block reading just as a new cap can.
      *  Ignore ordinary walls and never look across a generating chunk edge. */

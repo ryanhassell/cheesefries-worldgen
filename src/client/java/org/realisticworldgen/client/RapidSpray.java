@@ -55,16 +55,19 @@ final class RapidSpray implements AirEffect {
         var mode=puff(s.particles==ParticleStatus.MINIMAL,ParticleSettings.enabled(RiverLifeContent.RAPID_SPRAY),
                 RapidSprayParticle::available);
         var puff=mode==Puff.SPRAY?RiverLifeContent.RAPID_SPRAY:AtmosphereContent.SEA_FOAM;
-        model.emit(share,random::nextDouble,(kind,x,y,z,dx,dy,dz)->{
-            if(kind==RapidSprayModel.Kind.PUFF&&mode==Puff.OFF) return;
-            if(!open(s,field,(int)Math.floor(x),(int)Math.floor(z))) return;
-            if(kind==RapidSprayModel.Kind.SPLASH) Air.draw(s,ParticleTypes.SPLASH,x,y,z,dx,dy,dz);
-            else Air.draw(s,puff,x,y,z,dx,dy,dz);
+        model.emit(share,random::nextDouble,new RapidSprayModel.Sink() {
+            @Override public boolean lipCell(int x,int z) {return open(s,field,x,z);}
+            @Override public void particle(RapidSprayModel.Kind kind,double x,double y,double z,double dx,double dy,double dz) {
+                if(kind==RapidSprayModel.Kind.PUFF&&mode==Puff.OFF) return;
+                if(!open(s,field,(int)Math.floor(x),(int)Math.floor(z))) return;
+                if(kind==RapidSprayModel.Kind.SPLASH) Air.draw(s,ParticleTypes.SPLASH,x,y,z,dx,dy,dz);
+                else Air.draw(s,puff,x,y,z,dx,dy,dz);
+            }
         });
     }
 
     // A same-level unload, freeze or edit can precede the next async survey by several seconds.
-    // Only check slots already drawn. No load, column scan, replacement draw or retained chunk.
+    // Only check selected draws. No load, column scan, replacement draw or retained chunk.
     private static boolean open(Air.State s,SurfField field,int x,int z) {
         if(!field.holds(x,z)) return false;
         var chunk=s.level.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false);

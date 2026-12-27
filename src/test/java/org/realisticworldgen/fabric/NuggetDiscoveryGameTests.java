@@ -11,10 +11,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -54,6 +57,150 @@ public final class NuggetDiscoveryGameTests {
         test.assertTrue(!SampleKnowledge.unknown(player, grain) && menu.hint().equals(Component.translatable(KEY + response))
                 && ItemStack.matches(grain, menu.getSlot(FIND).getItem()) && !menu.getSlot(RESULT).hasItem()
                 && menu.getCarried().isEmpty(), "Test must identify the grain without changing it or giving a chart");
+    }
+
+    private static void readFace(GameTestHelper test, ServerPlayer reader, BlockPos pos, ItemStack grain,
+                                 boolean sneak, boolean plain, boolean accepted) {
+        var hand = InteractionHand.MAIN_HAND;
+        var lens = new ItemStack(GoldPanContent.HAND_LENS);
+        reader.setItemInHand(hand, lens);
+        reader.setItemInHand(InteractionHand.OFF_HAND, grain.copy());
+        reader.setShiftKeyDown(sneak);
+        reader.snapTo(Vec3.atBottomCenterOf(pos.north(2).below()), 0, 0);
+        // On the first tick pick() uses the head, which the mock player may still have facing spawn.
+        reader.setYHeadRot(0);
+        var ray = reader.pick(reader.blockInteractionRange(), 1, false);
+        var hit = LensCue.first(pos, ray);
+        test.assertTrue(hit != null && hit.getDirection() == Direction.NORTH,
+                "Expected the north face of " + pos + " but hit " + ray.getType() + " at " + ray.getLocation());
+        test.assertTrue(HandLensItem.observationOnly(reader, reader.isShiftKeyDown(), reader.getOffhandItem()) == plain,
+                "Wrong reference route for this reader");
+        var timers = reader.getCooldowns();
+        var context = new UseOnContext(reader, hand, hit);
+        var result = lens.useOn(context);
+        test.assertTrue(result.consumesAction() == accepted && timers.isOnCooldown(lens) == accepted,
+                "Unexpected lens action or cooldown");
+        if (accepted) {
+            test.assertTrue(lens.useOn(context) == InteractionResult.PASS, "Repeated a reading during cooldown");
+            timers.removeCooldown(timers.getCooldownGroup(lens));
+        }
+        test.assertTrue(ItemStack.matches(grain, reader.getOffhandItem()) && FieldSurvey.read(lens) == null,
+                "A bare face consumed the reference or started a field pair");
+        reader.setShiftKeyDown(false);
+    }
+
+    @GameTest public void lensUsesReadersOwnAssay(GameTestHelper test) {
+        var level = test.getLevel();
+        var face = test.absolutePos(new BlockPos(3, 3, 3));
+        var table = face.below();
+        for (int z = 0; z <= 2; z++) level.setBlockAndUpdate(table.north(z).below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(table, ProspectorContent.TABLE.defaultBlockState());
+        var owner = test.makeMockServerPlayerInLevel();
+        var peer = test.makeMockServerPlayerInLevel();
+        owner.setGameMode(GameType.SURVIVAL);
+        peer.setGameMode(GameType.SURVIVAL);
+        owner.snapTo(Vec3.atBottomCenterOf(table.north()));
+        var bag = owner.getInventory();
+        bag.clearContent();
+        bag.setItem(9, new ItemStack(Items.COPPER_NUGGET, 2));
+        bag.setItem(10, new ItemStack(Items.FLINT, 2));
+        var menu = open(test, owner, table);
+        move(test, owner, 9, FIND);
+        move(test, owner, 10, REFERENCE);
+        assay(test, owner, menu, "tested");
+        owner.closeContainer();
+
+        // A fixture face without a placement mark makes accidental site credit observable.
+        level.setBlockAndUpdate(table, Blocks.STONE.defaultBlockState());
+        var iron = Blocks.IRON_ORE.defaultBlockState();
+        level.setBlockAndUpdate(face, iron);
+        var copper = new ItemStack(Items.COPPER_NUGGET);
+        test.assertTrue(!SampleKnowledge.unknown(owner, copper) && SampleKnowledge.unknown(peer, copper),
+                "The table failed to keep the assay personal");
+        for (var item : List.of(Items.COPPER_NUGGET, Items.IRON_NUGGET, Items.GOLD_NUGGET))
+            readFace(test, peer, face, new ItemStack(item), false, true, true);
+        readFace(test, owner, face, new ItemStack(Items.IRON_NUGGET), false, true, true);
+        test.assertTrue(HandLensItem.observe(iron, ItemStack.EMPTY, page -> {}) == LensCue.Tier.CLEAR
+                && OutcropCheck.equipped(InteractionHand.MAIN_HAND, false, false, copper, iron)
+                && HandLensItem.comparison(OutcropCheck.inspect(level, face, iron, copper), LensCue.Tier.CLEAR)
+                        == LensCue.Tier.NEUTRAL, "Expected ordinary face and known mismatch to differ");
+        // Some test players report creative even after changing the controller to Survival.
+        readFace(test, owner, face, copper, false, false, !owner.isCreative() && level.dimension() == Level.OVERWORLD);
+        test.assertTrue(MineralDiscoveries.history(owner).sites().isEmpty()
+                && MineralDiscoveries.history(peer).sites().isEmpty(), "Comparison credited a site");
+        readFace(test, peer, face, copper, true, false, true);
+        test.assertTrue(MineralDiscoveries.history(peer).sites().equals(List.of(new ProspectingLog.Site(
+                "iron", level.dimension().identifier().toString(), face.getX(), face.getZ())))
+                && MineralDiscoveries.history(owner).sites().isEmpty()
+                && SampleKnowledge.known(peer).isEmpty() && SampleKnowledge.known(owner).equals(Set.of("copper")),
+                "Sneaking must inspect the face without teaching either player a family");
+        test.succeed();
+    }
+
+    @GameTest public void indicatorExclusionsStayLocal(GameTestHelper test) {
+        var level = test.getLevel();
+        var at = test.absolutePos(new BlockPos(3, 2, 3));
+        var ore = (at.getX() & 15) == 15 ? at.west() : at.east();
+        var chunk = level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
+        test.assertTrue(chunk != null && !MineralDiscoveries.wasPlaced(chunk, at.asLong())
+                && !MineralDiscoveries.wasPlaced(chunk, ore.asLong()), "Expected fresh cells in one loaded chunk");
+        level.setBlockAndUpdate(at.below(), Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(ore.below(), Blocks.STONE.defaultBlockState());
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(at.north(2)));
+        var stack = new ItemStack(Items.IRON_ORE);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(ore), Direction.UP, ore.below(), false);
+        stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        test.assertTrue(chunk.getBlockState(ore).is(Blocks.IRON_ORE) && MineralDiscoveries.wasPlaced(chunk, ore.asLong()),
+                "Real ore placement did not establish the independent exclusion");
+
+        var planet = level.dimension() == Level.OVERWORLD
+                && level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator;
+        var lens = new ItemStack(GoldPanContent.HAND_LENS);
+        player.setItemInHand(InteractionHand.MAIN_HAND, lens);
+        player.setShiftKeyDown(true);
+        var milk = IndicatorFlowers.block(SurfaceProspecting.Flower.MILKVETCH);
+        var violet = IndicatorFlowers.block(SurfaceProspecting.Flower.VIOLET);
+        var copper = IndicatorFlowers.block(SurfaceProspecting.Flower.COPPER);
+        var alyssum = IndicatorFlowers.block(SurfaceProspecting.Flower.ALYSSUM);
+        for (var next : List.of(milk, violet, Blocks.POPPY, alyssum, copper, Blocks.AIR)) {
+            var old = chunk.getBlockState(at);
+            boolean marked = MineralDiscoveries.wasPlaced(chunk, at.asLong());
+            level.setBlockAndUpdate(at, next.defaultBlockState());
+            var placed = chunk.getBlockState(at);
+            test.assertTrue(placed.is(next), "Unexpected plant state after swap");
+            // Flat GameTests cannot enter the Planet-only injection. Drive its handler on the
+            // actual changed chunk in that case only. Never repair a failed Planet hook here.
+            if (!planet) {
+                test.assertTrue(MineralDiscoveries.wasPlaced(chunk, at.asLong()) == marked,
+                        "Planet hook changed a non-Planet chunk");
+                MineralDiscoveries.changedIndicator(chunk, at, old, placed);
+            }
+            boolean sign = next != Blocks.POPPY && next != Blocks.AIR;
+            test.assertTrue(MineralDiscoveries.wasPlaced(chunk, at.asLong()) == sign
+                    && MineralDiscoveries.wasPlaced(chunk, ore.asLong()), "Wrong exclusion after " + next);
+            if (sign) {
+                // The same state is a valid sign before the server's provenance check.
+                var control = lens.copy();
+                FieldSurvey.inspect(control, at, placed, null,
+                        o -> { throw new AssertionError("Flower checked geology"); },
+                        o -> { throw new AssertionError("Flower awarded credit"); });
+                test.assertTrue(FieldSurvey.read(control) != null
+                        && FieldSurvey.read(control).first().clue() == FieldSurvey.Clue.of(placed),
+                        "Unfiltered flower was not recognized");
+                var answer = FieldSurvey.inspect(player, lens, at, placed, null);
+                test.assertTrue((planet ? answer == null : FieldSurvey.text("unsupported").equals(answer))
+                        && FieldSurvey.read(lens) == null, "Garden specimen entered the survey");
+            }
+        }
+        var prior = chunk.getBlockState(ore);
+        level.setBlockAndUpdate(ore, Blocks.AIR.defaultBlockState());
+        MineralDiscoveries.specimen(player, ore, prior, true);
+        test.assertTrue(!MineralDiscoveries.wasPlaced(chunk, ore.asLong())
+                && MineralDiscoveries.history(player).sites().isEmpty(), "Removed decoy retained a mark or gave credit");
+        test.succeed();
     }
 
     @GameTest public void nuggetsStayQuietUntilTested(GameTestHelper test) {

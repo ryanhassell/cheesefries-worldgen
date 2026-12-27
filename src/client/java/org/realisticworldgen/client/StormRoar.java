@@ -48,7 +48,10 @@ final class StormRoar implements AirEffect {
         }
         blizzard=drive(blizzard,s,"weather.blizzard.roar",(float)roarTarget(snow,s.skyOpen,s.underground),SNOW_PITCH);
         sandstorm=drive(sandstorm,s,"weather.sandstorm.roar",(float)roarTarget(dust,s.skyOpen,s.underground),SAND_PITCH);
-        if(s.underwater||s.underground)return;
+        if(s.underwater||s.underground||!(snow>0||dust>0))return;
+        // END_LEVEL_TICK continues during /tick freeze. Keep the loops responsive,
+        // but throw no fresh grains until the simulation takes a step.
+        if(!s.level.tickRateManager().runsNormally())return;
         float hush=s.skyOpen?1:(float)StormRoarAudio.INDOOR;
         if(snow>0&&s.random.nextDouble()<StormRoarAudio.grainChance(snow,StormRoarAudio.BLIZZARD_GRAINS_PER_SECOND))
             grain(s,"weather.blizzard.grain",.15F*hush,.6F+.2F*s.random.nextFloat());

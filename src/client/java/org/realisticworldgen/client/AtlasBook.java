@@ -66,6 +66,30 @@ record AtlasBook(int x,int y,int size,int page) {
     boolean underCompass(int u,int v) {
         return Math.abs(u-compassX())<=radius()&&Math.abs(v-compassY())<=radius();
     }
+    record Stamp(int x,int y) {}
+    // The player arrow rotates inside an eight-pixel radius. Move an overlapping
+    // stamp just clear of it, on the same side of the player as the find.
+    Stamp clearHeading(int u,int v,int half,double[] point,double[] player,int resolution) {
+        if(player==null||player[3]<=0) return null;
+        double scale=size/(double)resolution,px=player[0]*scale,py=player[1]*scale;
+        int cx=x+(int)Math.round(px),cy=y+(int)Math.round(py),gap=8+half;
+        if(Math.abs(u-cx)>=gap||Math.abs(v-cy)>=gap) return null;
+        int dx=point[0]>px?gap:-gap,dy=point[1]>py?gap:-gap;
+        int col=Math.clamp(u,x+half,x+size-half),row=Math.clamp(v,y+half,y+size-half);
+        // Use the projected positions before rounding so a one-pixel pan cannot
+        // reverse the offset. Try the other axis at a page edge or the compass.
+        boolean side=Math.abs(point[0]-px)>Math.abs(point[1]-py)+1e-7;
+        if(side&&room(cx+dx,row,half)) return new Stamp(cx+dx,row);
+        if(room(col,cy+dy,half)) return new Stamp(col,cy+dy);
+        if(!side&&room(cx+dx,row,half)) return new Stamp(cx+dx,row);
+        if(room(col,cy-dy,half)) return new Stamp(col,cy-dy);
+        if(room(cx-dx,row,half)) return new Stamp(cx-dx,row);
+        return null;
+    }
+    private boolean room(int u,int v,int half) {
+        return u>=x+half&&u<=x+size-half&&v>=y+half&&v<=y+size-half&&!underCompass(u,v);
+    }
+
     int markerLeft(int u,boolean flag) {return Math.clamp(u-(flag?3:8),x,x+size-16);}
     int markerTop(int v,boolean flag) {return Math.clamp(v-(flag?14:8),y,y+size-16);}
 

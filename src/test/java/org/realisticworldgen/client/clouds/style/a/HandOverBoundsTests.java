@@ -77,6 +77,41 @@ class HandOverBoundsTests {
         assertTrue(frame(61, 69, null).isEmpty()); // only the far-facing replacement remains
     }
 
+    private void assertOutgoing(int tick, int step) {
+        var outgoing = frame(tick, 42, null).stream().filter(StyleAObjects.Draw::complement).toList();
+        assertEquals(2, outgoing.size());
+        for (var d : outgoing) assertEquals(CloudSmoothing.snap(step / CloudSmoothing.FADE_IN_TICKS), d.alpha());
+    }
+
+    @Test void consecutiveDeckChangesKeepBothFullFadesAtTheWorkerCadence() {
+        swap(0, 20, TileTransform.DOWN);
+        frame(59, 42, null);
+        build(21, TileTransform.DOWN);
+        assertEquals(0, objects.droppedLive());
+        assertEquals(2, objects.handOvers());
+        store.drain(gpu, TileStore.BUDGET_LOW, 60);
+        // The next buffer is ready before the first sixty-tick handover ends.
+        assertOutgoing(60, 59);
+        assertEquals(2, frame(61, 42, null).size());
+        assertOutgoing(62, 1);
+        assertOutgoing(120, 59);
+        assertEquals(2, frame(121, 42, null).size());
+        assertEquals(1, store.entries().size());
+    }
+
+    @Test void retirementCancelsAReadySuccessorDuringThePreviousFade() {
+        swap(0, 20, TileTransform.DOWN);
+        frame(59, 42, null);
+        build(21, TileTransform.DOWN);
+        store.drain(gpu, TileStore.BUDGET_LOW, 60);
+        frame(60, 42, null);
+        objects.expire(1, store, gpu);
+        assertEquals(0, store.pending());
+        assertEquals(1, store.entries().size());
+        assertTrue(frame(120, 42, null).isEmpty());
+        assertTrue(store.entries().isEmpty());
+    }
+
     @Test void onlyTheOutgoingDeckIsInsideTheCamera() {
         swap(0, 20, TileTransform.DOWN);
         var m = new Matrix4f().setPerspective((float) Math.toRadians(60), 1, .1f, 1024)

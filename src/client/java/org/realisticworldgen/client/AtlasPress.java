@@ -733,26 +733,47 @@ final class AtlasPress {
     private void findPools(int n,int span) {
         if(pools==null||pools.length!=coverage.length) pools=new byte[coverage.length];
         for(int i=0;i<pools.length;i++) pools[i]=(byte)((coverage[i]&255)>0&&water(coverage[i])?1:0);
+        classifyPools(n,span,pools,scratch);
+    }
+
+    // Each queue entry owns a complete horizontal run, marked on enqueue.
+    // Look one pixel past each end in the adjacent rows to preserve diagonal
+    // connections. The existing scratch can hold even one entry per wet pixel.
+    static void classifyPools(int n,int span,byte[] pools,int[] queue) {
         for(int p=0;p<pools.length;p++) {
             if(pools[p]!=1) continue;
-            int count=1,west=n,east=0,north=n,south=0;
-            scratch[0]=p;
-            pools[p]=2;
+            int count=enqueueRuns(n,pools,queue,0,p,p+1);
+            int west=n,east=0,north=p/n,south=north;
             for(int j=0;j<count;j++) {
-                int at=scratch[j],x=at%n,y=at/n;
-                west=Math.min(west,x);east=Math.max(east,x);
-                north=Math.min(north,y);south=Math.max(south,y);
-                for(int row=Math.max(0,y-1);row<=Math.min(n-1,y+1);row++) {
-                    int stop=row*n+Math.min(n-1,x+1);
-                    for(int t=row*n+Math.max(0,x-1);t<=stop;t++) if(pools[t]==1) {
-                        scratch[count++]=t;
-                        pools[t]=2;
-                    }
+                int start=queue[j],y=start/n,row=y*n,end=start+1;
+                while(end<row+n&&pools[end]==2) end++;
+                west=Math.min(west,start-row);
+                east=Math.max(east,end-1-row);
+                south=Math.max(south,y);
+                int left=Math.max(row,start-1),right=Math.min(row+n,end+1);
+                if(y>0) count=enqueueRuns(n,pools,queue,count,left-n,right-n);
+                if(y+1<n) count=enqueueRuns(n,pools,queue,count,left+n,right+n);
+            }
+            if(east-west<span&&south-north<span) {
+                for(int j=0;j<count;j++) {
+                    int start=queue[j],limit=start-start%n+n;
+                    for(int i=start;i<limit&&pools[i]==2;i++) pools[i]=3;
                 }
             }
-            if(east-west<span&&south-north<span)
-                for(int j=0;j<count;j++) pools[scratch[j]]=3;
         }
+    }
+
+    private static int enqueueRuns(int n,byte[] pools,int[] queue,int count,int from,int to) {
+        int row=from-from%n;
+        for(int i=from;i<to;) {
+            if(pools[i]!=1) {i++;continue;}
+            int start=i;
+            while(start>row&&pools[start-1]==1) start--;
+            do {i++;} while(i<row+n&&pools[i]==1);
+            java.util.Arrays.fill(pools,start,i,(byte)2);
+            queue[count++]=start;
+        }
+        return count;
     }
 
     // Navigation marks are drawn live. Leave their footprints free of decoration,

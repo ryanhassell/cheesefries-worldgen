@@ -162,6 +162,7 @@ public final class StyleAObjects<B> {
         // Only a fresh slot receives a face diff. Keep the unexpanded part for the next capture.
         StyleAPart fadingBounds;
         double heldTick = Double.NaN;
+        double deckFadeEnd = Double.NaN;
         Growth growth, initial;
         double[] placedBox;
         boolean retained, handover;
@@ -428,6 +429,13 @@ public final class StyleAObjects<B> {
             tally.add(CloudFadeStats.Cause.REBUILT);
             Key key = new Key(build.key(), part.kind());
             Obj obj = objects.get(key);
+            // A dirty tile can recur every 60 ticks. Its 60-tick face fade starts only after upload.
+            // Allow four ticks of render/upload overlap without truncating the resident fade.
+            boolean nextDeck = live && part.kind() == StyleAPart.DECK && obj != null && obj.lod == part.lod()
+                    && obj.fadingIn && !obj.fadingOut && obj.old == null && Double.isNaN(obj.returnStart)
+                    && obj.current.drawnGroups != null && obj.current.drawn == obj.current.offered
+                    && clock >= obj.fadeStart + obj.fadeTicks - 4;
+            if (nextDeck && sameMesh(obj.current.drawn, part)) continue;
             // A delayed upload may still own the old buffer at the next capture.
             // Only a single surface is on screen here, so hand it forward once
             // the vertical join is settled instead of dropping a full interval.
@@ -473,7 +481,8 @@ public final class StyleAObjects<B> {
                     if (part.kind() == StyleAPart.STORM) tower = obj;
                     if (part.kind() == StyleAPart.STORM_FOOT) foot = obj;
                 }
-            } else if (!advance && live && obj.current.drawn != null && part.lod() == obj.lod && (obj.old != null || obj.fadingIn)) {
+            } else if (!advance && !nextDeck && live && obj.current.drawn != null && part.lod() == obj.lod
+                    && (obj.old != null || obj.fadingIn)) {
                 // A live source changes cover all the time: a rebuild that lands while the last one is still fading in
                 // would swap the half-faded mesh hard. The next rebuild is at most LIVE_NEAR_INTERVAL ticks away.
                 droppedLive++;
@@ -501,6 +510,7 @@ public final class StyleAObjects<B> {
                     release(store, gpu, obj.old);
                 }
                 obj.old = obj.current;
+                if (nextDeck) obj.old.deckFadeEnd = obj.fadeStart + obj.fadeTicks;
                 obj.current = new Slot(HANDLES.getAndIncrement());
                 obj.lod = part.lod();
                 obj.fadingIn = true;
@@ -806,7 +816,9 @@ public final class StyleAObjects<B> {
             }
             obj.current = obj.old;
             obj.old = null;
-            obj.fadingIn = false;
+            obj.fadingIn = obj.current.deckFadeEnd > clock;
+            if (obj.fadingIn) obj.fadeStart = obj.current.deckFadeEnd - obj.fadeTicks;
+            obj.current.deckFadeEnd = Double.NaN;
         }
         double level = obj.fadingIn ? obj.fadeStart != obj.fadeStart ? 0 : CloudSmoothing.progress(obj.fadeStart, clock, obj.fadeTicks) : 1;
         CloudFadeStats.Cause leftCause = why != null ? why : obj.lastRangeFade >= CloudFadeStats.INSIDE_FADE
@@ -902,7 +914,9 @@ public final class StyleAObjects<B> {
         while (it.hasNext()) {
             var entry = it.next();
             Obj obj = entry.getValue();
-            promote(store, obj.current);
+            // Keep drawing the old face groups until their deadline, even if the next upload is ready.
+            boolean finishDeck = obj.old != null && obj.old.deckFadeEnd > clock;
+            if (!finishDeck) promote(store, obj.current);
             if (obj.old != null) {
                 promote(store, obj.old);
             }
@@ -962,7 +976,11 @@ public final class StyleAObjects<B> {
             double previous = rimOut == null && obj.old != null ? obj.old.remaining(now) : 0;
             Growth growth = rimOut == null && (obj.old != null || left > 0) ? obj.current.growth : null;
             int first = out.size();
-            if (growth != null) {
+            if (finishDeck) {
+                double tail = CloudSmoothing.progress(obj.old.deckFadeEnd - obj.fadeTicks, clock, obj.fadeTicks);
+                draw(view, store, obj.old, tail, 1, intro, false, planes, out, rimOut, null, tail, 0);
+                obj.lastRangeFade = obj.old.lastRangeFade;
+            } else if (growth != null) {
                 Slot visible = obj.old == null || (t > 0 && obj.current.drawn != null) ? obj.current : obj.old;
                 double remaining = visible == obj.current ? left : previous;
                 int next = out.size();

@@ -53,8 +53,11 @@ final class AtmosphereHealthFade {
 
     void acceptWindow(AtmosphereTimeline timeline, long game, WindowCodec.Window packet) {
         long generation = timeline.generation();
+        boolean hadSource = timeline.ready();
+        long source = timeline.sourceId();
         if (!timeline.tryOfferWindow(game, packet)) return;
-        if (timeline.generation() != generation) reset();
+        // A distant recenter discards local frames but keeps the same server's health and recovery.
+        if (timeline.generation() != generation && (!hadSource || timeline.sourceId() != source)) reset();
         onWindow(game, packet.clock().serverGameTime());
     }
 

@@ -306,6 +306,8 @@ public final class AtmosphereCloudSource implements CloudSource {
         } else {
             blend(nearStack, farStack, t, out);
         }
+        // The far window already includes both phases in its combined rate.
+        out.snowing = sampled && t * unit(sample.snowIntensity) >= LayerStack.BANK_INTENSITY;
         if (!includeRain) return 0;
         // Slew nodes use nodeSample, leaving the original column intact. Never reuse a failed read.
         if (t > 0 && !sampled) return rainIntensity(x, z);

@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -84,7 +85,14 @@ final class AirLoopVoice extends AbstractTickableSoundInstance {
     @Override public boolean canStartSilent(){return true;}
 
     @Override public void tick() {
-        if(Minecraft.getInstance().level==null){stop();return;}
+        var level=Minecraft.getInstance().level;
+        if(level==null){stop();return;}
+        tickInLevel(level);
+    }
+
+    void tickInLevel(ClientLevel level) {
+        // The sound engine still ticks existing loops when the guard skips their Air.tick owner.
+        if(ClientAtmosphereGuard.disabled()&&AtmosphereFacade.active(level)){stopNow();return;}
         volume=(float)WindAudio.ease(volume,wantVolume,step);
         pitch=(float)WindAudio.ease(pitch,wantPitch,step);
         if(wantVolume==0&&volume<=.002F){volume=0;stop();}

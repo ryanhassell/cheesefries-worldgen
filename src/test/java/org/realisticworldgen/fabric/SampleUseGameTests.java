@@ -236,6 +236,32 @@ public final class SampleUseGameTests {
     }
 
     @GameTest
+    public void saltpeterRequiresTakingThePowderAndOnlyTeachesTheCrafter(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var other = actor(test);
+        var menu = open(test, player, pos, CraftingMenu.class);
+        put(test, player, 1, Items.CHARCOAL);
+        put(test, player, 5, NewOreItems.SALTPETER);
+        test.assertTrue(!menu.getSlot(0).hasItem(), "Missing sulfur");
+        put(test, player, 4, Items.SULFUR);
+        test.assertTrue(ItemStack.matches(new ItemStack(Items.GUNPOWDER, 2), menu.getSlot(0).getItem()),
+                "Missing powder preview");
+        known(test, player);
+        blockedShift(test, player, 0);
+        for (int slot : new int[]{1, 4, 5}) test.assertTrue(menu.getSlot(slot).getItem().getCount() == 1, "Lost input");
+        menu.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+        test.assertTrue(player.getInventory().countItem(Items.GUNPOWDER) == 2 && !menu.getSlot(0).hasItem(),
+                "Expected one batch of powder");
+        for (int i = 1; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unspent ingredient");
+        known(test, player, "saltpeter");
+        known(test, other);
+        player.closeContainer();
+        test.succeed();
+    }
+
+    @GameTest
     public void scheeliteBearingRequiresCompletedCraft(GameTestHelper test) {
         var pos = site(test);
         test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());

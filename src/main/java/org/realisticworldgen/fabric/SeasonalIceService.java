@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -75,10 +76,21 @@ public final class SeasonalIceService {
 
     static String surfaceReport(List<WinterIce> records,BlockPos pos,boolean lake,Function<BlockPos,BlockState> read) {
         var state=read.apply(pos);
-        var above=state.isAir()||state.is(Blocks.SNOW)?state:null;
+        var above=state.isAir()||state.is(Blocks.SNOW)||state.getBlock() instanceof SurfaceSnowBlock?state:null;
         if(above!=null) {
             pos=pos.below();
             state=read.apply(pos);
+        }
+        // Feet can be inside a powder segment, or in air on top with leather boots.
+        // Only the selected segment may be partial. Stop at the first gap or obstruction.
+        if(above==null||above.isAir()) {
+            int limit=(PowderSnowStormPolicy.MAX_TOTAL_LAYERS+7)/8;
+            for(int i=0;i<limit&&PowderSnowLayerBlock.isLayer(state);i++) {
+                if(above!=null&&PowderSnowLayerBlock.layers(state)!=8)return null;
+                above=state;
+                pos=pos.below();
+                state=read.apply(pos);
+            }
         }
         if(lake&&state.is(Blocks.WATER)&&state.getFluidState().isSource()
                 &&(above!=null?above:read.apply(pos.above())).isAir())
@@ -102,6 +114,19 @@ public final class SeasonalIceService {
         if(chunk!=null)for(var entry:entries(chunk))
             if(entry.at(pos)&&!entry.stage().solid())return true;
         return false;
+    }
+
+    /** Carry the removed source only while this exact vanilla harvest runs. */
+    public record Harvest(ServerLevel level,ServerPlayer player,BlockPos pos) {
+        private static final ScopedValue<Harvest> CURRENT=ScopedValue.newInstance();
+
+        public void run(Runnable action) {ScopedValue.where(CURRENT,this).run(action);}
+
+        public static boolean active(ServerLevel level,ServerPlayer player,BlockPos pos) {
+            if(!CURRENT.isBound())return false;
+            var current=CURRENT.get();
+            return current.level==level&&current.player==player&&current.pos.equals(pos);
+        }
     }
 
     public static boolean freeze(ServerLevel level,BlockPos pos,long now) {

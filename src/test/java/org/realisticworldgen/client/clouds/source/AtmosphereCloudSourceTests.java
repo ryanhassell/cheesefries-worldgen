@@ -14,6 +14,7 @@ import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AtmosphereCloudSourceTests {
@@ -155,7 +156,24 @@ class AtmosphereCloudSourceTests {
 
     private record Window(int centreX) {}
 
+    @Test void snowyColumnsRetainTheirPhaseEvenWhenLiquidRainIsZero() {
+        var feed = new Feed(true);
+        feed.snow = .65f;
+        var source = new AtmosphereCloudSource(feed);
+        var stack = new LayerStack();
+        assertEquals(0, source.layersAndRain(0, 0, Double.NaN, stack));
+        assertTrue(stack.snowing);
+        source.layers(512, 512, 64, stack);
+        assertTrue(stack.snowing);
+        source.layers(8192, 8192, 64, stack);
+        assertFalse(stack.snowing, "The far grid has no snow phase");
+        feed.snow = .001f;
+        source.layers(0, 0, 64, stack);
+        assertFalse(stack.snowing, "Trace amounts should keep the fair-weather cadence");
+    }
+
     private static final class Feed implements AtmosphereCloudSource.Feed {
+        private float snow;
         private final boolean hasFar;
         private Window window = new Window(0);
         private int extentReads;
@@ -192,7 +210,8 @@ class AtmosphereCloudSourceTests {
             out.midTopY = 360;
             out.highBaseY = 480;
             out.highTopY = 540;
-            out.rainIntensity = .75f;
+            out.rainIntensity = snow > 0 ? 0 : .75f;
+            out.snowIntensity = snow;
             return true;
         }
 

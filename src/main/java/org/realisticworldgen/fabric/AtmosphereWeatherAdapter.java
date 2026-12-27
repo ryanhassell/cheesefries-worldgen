@@ -32,7 +32,7 @@ import java.util.WeakHashMap;
  * extrapolation on the server). So gameplay rain equals displayed rain. {@link #select} is the pure rule; P2-3's
  * {@code AtmosphereTimeline} is the same rule with extrapolation and may replace it at integration.
  *
- * <p><b>Mapping</b> ({@link #natural}). Rain and snow are the sample's {@code rainIntensity} and {@code snowIntensity} times
+ * <p><b>Mapping</b> ({@link #natural}). Rain, snow and hail diameter follow the client precipitation channels. Scale all three by
  * the stale fade of plan section 1, rule 2 ({@code 1 - min(1, staleTicks / 1200)}); convective is the clamped lightning
  * potential; wind is the sample's wind without the texture gust (the sampler adds the gust separately). Wind and temperature
  * hold while stale.
@@ -220,7 +220,8 @@ public final class AtmosphereWeatherAdapter {
             wz *= scale;
         }
         return new Natural(unit(s.rainIntensity) * f, unit(s.snowIntensity) * f, unit(s.lightningPotential) * all,
-                fadeEverything ? wx * all + 0.0 : wx, fadeEverything ? wz * all + 0.0 : wz, (finite(s.hailMm) ? Math.clamp(s.hailMm, 0, 60) : 0) * all, unit(s.freezingRain) * all);
+                fadeEverything ? wx * all + 0.0 : wx, fadeEverything ? wz * all + 0.0 : wz,
+                (finite(s.hailMm) ? Math.clamp(s.hailMm, 0, 60) : 0) * f, unit(s.freezingRain) * all);
     }
 
     private static boolean finite(double v) {

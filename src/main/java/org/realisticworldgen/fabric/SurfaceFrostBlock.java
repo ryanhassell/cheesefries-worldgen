@@ -8,7 +8,6 @@ import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.BlockState;
-import org.realisticworldgen.planet.SurfaceCondensation;
 import org.realisticworldgen.planet.SurfaceFrostLifecycle;
 
 /** Weather owns ordinary frost, including existing saves without the preserved flag. */
@@ -36,9 +35,9 @@ public final class SurfaceFrostBlock extends MultifaceBlock {
     @Override protected void randomTick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random) {
         if(!weatherOwned(state))return;
         if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
-        var clock=WeatherClockService.observe(level);long tick=clock.processedWeatherTick();
-        double frost=SurfaceCondensation.sampleWithSunOffset(generator.model(),pos.getX()+.5,pos.getZ()+.5,tick,
-            clock.sunOffsetTicks(),0,0).frostPotential();
+        var clock=WeatherClockService.observe(level);
+        double frost=SurfaceDewEffects.condensation(generator.model(),pos.getX()+.5,pos.getZ()+.5,clock,
+                AtmosphereService.calendar(level,clock),0,0,null).frostPotential();
         if(SurfaceFrostLifecycle.decide(true,frost)==SurfaceFrostLifecycle.Action.MELT
                 &&weatherOwned(level.getBlockState(pos)))
             level.removeBlock(pos,false);

@@ -844,19 +844,23 @@ public final class PlanetMapScreen extends Screen {
     }
 
     private void paw(GuiGraphicsExtractor g,MapRaster.Camera cam,WildlifeMap.Sighting sight,
-                     List<MapLabels.Request> text,boolean selected) {
+                     List<MapLabels.Request> text,boolean selected,double[] player) {
         if(!sight.dimension().equals(dimension())) return;
         var p=WrappedMap.screen(mapSize,cam,sight.x()+.5,sight.z()+.5);
         if(p[3]<=0) return;
         int x=mapX+(int)p[0],y=mapY+(int)p[1];
         if(book.underCompass(x,y)) return;
-        if(preferences.showPlayer&&minecraft.player!=null) {
-            var own=WrappedMap.screen(mapSize,cam,minecraft.player.getX(),minecraft.player.getZ());
-            if(own[3]>0&&Math.abs(own[0]-p[0])<14&&Math.abs(own[1]-p[1])<16) {
-                int step=y-mapY>24?-1:1;
-                g.fill(x,Math.min(y+step*6,y+step*10),x+1,Math.max(y+step*6,y+step*10),0xff7a4424);
-                y+=step*19;
+        // Reserve the selected footprint even before selection to keep the hit target fixed.
+        var moved=book.clearHeading(x,y,11,p,player,textureSize);
+        if(moved!=null) {
+            if(x==moved.x()&&Math.abs(moved.y()-y)>=17) {
+                int top=moved.y()>y?moved.y()-11:moved.y()+8;
+                g.fill(x,top,x+1,top+3,0xff7a4424);
+            } else if(y==moved.y()&&Math.abs(moved.x()-x)>=17) {
+                int left=moved.x()>x?moved.x()-11:moved.x()+8;
+                g.fill(left,y,left+3,y+1,0xff7a4424);
             }
+            x=moved.x();y=moved.y();
         }
         if(Math.abs(cursorX-x)<9&&Math.abs(cursorY-y)<9) hovered=sight;
         if(selected) {
@@ -883,8 +887,8 @@ public final class PlanetMapScreen extends Screen {
         if(preferences.showWaypoints) for(var w:waypoints) if(w.dimension().equals(dimension()))
             request(text,cam,scale,w.x(),w.z(),preferences.atlasLabels?w.name():"",AtlasLettering.PIN,55,13);
         minerals.draw(g,font,cam,book,dimension(),text,player,textureSize);
-        for(var sight:WildlifeMap.sightings()) if(!sight.equals(highlight)) paw(g,cam,sight,text,false);
-        if(highlight!=null) paw(g,cam,highlight,text,true);
+        for(var sight:WildlifeMap.sightings()) if(!sight.equals(highlight)) paw(g,cam,sight,text,false,player);
+        if(highlight!=null) paw(g,cam,highlight,text,true,player);
         placeNames(text,cam);
         lettering.render(g,font,book,text);
     }
@@ -1121,7 +1125,8 @@ public final class PlanetMapScreen extends Screen {
             if(overCard(mouseX,mouseY)) {system=null;stormHover=null;return;}
         }
         if(inside(mouseX,mouseY)) {
-            var world=pick(mouseX,mouseY,cam,toGui);
+            var hoverPoint=pick(mouseX,mouseY,cam,toGui);
+            var world=hoverPoint.terrain();
             String localPhase="";
             if(world!=null) {
                 String hover=String.format(Locale.ROOT,"X %d  Z %d",(int)Math.floor(world[0]),(int)Math.floor(world[1]));
@@ -1134,7 +1139,7 @@ public final class PlanetMapScreen extends Screen {
                     localWind=reading.wind().fit((int)(136/(float)preferences.uiScale),font::width);
                     if(!local.isEmpty()&&font.width(hover+"   "+local)<=mapSize-6) hover+="   "+local;
                 }
-                conditions=skyAt(visibleSky,world,localPhase);
+                conditions=hoverPoint.conditions(visibleSky,localPhase);
                 if(stormHover!=null&&!localPhase.isEmpty()) system="Here  "+localPhase;
                 else if(system!=null&&!localPhase.isEmpty()) system+="   "+localPhase;
                 if(sample!=null) hover+="  "+sample.biome().replace("minecraft:","")+"  Y "+sample.height()+
@@ -1206,11 +1211,26 @@ public final class PlanetMapScreen extends Screen {
 
     private int lastMouseX,lastMouseY;
     private MapRaster.Camera pickedCamera;
-    private double[] picked;
-    private double[] pick(int x,int y,MapRaster.Camera cam,double scale) {
+    private Hover picked;
+    // A raised summit may displace the terrain hit or extend beyond the weather
+    // sheet. Cache both rays for this displayed pose. Radar is on the plain cube.
+    record Hover(double[] terrain,double[] sky) {
+        static Hover at(int size,MapRaster.Camera cam,double x,double y,GlobeChart chart) {
+            var ground=MapInteraction.pick(size,cam,x,y,chart);
+            var air=ground!=null&&MapRaster.chartCompatible(cam,chart)&&cam.style().relief()>0
+                    ?MapInteraction.pick(size,cam,x,y):ground;
+            return new Hover(ground,air);
+        }
+
+        String conditions(PlanetAtmosphereLayer.Frame sheet,String phase) {
+            return sky==null?skyAt(null,terrain,phase):skyAt(sheet,sky,phase);
+        }
+    }
+
+    private Hover pick(int x,int y,MapRaster.Camera cam,double scale) {
         if(x!=lastMouseX||y!=lastMouseY||!cam.equals(pickedCamera)) {
             pickedCamera=cam;lastMouseX=x;lastMouseY=y;
-            picked=MapInteraction.pick(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale,drawnChart);
+            picked=Hover.at(textureSize,cam,(x-mapX)/scale,(y-mapY)/scale,drawnChart);
         }
         return picked;
     }

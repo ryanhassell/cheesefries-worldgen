@@ -377,4 +377,42 @@ public final class SampleKnowledgeGameTests {
         bag.clearContent();
         test.succeed();
     }
+
+    @GameTest public void ridgeRocksTeachOnlyTheReader(GameTestHelper test) {
+        var pos = table(test);
+        var a = player(test, pos.west());
+        var b = player(test, pos.east());
+        SampleKnowledge.learn(a, "tin");
+        for (var p : java.util.List.of(a, b)) {
+            var menu = open(test, p, pos);
+            var bag = p.getInventory();
+            bag.setItem(9, new ItemStack(TepuiContent.QUARTZITE, 2));
+            bag.setItem(10, new ItemStack(GreisenContent.GREISEN, 2));
+            shift(test, p, 9, FIND);
+            shift(test, p, 10, REFERENCE);
+            var other = menu.getSlot(REFERENCE).getItem().copy();
+            submit(test, p, "compare");
+            String note = p == a ? "rib.tin" : "rib.greisen_seam";
+            test.assertTrue(menu.hint().equals(Component.translatable(KEY + note))
+                    && ItemStack.matches(other, menu.getSlot(REFERENCE).getItem())
+                    && SampleKnowledge.known(p).equals(p == a ? Set.of("tin") : Set.of()),
+                    "Ridge comparison spent a rock, granted knowledge or shared notes");
+            var delayed = new ProspectorMenu.Report(menu.containerId, menu.hint());
+            menu.getSlot(REFERENCE).set(new ItemStack(Items.CALCITE));
+            delayed.apply(p);
+            test.assertTrue(menu.canStudy() && menu.hint(0).equals(Component.empty()),
+                    "Old seam described a different rock pair");
+            menu.getSlot(REFERENCE).set(other);
+            delayed.apply(p);
+            test.assertTrue(menu.hint(0).equals(delayed.line()), "Matching study reply suppressed");
+            menu.getSlot(REFERENCE).set(new ItemStack(NewOreItems.RAW_SILVER));
+            delayed.apply(p);
+            test.assertTrue(menu.hint(0).equals(Component.empty()), "Old seam labelled a hidden sample");
+            rejected(test, p, "unidentified second sample on a ridge");
+            menu.getSlot(FIND).set(new ItemStack(NewOreItems.RAW_TIN));
+            menu.getSlot(REFERENCE).set(new ItemStack(TepuiContent.QUARTZITE));
+            if (p == b) rejected(test, p, "unidentified first sample on a ridge");
+        }
+        test.succeed();
+    }
 }

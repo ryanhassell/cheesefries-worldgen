@@ -1,7 +1,10 @@
 package org.realisticworldgen.client.clouds;
 
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.client.StyleACloudEnvironment;
 import org.realisticworldgen.client.clouds.gpu.CloudFrameValues;
+import org.realisticworldgen.client.clouds.gpu.PackedTile;
+import org.realisticworldgen.client.clouds.style.a.StyleABackend;
 
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -37,6 +40,47 @@ class CloudRouterLifecycleTests {
             }
             assertEquals(1, updates);
         }
+    }
+
+    @Test void levelSwapWithoutACloudPassRetiresTheBackendAndQueuedTiles() throws Exception {
+        var store = CloudStyleRouter.store();
+        var switchField = CloudStyleRouter.class.getDeclaredField("SWITCH");
+        switchField.setAccessible(true);
+        var router = (CloudStyleSwitch<?>) switchField.get(null);
+        var active = CloudStyleSwitch.class.getDeclaredField("active");
+        active.setAccessible(true);
+        double saved = CloudDistanceFade.fadeEnd();
+        try {
+            var backend = new StyleABackend(new StyleACloudEnvironment());
+            active.set(router, backend);
+            store.offer(new PackedTile(42, new PackedTile.Faces(new byte[PackedFace.BYTES], null),
+                    null, 0, 232, 0, 24, 8, 24));
+
+            CloudStyleRouter.endFrame(); // same level, no prepare
+            assertSame(backend, router.active());
+            assertEquals(1, store.pending());
+            set("clearTilesOnPrepare", true); // levelChanged with a prior level
+            CloudStyleRouter.endFrame();
+            assertNull(router.active());
+            assertEquals(0, store.pending());
+            assertTrue(CloudFadeStats.mapLine().isEmpty());
+
+            store.offer(new PackedTile(43, null, null, 0, 232, 0, 24, 8, 24));
+            CloudStyleRouter.endFrame();
+            assertEquals(1, store.pending(), "do not retire the destination twice");
+        } finally {
+            CloudStyleRouter.forget();
+            CloudDistanceFade.set(saved);
+        }
+    }
+
+    @Test void closingADiagnosticOwnerOnlyUnregistersItsOwnCloudMap() {
+        var old = new StyleABackend(new StyleACloudEnvironment());
+        try (var current = new StyleABackend(new StyleACloudEnvironment())) {
+            old.close();
+            assertFalse(CloudFadeStats.mapLine().isEmpty());
+        }
+        assertTrue(CloudFadeStats.mapLine().isEmpty());
     }
 
     @Test void disconnectRetiresPublishedLightingEvenWhenTheNextWorldNeverDrawsClouds() throws Exception {

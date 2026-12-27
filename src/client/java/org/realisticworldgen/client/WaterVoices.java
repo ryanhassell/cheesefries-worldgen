@@ -31,7 +31,7 @@ import java.util.Map;
  *  gone, because a sheet of water is between the player and the sound, and what is left is the drumming of the fall on
  *  the rock beside them. UNDER the surface in the plunge pool, the water carries the low end and eats everything else,
  *  and what a diver hears is the bubble cloud going past their ears. Each is a different authored loop, and the voice
- *  cross-fades between them rather than cutting, so swimming in behind a fall is a change a player hears happen.
+ *  fades between them rather than cutting, so swimming in behind a fall is a change a player hears happen.
  *
  *  A FROZEN FALL (R214) is silent, and not by a rule written here: its curtain is ice and its pool is capped, so the
  *  sweep finds no foot, there is no plunge, and there is nothing to give a voice to.
@@ -58,7 +58,25 @@ final class WaterVoices implements AirEffect {
     static final int GULP_SHORTEST=140,GULP_LONGEST=520;
 
     /** One thing making a noise: where it is, which authored loop it uses, and how loud and deep. */
-    record Source(String key,String sound,double x,double y,double z,float volume,float pitch) {}
+    record Source(String key,String sound,double x,double y,double z,float volume,float pitch,double reach) {
+        Source(String key,String sound,double x,double y,double z,float volume,float pitch) {
+            this(key,sound,x,y,z,volume,pitch,16);
+        }
+
+        /** These loops start at zero, so the channel keeps Minecraft's 16-block falloff even at full volume.
+         *  Only compress its last four blocks. Keep the bearing and the slope at 12, reaching silence at reach. */
+        Source placed(Air.State s) {
+            if(reach<=16) return this;
+            double d=s.distance(x,y,z);
+            if(d<=12||d>=reach) return this;
+            double tail=d-12;
+            double scale=(12+tail/(1+tail*(.25-1/(reach-12))))/d;
+            return new Source(key,sound,s.x+(x-s.x)*scale,s.y+(y-s.y)*scale,s.z+(z-s.z)*scale,volume,pitch,reach);
+        }
+
+        // Confirm a randomly sampled shoreline on the next survey. Ignore brief dips at a fall's edge.
+        int switchDelay() {return SURF.equals(key)?SURF_GATE:4;}
+    }
 
     private final Map<String,WaterVoice> live=new HashMap<>();
     private final List<Source> sources=new ArrayList<>();
@@ -101,7 +119,7 @@ final class WaterVoices implements AirEffect {
         sources.clear();
         falls(s);
         if(surfDue(s.level)) surf=surf(s);
-        if(surf!=null) sources.add(surf);
+        if(surf!=null&&s.distanceSqr(surf.x,surf.y,surf.z)<SURF_REACH*SURF_REACH) sources.add(surf);
         if(--rapidGate<=0||rapidEpoch!=s.levelEpoch) {
             rapidGate=RAPID_GATE;rapidEpoch=s.levelEpoch;rapid=rapids(s);
         }
@@ -125,6 +143,7 @@ final class WaterVoices implements AirEffect {
             var source=sources.get(i);
             // At walking speed the six-block proxy can be behind us before the next survey.
             if(rapid!=null&&source==rapid.bid) source=rapid.placed(s);
+            else source=source.placed(s);
             var voice=live.get(source.key);
             if(voice==null) {
                 voice=new WaterVoice(AtmosphereContent.sound(source.sound).value(),source.x,source.y,source.z,
@@ -132,7 +151,7 @@ final class WaterVoices implements AirEffect {
                 live.put(source.key,voice);
                 voice.start(s.time);
             }
-            voice.want(source.x,source.y,source.z,source.volume,source.pitch);
+            voice.follow(source);
         }
         gulps(s);
     }
@@ -145,7 +164,7 @@ final class WaterVoices implements AirEffect {
     private void falls(Air.State s) {
         for(var fall:WaterfallSpray.voices()) {
             double distance=s.distance(fall.x(),fall.y(),fall.z());
-            if(distance>fall.hear()) continue;
+            if(distance>=fall.hear()) continue;
             String sound;
             float volume=fall.volume(),pitch=fall.pitch();
             // R396. A RAPID IS NOT A FOOT, and that was the fault this pass closed. The sweep this loop reads finds
@@ -162,12 +181,12 @@ final class WaterVoices implements AirEffect {
             } else {
                 sound=fall.drop()<=2?"water.fall.trickle":fall.drop()<=7?"water.fall.rush":"water.fall.roar";
             }
-            sources.add(new Source(key(fall),sound,fall.x(),fall.y(),fall.z(),volume,pitch));
+            sources.add(new Source(key(fall),sound,fall.x(),fall.y(),fall.z(),volume,pitch,fall.hear()));
             // A big fall speaks twice: the water, and the pool taking it. One extra voice, and only for a fall big
             // enough that the pool under it really does boom.
             if(fall.drop()>=10&&fall.width()>=4&&distance<fall.hear()*.7)
                 sources.add(new Source(key(fall)+"/pool","water.pool.boom",fall.x(),fall.y(),fall.z(),
-                        fall.volume()*.55F,Math.max(.7F,fall.pitch()*.85F)));
+                        fall.volume()*.55F,Math.max(.7F,fall.pitch()*.85F),fall.hear()*.7));
         }
     }
     private static String key(WaterfallSpray.Voice fall) {
@@ -241,16 +260,19 @@ final class WaterVoices implements AirEffect {
                 loud+=field.height[at]*field.breaking[at];
             }
             loud*=.35+.65*field.exposure[cell];
-            loud/=1+s.distance(x+.5,field.surface[cell],z+.5)*.05;
+            double y=Float.isNaN(field.surface[cell])?field.ground[cell]:field.surface[cell];
+            double distance=s.distance(x+.5,y,z+.5);
+            if(!(distance<SURF_REACH)) continue;
+            loud/=1+distance*.05;
             if(loud<=bestLoud) continue;
-            bestLoud=loud;bx=x+.5;by=Float.isNaN(field.surface[cell])?field.ground[cell]:field.surface[cell];bz=z+.5;
+            bestLoud=loud;bx=x+.5;by=y;bz=z+.5;
             // Rock takes a wave dead and throws it back; sand lets it run up. They are not the same noise.
             rock=(field.flags[cell]&SurfField.ROCKY)!=0&&(field.flags[cell]&SurfField.SANDY)==0;
         }
         if(bestLoud<=.02) return null;
         float volume=(float)Math.clamp(bestLoud*1.6,.12,1.1);
         return new Source(SURF,rock?"water.surf.cliff":"water.surf.break",bx,by,bz,volume,
-                rock?.92F:1.02F);
+                rock?.92F:1.02F,SURF_REACH);
     }
 
     /** R242's gulp: the one irregular thing in an otherwise steady roar, and what makes it sound alive. Played through

@@ -17,7 +17,7 @@ import net.minecraft.util.RandomSource;
  *  <ul>
  *  <li>IT RAMPS. The volume walks toward whatever {@link #want} was last told, {@link #STEP} a tick, so a fall that
  *      comes into hearing swells rather than switching on, one that goes out of it dies away, and a player who swims
- *      under the curtain hears the voice cross-fade to the one heard from under there instead of cutting.
+ *      under the curtain hears the old voice fade out before the underwater voice rises.
  *  <li>IT FOLLOWS. The position is written every tick, so a voice can be moved from one foot of a fall to the nearer one
  *      as a player walks along it without being stopped and started, which would be audible.
  *  </ul>
@@ -37,6 +37,7 @@ final class WaterVoice extends LoopingVoice {
     static final float SILENT=.002F;
     private float want;
     private boolean released;
+    private int differentFor;
 
     WaterVoice(SoundEvent sound,double x,double y,double z,float pitch,RandomSource random) {
         super(sound,SoundSource.AMBIENT,random);
@@ -48,6 +49,17 @@ final class WaterVoice extends LoopingVoice {
         // Attenuation is the game's own linear falloff, which is what every other positioned sound in the world uses;
         // how far the voice actually carries is set by the volume it is asked for, not by a rule of its own.
         relative=false;
+    }
+
+    /** A source can stay put while the listener crosses its curtain or a new survey changes its sound.
+     *  A running stream cannot change clips. Fade it out before the owner starts the new one in its slot. */
+    void follow(WaterVoices.Source source) {
+        if(!getIdentifier().getPath().equals(source.sound())) {
+            if(++differentFor>source.switchDelay()) release();
+            return;
+        }
+        differentFor=0;
+        want(source.x(),source.y(),source.z(),source.volume(),source.pitch());
     }
 
     /** Where it is and how loud it should be. Called every tick while its cause holds. */
@@ -75,6 +87,10 @@ final class WaterVoice extends LoopingVoice {
 
     @Override void step() {
         if(Minecraft.getInstance().level==null) {stop();return;}
+        ramp();
+    }
+
+    void ramp() {
         volume=walk(volume,want);
         boolean heldLong=silentLongEnough(want);
         if(stopsNow(released,heldLong,volume)) {volume=0;stop();}

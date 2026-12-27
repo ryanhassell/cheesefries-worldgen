@@ -72,10 +72,19 @@ public abstract class BlastByproductMixin implements SampleBatch.Source {
         int before = items.get(2).getCount(), feed = input.getCount(), reagent = flux.getCount();
         String sample = SampleCatalog.key(input);
         String additive = SampleCatalog.key(flux);
-        if (extended && !input.isEmpty()) realisticWorldgen$roll(items,input,result);
+        // Vanilla shrinks the live input to air on the last item. Keep its identity
+        // for the roll, but do not pay or spend anything until the burn commits.
+        ItemStack ore = extended && feed == 1 ? input.copy() : input;
         original.call(items,input,result);
         if (feed > 0 && input.getCount() == feed - 1) {
-            ((SampleBatch.Source)furnace).realisticWorldgen$batch().finished(items.get(2), before, sample,
+            ItemStack output = items.get(2);
+            if (extended) {
+                if (items.get(0).getCount() != feed - 1 || result.isEmpty()
+                        || output.getCount() - before != result.getCount()
+                        || !ItemStack.isSameItemSameComponents(output, result)) return;
+                realisticWorldgen$roll(items,ore,result);
+            }
+            ((SampleBatch.Source)furnace).realisticWorldgen$batch().finished(output, before, sample,
                     flux.getCount() < reagent ? additive : null);
         }
     }

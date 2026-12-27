@@ -9,6 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -132,7 +133,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         return !closed&&!ordering()&&getCarried().isEmpty()&&tray.getItem(RESULT).isEmpty()&&afford(i);
     }
 
-    private enum Task { EMPTY, SECOND, INVALID, QUIET, ASSAY, BIND, RECORD, ROCK, GUIDE, TEST, READ, ANNOTATE, METALS }
+    private enum Task { EMPTY, SECOND, INVALID, QUIET, ASSAY, BIND, RECORD, ROCK, GUIDE, TEST, READ, ANNOTATE, METALS, RIB }
     private static boolean book(ItemStack stack) {
         return stack.is(Items.BOOK)||ProspectorGuide.marked(stack);
     }
@@ -163,6 +164,21 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         return Component.translatable(KEY+"metals.signs",pale?threads:flakes,pale?flakes:threads);
     }
 
+    // Field lessons from two portable rocks. A traded stone is just as useful, and proves no local deposit.
+    private static final Identifier QUARTZITE=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"quartzite");
+    private static final Identifier GREISEN=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"greisen");
+    private static final Identifier CALCITE=Identifier.withDefaultNamespace("calcite");
+
+    static String ribNote(Identifier first,Identifier second,Set<String> known) {
+        if(second==null) return QUARTZITE.equals(first)||GREISEN.equals(first)||CALCITE.equals(first)
+                ?"rib."+first.getPath():null;
+        var foot=QUARTZITE.equals(first)?second:QUARTZITE.equals(second)?first:null;
+        if(GREISEN.equals(foot))return known.contains("tin")?"rib.tin":"rib.greisen_seam";
+        if(!CALCITE.equals(foot))return null;
+        if(known.contains("gold"))return known.contains("silver")?"rib.both":"rib.gold";
+        return known.contains("silver")?"rib.silver":"rib.pale_seam";
+    }
+
     private Task classify(Set<String> known) {
         var first=tray.getItem(FIND);
         var second=tray.getItem(REFERENCE);
@@ -186,6 +202,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         }
         if(sample!=null&&book(second))return ProspectorGuide.read(second)!=null?Task.BIND:Task.QUIET;
         if(!second.isEmpty()&&metals(itemId(first),itemId(second)))return Task.METALS;
+        if(sample==null&&other==null&&ribNote(itemId(first),itemId(second),known)!=null)return Task.RIB;
         if(!ProspectorGuide.canStudy(first,second)) {
             if(second.isEmpty()&&ProspectorGuide.fieldRock(ProspectorGuide.rock(first)))return Task.ROCK;
             return sample!=null||other!=null||GossanTrail.stain(first)||GossanTrail.stain(second)
@@ -216,6 +233,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
             case ASSAY -> "assay";
             case BIND,RECORD -> "record";
             case TEST,METALS -> "compare";
+            case RIB -> tray.getItem(REFERENCE).isEmpty()?"study":"compare";
             case READ -> "check";
             case ANNOTATE -> "write";
             default -> "study";
@@ -226,6 +244,14 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         // A delayed study response must never narrate a newly inserted lens.
         if(feedback==null)return instructions();
         if(feedback.button==STUDY&&(lens(tray.getItem(FIND))||lens(tray.getItem(REFERENCE))))return Component.empty();
+        // A predicted slot move can beat the previous study reply to this same menu.
+        // Recheck when displaying it, since the reader's knowledge sync can arrive separately.
+        if(feedback.button==STUDY && feedback.line.getContents() instanceof TranslatableContents tip
+                && tip.getKey().startsWith(KEY+"rib.")) {
+            if(task()!=Task.RIB)return instructions();
+            String note=ribNote(itemId(tray.getItem(FIND)),itemId(tray.getItem(REFERENCE)),observed);
+            if(!tip.getKey().equals(KEY+note))return instructions();
+        }
         return feedback.line;
     }
     // Keep study results while browsing. A late reply for a different mineral must not
@@ -262,6 +288,10 @@ public final class ProspectorMenu extends AbstractContainerMenu {
             return bind(player,second);
         }
         if(task()==Task.ROCK)return ProspectorGuide.rockNote(ProspectorGuide.rock(first));
+        if(task()==Task.RIB) {
+            var note=ribNote(itemId(first),itemId(second),SampleKnowledge.known(player));
+            return note==null?Component.empty():text(note);
+        }
         if(task()==Task.METALS)return metalSigns(itemId(first),itemId(second));
         if(task()==Task.READ||task()==Task.ANNOTATE) {
             var lead=SurveyTable.lead(first);
@@ -369,6 +399,7 @@ public final class ProspectorMenu extends AbstractContainerMenu {
         if(!second.isEmpty()||ItemStack.isSameItemSameComponents(first,stack)||lens(first)||lens(stack))return -1;
         String present=SampleCatalog.key(first);
         if(sample!=null&&!known.contains(sample)||present!=null&&!known.contains(present))return -1;
+        if(sample==null&&present==null&&ribNote(itemId(first),itemId(stack),known)!=null)return REFERENCE;
         if(metals(itemId(first),itemId(stack))||ProspectorGuide.canStudy(first,stack))return REFERENCE;
         return -1;
     }

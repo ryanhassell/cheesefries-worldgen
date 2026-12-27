@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * so the shared placement code ({@link CumulusField#collect}) runs on the worker unchanged. Between nodes the columns
  * interpolate bilinearly: covers and the fog top plainly, each slab's base and top weighted by the nodes where that slab
  * has cover (so a cloud's base never sags toward the ground at the edge of a cloudy area), and the low type and the
- * nimbostratus flag from the heaviest node with cover.
+ * nimbus flag from the heaviest nodes with cover. Snow follows the local footprint.
  *
  * <p>Pure: no Minecraft types. Thread-safe once built (every field is final and every array private). Non-finite inputs
  * are replaced and counted ({@link #clampedInputs}), never thrown on.
@@ -367,10 +367,12 @@ public final class SceneSnapshot {
         private final int nodes;
         private final float[] data;
         private final byte[] lowType;
-        private final boolean[] nimbostratus;
+        // Both flags share the old nimbostratus byte. Keep the liquid rain channel independent.
+        private static final int NIMBUS = 1, SNOW = 2;
+        private final byte[] deckFlags;
 
         private TileColumns(SkyTileGrid.TileKey key, double originX, double originZ, double spacing, int nodes,
-                            float[] data, byte[] lowType, boolean[] nimbostratus) {
+                            float[] data, byte[] lowType, byte[] deckFlags) {
             this.key = key;
             this.originX = originX;
             this.originZ = originZ;
@@ -378,7 +380,7 @@ public final class SceneSnapshot {
             this.nodes = nodes;
             this.data = data;
             this.lowType = lowType;
-            this.nimbostratus = nimbostratus;
+            this.deckFlags = deckFlags;
         }
 
         static TileColumns capture(CloudSource source, View view, SkyTileGrid.TileKey key, GroundSnapshot ground,
@@ -404,7 +406,7 @@ public final class SceneSnapshot {
             private final int nodes;
             private final float[] data;
             private final byte[] types;
-            private final boolean[] nimbo;
+            private final byte[] flags;
             private int row;
 
             public Builder(CloudSource source, View view, SkyTileGrid.TileKey key, GroundSnapshot ground, LayerStack stack) {
@@ -421,7 +423,7 @@ public final class SceneSnapshot {
                 this.oz = key.tz() * (double) SkyTileGrid.TILE;
                 this.data = new float[nodes * nodes * STRIDE];
                 this.types = new byte[nodes * nodes];
-                this.nimbo = new boolean[nodes * nodes];
+                this.flags = new byte[nodes * nodes];
             }
 
             /** The view this tile is sampled with. */
@@ -451,7 +453,7 @@ public final class SceneSnapshot {
                 if (!done()) {
                     throw new IllegalStateException("tile not complete: row " + row + " of " + nodes);
                 }
-                return new TileColumns(key, ox, oz, spacing, nodes, data, types, nimbo);
+                return new TileColumns(key, ox, oz, spacing, nodes, data, types, flags);
             }
 
             private void captureRow(int j) {
@@ -477,7 +479,7 @@ public final class SceneSnapshot {
                     data[b + RAIN] = clamp01(rain);
                     data[b + GROUND] = (float) gy;
                     types[n] = stack.lowType;
-                    nimbo[n] = stack.nimbostratus;
+                    flags[n] = (byte) ((stack.nimbostratus ? NIMBUS : 0) | (stack.snowing ? SNOW : 0));
                 }
             }
         }
@@ -526,8 +528,24 @@ public final class SceneSnapshot {
             out.highTopY = data[b + HIGH_TOP];
             out.highCover = data[b + HIGH_COVER];
             out.fogTopY = data[b + FOG_TOP];
-            out.nimbostratus = nimbostratus[n];
+            flags(n, out);
             return out;
+        }
+
+        private void flags(int node, LayerStack out) {
+            byte flags = deckFlags[node];
+            out.nimbostratus = (flags & NIMBUS) != 0;
+            out.snowing = (flags & SNOW) != 0;
+        }
+
+        private void flags(Weights w, LayerStack out) {
+            out.nimbostratus = (deckFlags[heaviest(w, MID_COVER)] & NIMBUS) != 0;
+            // Snow describes the local column, independent of which levels contain cloud.
+            double snow = 0;
+            for (int k = 0; k < 4; k++) {
+                if ((deckFlags[w.n[k]] & SNOW) != 0) snow += w.w[k];
+            }
+            out.snowing = snow >= .5;
         }
 
         /** The rain intensity at a cloud-space point, bilinear. */
@@ -555,7 +573,7 @@ public final class SceneSnapshot {
             mid(w, out);
             high(w, out);
             out.fogTopY = (float) blend(w, FOG_TOP);
-            out.nimbostratus = nimbostratus[heaviest(w, MID_COVER)];
+            flags(w, out);
             return out;
         }
 
@@ -582,7 +600,7 @@ public final class SceneSnapshot {
         public static final class DeckSampler {
             private final Weights w = new Weights();
 
-            /** Fills only the tile's layer and the shared nimbostratus flag. Returns rain at the same point. */
+            /** Fills only the tile's layer and the shared deck flags. Returns rain at the same point. */
             public float sample(TileColumns tile, double x, double z, LayerStack out) {
                 tile.weights(x, z, w);
                 switch (tile.key.group()) {
@@ -591,7 +609,11 @@ public final class SceneSnapshot {
                     default -> tile.high(w, out);
                 }
                 // A deep mid deck suppresses low stratus too, even when the low cover is unchanged.
-                out.nimbostratus = tile.nimbostratus[tile.heaviest(w, MID_COVER)];
+                tile.flags(w, out);
+                if (out.nimbostratus && tile.key.group() == CloudSource.GROUP_MID) {
+                    out.lowType = tile.lowType[tile.heaviest(w, LOW_COVER)];
+                    out.lowCover = (float) tile.blend(w, LOW_COVER);
+                }
                 return tile.rain(w);
             }
         }

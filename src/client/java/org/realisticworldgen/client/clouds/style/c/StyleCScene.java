@@ -169,11 +169,15 @@ public final class StyleCScene {
         public final SoftCloudRecords.GamePack stats;
         public final int skippable;
         public final long sourceId;
+        /** Worker-only, seeded calibration. Holds no capture, level, tier history or previous pack. */
+        private final CumulusField field;
 
         Pack(short[] layers, SoftCloudRecords.Grid records, double layerOriginX, double layerOriginZ, double driftX,
              double driftZ, double tick, double cameraX, double cameraZ, double groundY, List<CloudCell> cells,
              double fieldLow, double fieldHigh, double groundShade, SoftCloudRecords.GamePack stats, int skippable,
-             long sourceId, double rain, double deckLow, double deckHigh, double cumulusLow, double cumulusHigh) {
+             long sourceId, double rain, double deckLow, double deckHigh, double cumulusLow, double cumulusHigh,
+             CumulusField field) {
+            this.field = field;
             this.rain = rain;
             this.deckLow = deckLow;
             this.deckHigh = deckHigh;
@@ -626,7 +630,10 @@ public final class StyleCScene {
         double gx0 = recordOrigin(cx, dx);
         double gz0 = recordOrigin(cz, dz);
         List<CumulusInstance> list = new ArrayList<>();
-        new CumulusField(cap.geometrySeed).collect(new LayerMapSource(cap.low, lox, loz, id), ground, gx0 - dx, gz0 - dz,
+        // Like the tile meshers, reuse only the deterministic field. Re-evaluate the current weather every pack.
+        CumulusField field = previous != null && previous.sourceId == id && previous.field.seed() == cap.geometrySeed
+                ? previous.field : new CumulusField(cap.geometrySeed);
+        field.collect(new LayerMapSource(cap.low, lox, loz, id), ground, gx0 - dx, gz0 - dz,
                 gx0 - dx + SoftMarchScene.INSTANCE_SPAN_BLOCKS, gz0 - dz + SoftMarchScene.INSTANCE_SPAN_BLOCKS, dx, dz, t,
                 list);
         List<CloudCell> cells = cap.cells;
@@ -663,7 +670,7 @@ public final class StyleCScene {
         });
         double[] extent = extent(layers, grid);
         return new Pack(layers, grid, lox, loz, dx, dz, t, cx, cz, ground, List.copyOf(storms), extent[0], extent[1],
-                cap.groundShade, stats, skippable, id, cap.rain, extent[2], extent[3], extent[4], extent[5]);
+                cap.groundShade, stats, skippable, id, cap.rain, extent[2], extent[3], extent[4], extent[5], field);
     }
 
     /**

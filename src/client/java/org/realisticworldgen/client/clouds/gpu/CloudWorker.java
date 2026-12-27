@@ -194,7 +194,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         /** Map-driven: marks a tile dirty (its last rebuild was dropped before it reached the screen). */
         default void markDirty(long tileId) {}
 
-        /** Map-driven: forgets what the mesher knows of the tiles (a reset). */
+        /** Clears CPU tile state between builds, on the caller if idle or the worker after an in-flight reset. */
         default void mapForget() {}
     }
 
@@ -403,9 +403,11 @@ public final class CloudWorker<R> implements AutoCloseable {
         }
         Set<Long> busy;
         long gen;
+        boolean mapCurrent;
         synchronized (lock) {
             busy = new HashSet<>(outstandingKeys);
             gen = generation;
+            mapCurrent = running == null || running.generation() == gen;
         }
 
         List<Candidate> candidates = new ArrayList<>();
@@ -419,7 +421,7 @@ public final class CloudWorker<R> implements AutoCloseable {
                     long key = SkyTileGrid.id(e.key());
                     if (mapDriven) {
                         considerMapTile(key, e.key(), e.distance(), v.camX() - drift.x(), v.camZ() - drift.z(), tick, gen,
-                                busy, candidates, mapCandidates, visible);
+                                busy, candidates, mapCandidates, visible, mapCurrent);
                         continue;
                     }
                     consider(Kind.TILE, key, e.key(), null, e.distance(), live, tick, gen, busy,
@@ -635,13 +637,13 @@ public final class CloudWorker<R> implements AutoCloseable {
      */
     private void considerMapTile(long key, SkyTileGrid.TileKey tile, double distance, double cloudCamX, double cloudCamZ,
                                  long tick, long gen, Set<Long> busy, List<Candidate> candidates,
-                                 List<MapCandidate> mapCandidates, List<Long> visible) {
+                                 List<MapCandidate> mapCandidates, List<Long> visible, boolean mapCurrent) {
         visible.add(key);
         Schedule s = schedule.computeIfAbsent(key, k -> new Schedule());
         s.lastSeen = tick;
         s.visibleCycle = cycles;
         s.waitingDistance = -1;
-        boolean mapped = mesher.tileMapped(key);
+        boolean mapped = mapCurrent && mesher.tileMapped(key);
         long every = distance > NEAR_RANGE ? MAP_OUTER_INTERVAL : MAP_NEAR_INTERVAL;
         if (!s.mapping && (s.lastMapped == NEVER || !mapped || tick < s.lastMapped || tick - s.lastMapped >= every)) {
             double late = s.lastMapped == NEVER || tick < s.lastMapped ? 0 : (double) (tick - s.lastMapped - every) / every;
@@ -1018,8 +1020,10 @@ public final class CloudWorker<R> implements AutoCloseable {
      * when drained, and every tile and storm is due again as never built.
      */
     public void reset() {
+        boolean idle;
         synchronized (lock) {
             generation++;
+            idle = running == null;
             superseded += queue.size() + maps.size();
             queue.clear();
             maps.clear();
@@ -1034,7 +1038,8 @@ public final class CloudWorker<R> implements AutoCloseable {
         synchronized (lock) {
             mapOutstanding = 0;
         }
-        mesher.mapForget();
+        // An in-flight builder still owns its caches. It clears them before handing off the pump.
+        if (idle) mesher.mapForget();
         lastCells = List.of();
         lastCycleTick = NEVER;
         lastView = null;
@@ -1129,19 +1134,28 @@ public final class CloudWorker<R> implements AutoCloseable {
                 throw error;
             }
         }
-        boolean more;
+        if (finishBuild(job, output, failed)) submitPump();
+    }
+
+    private boolean finishBuild(Job job, Object output, boolean failed) {
         synchronized (lock) {
-            running = null;
-            finished.addLast(new Done(job, output, failed));
-            more = !queue.isEmpty() || !maps.isEmpty();
-            if (!more) {
-                pumpActive = false;
-            }
-            lock.notifyAll();
+            if (job.generation() == generation) return finishLocked(new Done(job, output, failed));
         }
-        if (more) {
-            submitPump();
+        // Keep running set until the stale writes are gone. Neither a new build nor a second reset
+        // can race the clear, and the render thread need not wait for it under the queue lock.
+        mesher.mapForget();
+        synchronized (lock) {
+            return finishLocked(new Done(job, null, failed));
         }
+    }
+
+    private boolean finishLocked(Done result) {
+        running = null;
+        finished.addLast(result);
+        boolean more = !queue.isEmpty() || !maps.isEmpty();
+        if (!more) pumpActive = false;
+        lock.notifyAll();
+        return more;
     }
 
     // ---------------------------------------------------------------------------------------------------------------

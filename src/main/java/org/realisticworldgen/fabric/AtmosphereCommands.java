@@ -405,17 +405,13 @@ public final class AtmosphereCommands {
         if (!severeAllowed(s, "tornadoes", "tornado")) return 0;
         ServerLevel level = s.getLevel();
         var p = s.getPosition();
-        double[] wind = windAt(level, p.x, p.y, p.z);
-        double wx = wind == null ? Double.NaN : wind[0], wz = wind == null ? Double.NaN : wind[1];
         var result = AtmosphereService.inject(level, new AtmosphereService.Request(Perturbation.Kind.TORNADO, p.x, p.z, 1.0, 0,
                 here, rating, 0));
         if (!result.accepted()) {
             s.sendFailure(Component.literal("The tornado was not started: " + result.why()));
             return 0;
         }
-        String text = tornadoReply(rating, here, bearingDegrees(Double.isFinite(wx) ? wx : 0, Double.isFinite(wz) ? wz : 0),
-                steerSpeed(wx, wz), result.evictsOldest());
-        s.sendSuccess(() -> Component.literal(text), true);
+        s.sendSuccess(() -> tornadoNotice(rating, here, result.evictsOldest()), true);
         return 1;
     }
 
@@ -869,29 +865,36 @@ public final class AtmosphereCommands {
         return sb.toString();
     }
 
-    /**
-     * The reply of {@code /weather tornado}. Without {@code here} a supercell is placed 6,000 blocks upwind with the tornado
-     * already down; with {@code here} the tornado touches down 400 blocks upwind and tracks across the player.
-     */
+    private static final String TORNADO_REPLACED = "The limit of %s commands was full. The oldest was replaced.";
+
+    /** The anchor is the forming funnel with {@code here}, otherwise its parent supercell. */
+    private static String tornadoTemplate(boolean here) {
+        return "Tornado EF%s (peak gust about %s m/s) " + FORMING + ". "
+                + (here ? "The funnel starts" : "The parent storm starts")
+                + " %s blocks upwind of the command point (west in calm air). Use /weather query for the current position.";
+    }
+
+    private static Object[] tornadoArgs(int rating, boolean here) {
+        int ef = Math.clamp(rating, 0, 5);
+        int distance = (int) (here ? Perturbations.TORNADO_HERE_M : Perturbations.UPWIND_CELL_M);
+        return new Object[]{ef, String.format(Locale.ROOT, "%.0f", Perturbations.efMid(ef)), distance};
+    }
+
+    /** Keep the public text helper. Surface wind cannot predict the future steering wind or track. */
     public static String tornadoReply(int rating, boolean here, double bearing, double speed, boolean evictsOldest) {
-        int ef = Math.max(0, Math.min(5, rating));
-        StringBuilder sb = new StringBuilder();
-        sb.append(String.format(Locale.ROOT, "Tornado EF%d (peak gust about %.0f m/s) %s.", ef, Perturbations.efMid(ef), FORMING));
-        double distance = here ? Perturbations.TORNADO_HERE_M : Perturbations.UPWIND_CELL_M;
-        sb.append(String.format(Locale.ROOT, here
-                        ? " It touches down %.0f blocks %s of you (bearing %.0f) and tracks across you; the funnel descends over about "
-                        + "%.0f s."
-                        : " A supercell with the tornado already down is placed %.0f blocks %s of you (bearing %.0f), upwind.",
-                distance, compass(bearing), bearing, Perturbations.hereDescentSeconds(Double.isFinite(speed) ? speed : 0.0)));
-        if (speed >= Perturbations.CALM_MPS && Double.isFinite(speed)) {
-            sb.append(String.format(Locale.ROOT, " It travels at about %.1f m/s: arrival in about %s.", speed,
-                    here ? String.format(Locale.ROOT, "%.0f s", distance / speed) : String.format(Locale.ROOT, "%.0f min",
-                            distance / speed / 60.0)));
-        } else {
-            sb.append(" The steering wind is calm here, so it will barely move.");
+        String reply = String.format(Locale.ROOT, tornadoTemplate(here), tornadoArgs(rating, here));
+        return evictsOldest ? reply + " " + String.format(Locale.ROOT, TORNADO_REPLACED, Perturbations.CAP) : reply;
+    }
+
+    static Component tornadoNotice(int rating, boolean here, boolean evictsOldest) {
+        var reply = Component.translatableWithFallback(
+                here ? "message.realistic_worldgen.weather.tornado.here" : "message.realistic_worldgen.weather.tornado.distant",
+                tornadoTemplate(here), tornadoArgs(rating, here));
+        if (evictsOldest) {
+            reply.append(" ").append(Component.translatableWithFallback("message.realistic_worldgen.weather.tornado.replaced",
+                    TORNADO_REPLACED, Perturbations.CAP));
         }
-        if (evictsOldest) sb.append(" The limit of ").append(Perturbations.CAP).append(" commands was full: the oldest was replaced.");
-        return sb.toString();
+        return reply;
     }
 
     /** The reply of {@code /weather waterspout}. */

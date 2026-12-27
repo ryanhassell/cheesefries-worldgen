@@ -89,8 +89,6 @@ public final class CumulusField {
     private final AtomicReferenceArray<Centre> centres = new AtomicReferenceArray<>(SIDE * SIDE);
     private final long seed;
     private final double[] nodes = new double[COVER_NODES + 1];
-    /** Sorted cluster values of the 9.6 km reference square, fixed at construction (see {@link #worldClusterQuantiles}). */
-    private final double[] worldClusters;
 
     /**
      * Patch solve data, built on first use: for each sample, the covering cells' world-distribution clusters and their
@@ -108,7 +106,6 @@ public final class CumulusField {
     public CumulusField(long seed) {
         this.seed = seed;
         Arrays.fill(nodes, Double.NaN);
-        this.worldClusters = worldClusterQuantiles(this);
     }
 
     /** The seed this field was built with. */
@@ -357,6 +354,8 @@ public final class CumulusField {
         if (patchOffset != null) {
             return;
         }
+        // The sorted reference distribution is scratch for this solve. Deck-only fields never need it.
+        double[] worldClusters = worldClusterQuantiles(this);
         double half = PATCH / 2.0;
         int n = (int) Math.round(PATCH / PATCH_STEP);
         long g0 = (long) Math.floor((-half - RADIUS_MAX) / CELL) - REACH;
@@ -385,16 +384,24 @@ public final class CumulusField {
         }
         int samples = n * n;
         int[] offset = new int[samples + 1];
-        double[] cluster = new double[Math.max(16, samples * 4)];
+        double[] cluster = new double[Math.max(16, samples)];
         double[] blend = new double[cluster.length];
         int used = 0;
         int sample = 0;
+        int[] row = new int[m];
         for (int j = 0; j < n; j++) {
             double z = -half + (j + 0.5) * PATCH_STEP;
+            // Discard only disks that miss this entire row. Keep the original accumulation order.
+            int count = 0;
+            for (int c = 0; c < m; c++) {
+                double dz = czs[c] - z;
+                if (dz * dz < rs[c] * rs[c]) row[count++] = c;
+            }
             for (int i = 0; i < n; i++) {
                 double x = -half + (i + 0.5) * PATCH_STEP;
                 offset[sample] = used;
-                for (int c = 0; c < m; c++) {
+                for (int r = 0; r < count; r++) {
+                    int c = row[r];
                     double dx = cxs[c] - x;
                     double dz = czs[c] - z;
                     if (dx * dx + dz * dz < rs[c] * rs[c]) {

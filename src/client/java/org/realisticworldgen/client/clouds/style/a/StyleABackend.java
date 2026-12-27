@@ -37,6 +37,7 @@ import org.realisticworldgen.client.clouds.gpu.TileStore;
 import org.realisticworldgen.fabric.RealisticWorldgen;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Style A, "Vanilla, evolved", on the GPU (CLOUD-RENDERER.md 2.1 and 2.2, task CR12): the real sky tiles and storm
@@ -86,6 +87,7 @@ public final class StyleABackend implements CloudBackend {
     }
 
     private final Environment environment;
+    private final Supplier<String> mapStats = this::mapLine;
     private final StyleATileMesher mesher;
     private final CloudWorker<StyleABuild> worker;
     private final StyleAObjects<GpuBuffer> objects = new StyleAObjects<>();
@@ -105,8 +107,8 @@ public final class StyleABackend implements CloudBackend {
         this.environment = environment;
         this.mesher = new StyleATileMesher(StyleATileMesher.STYLE_A_LIGHT, CloudStyleRouter.cloudMap());
         this.objects.onDropped(mesher::markDirty);
-        CloudFadeStats.mapLine(this::mapLine);
         this.worker = new CloudWorker<>(mesher);
+        CloudFadeStats.mapLine(mapStats);
     }
 
     private StyleAObjects.View lastView;
@@ -566,6 +568,7 @@ public final class StyleABackend implements CloudBackend {
     @Override
     public void close() {
         closed = true;
+        CloudFadeStats.clearMapLine(mapStats);
         // CloudStyleSwitch.fail records drawing failures until update or forget, both
         // outside a pass on the render thread. Release before returning from teardown.
         try {

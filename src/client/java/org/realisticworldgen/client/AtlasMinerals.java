@@ -83,14 +83,11 @@ final class AtlasMinerals {
             int x=book.x()+(int)p[0],y=book.y()+(int)p[1];
             // Seat the tip on the find. A pin too close to the head of the
             // page stays inside it. Keep the tip clear of the player arrow.
-            int siteY=y;
             y=Math.max(book.y()+12,y-11);
             if(book.underCompass(x,y)||x<book.x()+12||x>book.x()+book.size()-12) continue;
-            if(player!=null&&player[3]>0&&Math.abs(p[0]-player[0]*book.size()/resolution)<16
-                    &&Math.abs(p[1]-player[1]*book.size()/resolution)<16) {
-                int clear=siteY-book.y()>38?-1:1;
-                y=Math.clamp(siteY+clear*26,book.y()+12,book.y()+book.size()-12);
-            }
+            // Test the actual seal centre, including room for the one-pixel hover lift.
+            var moved=book.clearHeading(x,y,13,p,player,resolution);
+            if(moved!=null) {x=moved.x();y=moved.y();}
             boolean occupied=false;
             for(int i=start;i<labels.size();i++) {
                 var old=labels.get(i);

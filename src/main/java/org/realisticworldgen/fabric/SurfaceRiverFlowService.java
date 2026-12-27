@@ -38,7 +38,11 @@ public final class SurfaceRiverFlowService {
     private record SliceInflow(HydrologySliceRecord record,long authorityFingerprint,Map<Long,Double> rates) {}
     private record PendingSlice(long authorityFingerprint,CanopyPreparedSliceCoordinator.Request request,
                                 java.util.concurrent.CompletableFuture<CanopyPreparedSliceCoordinator.Candidate> future) {}
-    private static final class RiverCursor {volatile long tick;long tickValue(){return tick;}}
+    private static final class RiverCursor {
+        volatile long tick;
+        long packetOnlyRevision;
+        long tickValue(){return tick;}
+    }
     private static final String CONSUMER="river";
     private static final Map<ServerLevel,SliceInflow> SLICE_INFLOW=new WeakHashMap<>();
     private static final Map<ServerLevel,PendingSlice> PENDING_SLICE=new WeakHashMap<>();
@@ -85,6 +89,13 @@ public final class SurfaceRiverFlowService {
     }
 
     // ---- the LEDGER route (phase 3): one hydrology slice at a time, routed over its own span ----
+
+    /** FULL can wait a whole slice between commits. Keep the immutable reach snapshot lazy on a packet-only bump. */
+    static void pollFullRevision(ServerLevel level,long now) {
+        var cursor=RIVER_CURSOR.get(level);
+        if(cursor!=null&&SurfaceRiverSliceRoute.pollPacketRevision(CURRENT_REVISION,CURRENT_REVISION_TICK,
+                FLOW_STATE,REVISION_DIRTY,level,now))cursor.packetOnlyRevision=currentRevision(level);
+    }
 
     static void registerRiverConsumer(ServerLevel level,SurfaceRiverFlowSavedData data) {
         var cursor=RIVER_CURSOR.get(level);
@@ -219,7 +230,12 @@ public final class SurfaceRiverFlowService {
         var state=FLOW_STATE.get(level);var scales=CURRENT_SCALE.get(level);
         // A retained-intent install replaces the scales and revision directly: derive the state from them when they moved on.
         if(scales!=null&&(state==null||state.revision()!=currentRevision(level))) {
-            state=new RiverFlowState(currentRevision(level),CURRENT_REVISION_TICK.getOrDefault(level,0L),
+            // A packet-only bump did not advance the river cursor. Retained installs carry their own tick.
+            var cursor=RIVER_CURSOR.get(level);
+            long revision=currentRevision(level);
+            long tick=state!=null&&cursor!=null&&cursor.packetOnlyRevision==revision
+                    ?state.weatherTick():CURRENT_REVISION_TICK.getOrDefault(level,0L);
+            state=new RiverFlowState(revision,tick,
                     state==null?0:state.graphFingerprint(),scales,state==null?Map.of():state.outflows());
             FLOW_STATE.put(level,state);
         }

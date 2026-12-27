@@ -4,8 +4,6 @@ import org.realisticworldgen.client.clouds.PackedFace;
 import org.realisticworldgen.client.clouds.gpu.CloudMeshHash;
 import org.realisticworldgen.client.clouds.gpu.PackedTile;
 
-import java.util.Arrays;
-
 /**
  * CL-16 (CLOUD-LIVE-B.md CL-B4): a live same-level rebuild is a hand-over, not a whole-tile cross-fade.
  *
@@ -91,39 +89,39 @@ final class LiveHandOver {
         }
         byte[] ob = old.bytes(), nb = now.bytes();
         int[] os = old.start(), ns = now.start();
-        LongMap oldSet = new LongMap(nOld), nowSet = new LongMap(nNow);
-        for (int i = 0; i < nNow; i++) {
-            nowSet.put(key(word0(nb, i), word1(nb, i)), word1(nb, i));
-        }
         // The outgoing faces that are valid (not its own ghosts), in the incoming frame.
         int[] oldEnd = new int[PackedFace.DIRECTIONS];
         for (int d = 0; d < PackedFace.DIRECTIONS; d++) {
             oldEnd[d] = oldGroups == null ? os[d + 1] : os[d] + oldGroups[d] + oldGroups[PackedFace.DIRECTIONS + d];
         }
+        // Index only the active outgoing faces. A second table for the incoming mesh used to be
+        // built on the render thread, then both meshes were probed again during emission.
+        int active = 0;
+        for (int d = 0; d < PackedFace.DIRECTIONS; d++) active += oldEnd[d] - os[d];
+        FaceIndex index = new FaceIndex(active, ob, nOld);
+        int[] slots = new int[nOld];
         int dropped = 0;
-        int[] ghostCount = new int[PackedFace.DIRECTIONS];
         for (int d = 0; d < PackedFace.DIRECTIONS; d++) {
             for (int i = os[d]; i < oldEnd[d]; i++) {
                 int w0 = moved(word0(ob, i), dx, dy, dz);
                 if (w0 == -1) {
+                    slots[i] = -1;
                     dropped++;
-                    continue;
-                }
-                long k = key(w0, word1(ob, i));
-                oldSet.put(k, word1(ob, i));
-                if (!nowSet.has(k)) {
-                    ghostCount[d]++;
+                } else {
+                    slots[i] = index.put(i, w0);
                 }
             }
         }
+        boolean[] keep = new boolean[nNow];
         int[] kept = new int[PackedFace.DIRECTIONS], added = new int[PackedFace.DIRECTIONS];
-        int ghosts = 0;
         for (int d = 0; d < PackedFace.DIRECTIONS; d++) {
             for (int i = ns[d]; i < ns[d + 1]; i++) {
-                long k = key(word0(nb, i), word1(nb, i));
-                if (oldSet.has(k)) {
+                int w1Now = word1(nb, i);
+                int face = index.match(word0(nb, i), w1Now);
+                if (face >= 0) {
+                    keep[i] = true;
                     kept[d]++;
-                    int w1Old = oldSet.get(k), w1Now = word1(nb, i);
+                    int w1Old = word1(ob, face);
                     int dc = colourStep(w1Old, w1Now);
                     stats[4] += dc;
                     stats[5] = Math.max(stats[5], dc);
@@ -132,7 +130,12 @@ final class LiveHandOver {
                     added[d]++;
                 }
             }
-            ghosts += ghostCount[d];
+        }
+        int ghosts = 0;
+        for (int d = 0; d < PackedFace.DIRECTIONS; d++) {
+            for (int i = os[d]; i < oldEnd[d]; i++) {
+                if (index.ghost(slots[i])) ghosts++;
+            }
         }
         byte[] out = new byte[(nNow + ghosts) * PackedFace.BYTES];
         int[] start = new int[PackedFace.DIRECTIONS + 1];
@@ -142,16 +145,15 @@ final class LiveHandOver {
             start[d] = at;
             for (int pass = 0; pass < 2; pass++) {
                 for (int i = ns[d]; i < ns[d + 1]; i++) {
-                    boolean isKept = oldSet.has(key(word0(nb, i), word1(nb, i)));
-                    if (isKept == (pass == 0)) {
+                    if (keep[i] == (pass == 0)) {
                         System.arraycopy(nb, i * PackedFace.BYTES, out, at * PackedFace.BYTES, PackedFace.BYTES);
                         at++;
                     }
                 }
             }
             for (int i = os[d]; i < oldEnd[d]; i++) {
-                int w0 = moved(word0(ob, i), dx, dy, dz);
-                if (w0 != -1 && !nowSet.has(key(w0, word1(ob, i)))) {
+                if (index.ghost(slots[i])) {
+                    int w0 = index.cells[i];
                     int w1 = word1(ob, i);
                     PackedFace.writeLittleEndian(out, at * PackedFace.BYTES, w0, w1);
                     at++;
@@ -203,54 +205,47 @@ final class LiveHandOver {
         return (b[o] & 0xFF) | (b[o + 1] & 0xFF) << 8 | (b[o + 2] & 0xFF) << 16 | (b[o + 3] & 0xFF) << 24;
     }
 
-    /** An open-addressing map from non-negative longs to ints. */
-    private static final class LongMap {
-        private final long[] table;
-        private final int[] values;
-        private final int mask;
+    /** Linear probing with one-based face indices. Duplicates share a slot and the last colour wins. */
+    private static final class FaceIndex {
+        private final byte[] bytes;
+        private final int[] cells, faces;
+        private final boolean[] matched;
 
-        LongMap(int expected) {
+        FaceIndex(int active, byte[] bytes, int count) {
+            this.bytes = bytes;
+            cells = new int[count];
             int size = 16;
-            while (size < expected * 2) {
-                size <<= 1;
-            }
-            table = new long[size];
-            values = new int[size];
-            Arrays.fill(table, -1L);
-            mask = size - 1;
+            while (size < active * 2) size <<= 1;
+            faces = new int[size];
+            matched = new boolean[size];
         }
 
         private int slot(long k) {
-            long h = k * 0x9E3779B97F4A7C15L;
-            return (int) (h >>> 32) & mask;
-        }
-
-        void put(long k, int v) {
-            int i = slot(k);
-            while (table[i] != -1L && table[i] != k) {
+            int mask = faces.length - 1;
+            int i = (int) ((k * 0x9E3779B97F4A7C15L) >>> 32) & mask;
+            while (faces[i] != 0) {
+                int face = faces[i] - 1;
+                if (key(cells[face], word1(bytes, face)) == k) break;
                 i = (i + 1) & mask;
             }
-            table[i] = k;
-            values[i] = v;
+            return i;
         }
 
-        boolean has(long k) {
-            return find(k) >= 0;
+        int put(int face, int w0) {
+            cells[face] = w0;
+            int i = slot(key(w0, word1(bytes, face)));
+            faces[i] = face + 1;
+            return i;
         }
 
-        int get(long k) {
-            return values[find(k)];
+        int match(int w0, int w1) {
+            int i = slot(key(w0, w1));
+            if (faces[i] != 0) matched[i] = true;
+            return faces[i] - 1;
         }
 
-        private int find(long k) {
-            int i = slot(k);
-            while (table[i] != -1L) {
-                if (table[i] == k) {
-                    return i;
-                }
-                i = (i + 1) & mask;
-            }
-            return -1;
+        boolean ghost(int slot) {
+            return slot >= 0 && !matched[slot];
         }
     }
 }

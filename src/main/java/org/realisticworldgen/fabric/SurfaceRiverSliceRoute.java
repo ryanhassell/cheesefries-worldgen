@@ -139,13 +139,21 @@ final class SurfaceRiverSliceRoute {
     /** Fires a due bump of a routed level on any server tick; returns the new state, or null when nothing was due. */
     static <K> RiverFlowState pollRevision(Map<K,Long> revisions,Map<K,Long> revisionTicks,Map<K,RiverFlowState> states,
                                            Set<K> dirty,K key,long now) {
+        if(!pollPacketRevision(revisions,revisionTicks,states,dirty,key,now))return null;
         var state=states.get(key);
-        if(state==null||!dirty.contains(key)||!revisions.containsKey(key))return null;
-        if(now-revisionTicks.getOrDefault(key,Long.MIN_VALUE/2)<REVISION_TICKS)return null;
-        long revision=revisions.get(key)+1;revisions.put(key,revision);revisionTicks.put(key,now);dirty.remove(key);
-        var next=new RiverFlowState(revision,state.weatherTick(),state.graphFingerprint(),state.scales(),state.outflows());
+        var next=new RiverFlowState(revisions.get(key),state.weatherTick(),state.graphFingerprint(),state.scales(),state.outflows());
         states.put(key,next);
         return next;
+    }
+
+    /** Advance only the packet epoch. No reach maps are traversed, even on a due tick. */
+    static <K> boolean pollPacketRevision(Map<K,Long> revisions,Map<K,Long> revisionTicks,Map<K,RiverFlowState> states,
+                                          Set<K> dirty,K key,long now) {
+        if(!dirty.contains(key)||states.get(key)==null||!revisions.containsKey(key))return false;
+        Long last=revisionTicks.get(key);
+        if(last!=null&&now-last<REVISION_TICKS)return false;
+        revisions.put(key,revisions.get(key)+1);revisionTicks.put(key,now);dirty.remove(key);
+        return true;
     }
 
     /** A canopy source carried across a boundary: the retained water is copied unchanged under the new identity. */

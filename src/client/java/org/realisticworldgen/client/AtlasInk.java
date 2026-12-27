@@ -238,6 +238,11 @@ final class AtlasInk {
             int z=(Math.floorDiv(s.chunkZ()+half,stride)*stride-half)*16;
             double u=WrappedMap.offset(c,x-c.centerX()),v=WrappedMap.offset(c,z-c.centerZ());
             int span=16*stride;
+            // A custom side can end halfway through a chunk or a granted coarse cell.
+            // Clip in canonical space but keep the local 8x8 mask anchored to the full chunk.
+            int edge=c.side()/2;
+            int west=Math.max(0,-edge-x),east=Math.min(span,edge-x);
+            int north=Math.max(0,-edge-z),south=Math.min(span,edge-z);
             int nx=wrap&&u+span>c.side()*.5?2:1,nz=wrap&&v+span>c.side()*.5?2:1;
             // Keep the axes monotone across a seam by moving the chunk copy.
             if(wrap) {
@@ -246,8 +251,8 @@ final class AtlasInk {
             }
             for(int j=0;j<nz;j++) for(int i=0;i<nx;i++) {
                 int left=x-i*c.side(),top=z-j*c.side();
-                int l=first(columns,left),r=first(columns,left+span);
-                int t=first(rows,top),b=first(rows,top+span);
+                int l=first(columns,left+west),r=first(columns,left+east);
+                int t=first(rows,top+north),b=first(rows,top+south);
                 if(l>=r||t>=b) continue;
                 byte k=kind(s,c.sea());
                 AtlasShores.Mask bits=c.level()==0&&!shores.isEmpty()?shores.get(AtlasShores.key(s)):null;

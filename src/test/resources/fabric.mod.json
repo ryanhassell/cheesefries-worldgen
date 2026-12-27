@@ -5,6 +5,7 @@
   "environment": "server",
   "entrypoints": {
     "fabric-gametest": [
+      "org.realisticworldgen.fabric.AtlasWaterGameTests",
       "org.realisticworldgen.fabric.FieldMineralGameTests",
       "org.realisticworldgen.fabric.RockCrystalGameTests",
       "org.realisticworldgen.fabric.GarnetPolishGameTests",
@@ -15,6 +16,8 @@
       "org.realisticworldgen.fabric.QuicksandGameTests",
       "org.realisticworldgen.fabric.QuicksandExitGameTests",
       "org.realisticworldgen.fabric.SaltPatinaGameTests",
+      "org.realisticworldgen.fabric.WinterSurfaceGameTests",
+      "org.realisticworldgen.fabric.WinterIceMiningGameTests",
       "org.realisticworldgen.fabric.SampleKnowledgeGameTests",
       "org.realisticworldgen.fabric.SampleUseGameTests"
     ]

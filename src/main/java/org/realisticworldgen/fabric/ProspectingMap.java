@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
 import java.util.function.Function;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -62,9 +63,13 @@ record ProspectingMap(int level) implements LootItemFunction {
         var pos=find.surface();
         MapItemSavedData.addTargetDecoration(stack,pos,ProspectorRestock.MARKER+find.ore().id(),MapDecorationTypes.RED_X);
         stack.set(DataComponents.CUSTOM_NAME,Component.translatable(KEY+"title",mineral(find.ore())));
+        // Legacy "deep" covered every depth over 12, even below the table's reach.
+        boolean beyond=find.depth()>MineralSurvey.DEPTH;
+        String band=beyond?"beyond":find.depth()<=12?"shallow":"buried";
         stack.set(DataComponents.LORE,new ItemLore(List.of(
-                Component.translatable(KEY+(find.depth()<=12?"shallow":"deep")),
-                Component.translatable(KEY+"survey"))));
+                Component.translatable(KEY+band),
+                beyond?Component.translatable(KEY+"limit").withStyle(ChatFormatting.GOLD)
+                        :Component.translatable(KEY+"survey"))));
         // Scale 1. One actual surface reading per 4x4 pixels, at most 256 non-loading chunk lookups.
         // Unknown territory stays blank. Exploring fills in the sketch with normal map detail.
         for(int v=0;v<128;v+=8) for(int u=0;u<128;u+=8) {

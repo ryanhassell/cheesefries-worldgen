@@ -16,11 +16,16 @@ record MapSurveyWindow(int level,int x,int z) {
         if(camera.requestsWholePlanet()) return new MapSurveyWindow(level,0,0);
         var surface=camera.surface();
         double x=camera.centerX(),z=camera.centerZ();
+        int cell=16<<level,side=camera.side();
+        double span=camera.span();
+        if(surface.bordered()&&side>64*cell&&span>62*cell) {
+            int half=((side+31)/32)*16;
+            double slack=32.0*cell-span*.5;
+            return new MapSurveyWindow(level,bounded(x,half,cell,slack),bounded(z,half,cell,slack));
+        }
         if(!surface.latitudeLongitude()||!surface.wrapsX()||!surface.wrapsZ())
             return new MapSurveyWindow(level,(int)x,(int)z);
 
-        int cell=16<<level,side=camera.side();
-        double span=camera.span();
         if(side>64*cell) {
             // A 64-cell span can touch 65 cells. Reserve one cell for the two
             // fractional edges, independent of pan so the LOD cannot oscillate.
@@ -52,6 +57,15 @@ record MapSurveyWindow(int level,int x,int z) {
             dz-=side*Math.rint(dz/side);
         }
         return Math.abs(dx)<=slack && Math.abs(dz)<=slack?sent:this;
+    }
+
+    // AtlasStore rounds the request down to a cell boundary. Shift only if the far
+    // edge would be lost and the next 64-cell window still covers the near edge.
+    private static int bounded(double block,int half,int cell,double slack) {
+        int requested=(int)block;
+        int anchor=(requested+half)/cell*cell-half;
+        if(anchor<32*cell-half||anchor>=half-32*cell) return requested;
+        return block-anchor>slack&&anchor+cell-block<=slack?anchor+cell:requested;
     }
 
     private static int nearest(double block,int side,int cell) {

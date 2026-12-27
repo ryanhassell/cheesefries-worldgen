@@ -9,12 +9,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MineralWorkshopTests {
+    @Test void powderRequiresTheThreeExactItemsInAnyOrder() throws IOException {
+        try (var in = getClass().getResourceAsStream("/data/realistic_worldgen/recipe/workshop/grey_powder.json")) {
+            assertNotNull(in);
+            var recipe = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
+            assertEquals(List.of("minecraft:charcoal", "minecraft:sulfur", "realistic_worldgen:saltpeter"),
+                    recipe.getAsJsonArray("ingredients").asList().stream().map(i -> i.getAsString()).sorted().toList());
+            var result = recipe.getAsJsonObject("result");
+            assertEquals("minecraft:gunpowder", result.get("id").getAsString());
+            assertEquals(2, result.get("count").getAsInt());
+        }
+    }
+
     /** The guide learns from completed uses. No named sample in a recipe ID or inventory unlock. */
     @Test void eachUseCostsOneSpecimenAndKeepsItsIdentityOutOfUnlocks() throws IOException {
         for (String row : List.of("fired_pigment cobaltite", "drawing_black graphite", "sketch_map graphite",
                 "white_pigment barite", "red_star celestine", "dark_clay pyrolusite", "lined_furnace magnesite",
                 "smoked_glass zircon", "golden_glass monazite", "alloy_pick molybdenite",
-                "seamed_cauldron bismuthinite", "soft_glaze spodumene", "reinforced_table columbite")) {
+                "seamed_cauldron bismuthinite", "soft_glaze spodumene", "reinforced_table columbite",
+                "grey_powder saltpeter")) {
             var pair = row.split(" ");
             String root = "/data/realistic_worldgen/";
             String file = "workshop/" + pair[0] + ".json";

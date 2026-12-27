@@ -25,8 +25,8 @@ import java.util.WeakHashMap;
 /**
  * Storm warnings (SX-2, was SV-11): an action-bar line and one chime when a tornado, landspout, waterspout or cyclone threatens
  * a player. Every 20 ticks per level, only while the {@code storm_warnings} rule is true and the atmosphere is running or
- * spinning up (the gate of {@link VortexEntityEffects#healthAllows}); the rules and the text are the pure
- * {@link StormWarningPolicy}. The line is a translatable component with the English text as its fallback, so a client that does
+ * spinning up (the gate of {@link VortexEntityEffects#healthAllows}). {@link StormWarningPolicy} controls all decisions.
+ * The line is a translatable component with the English text as its fallback, so a client that does
  * not have the mod's language file still reads it. The chime is the vanilla note-block chime sent to that player only, on the
  * first line of a warning. Installed from {@link VortexEntityEffects#register()}.
  */
@@ -59,13 +59,14 @@ public final class StormWarningService {
         for (ServerPlayer p : level.players()) {
             Watch watch = states.computeIfAbsent(p.getUUID(), id -> new Watch());
             boolean live = enabled && p.isAlive() && !p.isRemoved();
-            Scan scan = live ? scan(storms.vortices(p.getX(), p.getZ()), p.getX(), p.getZ(), wrap) : Scan.EMPTY;
+            double x = p.getX(), z = p.getZ();
+            List<VortexView> vortices = live ? storms.vortices(x, z) : List.of();
+            Scan scan = scan(vortices, x, z, wrap);
             Threat threat = scan.nearest();
             watch.record(threat, storms, now, p.getId(), p.blockPosition().asLong());
             Decision d = StormWarningPolicy.decide(watch.pacing, live, threat, now, scan.contact());
             if (d.action() == StormWarningPolicy.Action.NONE) continue;
-            var m = d.message();
-            p.sendOverlayMessage(Component.translatableWithFallback(m.template().key, m.template().english, m.args().toArray()));
+            p.sendOverlayMessage(overlay(d, vortices, x, z, wrap));
             if (d.chime()) chime(level, p);
         }
     }
@@ -134,6 +135,25 @@ public final class StormWarningService {
         }
         Threat nearest = StormWarningPolicy.nearest(threats);
         return nearest == null && !contact ? Scan.EMPTY : new Scan(nearest, contact);
+    }
+
+    /** A close funnel can drift outside the approach window even before touchdown. Only change a due clear's wording. */
+    static Component overlay(Decision d, List<VortexView> vortices, double px, double pz, double wrap) {
+        if (d.action() == StormWarningPolicy.Action.CLEAR) {
+            for (VortexView v : vortices) {
+                if (v.kind != StormWarningPolicy.KIND_TORNADO && v.kind != StormWarningPolicy.KIND_BAND_TORNADO) continue;
+                if (!(v.presence >= 0.5f && v.funnelAlpha > 0 && (v.touchdown || v.funnelReach > 0)
+                        && v.radius > 0 && v.vmax > 0 && Float.isFinite(v.radius) && Float.isFinite(v.vmax)
+                        && Float.isFinite(v.vx) && Float.isFinite(v.vz))) continue;
+                double dx = VortexEntityEffects.delta(v.cx, px, wrap), dz = VortexEntityEffects.delta(v.cz, pz, wrap);
+                if (Math.hypot(dx, dz) < StormWarningPolicy.CLOSEST_MAX) {
+                    return Component.translatableWithFallback("message.realistic_worldgen.storm_warning.funnel_nearby",
+                            "Tornado funnel nearby. Check local conditions.");
+                }
+            }
+        }
+        var m = d.message();
+        return Component.translatableWithFallback(m.template().key, m.template().english, m.args().toArray());
     }
 
     /** The vanilla note-block chime to this player alone. */

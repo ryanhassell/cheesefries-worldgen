@@ -441,14 +441,16 @@ public final class Air {
         // A doorway or a newly placed roof must affect this tick's voices,
         // shadows and precipitation cues, even between biome surveys.
         private void refreshExposure() {
-            int bx=player.getBlockX(),by=player.getBlockY(),bz=player.getBlockZ();
+            int bx=player.getBlockX(),bz=player.getBlockZ();
             var chunk=level.getChunkSource().getChunk(bx>>4,bz>>4,ChunkStatus.FULL,false);
             // Do not infer an open sky from a missing column during travel.
             if(chunk==null) {skyOpen=false;underground=true;return;}
             // Leaves count as shelter. Only a covered column needs a light read.
-            skyOpen=org.realisticworldgen.fabric.Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING,bx,bz)<=by+1;
-            underground=!skyOpen&&level.getBrightness(LightLayer.SKY,scratch.set(bx,by+1,bz))<4;
+            skyOpen=openAtEye(org.realisticworldgen.fabric.Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING,bx,bz));
+            underground=!skyOpen&&level.getBrightness(LightLayer.SKY,scratch.set(bx,net.minecraft.util.Mth.floor(y),bz))<4;
         }
+        // The water surface can be above the feet block + 1 but below the eyes, e.g. on a submerged slab.
+        boolean openAtEye(int firstOpenY) {return y>=firstOpenY;}
         /** The once-a-second read of nearby biomes and wind. */
         private void survey() {
             int bx=player.getBlockX(),by=player.getBlockY(),bz=player.getBlockZ();

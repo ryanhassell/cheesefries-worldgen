@@ -47,8 +47,13 @@ public final class CloudFadeStats {
     /** CM-3: the cloud map's statistics line, registered by style A's backend (empty when none), for the GATE log and the stats window. */
     private static volatile Supplier<String> mapLine = () -> "";
 
-    public static void mapLine(Supplier<String> line) {
+    public static synchronized void mapLine(Supplier<String> line) {
         mapLine = line == null ? () -> "" : line;
+    }
+
+    /** Release the closing backend without unregistering a replacement that already owns the line. */
+    public static synchronized void clearMapLine(Supplier<String> owner) {
+        if (mapLine == owner) mapLine = () -> "";
     }
 
     public static String mapLine() {

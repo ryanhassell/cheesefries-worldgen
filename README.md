@@ -1,10 +1,24 @@
-# Cheesefries’ World Generator 0.15.109
+# Cheesefries’ World Generator 0.15.110
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Study quartzite at a Prospecting Table. Add greisen or calcite in the other slot and choose **Compare**. Either order works and you keep both rocks. The notes name only metals you have already discovered. Switching samples while a reply travels to you clears the old comparison.
+
+New charts warn you when the red X may point more than 64 blocks underground. **Check X** searches the first 64 blocks below the current surface. A deeper deposit can still be there.
+
+Combine one saltpeter, one sulfur and one charcoal in any crafting grid to get two gunpowder. The blast furnace waits for a successful smelt before it spends fluorite or pays out a byproduct.
+
+Clouds over sustained rain and snow can form in connected patches without waiting for the usual slow growth across clear sky. A single wet observation cannot trigger the fast growth. Changing dimensions with clouds turned off clears the old cloud geometry. The client also spends less memory matching overlapping cloud shapes as they fade.
+
+Storm sounds follow shelter at eye level. Thunder and wind loops stop when the weather system switches itself off. Traveling far within the same world keeps expired storm effects quiet. A nearby active funnel can still trigger a warning as it moves away. Waterfall audio changes as you pass behind the falls or dive into the pool.
+
+Ground frost now checks the local temperature before it forms. Mining a seasonal brittle ice lid over a pond can restore the water below. The Atlas shows frozen surfaces under deep snow, and the Globe reports the weather under your pointer over raised mountains.
+
+## Earlier changes in r125
 
 A paid chart and the inputs still in your Prospecting Table now return to your inventory if you disconnect before collecting them. If your inventory is full and the items cannot stack, check the ground where you disconnected.
 
@@ -131,6 +145,8 @@ Gold, copper and iron nuggets from vanilla Minecraft follow the same discovery r
 3. **Catch up later.** If you started with flint, leave the left slot empty, put a plain book on the right and choose **Record**. Use the same steps to update an older guide. New discoveries also update the first guide you carry. Reading another player’s guide doesn’t teach you their discoveries.
 4. **Check the host rock.** Put the rock on the left and your guide on the right. Choose **Record** to mark every matching page you’ve collected. To try a single match without writing it down, put the identified sample on the left and the rock on the right, then choose **Compare**. You keep both.
 
+**Read a ridge.** Put a quartzite block on the left and choose **Study**. Add greisen or calcite on the right and choose **Compare**. Either order works. You keep both rocks. The notes name only metals you have already identified. A pair of rocks can teach you where to look without proving what lies nearby.
+
 You can also identify a sample by using it. Take the finished item after crafting or smithing, collect the main output yourself after smelting or blasting, or successfully fertilize a plant with apatite. Previewing a recipe, letting a hopper collect the result or taking only a byproduct won’t identify a sample.
 
 ### Reading your guide
@@ -150,7 +166,9 @@ On a Cheesefries planet, choose one of the 19 surveys on the right. Keep a plain
 | 20 | Silver, gold, platinum |
 | 26 | Garnet, jade, opal, emerald, diamond, ruby, sapphire |
 
-A survey checks loaded terrain around the table for natural ore. If it finds no accessible deposit, you keep your payment. Try again in another area. You don’t need a sample to buy a chart. Prospectors in villages still trade their own maps.
+You can order a chart before visiting the area, even without a sample. The table predicts where ore formed. If the target chunk is already loaded, it checks for remaining ore before charging you. Village prospectors still sell local maps.
+
+The red X marks a column. New charts warn you when the estimated depth exceeds 64 blocks. **Check X** only searches 64 blocks below the current surface, so a deeper deposit can go unconfirmed.
 
 Follow the X on the map. At a table within 64 blocks of the X horizontally, put the chart on the left, leave the right slot empty and choose **Check X**. To save the rock and depth on the chart, put your guide on the right and choose **Write notes**. You keep your guide.
 
@@ -261,9 +279,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.109. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.110. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.109.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.110.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -277,7 +295,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.109 · World Generator 0.15.109 · Biomes 0.6.109 · Mobs 0.62.109 · Weather & Effects 0.1.109
+Core 0.14.110 · World Generator 0.15.110 · Biomes 0.6.110 · Mobs 0.62.110 · Weather & Effects 0.1.110
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

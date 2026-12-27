@@ -50,7 +50,12 @@ final class SurfaceFullSnowLifecycle {
         // The ledger is the only precipitation authority: the full owner hands its melt to the river one slice at a time.
         if(router==null||!SurfaceSnowService.routed(router))return;
         registerConsumer(level);
-        try{SurfaceFullSnowSliceHandoff.tick(level,generator,flow,clock,router);BLOCKED.remove(level);}
+        try {
+            SurfaceFullSnowSliceHandoff.tick(level,generator,flow,clock,router);
+            // A closed slice may still be preparing when the last commit becomes due for clients.
+            SurfaceRiverFlowService.pollFullRevision(level,clock.canonicalProcessedTick());
+            BLOCKED.remove(level);
+        }
         catch(CompletionException|IllegalArgumentException|IllegalStateException failure) {
             pause(level,"full snow slice preparation or checkpoint is incompatible",failure);
         }

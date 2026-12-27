@@ -25,7 +25,9 @@ public final class RiverCurrentPackets {
     // A serial shared by sends in this server session never restarts on player replacement.
     private static long serial;
     private static final Map<net.minecraft.server.level.ServerPlayer,Sent> SENT=new WeakHashMap<>();
-    private record Sent(String dimension,int centreX,int centreZ,long currentRevision,Set<Long> observed) {}
+    // Chunk key -> scales of the visible reaches in it. Retain only this player's current window and revision,
+    // never the entire planet's routed scale map. A surveyed dry chunk has an empty map.
+    private record Sent(String dimension,int centreX,int centreZ,long currentRevision,Map<Long,Map<Long,Double>> observed) {}
     private static final Map<ServerLevel,Survey> SURVEYS=new WeakHashMap<>();
     private static final List<int[]> NEAR_FIRST=offsets();
     /**
@@ -107,10 +109,10 @@ public final class RiverCurrentPackets {
         var changedChunks=StandingWater.drainChanges(level);
         if(!changedChunks.isEmpty())for(var player:players) {
             var sent=SENT.get(player);
-            if(sent==null||Collections.disjoint(changedChunks,sent.observed))continue;
-            var observed=new HashSet<>(sent.observed);
-            observed.removeAll(changedChunks);
-            SENT.put(player,new Sent(sent.dimension,sent.centreX,sent.centreZ,sent.currentRevision,Set.copyOf(observed)));
+            if(sent==null||Collections.disjoint(changedChunks,sent.observed.keySet()))continue;
+            var observed=new HashMap<>(sent.observed);
+            observed.keySet().removeAll(changedChunks);
+            SENT.put(player,new Sent(sent.dimension,sent.centreX,sent.centreZ,sent.currentRevision,Map.copyOf(observed)));
             PENDING.add(player);
         }
         var due=new ArrayList<net.minecraft.server.level.ServerPlayer>(players.size());
@@ -125,32 +127,71 @@ public final class RiverCurrentPackets {
             if(!ServerPlayNetworking.canSend(player,State.TYPE))continue;int cx0=player.getBlockX()>>4,cz0=player.getBlockZ()>>4;var old=SENT.get(player);
             boolean changed=old==null||!old.dimension.equals(dimension)||old.centreX!=cx0||old.centreZ!=cz0;
             if(!changed&&old.currentRevision==currentRevision&&old.observed.size()==MAX_CHUNKS)continue;
-            var chunks=new ArrayList<Chunk>();
-            var observed=new HashSet<Long>();
-            if(old!=null&&old.dimension.equals(dimension)&&old.currentRevision==currentRevision)for(long key:old.observed){int x=(int)(key>>32),z=(int)key;if(Math.abs((long)x-cx0)<=RADIUS_CHUNKS&&Math.abs((long)z-cz0)<=RADIUS_CHUNKS)observed.add(key);}
-            var walk=walk(cx0,cz0,observed,key->level.hasChunk((int)(key>>32),(int)key),key->survey.cached(level,key),
+            var observed=new HashMap<Long,Map<Long,Double>>();
+            if(old!=null&&old.dimension.equals(dimension)&&old.currentRevision==currentRevision) {
+                for(var entry:old.observed.entrySet()) {
+                    long key=entry.getKey();
+                    int x=(int)(key>>32),z=(int)key;
+                    if(Math.abs((long)x-cx0)<=RADIUS_CHUNKS&&Math.abs((long)z-cz0)<=RADIUS_CHUNKS)
+                        observed.put(key,entry.getValue());
+                }
+            }
+            var walk=walk(cx0,cz0,observed.keySet(),key->level.hasChunk((int)(key>>32),(int)key),key->survey.cached(level,key),
                     key->timedBuild(()->sampleChunk(()->RiverFlowField.readyForSend(level,(int)(key>>32),(int)key),
                             ()->RiverFlowField.chunk(level,(int)(key>>32),(int)key)),System::nanoTime),BUDGET::tryBuild,MAX_COLUMNS);
-            for(var hit:walk.hits()){
-                survey.chunks.put(hit.key(),hit.samples());
-                observed.add(hit.key());
-                // Empty terrain is immutable. A nonempty channel masked by standing
-                // water still needs to send its (possibly empty) replacement.
-                if(hit.samples().isEmpty())continue;
-                var cols=new ArrayList<Column>(hit.samples().size());
-                for(var sampled:hit.samples()){
-                    // A beaver pond over the channel is still water on both sides (RiverFlow.sampleColumn answers null there).
-                    if(StandingWater.contains(level,hit.cx()*16+(sampled.local()&15),hit.cz()*16+(sampled.local()>>4)))continue;
-                    cols.add(encode(sampled,SurfaceRiverFlowService.currentScale(level,sampled.scaleKey())));
-                }
-                changed=true;
-                chunks.add(new Chunk(hit.cx(),hit.cz(),cols));
-            }
+            for(var hit:walk.hits())survey.chunks.put(hit.key(),hit.samples());
+            var chunks=replacements(level,walk.hits(),observed,key->SurfaceRiverFlowService.currentScale(level,key));
+            if(!chunks.isEmpty())changed=true;
             if(walk.deferred())PENDING.add(player);else PENDING.remove(player);
             if(changed)ServerPlayNetworking.send(player,new State(dimension,session,++serial,cx0,cz0,chunks));
             if(changed||!walk.hits().isEmpty()||old.currentRevision!=currentRevision)
-                SENT.put(player,new Sent(dimension,cx0,cz0,currentRevision,Set.copyOf(observed)));
+                SENT.put(player,new Sent(dimension,cx0,cz0,currentRevision,Map.copyOf(observed)));
         }
+    }
+
+    // Commits can change live scales before the next window revision. A late chunk or pond edit
+    // must agree with the same reach still drawn next door. Other reaches use the latest scale.
+    static List<Chunk> replacements(Object level,List<Hit> hits,Map<Long,Map<Long,Double>> observed,
+                                    java.util.function.LongToDoubleFunction current) {
+        if(hits.isEmpty())return List.of();
+        var retained=new HashMap<Long,Double>();
+        // A single late chunk needs at most 32 keys. Probe once per visible reach
+        // instead of copying every retained entry. Share one union for larger batches.
+        boolean single=hits.size()==1;
+        if(!single)observed.values().forEach(retained::putAll);
+        var chunks=new ArrayList<Chunk>();
+        for(var hit:hits) {
+            if(hit.samples().isEmpty()) {
+                observed.put(hit.key(),Map.of());
+                continue;
+            }
+            var visible=new HashMap<Long,Double>();
+            var cols=new ArrayList<Column>(hit.samples().size());
+            long lastKey=0;
+            Double scale=null;
+            for(var s:hit.samples()) {
+                if(StandingWater.contains(level,hit.cx()*16+(s.local()&15),hit.cz()*16+(s.local()>>4)))continue;
+                if(scale==null||lastKey!=s.scaleKey()) {
+                    lastKey=s.scaleKey();
+                    Long key=lastKey;
+                    scale=retained.get(key);
+                    if(scale==null) {
+                        if(single)for(var prior:observed.values()) {
+                            scale=prior.get(key);
+                            if(scale!=null)break;
+                        }
+                        if(scale==null)scale=current.applyAsDouble(key);
+                        retained.put(key,scale);
+                    }
+                    visible.put(key,scale);
+                }
+                cols.add(encode(s,scale));
+            }
+            observed.put(hit.key(),Map.copyOf(visible));
+            // A pond masking the last column must still clear the previous chunk.
+            chunks.add(new Chunk(hit.cx(),hit.cz(),cols));
+        }
+        return chunks;
     }
 
     /**

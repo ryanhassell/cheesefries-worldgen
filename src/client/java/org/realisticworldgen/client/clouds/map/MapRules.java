@@ -5,8 +5,9 @@ import java.util.List;
 
 /**
  * The update rules of the cloud map (CLOUD-MAP.md 2.2). The weather field is only a <em>target</em>: a cell changes only
- * at a cloud edge (or, inside a clear or closed area, after a long hold and at a capped rate), at most once per 30 s, and
- * its heights move one level layer at a time. All times are weather ticks (20 per second); a held weather clock stops every
+ * at a cloud edge or after a hold, except where successive observations confirm a bank.
+ * All changes of occupancy respect the same 30 s cooldown. Each column keeps its local coverage threshold,
+ * and its heights move one level layer at a time. All times are weather ticks (20 per second); a held weather clock stops every
  * rule because nothing here reads another clock.
  *
  * <p>{@link #passTiles} evaluates the due cells of any number of tiles of one group at one tick against a {@link Target}.
@@ -65,6 +66,8 @@ public final class MapRules {
         public boolean scud;
         /** Airborne weather layers. Solid rain decks and synthetic map probes keep their supplied shape. */
         public boolean sculpted;
+        /** Local precipitation confirms a bank arriving over a previously clear column. */
+        public boolean precipitating;
     }
 
     /** The weather field as seen by the map: a pure function of the point (and what the caller captured). */
@@ -265,6 +268,11 @@ public final class MapRules {
         int half = (int) (tick / 10);
         long last = st.lastTick;
         st.lastTick = tick;
+        // Establish the bank on two observations. Up to two normal sampling cycles allow
+        // for a late or missed pass. Same-tick repeats and stale tiles never qualify.
+        long recent = tick > last && tick - last <= 2 * NON_EDGE_EVAL_TICKS ? st.wet : 0;
+        long arriving = recent & ~st.confirmed;
+        long wet = 0;
         boolean catchUp = st.catchUp;
         int edgeTicks = Math.max(5, EDGE_EVAL_TICKS[level] >> (catchUp ? 1 : 0));
         int nonEdgeTicks = Math.max(5, NON_EDGE_EVAL_TICKS >> (catchUp ? 1 : 0));
@@ -292,21 +300,30 @@ public final class MapRules {
                 boolean edge = lv.edge(slot);
                 int word = lv.words[slot];
                 int ccx = map.canonX(level, cx), ccz = map.canonZ(level, cz);
+                long region = 1L << ((j * 8 / tc) * 8 + (i * 8 / tc));
+                boolean extra = false;
                 if (seeded) {
                     int e = edge ? edgeTicks : nonEdgeTicks;
                     int phase = (int) Long.remainderUnsigned(MapHash.cell(geometrySeed, group, level, ccx, ccz, MapHash.PURPOSE_PHASE), e);
                     if (Math.floorDiv(tick + phase, e) <= Math.floorDiv(last + phase, e)) {
-                        continue;
+                        // Give a new bank one coherent pass over empty cells. Otherwise
+                        // isolated first pixels can be trapped by the 30 s flip cooldown.
+                        if ((arriving & region) == 0 || MapLevels.isOn(word)) continue;
+                        extra = true;
                     }
                 }
                 evaluated++;
+                s.precipitating = false;
                 boolean has = target.sample(group, level, map.centreX(level, cx), map.centreZ(level, cz), s);
+                if (extra && !(has && s.precipitating)) continue;
                 double th = !has ? 1 : s.sculpted
                         ? CloudForms.threshold(map.geometrySeed(), group, map.centreX(level, cx), map.centreZ(level, cz),
                                 map.wrapSideX(), map.wrapSideZ())
                         : theta(map, group, level, cx, cz);
                 boolean on = MapLevels.isOn(word);
                 boolean tOn = targetOn(has, s.cover, th, on, seeded);
+                if (s.precipitating && has && s.cover > HYSTERESIS / 2) wet |= region;
+                if (extra && !tOn) continue;
                 boolean tScud = tOn && s.scud;
                 if (tOn && s.sculpted) CloudForms.shape(s, group, th);
                 int tb = MapLevels.quantise(CloudMap.toUnits(s.baseY), level);
@@ -372,8 +389,13 @@ public final class MapRules {
                 lv.pending[slot] = (short) (PENDING_VALID | (since << SINCE_SHIFT) | hstamp);
                 int ageHalf = (half - since) & 0xFF;
                 boolean scudOnly = on && tOn;
+                // A sustained front can establish new cells across open sky.
+                // The threshold, cooldown, clearing and height rules still apply.
+                boolean arrival = tOn && !on && s.precipitating && (recent & region) != 0;
                 int need;
-                if (edge) {
+                if (arrival) {
+                    need = 0;
+                } else if (edge) {
                     need = (int) (MapHash.cell(geometrySeed, group, level, ccx, ccz, MapHash.PURPOSE_DELAY) % EDGE_DELAY_HALF_SECONDS);
                     need = Math.floorMod(need, EDGE_DELAY_HALF_SECONDS);
                 } else {
@@ -382,7 +404,7 @@ public final class MapRules {
                 if (ageHalf < need || MapLevels.stampAge(word, sec) < FLIP_CAP_SECONDS) {
                     continue;
                 }
-                if (!edge && !catchUp) {
+                if (!arrival && !edge && !catchUp) {
                     // Nucleation: at most one per 64 cells of a tile per minute.
                     int oldest = st.ring[st.ringPos];
                     if (sec - oldest < 60) {
@@ -400,8 +422,11 @@ public final class MapRules {
                 n++;
             }
         }
-        // Catch-up: a tile whose disagreeing share exceeds 25 % until it is under 10 %. The share is judged over the non-edge
-        // cells of a rolling 8 s (one non-edge cycle), so it does not depend on how often the caller passes the tile.
+        if (tick != last) {
+            st.confirmed = wet & recent;
+            st.wet = wet;
+        }
+        // Judge catch-up over a rolling eight seconds of non-edge samples.
         st.rollAdd(sec, sampled, sampledDisagree);
         int rollSampled = st.rollSampled(sec);
         if (rollSampled >= 16) {

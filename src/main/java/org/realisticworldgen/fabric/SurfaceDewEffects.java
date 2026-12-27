@@ -13,17 +13,26 @@ import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.SurfaceCondensation;
 import org.realisticworldgen.planet.SurfaceFrostLifecycle;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 /** Bounded condensation visuals: dew is particle-only; frost may add one owned air-space skin per sample. */
 final class SurfaceDewEffects {
     private SurfaceDewEffects() {}
 
-    static void send(ServerLevel level,ServerPlayer player,PlanetModel model,long weatherTick,long sunOffsetTicks,
+    static SurfaceCondensation.Sample condensation(PlanetModel model,double x,double z,WeatherClockService.Advance clock,
+                                                     SeasonCalendar calendar,double rain,double convective,
+                                                     LocalWeatherPackets.Wetness wetness) {
+        long tick=clock.processedWeatherTick();
+        double water=wetness==null||wetness.source().isEmpty()?0:wetness.storageMm()/wetness.capacityMm();
+        return SurfaceCondensation.sampleAtSeason(model,x,z,tick,clock.sunOffsetTicks(),calendar.seasonTick(tick),
+                rain,convective,water);
+    }
+
+    static void send(ServerLevel level,ServerPlayer player,PlanetModel model,WeatherClockService.Advance clock,
                      double rain,double snow,double convective,LocalWeatherPackets.Wetness wetness) {
-        var condensation=wetness==null||wetness.source().isEmpty()
-            ?SurfaceCondensation.sampleWithSunOffset(model,player.getX(),player.getZ(),weatherTick,sunOffsetTicks,rain,convective)
-            :SurfaceCondensation.sampleWithSunOffset(model,player.getX(),player.getZ(),weatherTick,sunOffsetTicks,rain,convective,
-                wetness.storageMm()/wetness.capacityMm());
+        long weatherTick=clock.processedWeatherTick();
+        var condensation=condensation(model,player.getX(),player.getZ(),clock,AtmosphereService.calendar(level,clock),
+                rain,convective,wetness);
         double precipitation=Math.max(rain,snow);
         int count=visibleDewCount(condensation.dewPotential(),precipitation);
         for(int k=0;k<count;k++) {

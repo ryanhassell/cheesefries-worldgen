@@ -408,6 +408,13 @@ public final class CloudStyleRouter {
     /** CloudRenderer.endFrame HEAD (never cancelled): rotate every ring buffer. */
     public static void endFrame() {
         try {
+            // After a level swap the destination may never run prepare (Clouds Off or zero cloud alpha).
+            // Retire the previous level here, outside the render pass, without resetting the new level.
+            if (clearTilesOnPrepare) {
+                closeLevelResources();
+                clearTilesOnPrepare = false;
+                return;
+            }
             UNIFORMS.rotate();
             if (probe != null) {
                 probe.endFrame();
@@ -493,6 +500,10 @@ public final class CloudStyleRouter {
         clearTilesOnPrepare = false;
         probeRequest = null;
         probeOffRequest = false;
+        closeLevelResources();
+    }
+
+    private static void closeLevelResources() {
         closeBrokenProbe();
         closeProbe();
         try {

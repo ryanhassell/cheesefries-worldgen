@@ -64,7 +64,7 @@ public final class LocalWeatherPackets {
                     var wetness=observeWetness(wetnessData,cell,
                         level.hasChunk(player.getBlockX()>>4,player.getBlockZ()>>4),clock.canonicalProcessedTick(),
                         SurfaceWetnessLiveService.expectedSourceId(level,wetnessData,clock,null));
-                    SurfaceDewEffects.send(level,player,model,clock.processedWeatherTick(),clock.sunOffsetTicks(),
+                    SurfaceDewEffects.send(level,player,model,clock,
                         rain,snow,convective,wetness);
                     ServerPlayNetworking.send(player,new State(dimension,clock.processedWeatherTick(),
                         (float)Noise.clamp(model.moisture(cell),0,1),(float)model.grid.latitude(cell),

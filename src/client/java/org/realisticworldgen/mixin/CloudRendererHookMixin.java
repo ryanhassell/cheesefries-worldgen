@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * In 26.4.1, LevelRenderer calls prepare, render and endFrame for both transparency modes. It
- * calls none of them when Clouds is OFF or the dimension's cloud colour has alpha 0, so vanilla's Clouds OFF switches
- * every style off with no code of ours.
+ * skips prepare and render when Clouds is OFF or the dimension's cloud colour has alpha 0.
+ * endFrame still runs, so the router can retire resources from the previous level.
  *
  * <p>Replaces {@code VanillaCloudSuppressionMixin}, keeping its rule: on a planet level vanilla's flat clouds never draw
  * ({@link CloudStyleRouter#suppressVanilla()}), whoever draws the planet's clouds. Other dimensions keep vanilla clouds.

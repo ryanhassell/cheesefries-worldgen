@@ -36,6 +36,10 @@ public final class LayerStack {
     public float fogTopY;
     /** One deep deck from the low base to the mid top, under steady rain (2.6.1); the deck is held in the mid slab. */
     public boolean nimbostratus;
+    /** Enough local precipitation to establish a bank before the first visible streaks. */
+    public static final float BANK_INTENSITY = .01f;
+    /** A snowy column can support a growing deck without contributing liquid rain or scud. */
+    public boolean snowing;
 
     /** Fills every field with the no-cloud value over {@code groundY}. */
     public LayerStack clear(double groundY) {
@@ -52,6 +56,7 @@ public final class LayerStack {
         highCover = 0;
         fogTopY = gy;
         nimbostratus = false;
+        snowing = false;
         return this;
     }
 
@@ -113,6 +118,7 @@ public final class LayerStack {
         highTopY = g.highOn ? (float) g.highTopY : gy;
         highCover = g.highOn ? (float) AtmosMath.clamp(cloudHigh, 0, 1) : 0;
         nimbostratus = g.midNimbo;
+        snowing = false;
         return this;
     }
 

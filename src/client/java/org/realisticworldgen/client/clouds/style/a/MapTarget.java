@@ -39,6 +39,12 @@ final class MapTarget implements MapRules.Target {
             cover = stack.lowCover;
         } else if (group == CloudSource.GROUP_MID) {
             cover = stack.midCover;
+            // The deep deck replaces a stratus layer. Keep its cover without counting separate cumulus puffs.
+            if (stack.nimbostratus && cover > 0
+                    && (stack.lowType == LayerStack.STRATUS || stack.lowType == LayerStack.STRATOCUMULUS)
+                    && (stack.snowing || rain >= LayerStack.BANK_INTENSITY)) {
+                cover = Math.max(cover, stack.lowCover);
+            }
         } else {
             cover = stack.highCover;
         }
@@ -47,6 +53,8 @@ final class MapTarget implements MapRules.Target {
             return false;
         }
         out.sculpted = group == CloudSource.GROUP_HIGH || !stack.nimbostratus;
+        out.precipitating = group != CloudSource.GROUP_HIGH
+                && (stack.snowing || rain >= LayerStack.BANK_INTENSITY);
         out.cover = cover;
         out.baseY = d.undersideY(x, z);
         out.topY = d.topY;

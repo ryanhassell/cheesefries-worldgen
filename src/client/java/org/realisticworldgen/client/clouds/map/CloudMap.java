@@ -96,6 +96,8 @@ public final class CloudMap {
     /** Per-tile state of the update rules: last pass, catch-up and the nucleation ring. */
     static final class TileState {
         long lastTick;
+        /** Recent precipitation, one bit per 96×96 block square. History belongs to the tile, never the ring slot. */
+        long wet, confirmed;
         boolean catchUp;
         final int[] ring;
         int ringPos;

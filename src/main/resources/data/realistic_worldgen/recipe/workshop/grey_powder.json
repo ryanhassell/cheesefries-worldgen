@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "realistic_worldgen:saltpeter",
+    "minecraft:sulfur",
+    "minecraft:charcoal"
+  ],
+  "show_notification": false,
+  "result": {
+    "id": "minecraft:gunpowder",
+    "count": 2
+  }
+}

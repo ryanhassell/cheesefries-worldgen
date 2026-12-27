@@ -2893,7 +2893,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         // LB-4. The land boulders, FIRST: vanilla vegetation, the top-layer freeze and every later pass then see the boulder as ground (BOULDERS.md 5.2).
         var wrenLedges=LandBoulderBlocks.place(level,chunk,structures,model(),ready().materials());
         // Accents run after all vanilla features so decoration ordering cannot erase them.
-        super.applyBiomeDecoration(level,chunk,structures);placeLandmarkColumns(level,chunk);placeSprayAccents(level,chunk);placeRiverHeads(level,chunk,structures);// RR-10
+        super.applyBiomeDecoration(level,chunk,structures);placeLandmarkColumns(level,chunk);
+        var decorationGround=DecoDecoration.groundOf(level,chunk,structures);
+        placeSprayAccents(level,chunk,decorationGround);placeRiverHeads(level,chunk,structures);// RR-10
         if(subBiomes) SubBiomeDecoration.place(level,chunk,model(),structures);
         if(planetBiomes.hasGlowCaves()) GlowCaveDecoration.place(level,chunk,model(),structures,glowCaveDetails);
         // R212. After the mangroves have laid their roots, the oysters on them.
@@ -2931,7 +2933,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         DryColdDecoration.place(level,chunk,model(),planetBiomes);
         // DECO-BLOCKS. The decoration frame: rock moss and river algae on the river's real stone, then the shore, pebble,
         // branch and lichen placers (empty until their cards land), in a fixed order, hash-driven and chunk-local.
-        var decorationGround=DecoDecoration.place(level,chunk,model(),structures);
+        DecoDecoration.place(decorationGround,chunk,model());
         // VO-20. The rewards of a volcano that are earned by looking: peridotite nodules in fresh basalt, gold in the bleached rock under a dormant
         // arc volcano, amethyst geodes in old basalt. Underground and in the flow column; replaces solid rock only.
         if(planetBiomes.hasVolcanoes()) VolcanicOres.place(level,chunk,model(),structures);
@@ -3446,7 +3448,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         ready().surface.riverHeads().decorate(level,chunk,getMinY(),topY(),structures);
     }
     /** Renders the model's waterfall spray field as climate-banded blocks; never places fluids or meltable ice. */
-    private void placeSprayAccents(WorldGenLevel level,ChunkAccess chunk) {
+    private void placeSprayAccents(WorldGenLevel level,ChunkAccess chunk,DecoGround surface) {
         var model=model();
         for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
             int bx=chunk.getPos().getMinBlockX()+x,bz=chunk.getPos().getMinBlockZ()+z;
@@ -3458,10 +3460,10 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
             if(ground+2>topY()||ground<=getMinY()+6)continue;
             var pos=new BlockPos(bx,ground,bz);var above=pos.above();
             var groundState=level.getBlockState(pos);
-            if(!sprayGround(groundState,level,pos)||!level.getFluidState(above).isEmpty())continue;
+            if(!sprayGround(groundState,level,pos)||!level.getFluidState(above).isEmpty()||surface.boxed(bx,ground,bz))continue;
             double roll=Noise.unit(model.seed^(bx*0x9e3779b97f4a7c15L)^(bz*0x632be59bd9b4e019L));
             double roll2=Noise.unit(model.seed*31L^(bx*0x85157af5d66d8415L)^(bz*0x9e3779b97f4a7c15L));
-            boolean airAbove=level.getBlockState(above).isAir();
+            boolean airAbove=sprayAir(surface,bx,ground+1,bz);
             switch(band) {
                 case FROZEN -> {
                     // Packed ice never melts back to water, so the gametest flood inventory stays closed.
@@ -3483,7 +3485,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                     boolean mossy=s.spray()>=.35;
                     if(mossy)level.setBlock(pos,Blocks.MOSS_BLOCK.defaultBlockState(),2);
                     if(airAbove&&roll<.85) {
-                        if(mossy&&roll2<.25&&level.getBlockState(above.above()).isAir()) {
+                        if(mossy&&roll2<.25&&sprayAir(surface,bx,ground+2,bz)) {
                             level.setBlock(above,Blocks.LARGE_FERN.defaultBlockState(),2);
                             level.setBlock(above.above(),Blocks.LARGE_FERN.defaultBlockState()
                                     .setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF,net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER),2);
@@ -3494,7 +3496,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                         int placed=0;
                         for(int y=(int)Math.floor(s.riverWater())+2;y<ground&&placed<6;y++) {
                             var wallPos=new BlockPos(bx,y,bz);
-                            if(!level.getBlockState(wallPos).isAir()||Noise.unit(model.seed^wallPos.asLong()*0x632be59bd9b4e019L)>=s.spray()*.4)continue;
+                            if(!sprayAir(surface,bx,y,bz)||Noise.unit(model.seed^wallPos.asLong()*0x632be59bd9b4e019L)>=s.spray()*.4)continue;
                             for(var direction:Direction.Plane.HORIZONTAL) {
                                 var support=wallPos.relative(direction);
                                 if(level.getBlockState(support).isFaceSturdy(level,support,direction.getOpposite())) {
@@ -3515,6 +3517,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 case NONE -> {}
             }
         }
+    }
+
+    /** A structure can enclose air above the bank or down the cliff independently of its floor. */
+    static boolean sprayAir(DecoGround surface,int x,int y,int z) {
+        return surface.get(x,y,z).isAir()&&!surface.boxed(x,y,z);
     }
 
     static boolean sprayGround(BlockState ground,BlockGetter level,BlockPos pos) {

@@ -45,19 +45,21 @@ import java.util.function.Predicate;
 final class DecoDecoration {
     private DecoDecoration() {}
 
-    /** The pass for one chunk, called from {@code PlanetChunkGenerator.applyBiomeDecoration} after {@code DryColdDecoration.place}. */
-    static DecoGround place(WorldGenLevel level,ChunkAccess chunk,PlanetModel model,StructureManager structures) {
+    /** Read the decorating chunk's structure starts once. All passes see the live blocks. */
+    static DecoGround groundOf(WorldGenLevel level,ChunkAccess chunk,StructureManager structures) {
         var boxes=structures.startsForStructure(chunk.getPos().x(),chunk.getPos().z(),structure->true).stream()
                 .filter(start -> !start.getPieces().isEmpty()).map(StructureStart::getBoundingBox).toList();
+        return groundOf(level,chunk,boxes);
+    }
+
+    /** Run after DryColdDecoration, sharing the spray and ceiling passes' structure bounds. */
+    static void place(DecoGround ground,ChunkAccess chunk,PlanetModel model) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
-        var ground=groundOf(level,chunk,boxes);
         var site=new DecoSite.OfPlanet(model,minX,minZ,(x,z)->{
             int y=Heights.top(chunk,Heightmap.Types.WORLD_SURFACE_WG,x,z);
             return chunk.getBiome(x,y,z).unwrapKey().orElse(null);
         });
         run(ground,site,minX,minZ);
-        // Share the live chunk and its structure bounds with the later ceiling pass.
-        return ground;
     }
 
     /** The game's ground for the chunk being decorated (the structure boxes that touch it are passed in). */

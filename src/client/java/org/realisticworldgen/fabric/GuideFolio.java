@@ -47,8 +47,8 @@ public record GuideFolio(List<Plate> minerals, int total, int compared, int comp
         var charted = new java.util.EnumMap<ProspectorGuide.Entry, Plate>(ProspectorGuide.Entry.class);
         for (var entry : contents.samples()) {
             String id = entry.ore.id();
-            var plate = new Plate(id, entry.nameLabel(), ProspectorGuide.text("field." + id), entry.hint(),
-                    contents.matched().contains(entry) ? ProspectorGuide.text("match." + id) : null,
+            var plate = new Plate(id, entry.nameLabel(), clue(contents, entry, false), entry.hint(),
+                    contents.matched().contains(entry) ? clue(contents, entry, true) : null,
                     entry.hosts, ProspectorGuide.ALL.indexOf(entry));
             charted.put(entry, plate);
             minerals.add(plate);
@@ -56,12 +56,20 @@ public record GuideFolio(List<Plate> minerals, int total, int compared, int comp
         for (var entry : contents.finds()) {
             String id = entry.item.getPath();
             minerals.add(new Plate(id, entry.nameLabel(), ProspectorGuide.text("find." + id), entry.hint(),
-                    contents.compared().contains(entry) ? ProspectorGuide.text("study." + id) : null,
+                    contents.compared().contains(entry) ? study(contents, entry) : null,
                     entry.hosts, -1));
         }
         for (String id : contents.other()) {
-            minerals.add(new Plate(id, SampleCatalog.name(id),
-                    Component.translatable("gui.realistic_worldgen.notebook.extra." + id), null, null, List.of(), -1));
+            // A byproduct can be tested on its own. Name the other end of the recipe
+            // only if this volume also records it. Keep the original book data intact.
+            String key = "gui.realistic_worldgen.notebook.extra." + id;
+            if (id.equals("gallium_nugget") && !contents.other().contains("raw_bauxite")) key += ".unlinked";
+            if (id.equals("chromium_nugget") && !contents.finds().contains(ProspectorGuide.Supplement.RAW_CHROMITE))
+                key += ".unlinked";
+            var note = Component.translatable(key);
+            if (id.equals("raw_bauxite") && contents.samples().contains(ProspectorGuide.Entry.IRON))
+                note.append(" ").append(Component.translatable(key + ".iron"));
+            minerals.add(new Plate(id, SampleCatalog.name(id), note, null, null, List.of(), -1));
         }
         var pairs = new ArrayList<Comparison>();
         for (var pair : ProspectorGuide.PAIRS) {
@@ -71,5 +79,29 @@ public record GuideFolio(List<Plate> minerals, int total, int compared, int comp
         }
         return new GuideFolio(List.copyOf(minerals), SampleCatalog.ids().size(), contents.matches(),
                 ProspectorGuide.ALL.size() + ProspectorGuide.FINDS.size(), List.copyOf(pairs), ProspectorGuide.PAIRS.size());
+    }
+
+    // The original translation keys are also on the written pages. Keep those safe in
+    // isolation and expand only the references earned by this particular volume.
+    private static Component clue(ProspectorGuide.Collection book, ProspectorGuide.Entry entry, boolean match) {
+        String key = (match ? "match." : "field.") + entry.ore.id();
+        boolean linked = switch (entry) {
+            case COAL -> match && book.finds().contains(ProspectorGuide.Supplement.AMBER);
+            case SILVER -> !match && book.samples().contains(ProspectorGuide.Entry.GOLD);
+            case DIAMOND -> book.samples().contains(ProspectorGuide.Entry.GARNET);
+            case GOLD, LEAD, ZINC, PLATINUM, JADE, RUBY, SAPPHIRE -> match && ProspectorGuide.PAIRS.stream()
+                    .anyMatch(pair -> (pair.first() == entry || pair.second() == entry) && pair.ready(book.samples()));
+            default -> false;
+        };
+        return ProspectorGuide.text(linked ? key + ".linked" : key);
+    }
+
+    private static Component study(ProspectorGuide.Collection book, ProspectorGuide.Supplement entry) {
+        String key = "study." + entry.item.getPath();
+        if (entry == ProspectorGuide.Supplement.RAW_CHROMITE) {
+            if (book.samples().contains(ProspectorGuide.Entry.FLUORITE)) key += ".flux";
+            if (book.other().contains("chromium_nugget")) key += ".nugget";
+        }
+        return ProspectorGuide.text(key);
     }
 }

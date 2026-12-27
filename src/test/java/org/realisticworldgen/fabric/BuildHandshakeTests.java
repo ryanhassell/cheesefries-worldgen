@@ -28,7 +28,9 @@ final class BuildHandshakeTests {
     }
 
     @Test void olderStateLayoutsAreRefused() {
-        assertEquals(8, BuildHandshake.PROTOCOL);
+        assertEquals(10, BuildHandshake.PROTOCOL);
+        assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 9)));
+        assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 8)));
         assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 7)));
         assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 6)));
         assertNotNull(BuildHandshake.refusal(SERVER, new BuildHandshake.Info("0.1.0", 30000, 5)));

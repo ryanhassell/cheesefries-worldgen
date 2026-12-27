@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "realistic_worldgen:block/schist_flagstone_slab"
+    },
+    "type=double": {
+      "model": "realistic_worldgen:block/schist_flagstone"
+    },
+    "type=top": {
+      "model": "realistic_worldgen:block/schist_flagstone_slab_top"
+    }
+  }
+}

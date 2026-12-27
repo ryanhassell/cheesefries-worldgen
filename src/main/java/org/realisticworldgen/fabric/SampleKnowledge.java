@@ -14,6 +14,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.realisticworldgen.fabric.ageing.GarnetPolish;
 
 /** Tested mineral families belong to the player, independently of any stack, guide or surveyed site. */
 public final class SampleKnowledge {
@@ -82,6 +83,7 @@ public final class SampleKnowledge {
         next.add(key);
         ((AttachmentTarget)player).setAttached(current,Set.copyOf(next));
         GuideDiscoveries.refresh(player);
+        if ("garnet".equals(key)) GarnetPolish.unlock(player);
         return true;
     }
 }

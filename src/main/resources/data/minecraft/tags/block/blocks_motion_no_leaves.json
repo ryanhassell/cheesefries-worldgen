@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
+    "realistic_worldgen:cave_onyx",
+    "realistic_worldgen:polished_jaspilite",
+    "realistic_worldgen:schist_flagstone",
     "#realistic_worldgen:silver_ladder",
     "#realistic_worldgen:bronze_ladder",
     "#realistic_worldgen:host_ores",
@@ -58,6 +61,7 @@
     "realistic_worldgen:greisen",
     "realistic_worldgen:jaspilite",
     "realistic_worldgen:laterite",
+    "realistic_worldgen:bauxite",
     {
       "id": "realistic_worldgen:beaver_dam",
       "required": false

@@ -24,10 +24,19 @@ public final class LateriteContent {
             .sound(BlockSoundSets.STONE).strength(1.2F,4F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
 
+    static final Block BAUXITE=new Block(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK,id("bauxite"))).mapColor(MapColor.TERRACOTTA_ORANGE)
+            .sound(BlockSoundSets.STONE).strength(1.2F,4F).requiresCorrectToolForDrops()
+            .instrument(NoteBlockInstrument.BASEDRUM));
+
     static void register() {
-        Registry.register(BuiltInRegistries.BLOCK,id("laterite"),LATERITE);
-        var item=new BlockItem(LATERITE,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id("laterite"))).useBlockDescriptionPrefix());
-        Registry.register(BuiltInRegistries.ITEM,id("laterite"),item);item.registerBlocks(Item.BY_BLOCK,item);
+        register("laterite",LATERITE);
+        register("bauxite",BAUXITE);
+    }
+    private static void register(String name,Block block) {
+        Registry.register(BuiltInRegistries.BLOCK,id(name),block);
+        var item=new BlockItem(block,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id(name))).useBlockDescriptionPrefix());
+        Registry.register(BuiltInRegistries.ITEM,id(name),item);item.registerBlocks(Item.BY_BLOCK,item);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(item));
     }
 }

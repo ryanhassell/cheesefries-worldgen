@@ -62,6 +62,7 @@ public final class CaveDressing {
 
     /** What the pass reads and writes: one chunk's blocks. */
     public interface Store {
+        default boolean caveOnyx() {return false;}
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
     }
@@ -151,6 +152,21 @@ public final class CaveDressing {
             if(!store.get(x+d.getStepX(),y+d.getStepY(),z+d.getStepZ()).getFluidState().isEmpty()) return false;
         }
         return true;
+    }
+
+    /** CP-B2. One decision per solver network, shared by its floor aprons and wall drapes. */
+    static boolean onyxSystem(long seed,int system) {
+        return system>=0&&Noise.unit(Noise.mix(seed^0x0A17A5C0FFEE5EEDL^(system*0x9E3779B97F4A7C15L)))<1.0/6;
+    }
+
+    /** Model cover alone can count open entrance shafts. Require actual opaque cover in this chunk. */
+    static boolean onyxCover(Store store,int x,int y,int z,int ground) {
+        if(ground-y<3) return false;
+        for(int above=y+1;above<=ground;above++) {
+            var roof=store.get(x,above,z);
+            if(roof.isSolidRender()&&roof.getFluidState().isEmpty()) return true;
+        }
+        return false;
     }
 
     private static final class Run {
@@ -373,7 +389,7 @@ public final class CaveDressing {
             double wet=E.drip()*E.carbonate();
             if(wet>.05&&!cold) {
                 double n=env.field(0xF10AL,x,fy,z,CaveDecorDials.CRUST_SCALE);
-                if(n<CaveDecorDials.CRUST_FLOOR*Math.min(1,wet*1.6)) {swapAt(x,fy,z,crustOver(store.get(x,fy,z),x,fy,z,.62,.25),Kind.FLOWSTONE);return;}
+                if(n<CaveDecorDials.CRUST_FLOOR*Math.min(1,wet*1.6)) {swapAt(x,fy,z,flowstone(old,own,x,fy,z,.62,.25),Kind.FLOWSTONE);return;}
             }
             if(E.type()==CaveSolver.Type.EPIPHREATIC||E.type()==CaveSolver.Type.ROOM) {
                 if(E.humidity()>.6&&env.field(0x5117L,x,0,z,7)<CaveDecorDials.SILT_FLOOR*E.humidity()) {swapAt(x,fy,z,P.CLAY,Kind.BED);return;}
@@ -392,6 +408,15 @@ public final class CaveDressing {
             var old=store.get(x,y,z);
             if(old==s||!solid(old)) return;
             store.set(x,y,z,s);laid[kind.ordinal()]++;
+        }
+        // Only exchange an actual flowstone write into natural host. Leave raised heaps,
+        // waterlines, ceiling crusts and existing matching rock alone.
+        BlockState flowstone(BlockState host,int own,int x,int y,int z,double tr,double ca) {
+            var ordinary=crustOver(host,x,y,z,tr,ca);
+            if(!store.caveOnyx()||host==ordinary||own<0||!hostCode(v.code(x,y,z))||!kinds.rock(host)
+                    ||!onyxSystem(env.seed(),env.carve().solver().system(own))
+                    ||!onyxCover(store,x,y,z,v.ground(x,z))) return ordinary;
+            return CaveOnyxBlock.inColumn(WorldgenContent.CAVE_ONYX.defaultBlockState(),x,z);
         }
         /** A flowstone or crust block by hash: travertine over a share {@code tr}, calcite for the rest ({@code ca} is kept for the callers' signature: the share the old third block took). */
         BlockState crustBlock(int x,int y,int z,double tr,double ca) {
@@ -677,7 +702,7 @@ public final class CaveDressing {
                 if(!cold&&wet>.05) {
                     double n=env.streak(0xF10BL,wx,y,wz,CaveDecorDials.STREAK_ACROSS,CaveDecorDials.STREAK_ALONG);
                     if(n<CaveDecorDials.CRUST_WALL*Math.min(1,wet*1.6)) {
-                        var s=crustOver(wall,wx,y,wz,.60,.28);
+                        var s=flowstone(wall,own,wx,y,wz,.60,.28);
                         if(s!=wall) {store.set(wx,y,wz,s);laid[Kind.FLOWSTONE.ordinal()]++;}
                         continue;
                     }

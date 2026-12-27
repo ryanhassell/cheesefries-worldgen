@@ -33,6 +33,7 @@ final class DepositBlocks {
 
     /** The chunk, as this pass sees it. {@code top} is the original highest solid block of a column. */
     interface Store {
+        default boolean bauxiteCrusts() {return false;}
         /** A store must certify open sky, build height and clearance from structure chunks before a rib may rise. */
         default boolean openForRib(int x,int y,int z) {return false;}
         BlockState get(int x,int y,int z);
@@ -269,6 +270,9 @@ final class DepositBlocks {
                             continue;
                         }
                         var laid=block(d,part,over,x,y,z);
+                        if(d.type==Deposits.Type.LATERITE_IRON&&store.bauxiteCrusts()
+                                &&laid.is(LateriteContent.LATERITE)&&BauxiteCrust.at(model,d,part,x,y,z,tops[i]))
+                            laid=LateriteContent.BAUXITE.defaultBlockState();
                         if(laid!=over) {
                             store.set(x,y,z,laid);
                             if(claimed!=null) claimed.set(claim);

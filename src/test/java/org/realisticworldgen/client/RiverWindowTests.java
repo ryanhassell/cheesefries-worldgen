@@ -53,6 +53,24 @@ class RiverWindowTests {
 
     private static long key(int x, int z) { return ((long)x << 32) ^ (z & 0xffffffffL); }
 
+    @Test void surfaceAndStepLipCarryThePacketCurrentButNotTheTallFallAbove() {
+        var c = new Column(255, 60, 62, (short)-32767, (short)0, (short)39321, (byte)0);
+        var view = new RiverCurrentView.Window(null, packet(-1,-1,1,List.of(new Chunk(-1,-1,List.of(c)))));
+        var column = view.sample(-1,-1);
+        for (int y = 60; y <= 64; y++) {
+            var velocity = RiverCurrentView.velocityAt(column, y);
+            assertNotNull(velocity, "water y=" + y);
+            assertEquals(-.18, velocity.x, 1e-7);
+            assertEquals(0, velocity.y);
+            assertEquals(0, velocity.z);
+        }
+        assertNull(RiverCurrentView.velocityAt(column, 59));
+        assertNull(RiverCurrentView.velocityAt(column, 65));
+        assertNull(RiverCurrentView.velocityAt(view.sample(0,-1), 64));
+        var empty = new RiverCurrentView.Window(view, packet(-1,-1,2,List.of(new Chunk(-1,-1,List.of()))));
+        assertNull(RiverCurrentView.velocityAt(empty.sample(-1,-1), 64));
+    }
+
     @Test void removalAndReplacementNeverChangeAlreadyPublishedSnapshots() {
         var a = sample(255, 1);
         var b = sample(0, 2);

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab_top",
+  "textures": {
+    "bottom": "realistic_worldgen:block/polished_jaspilite",
+    "side": "realistic_worldgen:block/polished_jaspilite",
+    "top": "realistic_worldgen:block/polished_jaspilite"
+  }
+}

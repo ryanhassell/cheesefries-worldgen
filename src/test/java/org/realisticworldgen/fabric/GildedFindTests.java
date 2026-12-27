@@ -119,6 +119,7 @@ class GildedFindTests {
             assertTrue(lang.has(KEY+key),key);
         assertTrue(lang.get("tooltip.realistic_worldgen.compare_fleck").getAsString().contains("brushed"));
         assertTrue(lang.has(FieldSurvey.KEY+"kind.bed_silver"));
-        assertTrue(lang.get("guide.realistic_worldgen.field.silver").getAsString().contains("gold flake"));
+        assertFalse(lang.get("guide.realistic_worldgen.field.silver").getAsString().contains("gold flake"));
+        assertTrue(lang.get("guide.realistic_worldgen.field.silver.linked").getAsString().contains("gold flake"));
     }
 }

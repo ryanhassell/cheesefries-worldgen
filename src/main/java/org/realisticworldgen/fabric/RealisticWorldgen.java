@@ -10,7 +10,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.world.level.storage.LevelResource;
+import org.realisticworldgen.fabric.ageing.GarnetPolish;
 import org.realisticworldgen.planet.PlanetStore;
 
 public final class RealisticWorldgen implements ModInitializer {
@@ -75,6 +77,7 @@ public final class RealisticWorldgen implements ModInitializer {
         ProspectorContent.register();
         MineralDiscoveries.register();
         SampleKnowledge.register();
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> GarnetPolish.unlock(handler.player));
         SeasonalCanopyAttachment.register();
         WeatherLoggedCoverAccess.register();
         WeatherSurfaceCoatingAccess.register();

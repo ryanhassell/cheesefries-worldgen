@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/template_wall_side",
+  "textures": {
+    "wall": "realistic_worldgen:block/schist_flagstone"
+  }
+}

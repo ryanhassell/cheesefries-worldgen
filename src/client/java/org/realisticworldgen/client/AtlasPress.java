@@ -109,13 +109,20 @@ final class AtlasPress {
         }
     }
 
-    private static void sweep(int[] in,int[] out,int n,int r,int step,int line) {
+    static void sweep(int[] in,int[] out,int n,int r,int step,int line) {
         int width=2*r+1;
+        // Two 8-bit channels, width <= 255. Even with the rounding bias, each
+        // numerator is < 65536. Rounding this reciprocal up therefore adds
+        // < 1/256 to the quotient, less than the smallest possible gap 1/255.
+        // Products fit an unsigned int. Use the unsigned shift for both.
+        int inverse=((1<<24)+width-1)/width;
         for(int j=0;j<n;j++) {
             int base=j*line,sum=(r+1)*in[base];
             for(int i=1;i<=r;i++) sum+=in[base+i*step];
             for(int i=0;i<n;i++) {
-                out[base+i*step]=(((sum>>>16)+r)/width<<16)|((sum&65535)+r)/width;
+                int high=((sum>>>16)+r)*inverse>>>24;
+                int low=((sum&65535)+r)*inverse>>>24;
+                out[base+i*step]=(high<<16)|low;
                 sum+=in[base+Math.min(n-1,i+r+1)*step]-in[base+Math.max(0,i-r)*step];
             }
         }

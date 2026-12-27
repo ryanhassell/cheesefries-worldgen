@@ -104,6 +104,35 @@ final class GuideFolioTests {
         assertTrue(ItemStack.matches(before, volume));
     }
 
+    @Test void bauxiteNamesOnlyTheMaterialsRecordedInThisCopy() {
+        String extra = "gui.realistic_worldgen.notebook.extra.";
+        var nugget = reload(GuideDiscoveries.merge(plain(), Set.of("gallium_nugget")));
+        var before = nugget.copy();
+        var only = GuideFolio.open(nugget).minerals().getFirst();
+        assertEquals(Component.translatable(extra + "gallium_nugget.unlinked"), only.field());
+        assertTrue(ItemStack.matches(before, nugget));
+
+        var ore = reload(GuideDiscoveries.merge(plain(), Set.of("raw_bauxite")));
+        var raw = GuideFolio.open(ore).minerals().getFirst();
+        assertEquals("raw_bauxite", raw.key());
+        assertEquals(Component.translatable("item.realistic_worldgen.raw_bauxite"), raw.name());
+        assertEquals(Component.translatable(extra + "raw_bauxite"), raw.field());
+        assertNull(raw.host());
+        assertFalse(raw.matched());
+        assertEquals(-1, raw.survey());
+
+        var both = reload(GuideDiscoveries.merge(nugget, Set.of("raw_bauxite")));
+        var pair = GuideFolio.open(both);
+        assertEquals(2, pair.minerals().size());
+        assertEquals(Component.translatable(extra + "gallium_nugget"), pair.minerals().getFirst().field());
+        assertEquals(raw.field(), pair.minerals().getLast().field());
+        var all = GuideFolio.open(reload(GuideDiscoveries.merge(both, Set.of("iron"))));
+        assertEquals(Component.translatable(extra + "raw_bauxite").append(" ")
+                .append(Component.translatable(extra + "raw_bauxite.iron")), all.minerals().getLast().field());
+        assertEquals(0, all.compared());
+        assertEquals(only, GuideFolio.open(nugget).minerals().getFirst());
+    }
+
     @Test void ordinaryAndTamperedVolumesKeepVanillaReader() {
         assertNull(GuideFolio.open(null));
         assertNull(GuideFolio.open(ItemStack.EMPTY));

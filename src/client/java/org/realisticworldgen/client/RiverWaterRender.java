@@ -83,7 +83,7 @@ public final class RiverWaterRender {
 
     /**
      * The class renderer for this water cell, or null for vanilla. A cell draws its column's class when it is in a received
-     * current column's water range (or the cell just above it), source or flowing: rapids are mostly flowing water on steps
+     * current column's water range (including the step lip), source or flowing: rapids are mostly flowing water on steps
      * and chutes, and a flowing cell keeps vanilla's own flow direction (the fluid renderer rotates the sprite by it).
      */
     static FluidRenderer look(BlockAndTintGetter view, BlockPos pos, FluidState fluid) {
@@ -103,8 +103,7 @@ public final class RiverWaterRender {
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         int[] range = RiverCurrentRuntime.clientColumnRange(level, x, z);
         if(range == null || !RiverWaterLook.carriesCurrent(range[0], range[1], y)) return null;
-        // the received velocity is defined for [minY, maxY]; the cell above the range reads the top cell of the column
-        Vec3 v = RiverCurrentRuntime.velocity(level, y > range[1] ? pos.atY(range[1]) : pos);
+        Vec3 v = RiverCurrentRuntime.velocity(level, pos);
         if(v == null) return null;
         int cls = RiverWaterLook.classFor(range, y, Math.hypot(v.x, v.z), x, z);
         if(cls < 0) return null;

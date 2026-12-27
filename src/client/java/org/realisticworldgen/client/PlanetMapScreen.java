@@ -100,7 +100,7 @@ public final class PlanetMapScreen extends Screen {
     private final MapFramePolicy.PendingPreview pendingPreview=new MapFramePolicy.PendingPreview();
     private final MapFramePolicy.ZoomFinish zoomFinish=new MapFramePolicy.ZoomFinish();
     private long lastUpload, retryAfter, lastStickMotion;
-    private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere,GlobeChart chart) {}
+    private record RenderedFrame(int[] pixels,int size,MapFramePolicy.Source source,long elapsed,PlanetAtmosphereLayer.Frame atmosphere,GlobeChart chart,MapRaster.Marker player) {}
     private MapCamera camera=new MapCamera(MapProjection.bounded(16384));
     private AtlasPackets.View view,terrain;
     // The worker checks packet identity before painting a queued sheet. All other inputs are captured.
@@ -144,6 +144,7 @@ public final class PlanetMapScreen extends Screen {
     private AtlasInk ink;
     private final AtlasShores shorelines=new AtlasShores();
     private double inkX,inkZ;
+    private MapRaster.Marker printedPlayer;
     public PlanetMapScreen(Screen parent) {this(parent,false);}
     public PlanetMapScreen(Screen parent,boolean pocket) {
         super(Component.translatable(pocket?"item.realistic_worldgen.atlas":"gui.realistic_worldgen.map"));
@@ -432,10 +433,6 @@ public final class PlanetMapScreen extends Screen {
         if(!minecraft.isWindowActive()) cancelGlobeGesture();
         if(!editingLabel()&&MapGamepads.SHARED.ready(preferences)) pollGamepad();
         if(closed) return; // Controller actions can replace this screen inside pollGamepad.
-        if(pocket&&preferences.showPlayer&&minecraft.player!=null&&rendered&&frame==null) {
-            double delta=Math.max(Math.abs(minecraft.player.getX()-inkX),Math.abs(minecraft.player.getZ()-inkZ));
-            if(delta*mapSize>=3*camera.span()) invalidateRaster();
-        }
         // A second level may have the same topology but a much earlier weather clock.
         if(stormReplies.enter(minecraft.level==null?null:dimension())) {sky.reset();stormRequestSpan=-1;}
         if(!pocket&&preferences.atmosphere&&view!=null&&ClientPlayNetworking.canSend(AtmosphereMapPackets.Request.TYPE)) {
@@ -463,6 +460,14 @@ public final class PlanetMapScreen extends Screen {
             var level=shoreWorld();
             shorelines.tick(level,rasterCamera(),view==null?List.of():view.points(),
                     (x,z)->AtlasInk.shoreWater(level,x,z));
+            if(preferences.showPlayer&&minecraft.player!=null&&rendered&&frame==null) {
+                double x=minecraft.player.getX(),z=minecraft.player.getZ();
+                double delta=Math.max(Math.abs(x-inkX),Math.abs(z-inkZ));
+                if(delta*mapSize>=3*camera.span()) {
+                    if(shorelines.travelRefresh(mapSize,uploaded.camera(),printedPlayer,x,z)) invalidateRaster();
+                    else {inkX=x;inkZ=z;} // Keep the three-pixel movement threshold on return.
+                }
+            }
         }
         if(globeButton!=null) globeButton.active=camera.targetMode()!=MapCamera.Mode.GLOBE;
         if(mapButton!=null) mapButton.active=camera.targetMode()!=MapCamera.Mode.REGION;
@@ -589,6 +594,8 @@ public final class PlanetMapScreen extends Screen {
                     if(!rendered) firstFrame=System.nanoTime()-opened;
                     uploadedChart=finished.chart();
                     if(pocket) {
+                        // A retired raster never changed the reservation on the displayed page.
+                        printedPlayer=finished.player();
                         shorelines.uploaded();
                         if(ClientPlayNetworking.canSend(AtlasPackets.Check.TYPE)) REOPEN.prepare(view,worker);
                     }
@@ -614,10 +621,12 @@ public final class PlanetMapScreen extends Screen {
         if(!dragging&&zoomFinish.defer(camera,wanted,uploaded,lastRaster,now)) return;
         dirty=false;retryAfter=0;
         var scene=scene(view);int size=textureSize;
+        MapRaster.Marker player;
         if(pocket&&preferences.showPlayer&&minecraft.player!=null) {
             inkX=minecraft.player.getX();inkZ=minecraft.player.getZ();
-            scene.markers().add(new MapRaster.Marker(inkX,inkZ,0,MapRaster.Marker.Shape.PLAYER,0));
-        }
+            player=new MapRaster.Marker(inkX,inkZ,0,MapRaster.Marker.Shape.PLAYER,0);
+            scene.markers().add(player);
+        } else player=null;
         var shores=pocket?shorelines.snapshot(shoreWorld(),cam,scene.points()):Map.<Long,AtlasShores.Mask>of();
         // Capture GUI-owned state now. The packet may change during the terrain pass.
         // A first regional frame replaces a globe-specific sheet. Project
@@ -644,7 +653,7 @@ public final class PlanetMapScreen extends Screen {
                 try {weather=sky.prepare(cam,sample.data(),sample.received());}
                 catch(RuntimeException e) {RealisticWorldgen.LOGGER.error("Cannot project atmosphere",e);}
             }
-            return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather,reliefChart);
+            return new RenderedFrame(pixels,size,wanted,System.nanoTime()-start,weather,reliefChart,player);
         },worker);
         rotationPace.submitted(rotating,now-lastFrame);
         lastFrame=now;

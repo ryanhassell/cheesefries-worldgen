@@ -45,6 +45,50 @@ class SurfaceCalendarTests {
         return raw.surfaceCelsius()-raw.airCelsius()+air;
     }
 
+    @Test void shoreIceUsesActualWindAndTheLastTwoWeatherDaysInBothHemispheres() {
+        var dates=SeasonCalendar.startingAt(22*DAY).forPlay(0);
+        var cache=new SeasonalIceService.Slice();
+        // Wrapped seed 847: northern pond fixture and a southern lake margin.
+        long north=32*DAY+12_000;
+        var freezing=cache.sample(MODEL,CELL,north,0,dates,()->0);
+        assertEquals(expected(north,0,dates),freezing.current(),1e-10);
+        assertTrue(WinterIce.starts(ThermometerReading.planetAirCelsius(freezing.current(),
+                ThermometerReading.elevationAboveClimate(MODEL,CELL,88))));
+        int lake=MODEL.grid.cellAt(-2880,2437);
+        assertEquals(109,MODEL.column(-2880,2437).water());
+        long now=134*DAY;
+        var h=cache.sample(MODEL,lake,now,0,dates,()->0);
+        double y=ThermometerReading.elevationAboveClimate(MODEL,lake,109);
+        double current=ThermometerReading.planetAirCelsius(h.current(),y);
+        double previous=ThermometerReading.planetAirCelsius(h.previous(),y);
+        double before=ThermometerReading.planetAirCelsius(h.before(),y);
+        assertTrue(current< -2&&previous> -2&&before< -2);
+        boolean deep=SeasonalIceService.settledCold(now,current,previous,before);
+        assertFalse(deep);
+        var ice=new WinterIce(0,109,WinterIce.Stage.FREEZING,now-WinterIce.DEEP_FREEZE);
+        assertSame(ice,ice.advance(now,current,deep));
+        var warm=cache.sample(MODEL,lake,129*DAY+6_000,0,dates,()->0);
+        var solid=new WinterIce(0,109,WinterIce.Stage.SOLID,0);
+        assertEquals(WinterIce.Stage.SOFTENING,solid.advance(129*DAY+6_000,
+                ThermometerReading.planetAirCelsius(warm.current(),y),false).stage());
+    }
+
+    @Test void iceCacheKeepsWeatherTimeAndInvalidatesHistoryOnCalendarReplacement() {
+        long now=2*DAY;
+        var dates=SeasonCalendar.fromLongs(SeasonCalendar.identity().forPlay(DAY+12_000).toLongs());
+        var locked=SeasonCalendar.startingAt(dates.seasonTick(now)).withRate(0,0);
+        var cache=new SeasonalIceService.Slice();
+        var a=cache.sample(MODEL,CELL,now,6_000,dates,()->2);
+        assertEquals(expected(now,6_000,dates)+2,a.current(),1e-10);
+        assertEquals((expected(DAY+6_000,0,dates)+expected(DAY+18_000,0,dates))*.5,a.previous(),1e-10);
+        assertSame(a,cache.sample(MODEL,CELL,now+180,6_000,dates,()->fail("unexpected resample")));
+        var b=cache.sample(MODEL,CELL,now,6_000,locked,()->2);
+        assertEquals(a.current(),b.current(),1e-10);
+        assertNotEquals(a.previous(),b.previous());
+        assertEquals((expected(DAY+6_000,0,locked)+expected(DAY+18_000,0,locked))*.5,b.previous(),1e-10);
+        assertEquals(expected(now,0,locked),cache.sample(MODEL,CELL,now,0,locked,()->0).current(),1e-10);
+    }
+
     @Test void wetBlockAndChunkSamplesStillNeedAnExposedFreezingEvent() {
         long now=NOW+6_000;
         for(double offset:new double[]{.5,8.5}) {

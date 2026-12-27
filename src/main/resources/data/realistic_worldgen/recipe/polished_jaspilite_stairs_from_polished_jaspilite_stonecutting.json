@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:polished_jaspilite",
+  "result": {
+    "id": "realistic_worldgen:polished_jaspilite_stairs"
+  }
+}

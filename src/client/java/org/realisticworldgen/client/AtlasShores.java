@@ -146,6 +146,19 @@ final class AtlasShores {
         left-=count;
     }
 
+    // A remote survey can stay on the page while the player travels elsewhere.
+    // Both markers miss AtlasPress.reserve in that case. Keep the normal print
+    // cadence during local shoreline work, including the last unload.
+    boolean travelRefresh(int size,MapRaster.Camera page,MapRaster.Marker printed,double x,double z) {
+        if(!water.isEmpty()||changed||submitted||printed==null
+                ||WrappedMap.screen(size,page,printed.x(),printed.z())[3]>0
+                ||WrappedMap.screen(size,page,x,z)[3]>0) return true;
+        // This survey already matches the requested print. Keep the same
+        // batching boundary for a local bank arriving on the next tick.
+        nextPrint=tick+BATCH;
+        return false;
+    }
+
     // The screen only asks with no print in flight. An unacknowledged
     // snapshot may have been discarded after a quick return to the prior pose.
     boolean takeRefresh() {

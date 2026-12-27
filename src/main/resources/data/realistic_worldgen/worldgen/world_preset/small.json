@@ -23,6 +23,8 @@
         "alpine_lake_beds": true,
         "tapered_sea_stacks": true,
         "rare_host_beds": true,
+        "bauxite_crusts": true,
+        "cave_onyx": true,
         "raised_shores": true,
         "planet": {
           "side": 16384,

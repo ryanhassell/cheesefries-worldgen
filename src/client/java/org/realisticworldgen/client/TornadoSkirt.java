@@ -38,9 +38,11 @@ final class TornadoSkirt {
         }
     }
 
-    static boolean contact(VortexFeed.Item it) {
+    // Like the funnel mesh, the raw frame pair needs the view's health fade exactly once.
+    static double pickupAlpha(VortexFeed.Item it, double health) {
+        double alpha = it.alpha * health;
         return it.touchdown && it.reach >= 1 && it.groundSrc == 0 && Double.isFinite(it.groundY)
-                && it.alpha >= .3 && it.windFactor() >= .25 && it.rc > 0;
+                && alpha >= .3 && it.windFactor() >= .25 && it.rc > 0 ? Math.min(1, alpha) : 0;
     }
 
     static int slots(int free, boolean reduced) {

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:schist_flagstone",
+  "result": {
+    "id": "realistic_worldgen:schist_flagstone_wall"
+  }
+}

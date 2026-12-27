@@ -116,6 +116,60 @@ public final class SampleKnowledgeGameTests {
         return loaded;
     }
 
+    @GameTest public void minedBauxiteKeepsItsOwnFieldNotes(GameTestHelper test) {
+        var pos = table(test);
+        var miner = player(test, pos.west());
+        var visitor = player(test, pos.east());
+        var at = pos.west().north();
+        var block = new ItemStack(LateriteContent.BAUXITE);
+        var level = test.getLevel();
+        level.setBlockAndUpdate(at, LateriteContent.BAUXITE.defaultBlockState());
+        miner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+        test.assertTrue(miner.gameMode.destroyBlock(at), "Iron pickaxe failed to mine the streaked clay");
+        var drops = level.getEntitiesOfClass(ItemEntity.class, miner.getBoundingBox().inflate(1.5));
+        test.assertTrue(drops.size() == 1 && ItemStack.matches(drops.getFirst().getItem(),
+                new ItemStack(NewOreItems.RAW_BAUXITE)), "One seam block should give one raw sample");
+        var sample = drops.getFirst().getItem().copy();
+        drops.getFirst().discard();
+        test.assertTrue(SampleKnowledge.unknown(miner, sample) && SampleKnowledge.unknown(miner, block),
+                "Mining revealed the mineral before testing");
+        var bag = miner.getInventory();
+        bag.setItem(9, sample.copy());
+        bag.setItem(10, new ItemStack(Items.FLINT));
+        bag.setItem(11, new ItemStack(Items.BOOK));
+        var menu = open(test, miner, pos);
+        shift(test, miner, 9, FIND);
+        rejected(test, miner, "freshly mined sample alone");
+        shift(test, miner, 10, REFERENCE);
+        submit(test, miner, "assay");
+        saved(test, miner, Set.of("raw_bauxite"));
+        test.assertTrue(!SampleKnowledge.unknown(miner, sample) && !SampleKnowledge.unknown(miner, block)
+                && SampleKnowledge.unknown(miner, new ItemStack(Items.IRON_NUGGET))
+                && SampleKnowledge.unknown(miner, new ItemStack(NewOreItems.GALLIUM_NUGGET)),
+                "Assay should link the ore and drop, leaving both furnace products unknown");
+        menu.clicked(FIND, 0, ContainerInput.QUICK_MOVE, miner);
+        menu.clicked(REFERENCE, 0, ContainerInput.QUICK_MOVE, miner);
+        shift(test, miner, 11, REFERENCE);
+        // The same menu ignores duplicate study packets during the five-tick cooldown.
+        test.assertTrue(!menu.clickMenuButton(miner, ProspectorMenu.STUDY)
+                && menu.getSlot(REFERENCE).getItem().is(Items.BOOK), "Same-tick repeat bound a book");
+        test.runAfterDelay(6, () -> {
+            submit(test, miner, "record");
+            var notes = ProspectorGuide.read(roundTrip(test, menu.getSlot(REFERENCE).getItem()));
+            test.assertTrue(notes.other().equals(Set.of("raw_bauxite")) && notes.samples().isEmpty()
+                    && notes.finds().isEmpty() && notes.pairs() == 0 && notes.matches() == 0,
+                    "The field guide invented a metal, host or byproduct");
+            miner.closeContainer();
+            test.assertTrue(bag.countItem(NewOreItems.RAW_BAUXITE) == 1 && bag.countItem(Items.FLINT) == 1
+                    && bag.countItem(Items.WRITTEN_BOOK) == 1 && bag.countItem(Items.BOOK) == 0,
+                    "Assay or binding changed the wrong supplies");
+            saved(test, visitor, Set.of());
+            test.assertTrue(SampleKnowledge.unknown(visitor, sample) && SampleKnowledge.unknown(visitor, block),
+                    "The neighboring player learned another player's discovery");
+            test.succeed();
+        });
+    }
+
     @GameTest public void personalAssayAndLaterBinding(GameTestHelper test) {
         var pos = table(test);
         var a = player(test, pos.west());

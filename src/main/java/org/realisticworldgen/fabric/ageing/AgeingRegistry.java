@@ -46,11 +46,26 @@ public final class AgeingRegistry {
         // Built here, not in a static initialiser: building makes blocks, which needs the block registry open (MATERIAL-USES.md line 326).
         SETS.add(BronzeLadder.build());
         SETS.add(SilverLadder.build());
-        for(var shapes:SHAPES) shapes.registerContent(GAME);
         for(var set:SETS) {
             set.registerContent(GAME);
             CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(e->{for(var en:set.entries()) e.accept(en.block());});
         }
+        for (var polish : GarnetPolish.values()) {
+            var shapes = polish.build();
+            var id = AgeingSet.id(shapes.base);
+            GAME.block(id, shapes.baseBlock);
+            GAME.item(id, shapes.baseBlock);
+            shapes.registerContent(GAME);
+            SHAPES.add(shapes);
+        }
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(entries -> {
+            for (var shapes : SHAPES) {
+                entries.accept(shapes.baseBlock);
+                entries.accept(shapes.stairs);
+                entries.accept(shapes.slab);
+                if (shapes.wall != null) entries.accept(shapes.wall);
+            }
+        });
     }
     /** Called from RealisticWorldgen.onInitialize, never from a test. */
     public static synchronized void registerTransitions() {

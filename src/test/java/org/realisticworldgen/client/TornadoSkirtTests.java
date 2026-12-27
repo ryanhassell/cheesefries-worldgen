@@ -33,16 +33,38 @@ class TornadoSkirtTests {
         var it = feed.items().getFirst();
         it.groundY = 64;
         assertEquals(1, it.reach);
-        assertFalse(TornadoSkirt.contact(it));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
         var after = frame(true, 1, 2);
         feed.update(2, before, after, 0, 0, 200, WeatherSampler::vortices);
         assertSame(it, feed.items().getFirst());
-        assertTrue(TornadoSkirt.contact(it));
+        assertTrue(TornadoSkirt.pickupAlpha(it, 1) > 0);
         it.reach = .95;
-        assertFalse(TornadoSkirt.contact(it));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
         it.reach = 1;
         it.touchdown = false;
-        assertFalse(TornadoSkirt.contact(it));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
+    }
+
+    @Test void freshTouchdownWaitsForTheFunnelAfterConfirmedPacketSilence() {
+        var health = new AtmosphereHealthFade();
+        var timeline = new AtmosphereTimeline();
+        for (int tick : new int[]{100, 2600}) {
+            var point = new WindowCodec.Point(847, 0, 0, new WindowCodec.Clock(tick, tick, 1),
+                    false, 1, .5f, 0, 1, false, 0, 0, 0, 0, 0);
+            health.acceptPoint(timeline, tick, point);
+            if (tick == 100) health.observe(2600);
+        }
+        var feed = new VortexFeed();
+        var frame = frame(true, 1, 26);
+        feed.update(2600, frame, frame, 0, 0, 2600, WeatherSampler::vortices);
+        var it = feed.items().getFirst();
+        it.groundY = 64;
+        assertEquals(1, it.alpha);
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, health.factor(2601)));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, health.factor(2672)));
+        assertTrue(TornadoSkirt.pickupAlpha(it, health.factor(2673)) >= .3);
+        assertEquals(.5, TornadoSkirt.pickupAlpha(it, health.factor(2700)));
+        assertEquals(1, TornadoSkirt.pickupAlpha(it, health.factor(2800)));
     }
 
     @Test void noEstimatedFootOrWeakRopeCanPickUpDebris() {
@@ -50,20 +72,20 @@ class TornadoSkirtTests {
         it.rc = 10;
         it.touchdown = true;
         it.alpha = it.reach = 1;
-        assertFalse(TornadoSkirt.contact(it));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
         it.groundY = 64;
-        assertTrue(TornadoSkirt.contact(it));
+        assertTrue(TornadoSkirt.pickupAlpha(it, 1) > 0);
         for (int src = 1; src <= 3; src++) {
             it.groundSrc = src;
-            assertFalse(TornadoSkirt.contact(it));
+            assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
         }
         it.groundSrc = 0;
         it.stage = FunnelGeometry.ROPE_STAGE;
         it.vmax = 20;
-        assertFalse(TornadoSkirt.contact(it));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
         it.vmax = 50;
         it.alpha = .29;
-        assertFalse(TornadoSkirt.contact(it));
+        assertEquals(0, TornadoSkirt.pickupAlpha(it, 1));
     }
 
     @Test void vegetationAndWaterUseTheirOwnSprites() {

@@ -1,0 +1,25 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_polished_stone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:schist_flagstone"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:schist_flagstone_slab",
+      "realistic_worldgen:schist_flagstone_slab_from_schist_flagstone_stonecutting",
+      "realistic_worldgen:schist_flagstone_stairs",
+      "realistic_worldgen:schist_flagstone_stairs_from_schist_flagstone_stonecutting",
+      "realistic_worldgen:schist_flagstone_wall",
+      "realistic_worldgen:schist_flagstone_wall_from_schist_flagstone_stonecutting"
+    ]
+  }
+}

@@ -29,8 +29,8 @@ import java.util.function.Consumer;
  * disconnects. The join waits for the answer.
  */
 public final class BuildHandshake {
-    /** Hand-bumped wire and state-list generation. 8 adds chromite, the prospecting menu and survey replies. */
-    public static final int PROTOCOL=8;
+    /** Hand-bumped wire and state-list generation. 10 adds the polished stone sets and cave onyx. */
+    public static final int PROTOCOL=10;
     public static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"build_handshake");
     private BuildHandshake() {}
 

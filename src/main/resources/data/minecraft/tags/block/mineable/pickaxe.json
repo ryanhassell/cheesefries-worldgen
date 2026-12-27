@@ -1,6 +1,15 @@
 {
   "replace": false,
   "values": [
+    "realistic_worldgen:cave_onyx",
+    "realistic_worldgen:polished_jaspilite",
+    "realistic_worldgen:polished_jaspilite_slab",
+    "realistic_worldgen:polished_jaspilite_stairs",
+    "realistic_worldgen:polished_jaspilite_wall",
+    "realistic_worldgen:schist_flagstone",
+    "realistic_worldgen:schist_flagstone_slab",
+    "realistic_worldgen:schist_flagstone_stairs",
+    "realistic_worldgen:schist_flagstone_wall",
     "realistic_worldgen:massive_chromite",
     "#realistic_worldgen:silver_ladder",
     "#realistic_worldgen:bronze_ladder",
@@ -45,6 +54,7 @@
     "realistic_worldgen:greisen",
     "realistic_worldgen:jaspilite",
     "realistic_worldgen:laterite",
+    "realistic_worldgen:bauxite",
     "realistic_worldgen:fulgurite",
     "realistic_worldgen:varnished_rock",
     "realistic_worldgen:brinicle",

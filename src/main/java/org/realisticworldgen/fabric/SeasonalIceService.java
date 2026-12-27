@@ -10,14 +10,14 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.realisticworldgen.fabric.season.Seasons;
+import org.realisticworldgen.fabric.SurfaceWeatherThawService.ThermalHistory;
 import org.realisticworldgen.fabric.season.SurfaceAir;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
 import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.riverform.RiverType;
 import org.realisticworldgen.planet.SeasonalTemperature;
-import org.realisticworldgen.planet.SurfaceMicroclimate;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 import org.realisticworldgen.planet.Year;
 
 import java.util.ArrayList;
@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 
 /** Exposed source water freezes from the shore. Vanilla blocks retain their normal physics.
@@ -33,8 +34,6 @@ public final class SeasonalIceService {
     private static final int SAMPLE_TICKS=200,MAX_CACHED_CELLS=128;
     /** 0.012 blocks/tick is about 0.24 blocks/s; only sheltered channel margins can freeze. */
     static final double MAX_ICE_CURRENT_SPEED=.012;
-    private record History(double current,double previous,double before) {}
-    private record Slice(long sampledTick,long seasonTick,long sunOffset,Map<Integer,History> cells) {}
     private static AttachmentType<List<WinterIce>> owned;
     private static final int MAX_WRITES=16;
     private static final Map<ServerLevel,Slice> SLICES=new WeakHashMap<>();
@@ -213,37 +212,36 @@ public final class SeasonalIceService {
                 *SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
     }
 
-    private static History history(ServerLevel level,PlanetModel model,int cell,WeatherClockService.Advance clock) {
-        long now=clock.canonicalProcessedTick();
-        long sampled=now-Math.floorMod(now,SAMPLE_TICKS);
-        var snapshot=Seasons.snapshotOf(level);
-        long season=snapshot==null?sampled:snapshot.calendar().seasonTick(sampled);
-        // Keep local daylight aligned with the sun even when /season changes the calendar.
-        long sunOffset=Math.floorMod(clock.sunOffsetTicks()+sampled-season,Year.TICKS_A_DAY);
-        var slice=SLICES.get(level);
-        if(slice==null||slice.sampledTick()!=sampled||slice.seasonTick()!=season||slice.sunOffset()!=sunOffset) {
-            slice=new Slice(sampled,season,sunOffset,new LinkedHashMap<Integer,History>(16,.75f,true) {
-                @Override protected boolean removeEldestEntry(Map.Entry<Integer,History> entry) {
-                    return size()>MAX_CACHED_CELLS;
-                }
-            });
-            SLICES.put(level,slice);
+    private static ThermalHistory history(ServerLevel level,PlanetModel model,int cell,WeatherClockService.Advance clock) {
+        return SLICES.computeIfAbsent(level,ignored->new Slice()).sample(model,cell,clock.canonicalProcessedTick(),
+                clock.sunOffsetTicks(),AtmosphereService.calendar(level,clock),()->SurfaceAir.frame(level,model,cell,clock).anomalyC());
+    }
+
+    /** Only annual air follows the season clock. Daily wind, sunlight and both completed
+     * weather days must agree with the snow and thaw sweep, even across a saved rate change. */
+    static final class Slice {
+        private long sampledTick,sunOffset;
+        private SeasonCalendar calendar;
+        private final Map<Integer,ThermalHistory> cells=new LinkedHashMap<>(16,.75f,true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<Integer,ThermalHistory> entry) {
+                return size()>MAX_CACHED_CELLS;
+            }
+        };
+
+        ThermalHistory sample(PlanetModel model,int cell,long now,long sun,SeasonCalendar dates,DoubleSupplier anomaly) {
+            long sampled=now-Math.floorMod(now,SAMPLE_TICKS);
+            // Two calendars can agree now but disagree about the previous days.
+            if(sampled!=sampledTick||sun!=sunOffset||!dates.equals(calendar)) {
+                cells.clear();
+                sampledTick=sampled;
+                sunOffset=sun;
+                calendar=dates;
+            }
+            var prior=cells.get(cell);
+            if(prior!=null)return prior;
+            var next=SurfaceWeatherThawService.thermalHistory(model,cell,sampled,sun,anomaly.getAsDouble(),dates);
+            cells.put(cell,next);
+            return next;
         }
-        return slice.cells().computeIfAbsent(cell,key->sample(model,key,season,sunOffset,
-                SurfaceAir.frame(level,model,key,clock).anomalyC()));
-    }
-
-    private static History sample(PlanetModel model,int cell,long sampled,long sunOffset,double anomaly) {
-        long boundary=sampled-Math.floorMod(sampled,Year.TICKS_A_DAY);
-        double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));
-        double current=SurfaceMicroclimate.sampleWithSunOffset(model,p[0],p[1],sampled,sunOffset,0,0).surfaceCelsius();
-        double previous=dayMean(model,p,boundary-Year.TICKS_A_DAY);
-        double before=dayMean(model,p,boundary-2*Year.TICKS_A_DAY);
-        return new History(SurfaceWeatherThawService.siteCelsius(current,anomaly),previous,before);
-    }
-
-    private static double dayMean(PlanetModel model,double[] p,long dayStart) {
-        return (SurfaceMicroclimate.sample(model,p[0],p[1],dayStart+6_000,0,0).surfaceCelsius()
-                +SurfaceMicroclimate.sample(model,p[0],p[1],dayStart+18_000,0,0).surfaceCelsius())*.5;
     }
 }

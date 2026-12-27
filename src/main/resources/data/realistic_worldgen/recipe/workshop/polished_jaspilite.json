@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "SSS",
+    "SXS",
+    "SSS"
+  ],
+  "key": {
+    "S": "realistic_worldgen:jaspilite",
+    "X": "realistic_worldgen:garnet"
+  },
+  "show_notification": false,
+  "result": {
+    "id": "realistic_worldgen:polished_jaspilite",
+    "count": 8
+  }
+}

@@ -18,6 +18,49 @@ class AtlasShoresTests {
                 MapStyle.defaults(),lod,wrap?MapProjection.wrapped(4096):MapProjection.bounded(4096));
     }
 
+    @Test void skipTravelPrintOnlyWhenBothMarkersMissASurveyOnlyPage() {
+        var work=new AtlasShores();
+        var page=camera(0,384,0,false);
+        var center=new MapRaster.Marker(0,0,0,MapRaster.Marker.Shape.PLAYER,0);
+        var east=new MapRaster.Marker(192,0,0,MapRaster.Marker.Shape.PLAYER,0);
+        assertTrue(work.travelRefresh(384,page,center,192,0)); // release
+        for(int x=196;x<=1024;x+=4) assertFalse(work.travelRefresh(384,page,east,x,0));
+        assertFalse(work.travelRefresh(384,page,east,0,192));
+        assertTrue(work.travelRefresh(384,page,east,0,-192)); // inclusive edge
+        var seam=camera(2040,384,0,true);
+        var across=new MapRaster.Marker(-2040,2040,0,MapRaster.Marker.Shape.PLAYER,0);
+        assertTrue(work.travelRefresh(384,seam,center,-2040,2040));
+        assertTrue(work.travelRefresh(384,seam,across,0,0));
+        assertFalse(work.travelRefresh(384,seam,center,-100,0));
+
+        var cells=List.of(cell(0,0));
+        work.tick(this,page,cells,(x,z)->water(7));
+        work.snapshot(this,page,cells);
+        work.uploaded();
+        assertTrue(work.travelRefresh(384,page,east,300,0));
+        for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(this,page,cells,(x,z)->null);
+        assertTrue(work.travelRefresh(384,page,east,300,0)); // last unload
+        work.snapshot(this,page,cells);
+        assertTrue(work.travelRefresh(384,page,east,300,0)); // unconfirmed print
+        work.uploaded();
+        assertFalse(work.travelRefresh(384,page,east,300,0));
+    }
+
+    @Test void reusedSurveyStillGroupsTheFirstArrivingBank() {
+        var work=new AtlasShores();
+        var page=camera(0,384,0,false);
+        var east=new MapRaster.Marker(200,0,0,MapRaster.Marker.Shape.PLAYER,0);
+        var cells=List.of(cell(0,0));
+        work.snapshot(this,page,cells);
+        work.uploaded();
+        for(int i=0;i<AtlasShores.RECHECK;i++) work.tick(this,page,cells,(x,z)->null);
+        assertFalse(work.travelRefresh(384,page,east,220,0));
+        for(int i=1;i<=AtlasShores.BATCH;i++) {
+            work.tick(this,page,cells,(x,z)->water(7));
+            assertEquals(i==AtlasShores.BATCH,work.takeRefresh());
+        }
+    }
+
     @Test void denseDiagonalPanRetainsQueueOrderAndImmutableWorkerPages() {
         // All packed (x,x) keys have the same Long.hashCode, including zero.
         var cells=new ArrayList<AtlasStore.Cell>();

@@ -125,8 +125,12 @@ public final class RiverCurrentView {
     public static void forget(){VIEW.set(null);}
 
     private static Vec3 velocity(BlockGetter ignored, BlockPos pos) {
-        var c = sample(pos.getX(), pos.getZ());
-        if (c == null || pos.getY() < c.minY() || pos.getY() > c.maxY()) return null;
+        return velocityAt(sample(pos.getX(), pos.getZ()), pos.getY());
+    }
+
+    // Include the surface and step lip carried by RiverFlow.sample and the water sprite.
+    static Vec3 velocityAt(RiverCurrentPackets.Column c, int y) {
+        if (c == null || !RiverWaterLook.carriesCurrent(c.minY(), c.maxY(), y)) return null;
         double x = c.x(), z = c.z(), length = Math.hypot(x, z), speed = c.speedBlocksPerTick();
         return length > .99 && length < 1.01 && speed >= 0 && Double.isFinite(speed)
                 ? new Vec3(x/length*speed, 0, z/length*speed) : null;

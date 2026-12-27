@@ -1,0 +1,76 @@
+{
+  "variants": {
+    "axis=y,variant=0": [
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v1"
+      },
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v1",
+        "y": 180
+      }
+    ],
+    "axis=x,variant=0": {
+      "model": "realistic_worldgen:block/cave_onyx_h1",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,variant=0": {
+      "model": "realistic_worldgen:block/cave_onyx_h1",
+      "x": 90
+    },
+    "axis=y,variant=1": [
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v2"
+      },
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v2",
+        "y": 180
+      }
+    ],
+    "axis=x,variant=1": {
+      "model": "realistic_worldgen:block/cave_onyx_h2",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,variant=1": {
+      "model": "realistic_worldgen:block/cave_onyx_h2",
+      "x": 90
+    },
+    "axis=y,variant=2": [
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v3"
+      },
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v3",
+        "y": 180
+      }
+    ],
+    "axis=x,variant=2": {
+      "model": "realistic_worldgen:block/cave_onyx_h3",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,variant=2": {
+      "model": "realistic_worldgen:block/cave_onyx_h3",
+      "x": 90
+    },
+    "axis=y,variant=3": [
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v4"
+      },
+      {
+        "model": "realistic_worldgen:block/cave_onyx_v4",
+        "y": 180
+      }
+    ],
+    "axis=x,variant=3": {
+      "model": "realistic_worldgen:block/cave_onyx_h4",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,variant=3": {
+      "model": "realistic_worldgen:block/cave_onyx_h4",
+      "x": 90
+    }
+  }
+}

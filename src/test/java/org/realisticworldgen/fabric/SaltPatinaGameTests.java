@@ -1,0 +1,104 @@
+package org.realisticworldgen.fabric;
+
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.fabric.ageing.AgeShape;
+import org.realisticworldgen.fabric.ageing.AgeingMetals;
+import org.realisticworldgen.fabric.ageing.AgeingRegistry;
+
+/** The registered ladders and the actual salt pile item, in the isolated Fabric test level. */
+public final class SaltPatinaGameTests {
+    @GameTest public void registeredMetals(GameTestHelper test) {
+        int bronze = 0, silver = 0;
+        for (var set : AgeingRegistry.sets()) {
+            for (var entry : set.entries()) {
+                if (set.metal() == AgeingMetals.SILVER) {
+                    test.assertTrue(SaltItem.result(entry.block().defaultBlockState()) == null, "Silver must not take patina");
+                    silver++;
+                }
+                if (set.metal() != AgeingMetals.BRONZE) continue;
+                bronze++;
+                var next = entry.waxed() || entry.stage() == 2 ? entry.block() : set.block(entry.stage() + 1, entry.shape(), false);
+                for (var state : entry.block().getStateDefinition().getPossibleStates()) {
+                    test.assertTrue(SaltItem.result(state) == next.withPropertiesOf(state), "Wrong patina for " + state);
+                }
+            }
+        }
+        test.assertTrue(bronze == 24 && silver == 24, "Missing metal ladder");
+        test.succeed();
+    }
+
+    private static InteractionResult use(ServerPlayer player, BlockPos pos, Direction face) {
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos).relative(face, .5), face, pos, false);
+        var hand = InteractionHand.OFF_HAND;
+        return player.getItemInHand(hand).useOn(new UseOnContext(player, hand, hit));
+    }
+
+    @GameTest public void oneSaltPerStep(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        var salt = new ItemStack(WorldgenContent.SALT, 6);
+        player.setItemInHand(InteractionHand.OFF_HAND, salt);
+        var bronze = AgeingRegistry.sets().stream().filter(set -> set.metal() == AgeingMetals.BRONZE).findFirst().orElseThrow();
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            level.setBlockAndUpdate(pos.offset(x, 2, z), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, bronze.block(0, AgeShape.BLOCK, false).defaultBlockState());
+        for (int stage = 1; stage <= 2; stage++) {
+            test.assertTrue(use(player, pos, Direction.WEST).consumesAction(), "Salt must work under a roof");
+            test.assertTrue(level.getBlockState(pos).is(bronze.block(stage, AgeShape.BLOCK, false))
+                    && salt.getCount() == 6 - stage, "Skipped stage or wrong salt cost");
+        }
+
+        var copper = Blocks.COPPER_BLOCK;
+        for (var block : List.of(bronze.block(2, AgeShape.BLOCK, false),
+                bronze.block(0, AgeShape.BLOCK, true), copper.waxed().unaffected(), copper.weathering().oxidized())) {
+            level.setBlockAndUpdate(pos, block.defaultBlockState());
+            test.assertTrue(!use(player, pos, Direction.UP).consumesAction() && salt.getCount() == 4
+                    && level.getBlockState(pos).is(block) && level.getBlockState(pos.above()).isAir(), "Inert hit placed a pile or aged");
+        }
+        level.setBlockAndUpdate(pos, copper.weathering().unaffected().defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        test.assertTrue(!salt.useOn(UseOnContext.nonPlayer(level, salt, hit)).consumesAction()
+                && salt.getCount() == 4 && level.getBlockState(pos).is(copper.weathering().unaffected()), "Missing player");
+        var stale = new UseOnContext(level, player, InteractionHand.OFF_HAND, salt.copy(), hit);
+        test.assertTrue(WorldgenContent.SALT.useOn(stale) == InteractionResult.FAIL, "Copied hand accepted");
+        for (var mode : List.of(GameType.ADVENTURE, GameType.SPECTATOR)) {
+            player.setGameMode(mode);
+            var context = new UseOnContext(player, InteractionHand.OFF_HAND, hit);
+            test.assertTrue(WorldgenContent.SALT.useOn(context) == InteractionResult.FAIL && salt.getCount() == 4
+                    && level.getBlockState(pos).is(copper.weathering().unaffected()), "Unauthorized use in " + mode);
+        }
+        player.setGameMode(GameType.SURVIVAL);
+        test.assertTrue(use(player, pos, Direction.UP).consumesAction() && salt.getCount() == 3
+                && level.getBlockState(pos).is(copper.weathering().exposed()), "Copper did not advance once");
+        player.setGameMode(GameType.CREATIVE);
+        test.assertTrue(use(player, pos, Direction.UP).consumesAction() && salt.getCount() == 3
+                && level.getBlockState(pos).is(copper.weathering().weathered()), "Creative cost or stage");
+        player.setGameMode(GameType.SURVIVAL);
+        var missing = pos.offset(262144, 0, 0);
+        var chunks = level.getChunkSource();
+        int cx = missing.getX() >> 4, cz = missing.getZ() >> 4;
+        test.assertTrue(chunks.getChunkNow(cx, cz) == null, "Expected an unloaded control");
+        test.assertTrue(use(player, missing, Direction.UP) == InteractionResult.FAIL && salt.getCount() == 3
+                && chunks.getChunkNow(cx, cz) == null, "Unloaded target was read or charged");
+        level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        test.assertTrue(use(player, pos, Direction.UP).consumesAction() && salt.getCount() == 2
+                && level.getBlockState(pos.above()).is(WorldgenContent.SALT_PILE), "Normal salt placement broken");
+        test.succeed();
+    }
+}

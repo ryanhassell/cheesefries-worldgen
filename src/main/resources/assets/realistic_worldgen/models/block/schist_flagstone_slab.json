@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "bottom": "realistic_worldgen:block/schist_flagstone",
+    "side": "realistic_worldgen:block/schist_flagstone",
+    "top": "realistic_worldgen:block/schist_flagstone"
+  }
+}

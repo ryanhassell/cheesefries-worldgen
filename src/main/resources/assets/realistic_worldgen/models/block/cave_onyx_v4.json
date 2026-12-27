@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "realistic_worldgen:block/cave_onyx_end_4",
+    "side": "realistic_worldgen:block/cave_onyx_side_4"
+  }
+}

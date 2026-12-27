@@ -33,7 +33,7 @@ public final class WorldgenContent {
     public static final SaltPileBlock SALT_PILE=new SaltPileBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,PILE_ID)).mapColor(MapColor.SNOW)
             .strength(.15F).sound(BlockSoundSets.SAND).noOcclusion().pushReaction(PushReaction.POPPED));
-    public static final BlockItem SALT=new BlockItem(SALT_PILE,new Item.Properties()
+    public static final BlockItem SALT=new SaltItem(SALT_PILE,new Item.Properties()
             .setId(ResourceKey.create(Registries.ITEM,SALT_ID)).useItemDescriptionPrefix());
     public static final GlowWormBlock GLOW_WORMS=new GlowWormBlock(properties("glow_worms")
             .instabreak().sound(BlockSoundSets.CAVE_VINES).noCollision().noOcclusion());// no light: the glow is drawn emissive
@@ -96,6 +96,10 @@ public final class WorldgenContent {
      *  most of it, softer than stone, and it rings like the calcite it is made of. */
     public static final Block TRAVERTINE=new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("travertine")))
             .mapColor(MapColor.TERRACOTTA_WHITE).sound(BlockSoundSets.CALCITE).strength(1.2F,4F).requiresCorrectToolForDrops()
+            .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
+    /** Banded flowstone. Its vertical runs use the same tile down the whole column. */
+    public static final CaveOnyxBlock CAVE_ONYX=new CaveOnyxBlock(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id("cave_onyx")))
+            .mapColor(MapColor.TERRACOTTA_YELLOW).sound(BlockSoundSets.CALCITE).strength(1.5F,4F).requiresCorrectToolForDrops()
             .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
     /** R206. The travertine terraces' biome, for what has to know the terraces from their biome rather than from the model:
      *  the decoration where only the zoomed biome holds. */
@@ -627,6 +631,8 @@ public final class WorldgenContent {
         var halite=registerBlockItem("halite",HALITE);
         var gypsum=registerBlockItem("gypsum",GYPSUM);
         var travertine=registerBlockItem("travertine",TRAVERTINE);
+        var onyx=registerBlockItem("cave_onyx",CAVE_ONYX);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(onyx));
         var ignimbrite=registerBlockItem("ignimbrite",IGNIMBRITE);
         var frozenPeat=registerBlockItem("frozen_peat",FROZEN_PEAT);
         // R274, R318, R321. The termite mound savanna's own blocks, the animals that work it, and what they leave.

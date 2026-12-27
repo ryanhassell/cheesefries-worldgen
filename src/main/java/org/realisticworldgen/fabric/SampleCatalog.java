@@ -40,6 +40,7 @@ public final class SampleCatalog {
 
         // Standalone minerals have no chart. Bauxite is not the iron recovered from blasting it.
         items.put(id("raw_bauxite"), "raw_bauxite");
+        items.put(id("bauxite"), "raw_bauxite");
         items.put(id("peridot"), "peridot");
         items.put(id(PeridotContent.ORE_ID), "peridot");
         for (var find : ProspectorGuide.Supplement.values()) items.put(find.item, find.item.getPath());

@@ -101,17 +101,20 @@ final class TornadoParticles {
         var camera = mc.gameRenderer.mainCamera();
         double cx = mc.player.getX(), cy = mc.player.getEyeY(), cz = mc.player.getZ();
         daylight = Math.max(0.25, Math.min(1, 1 - 0.75 * (level.getSkyDarken() / 11F)));
+        double health = AtmosphereView.healthFade();
         int handled = 0;
         for (var it : items) {
             if (handled++ >= 2) break;
-            if (it.distance > 200 + 2 * it.rc || !TornadoSkirt.contact(it)) continue;
+            if (it.distance > 200 + 2 * it.rc) continue;
+            double alpha = TornadoSkirt.pickupAlpha(it, health);
+            if (alpha == 0) continue;
             if (camera.isInitialized()) {
                 var fw = camera.forwardVector();
                 double dx = it.ax - cx, dz = it.az - cz, dl = Math.max(1, Math.hypot(dx, dz));
                 if (it.distance > 3 * it.rc + 40 && (dx * fw.x() + dz * fw.z()) / dl < -0.35) continue;
             }
             int ef = FunnelGeometryE.ef(it.vmax);
-            double target = BASE[ef] * factor * Math.min(1, it.windFactor()) * Math.min(1, it.alpha);
+            double target = BASE[ef] * factor * Math.min(1, it.windFactor()) * alpha;
             int[] counter = COUNTERS.get(it.id);
             int room = Math.min((int) target - (counter == null ? 0 : counter[0]), (int) (2 * BASE[5] * factor) - live());
             if (room <= 0) continue;

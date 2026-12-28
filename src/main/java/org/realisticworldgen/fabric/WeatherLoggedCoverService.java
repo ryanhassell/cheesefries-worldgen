@@ -201,7 +201,7 @@ public final class WeatherLoggedCoverService {
                 clock.processedWeatherTick(),clock.sunOffsetTicks(),calendar.seasonTick(clock.processedWeatherTick()),
                 sample.rain(),sample.convective()).surfaceCelsius();
         if(entry.kind()==Kind.PUDDLE) {
-            if(IceSheetPolicy.freezingRain(IceSheetPolicy.icingEvent(sample.event().kind()),
+            if(IceSheetPolicy.freezingRain(frame.icingEvent(sample),
                     sample.event().intensity(),temperature,exposed)) {
                 long growth=IceSheetPolicy.growthTicks(sample.event().intensity());
                 batch.put(pos,entry.withKind(Kind.ICE,1)
@@ -210,7 +210,7 @@ public final class WeatherLoggedCoverService {
             return;
         }
         if(entry.kind()!=Kind.ICE)return;
-        boolean freezing=IceSheetPolicy.freezingRain(IceSheetPolicy.icingEvent(sample.event().kind()),
+        boolean freezing=IceSheetPolicy.freezingRain(frame.icingEvent(sample),
                 sample.event().intensity(),temperature,exposed);
         long growth=IceSheetPolicy.growthTicks(sample.event().intensity());
         var prior=new IceSheetSavedData.Entry(entry.position(),entry.layers(),entry.timing().deadlineTick(),

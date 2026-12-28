@@ -3,6 +3,8 @@ package org.realisticworldgen.fabric;
 import java.util.HashSet;
 import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
+import net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,6 +16,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 
 public final class WorkshopGameTests {
@@ -43,6 +47,25 @@ public final class WorkshopGameTests {
         h.assertTrue(inputs==26&&shapes.size()==84,"all 14 wood families and bark blocks");
         h.assertTrue(Workshop.cuts(log).equals(Workshop.cuts(new ItemStack(Items.SPRUCE_WOOD))),"bark wood");
         h.assertTrue(Workshop.cuts(plank).isEmpty(),"no planks");
+        h.succeed();
+    }
+
+    @GameTest public void logFencesAndGatesUseCommonWoodenTags(GameTestHelper h) {
+        var seen=new HashSet<>();
+        for(var item:BuiltInRegistries.ITEM)for(var cut:Workshop.cuts(new ItemStack(item))) {
+            boolean gate=cut.block() instanceof FenceGateBlock;
+            if(!gate&&!(cut.block() instanceof FenceBlock))continue;
+            if(!seen.add(cut.block()))continue;
+            var state=cut.block().defaultBlockState();
+            var stack=cut.stack();
+            h.assertTrue(state.is(gate?ConventionalBlockTags.WOODEN_FENCE_GATES:ConventionalBlockTags.WOODEN_FENCES)
+                    &&state.is(gate?ConventionalBlockTags.FENCE_GATES:ConventionalBlockTags.FENCES),
+                    "common block tags for "+cut.block());
+            h.assertTrue(stack.is(gate?ConventionalItemTags.WOODEN_FENCE_GATES:ConventionalItemTags.WOODEN_FENCES)
+                    &&stack.is(gate?ConventionalItemTags.FENCE_GATES:ConventionalItemTags.FENCES),
+                    "common item tags for "+cut.block());
+        }
+        h.assertTrue(seen.size()==28,"fence and gate for each log family");
         h.succeed();
     }
 

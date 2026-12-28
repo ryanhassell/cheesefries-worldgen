@@ -197,7 +197,7 @@ public final class IceSheetService {
                 clock.processedWeatherTick(),clock.sunOffsetTicks(),calendar.seasonTick(clock.processedWeatherTick()),
                 sample.rain(),sample.convective()).surfaceCelsius();
         boolean exposed=PlanetGlobalWeather.open(level,exposureProbe(pos,state));
-        return new Weather(IceSheetPolicy.icingEvent(sample.event().kind()),sample.event().intensity(),temperature,
+        return new Weather(frame.icingEvent(sample),sample.event().intensity(),temperature,
                 Math.hypot(sample.windXMps(),sample.windZMps()),exposed,frame.wet(sample,exposed));
     }
 

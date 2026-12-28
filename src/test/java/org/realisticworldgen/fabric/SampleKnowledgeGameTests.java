@@ -415,4 +415,48 @@ public final class SampleKnowledgeGameTests {
         }
         test.succeed();
     }
+
+    @GameTest public void paidSurveyClosesBeforeDeathDrops(GameTestHelper test) {
+        var pos = table(test);
+        var p = player(test, pos.west());
+        var menu = open(test, p, pos);
+        var bag = p.getInventory();
+        var sample = new ItemStack(Items.GOLD_NUGGET);
+        sample.set(DataComponents.CUSTOM_NAME, Component.literal("River specimen"));
+        bag.setItem(9, sample.copy());
+        bag.setItem(10, new ItemStack(Items.FLINT));
+        shift(test, p, 9, FIND);
+        shift(test, p, 10, REFERENCE);
+
+        // Use a completed survey fixture so no terrain, async job or real search is needed.
+        bag.setItem(11, new ItemStack(Items.EMERALD, ProspectorOrders.price(0)));
+        bag.setItem(12, new ItemStack(Items.COMPASS));
+        var hit = new MineralSurvey.Find(ProspectorGuide.ALL.getFirst().ore, new BlockPos(33, 80, 40), 7);
+        var level = test.getLevel();
+        var result = ProspectorOrders.complete(bag, 0, new ProspectorOrders.Draft(hit, new byte[128 * 128]),
+                (x, z) -> null, () -> true, data -> {
+                    var id = level.getFreeMapId();
+                    level.setMapData(id, data);
+                    return id;
+                });
+        var chart = result.chart().copy();
+        test.assertTrue(SurveyTable.lead(chart) != null && bag.isEmpty(), "Expected a paid chart");
+        menu.getSlot(RESULT).set(result.chart());
+        click(p, REFERENCE);
+        test.assertTrue(menu.getCarried().is(Items.FLINT), "Expected the flint on the cursor");
+
+        boolean keep = level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
+        p.setHealth(0);
+        p.die(p.damageSources().generic());
+        test.assertTrue(p.containerMenu == p.inventoryMenu && menu.getCarried().isEmpty()
+                && !menu.getSlot(FIND).hasItem() && !menu.getSlot(RESULT).hasItem(), "Death left the table open");
+        var drops = level.getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(2));
+        for (var expected : java.util.List.of(sample, new ItemStack(Items.FLINT), chart)) {
+            long dropped = drops.stream().filter(e -> ItemStack.matches(e.getItem(), expected)).count();
+            long retained = bag.getNonEquipmentItems().stream().filter(s -> ItemStack.matches(s, expected)).count();
+            test.assertTrue(dropped == (keep ? 0 : 1) && retained == (keep ? 1 : 0),
+                    "Lost or duplicated a table item on death");
+        }
+        test.succeed();
+    }
 }

@@ -129,4 +129,34 @@ public class AtlasCartographyGameTests {
                 &&menu.getSlot(1).getItem().isEmpty(),"vanilla map cloning unchanged");
         h.succeed();
     }
+
+    @GameTest public void bulkMapCopiesRequireRoomForEachPair(GameTestHelper h) {
+        var player=h.makeMockServerPlayerInLevel();
+        var menu=table(h,player);
+        var inv=player.getInventory();
+        var map=chart(h.getLevel(),256,-256,Ore.COPPER);
+        map.set(DataComponents.CUSTOM_NAME,Component.literal("Copper ridge"));
+        int max=map.getMaxStackSize();
+        for(int i=0;i<36;i++)inv.setItem(i,new ItemStack(Items.STONE,64));
+        inv.setItem(0,map.copyWithCount(max-3));
+        var other=map.copyWithCount(max-2);
+        other.set(DataComponents.CUSTOM_NAME,Component.literal("Other copy"));
+        inv.setItem(1,other);
+        menu.getSlot(0).set(map.copyWithCount(2));
+        menu.getSlot(1).set(new ItemStack(Items.MAP,2));
+
+        menu.clicked(2,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(ItemStack.matches(inv.getItem(0),map.copyWithCount(max-1))&&inv.getItem(1).getCount()==max-2,
+                "only one complete pair fits, differently named copies do not merge");
+        h.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(),map)&&menu.getSlot(1).getItem().getCount()==1
+                &&ItemStack.matches(menu.getSlot(2).getItem(),map.copyWithCount(2)),"keep inputs and preview");
+        h.assertTrue(menu.quickMoveStack(player,2).isEmpty(),"one space still cannot take two");
+        inv.setItem(9,map.copyWithCount(max-1));
+        menu.clicked(2,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(ItemStack.matches(inv.getItem(0),map.copyWithCount(max))
+                &&ItemStack.matches(inv.getItem(9),map.copyWithCount(max)),"one space in each of two stacks");
+        h.assertTrue(!menu.getSlot(0).hasItem()&&!menu.getSlot(1).hasItem()&&!menu.getSlot(2).hasItem(),
+                "second pair spends the remaining inputs once");
+        h.succeed();
+    }
 }

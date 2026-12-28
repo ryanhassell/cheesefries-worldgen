@@ -61,6 +61,12 @@ public final class RainPuddleService {
                     &&pair.a().sourceId()==pair.b().sourceId()&&pair.a().tick()<pair.b().tick();
         }
 
+        // Existing sheets can grow in severe snow without liquid rain. A held storm
+        // can still classify as a blizzard, but cannot supply another layer of ice.
+        boolean icingEvent(RegionalWeatherService.Sample sample) {
+            return coversTarget()&&IceSheetPolicy.icingEvent(sample.event().kind());
+        }
+
         boolean wet(RegionalWeatherService.Sample sample,boolean exposed) {
             return exposed&&raining(sample);
         }

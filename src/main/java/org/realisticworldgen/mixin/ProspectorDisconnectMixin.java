@@ -18,4 +18,14 @@ abstract class ProspectorDisconnectMixin {
             player.doCloseContainer();
         }
     }
+
+    // The next invalid-menu tick would otherwise put the paid map, cursor and inputs
+    // back into the old inventory after death drops, too late for a normal respawn.
+    @Inject(method = "die", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;dropAllDeathLoot(Lnet/minecraft/server/level/ServerLevel;"
+                    + "Lnet/minecraft/world/damagesource/DamageSource;)V"), require = 1, allow = 1)
+    private void realisticWorldgen$closeSurveyBeforeDeathLoot(CallbackInfo ci) {
+        var player = (ServerPlayer) (Object) this;
+        if (player.containerMenu instanceof ProspectorMenu) player.closeContainer();
+    }
 }

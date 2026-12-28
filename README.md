@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.114
+# Cheesefries’ World Generator 0.15.115
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+When your inventory is nearly full, shift-clicking copies at a Cartography Table stops before spending a map on a pair you cannot carry. Dying with the Prospecting Table open now lets Minecraft apply the normal death and inventory rules to your items, including a paid chart.
+
+Woodcutter log fences and gates now belong to Fabric’s common wooden fence and gate categories, so recipes in other mods can recognize them. An old blizzard or freezing rain report can no longer keep adding ice after its forecast expires.
+
+## Earlier changes in r130
 
 The Atlas keeps the original data on each chart when adding another map. If an old chart is unreadable, the Cartography Table leaves both inputs alone. An untested mineral uses a neutral map icon wherever the lead would otherwise show the specimen. Hidden tooltips stay hidden. Container tooltips also respect the reader's mineral discoveries.
 
@@ -344,9 +350,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.114. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.115. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.114.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.115.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -360,7 +366,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.114 · World Generator 0.15.114 · Biomes 0.6.114 · Mobs 0.62.114 · Weather & Effects 0.1.114
+Core 0.14.115 · World Generator 0.15.115 · Biomes 0.6.115 · Mobs 0.62.115 · Weather & Effects 0.1.115
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

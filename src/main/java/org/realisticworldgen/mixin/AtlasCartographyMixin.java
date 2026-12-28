@@ -2,10 +2,13 @@ package org.realisticworldgen.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.realisticworldgen.fabric.AtlasProspects;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,11 +16,37 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(CartographyTableMenu.class)
 abstract class AtlasCartographyMixin {
     @Shadow @Final private ContainerLevelAccess access;
     @Shadow @Final private ResultContainer resultContainer;
+
+    // A partial merge still calls onTake and spends both maps. Check each pair
+    // before vanilla moves anything, including repeated batches in one shift-click.
+    @Inject(method="quickMoveStack",at=@At("HEAD"),cancellable=true)
+    private void cheesefries$fitMapPair(Player player,int index,CallbackInfoReturnable<ItemStack> result) {
+        if(index!=CartographyTableMenu.RESULT_SLOT)return;
+        var table=(CartographyTableMenu)(Object)this;
+        var pair=resultContainer.getItem(index);
+        if(pair.getCount()!=2||!pair.is(Items.FILLED_MAP)
+                ||!table.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem().is(Items.MAP))return;
+
+        int left=pair.getCount();
+        int start=CartographyTableMenu.RESULT_SLOT+1;
+        for(int i=start;i<start+Inventory.INVENTORY_SIZE;i++) {
+            var slot=table.getSlot(i);
+            var existing=slot.getItem();
+            if(existing.isEmpty()) {
+                if(slot.mayPlace(pair)&&slot.getMaxStackSize(pair)>=left)return;
+            } else if(pair.isStackable()&&ItemStack.isSameItemSameComponents(pair,existing)) {
+                left-=Math.max(0,slot.getMaxStackSize(pair)-existing.getCount());
+                if(left<=0)return;
+            }
+        }
+        result.setReturnValue(ItemStack.EMPTY);
+    }
 
     // The first ingredient test routes paper to slot 1. Use the same shift-click route for an Atlas.
     @WrapOperation(method="quickMoveStack",at=@At(value="INVOKE",ordinal=0,

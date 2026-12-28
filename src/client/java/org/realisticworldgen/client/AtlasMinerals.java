@@ -8,6 +8,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.realisticworldgen.atlas.MapLabels;
 import org.realisticworldgen.atlas.MapRaster;
 import org.realisticworldgen.fabric.RealisticWorldgen;
@@ -100,6 +101,13 @@ final class AtlasMinerals {
         var item=BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
         return item==null?ItemStack.EMPTY:new ItemStack(item);
     }
+    // A purchased lead can name its target without pairing it with an untested
+    // specimen. As on the order screen, cache the pictures, never the viewer's decision.
+    ItemStack picture(String ore,boolean chart,java.util.function.Predicate<ItemStack> hidden) {
+        var sample=icons.computeIfAbsent(ore,AtlasMinerals::icon);
+        return chart&&hidden.test(sample)?icons.computeIfAbsent("",k->new ItemStack(Items.MAP)):sample;
+    }
+
     void draw(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension,
               List<MapLabels.Request> labels,double[] player,int resolution) {
         draw(g,font,cam,book,dimension,labels,player,resolution,ProspectingSites.entries());
@@ -153,7 +161,7 @@ final class AtlasMinerals {
                 pose.pushMatrix();
                 pose.translate(x-6,top+5);
                 pose.scale(.75f,.75f);
-                g.item(icons.computeIfAbsent(site.ore(),AtlasMinerals::icon),0,0);
+                g.item(picture(site.ore(),chart,SampleDisplay::hidden),0,0);
                 pose.popMatrix();
             } else {
                 g.text(font,AtlasLettering.ink(text),x-AtlasLettering.width(font,text)/2,top+7,edge,false);

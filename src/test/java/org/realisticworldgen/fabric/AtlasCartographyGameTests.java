@@ -16,6 +16,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
 import net.minecraft.world.phys.Vec3;
@@ -74,6 +75,35 @@ public class AtlasCartographyGameTests {
         h.assertTrue(AtlasProspects.marks(menu.getSlot(2).getItem()).equals(List.of(expected,
                 new AtlasProspects.Mark("gold",-512,768))),"a second chart keeps the earlier X");
         h.assertTrue(AtlasProspects.marks(atlas()).isEmpty(),"no marks in a different book");
+        h.succeed();
+    }
+
+    @GameTest public void unsupportedEarlierRowBlocksImportWithoutTakingEitherInput(GameTestHelper h) {
+        var level=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        var menu=table(h,player);
+        var maps=chart(level,-104,-104,Ore.RUBY);
+        var sample=new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("realistic_worldgen:ruby")).orElseThrow());
+        h.assertTrue(SampleKnowledge.unknown(player,sample),"fresh reader has no ruby assay");
+        var prior=AtlasProspects.transcribe(chart(level,256,256,Ore.GOLD),atlas(),level);
+        menu.getSlot(0).set(maps);
+        menu.getSlot(1).set(prior);
+        h.assertTrue(AtlasProspects.marks(menu.getSlot(2).getItem()).equals(List.of(
+                new AtlasProspects.Mark("gold",256,256),new AtlasProspects.Mark("ruby",-104,-104))),"exact master X");
+        var broken=prior.copy();
+        CustomData.update(DataComponents.CUSTOM_DATA,broken,data->{
+            var list=data.getListOrEmpty("realistic_worldgen:atlas_prospects");
+            var row=list.getCompoundOrEmpty(0).copy();
+            row.putString("ore","unknown");
+            list.add(row);
+        });
+        var before=broken.copy();
+        var original=maps.copy();
+        menu.getSlot(1).set(broken);
+        h.assertTrue(menu.getSlot(2).getItem().isEmpty()&&menu.quickMoveStack(player,2).isEmpty(),"clear stale preview");
+        h.assertTrue(ItemStack.matches(menu.getSlot(1).getItem(),before)
+                &&ItemStack.matches(menu.getSlot(0).getItem(),original),"both inputs kept");
+        h.assertTrue(SampleKnowledge.unknown(player,sample),"chart did not identify a specimen");
         h.succeed();
     }
 

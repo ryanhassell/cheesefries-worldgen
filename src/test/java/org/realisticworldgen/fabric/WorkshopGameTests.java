@@ -51,6 +51,18 @@ public final class WorkshopGameTests {
                 .orElseThrow().value().assemble(input);
     }
 
+    @GameTest public void woodcutterAcceptsDatePalmLogsInEitherLeg(GameTestHelper h) {
+        var empty=ItemStack.EMPTY;
+        var iron=new ItemStack(Items.IRON_INGOT);
+        var plank=new ItemStack(Items.BIRCH_PLANKS);
+        var logs=List.of(new ItemStack(Items.OAK_LOG),new ItemStack(OasisContent.DATE_PALM_LOG));
+        for(var left:logs)for(var right:logs) {
+            var input=CraftingInput.of(3,3,List.of(empty,iron,empty,plank,plank,plank,left,empty,right));
+            h.assertTrue(craft(h.getLevel(),input).is(Workshop.CUTTER.asItem()),"woodcutter legs "+left+" and "+right);
+        }
+        h.succeed();
+    }
+
     @GameTest public void woodcutterChargesOneLogAndKeepsUncutStock(GameTestHelper h) {
         var player=h.makeMockServerPlayerInLevel();
         var level=h.getLevel();

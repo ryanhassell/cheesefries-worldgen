@@ -13,6 +13,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class AtlasKnowledgeTests {
     private static final String WORLD="minecraft:overworld";
 
+    @Test void readerChangesDoNotCacheTheSpecimenOrReplaceTheNamedTarget() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        for(var item:List.of(net.minecraft.world.item.Items.MAP,net.minecraft.world.item.Items.DIAMOND)) {
+            var holder=item.builtInRegistryHolder();
+            if(!holder.areComponentsBound())holder.bindComponents(net.minecraft.core.component.DataComponents.COMMON_ITEM_COMPONENTS);
+        }
+        var book=new AtlasMinerals();
+        book.bind(List.of(new org.realisticworldgen.fabric.AtlasProspects.Mark("diamond",-104,-104)));
+        var target=book.nextChart(WORLD,false);
+        // Vanilla bootstrap has no mod item registry. Exercise the viewer predicate
+        // with the same cached master-chart icon, alternating unknown and identified.
+        var learned=book.picture(target.ore(),true,stack->false);
+        assertTrue(learned.is(net.minecraft.world.item.Items.DIAMOND));
+        var paper=book.picture(target.ore(),true,stack->stack==learned);
+        assertTrue(paper.is(net.minecraft.world.item.Items.MAP));
+        assertSame(learned,book.picture(target.ore(),true,stack->false));
+        assertSame(paper,book.picture(target.ore(),true,stack->true));
+        assertSame(learned,book.picture(target.ore(),false,stack->fail("verified pin already filtered")));
+        assertEquals(target,book.nextChart(WORLD,false));
+        assertEquals("?",AtlasMinerals.mark(AtlasMinerals.Mode.ICONS,""));
+    }
+
     @Test void chartFocusIsPerAtlasNewestFirstAndOverworldOnly() {
         var book=new AtlasMinerals();
         assertNull(book.nextChart(WORLD,false));

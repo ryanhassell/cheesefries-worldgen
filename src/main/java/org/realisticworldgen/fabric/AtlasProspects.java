@@ -2,16 +2,17 @@ package org.realisticworldgen.fabric;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /** Transcribed chart targets belong to the book. They never enter a player's verified mineral log. */
@@ -24,13 +25,14 @@ public final class AtlasProspects {
     private static final Codec<Integer> COORD=Codec.intRange(-29_999_999,29_999_999);
 
     public record Mark(String ore,int x,int z) {}
-    private static final Codec<List<Mark>> MARKS=RecordCodecBuilder.<Mark>create(i->i.group(
+    private static final Codec<Mark> MARK=RecordCodecBuilder.<Mark>create(i->i.group(
             Codec.STRING.validate(id->org.realisticworldgen.planet.Deposits.Ore.byId(id)==null
                     ?com.mojang.serialization.DataResult.error(()->"Unknown chart mineral")
                     :com.mojang.serialization.DataResult.success(id)).fieldOf("ore").forGetter(Mark::ore),
             COORD.fieldOf("x").forGetter(Mark::x),
             COORD.fieldOf("z").forGetter(Mark::z)
-    ).apply(i,Mark::new)).listOf(0,LIMIT);
+    ).apply(i,Mark::new));
+    private static final Codec<List<Mark>> MARKS=MARK.listOf(0,LIMIT);
 
     public static boolean isAtlas(ItemStack stack) {
         return !stack.isEmpty()&&ATLAS.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
@@ -48,19 +50,28 @@ public final class AtlasProspects {
         if(!isAtlas(atlas))return ItemStack.EMPTY;
         var lead=SurveyTable.lead(chart);
         if(lead==null||!SurveyTable.supported(lead,MapItem.getSavedData(chart,level)))return ItemStack.EMPTY;
+        return append(atlas,lead);
+    }
+
+    // CompoundTag.read may return a partial list. Never rebuild a book from that
+    // display view. Append to a private copy of the original rows or refuse the trade.
+    static ItemStack append(ItemStack atlas,SurveyTable.Lead lead) {
         var next=new Mark(lead.ore().id(),lead.x(),lead.z());
-        var old=marks(atlas);
-        if(old.size()>=LIMIT||old.contains(next))return ItemStack.EMPTY;
-        var custom=atlas.get(DataComponents.CUSTOM_DATA);
-        if(old.isEmpty()&&custom!=null&&custom.copyTag().contains(KEY))return ItemStack.EMPTY;
-        var list=new ArrayList<>(old);
-        list.add(next);
+        var data=atlas.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
+        var rows=data.getListOrEmpty(KEY);
+        if(rows.size()>=LIMIT||rows.isEmpty()&&data.contains(KEY))return ItemStack.EMPTY;
+        var old=MARKS.parse(NbtOps.INSTANCE,rows).result();
+        if(old.isEmpty()||old.get().contains(next))return ItemStack.EMPTY;
+        rows.add(MARK.encodeStart(NbtOps.INSTANCE,next).getOrThrow());
+        data.put(KEY,rows);
         var output=atlas.copyWithCount(1);
-        CustomData.update(DataComponents.CUSTOM_DATA,output,tag->tag.store(KEY,MARKS,list));
+        output.set(DataComponents.CUSTOM_DATA,CustomData.of(data));
         return output;
     }
 
     public static void tooltip(ItemStack stack,List<Component> lines) {
+        // Vanilla can return immutable empty or warning-only rows for hidden tooltips.
+        if(lines.isEmpty()||stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip())return;
         if(isAtlas(stack)) {
             var marks=marks(stack);
             if(!marks.isEmpty()) {

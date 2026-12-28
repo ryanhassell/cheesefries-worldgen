@@ -557,22 +557,24 @@ public final class CloudWorker<R> implements AutoCloseable {
     public boolean due(long tick, double camX, double camZ, SceneSnapshot.Drift low, SceneSnapshot.Drift mid,
                        SceneSnapshot.Drift high) {
         if (due(tick, camX, camZ)) return true;
-        double r = lastFadeEnd;
+        // During a slider fade the old pose was planned at a different radius.
+        // Check newly visible tiles before the next full fade-band replan.
+        double r = CloudDistanceFade.fadeEnd();
         if (closed || !cycleHasSource || !(r > 0) || r - CloudDistanceFade.fadeStart(r) >= SkyTileGrid.RECOMPUTE_BLOCKS
-                || r != CloudDistanceFade.fadeEnd() || !mesher.mapDriven()) return false;
+                || !mesher.mapDriven()) return false;
         for (int g = 0; g < SkyTileGrid.GROUPS; g++) {
             SceneSnapshot.Drift drift = g == 0 ? low : g == 1 ? mid : high;
             if (drift == null) drift = SceneSnapshot.Drift.ZERO;
             double x = camX - drift.x(), z = camZ - drift.z();
             var old = lastView.drift(g);
             double ox = lastView.camX() - old.x(), oz = lastView.camZ() - old.z();
-            if (x == ox && z == oz) continue;
+            if (x == ox && z == oz && r <= lastFadeEnd) continue;
             // Diameter below one tile: at most four candidates per group.
             int x1 = SkyTileGrid.tileIndex(x + r), z1 = SkyTileGrid.tileIndex(z + r);
             for (int tx = SkyTileGrid.tileIndex(x - r); tx <= x1; tx++) {
                 for (int tz = SkyTileGrid.tileIndex(z - r); tz <= z1; tz++) {
                     var tile = new SkyTileGrid.TileKey(g, tx, tz);
-                    if (SkyTileGrid.horizontalDistance(tile, ox, oz) < r
+                    if (SkyTileGrid.horizontalDistance(tile, ox, oz) < lastFadeEnd
                             || SkyTileGrid.horizontalDistance(tile, x, z) >= r) continue;
                     Schedule s = schedule.get(SkyTileGrid.id(tile));
                     // A cut can cancel an unsent tile. Retry it on return, but

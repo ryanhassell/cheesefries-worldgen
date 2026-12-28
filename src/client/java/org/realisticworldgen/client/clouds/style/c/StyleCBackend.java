@@ -306,12 +306,11 @@ public final class StyleCBackend implements CloudBackend {
             }
         }
         lastSourceTick = sourceTick;
-        if (pending == null
-                && packDue(packTick, frame.gameTime(), packCamX, packCamZ, camX, camZ, pack == null && !captures.busy())) {
+        if (pending == null && packDue(frame.gameTime(), camX, camZ)) {
             captures.request();
         }
         // Range is a live setting. A slider reversal during a sliced read can make a wider window unnecessary
-        // before the worker returns. Keep timed and travel requests queued independently.
+        // before the worker returns. A timed refresh can still be queued independently.
         boolean needsWiderCapture = captureEnd > 0 && (distance <= 0 || distance > captureEnd + REPACK_BLOCKS);
         if (!captures.busy() && pending == null && (captures.takeQueued() || needsWiderCapture)) {
             startCapture(source, frame, values);
@@ -409,15 +408,14 @@ public final class StyleCBackend implements CloudBackend {
     }
 
     /** Whether a new window is due: none yet, {@link StyleCScene#PACK_TICKS} ticks passed, or the camera moved far. */
-    static boolean packDue(long lastTick, long tick, double lastX, double lastZ, double camX, double camZ, boolean none) {
-        if (none || lastTick == Long.MIN_VALUE) {
+    private boolean packDue(long tick, double camX, double camZ) {
+        if (packTick == Long.MIN_VALUE || tick < packTick || tick - packTick >= StyleCScene.PACK_TICKS) {
             return true;
         }
-        if (tick - lastTick >= StyleCScene.PACK_TICKS || tick < lastTick) {
-            return true;
-        }
-        double d = Math.hypot(camX - lastX, camZ - lastZ);
-        return !(d <= REPACK_BLOCKS);
+        // Keep elapsed refreshes queued. Recheck travel when the pack returns, since the camera
+        // can cross the threshold and come back while this same window is still being sampled.
+        if (captures.busy()) return false;
+        return pack == null || !(Math.hypot(camX - packCamX, camZ - packCamZ) <= REPACK_BLOCKS);
     }
 
     /** The render-thread time one frame gives the capture ({@link StyleCScene.SlicedCapture}), in nanoseconds. */

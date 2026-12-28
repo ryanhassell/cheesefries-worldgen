@@ -9,7 +9,7 @@
   "key": {
     "I": "minecraft:iron_ingot",
     "P": "#minecraft:planks",
-    "L": "#minecraft:logs"
+    "L": "#realistic_worldgen:woodcutter_logs"
   },
   "result": {
     "id": "realistic_worldgen:woodcutter"

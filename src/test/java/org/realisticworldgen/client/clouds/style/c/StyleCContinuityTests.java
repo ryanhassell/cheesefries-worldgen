@@ -109,6 +109,52 @@ class StyleCContinuityTests {
         assertEquals(1, sky.jobs.size());
     }
 
+    @Test void returningWhileSoftPackWaitsDropsOnlyTheObsoleteTravelRequest() {
+        for (int direction : new int[]{1, -1}) {
+            Sky sky = new Sky();
+            sky.distance(64);
+            var old = sky.first();
+            sky.backend.captureSliceNanos = 0;
+            assertSame(old.pack(), sky.plan(1020).pack());
+            sky.x = direction * (StyleCBackend.REPACK_BLOCKS + 16);
+            sky.backend.captureSliceNanos = Long.MAX_VALUE;
+            assertSame(old.pack(), sky.plan(1021).pack());
+            assertEquals(1, sky.jobs.size());
+            int reads = sky.reads;
+            sky.x = 0;
+            sky.jobs.removeFirst().run();
+            var back = sky.plan(1022);
+            assertNotSame(old.pack(), back.pack());
+            assertEquals(0, back.pack().cameraX);
+            assertEquals(reads, sky.reads, "the fresh pack already covers the return pose");
+            assertTrue(sky.jobs.isEmpty());
+            assertSame(back.pack(), sky.plan(1039).pack());
+            assertTrue(sky.jobs.isEmpty());
+            sky.plan(1040);
+            assertEquals(1, sky.jobs.size(), "the normal refresh still runs");
+        }
+    }
+
+    @Test void lastingTravelOrElapsedIntervalStillRepackAfterASlicedRead() {
+        for (boolean stayAway : new boolean[]{false, true}) {
+            Sky sky = new Sky();
+            sky.first();
+            sky.backend.captureSliceNanos = 0;
+            sky.plan(1020);
+            sky.x = StyleCBackend.REPACK_BLOCKS + 16;
+            sky.backend.captureSliceNanos = Long.MAX_VALUE;
+            sky.plan(stayAway ? 1021 : 1040);
+            sky.jobs.removeFirst().run();
+            if (!stayAway) sky.x = 0;
+            sky.plan(stayAway ? 1022 : 1041);
+            assertEquals(1, sky.jobs.size());
+            sky.jobs.removeFirst().run();
+            assertEquals(sky.x, sky.plan(stayAway ? 1032 : 1051).pack().cameraX);
+            assertEquals(3, sky.backend.packs());
+            assertTrue(sky.jobs.isEmpty());
+        }
+    }
+
     @Test void uploadReuseRequiresResidentDataAndIncludesTheLastRecordAndSkipFlags() {
         var pack = new Sky().first().pack();
         short[] page = StyleCDeckBlend.encode(pack.layers);

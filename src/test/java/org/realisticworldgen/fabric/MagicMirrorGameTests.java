@@ -94,6 +94,43 @@ public final class MagicMirrorGameTests {
         h.succeed();
     }
 
+    @GameTest public void mirrorAvoidsDangerousBedExitAtCompletion(GameTestHelper h) {
+        var level=h.getLevel();
+        var head=h.absolutePos(new BlockPos(3,2,3));
+        var exit=head.east();
+        for (var pos:BlockPos.betweenClosed(head.offset(-1,-1,-1),head.offset(1,2,2))) {
+            level.setBlock(pos,Blocks.STONE.defaultBlockState(),2);
+        }
+        var bed=Blocks.BED.red().defaultBlockState().setValue(AbstractBedBlock.FACING,Direction.NORTH);
+        level.setBlock(head.south(),bed.setValue(AbstractBedBlock.PART,BedPart.FOOT),2);
+        level.setBlock(head,bed.setValue(AbstractBedBlock.PART,BedPart.HEAD),2);
+        var player=h.makeMockServerPlayerInLevel();
+        player.snapTo(Vec3.atBottomCenterOf(head.east(3)));
+        personalSpawn(player,level,head);
+        h.assertTrue(player.findRespawnPositionAndUseSpawnBlock(false,TeleportTransition.DO_NOTHING)
+                .missingRespawnBlock(),"sealed bed has no exit");
+        level.setBlockAndUpdate(exit,Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(exit.above(),Blocks.AIR.defaultBlockState());
+        var mirror=craft(level);
+        player.setItemInHand(InteractionHand.MAIN_HAND,mirror);
+        mirror.use(level,player,InteractionHand.MAIN_HAND);
+        level.setBlockAndUpdate(exit.below(),Blocks.MAGMA_BLOCK.defaultBlockState());
+        var unsafe=player.findRespawnPositionAndUseSpawnBlock(false,TeleportTransition.DO_NOTHING);
+        h.assertTrue(!unsafe.missingRespawnBlock() && unsafe.position().equals(Vec3.atBottomCenterOf(exit)),
+                "vanilla accepts the sole exit over magma");
+        mirror.finishUsingItem(level,player);
+        player.stopUsingItem();
+        var fallback=level.getServer().findRespawnDimension();
+        var spawn=fallback.getRespawnData().pos();
+        var radius=fallback.getGameRules().get(GameRules.RESPAWN_RADIUS);
+        var actual=player.blockPosition();
+        h.assertTrue(player.level()==fallback && !actual.equals(exit) && Math.abs(actual.getX()-spawn.getX())<=radius
+                && Math.abs(actual.getZ()-spawn.getZ())<=radius && player.getCooldowns().isOnCooldown(mirror),
+                "dangerous exit uses shared spawn and success cooldown");
+        h.assertTrue(player.getRespawnConfig().respawnData().pos().equals(head),"keep personal spawn");
+        h.succeed();
+    }
+
     @GameTest public void mirrorPreservesAnchorCharge(GameTestHelper h) {
         var nether=h.getLevel().getServer().getLevel(Level.NETHER);
         var spot=new BlockPos(8,160,8);
@@ -102,8 +139,11 @@ public final class MagicMirrorGameTests {
         var player=h.makeMockServerPlayerInLevel();
         try {
             nether.setBlockAndUpdate(spot.below(),Blocks.STONE.defaultBlockState());
-            nether.setBlockAndUpdate(spot,Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE,1));
+            nether.setBlockAndUpdate(spot,Blocks.RESPAWN_ANCHOR.defaultBlockState());
             personalSpawn(player,nether,spot);
+            h.assertTrue(player.findRespawnPositionAndUseSpawnBlock(false,TeleportTransition.DO_NOTHING)
+                    .missingRespawnBlock(),"empty anchor cannot be used");
+            nether.setBlockAndUpdate(spot,Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE,1));
             var mirror=craft(h.getLevel());
             player.setItemInHand(InteractionHand.MAIN_HAND,mirror);
             mirror.use(h.getLevel(),player,InteractionHand.MAIN_HAND);

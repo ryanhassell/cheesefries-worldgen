@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.113
+# Cheesefries’ World Generator 0.15.114
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+The Atlas keeps the original data on each chart when adding another map. If an old chart is unreadable, the Cartography Table leaves both inputs alone. An untested mineral uses a neutral map icon wherever the lead would otherwise show the specimen. Hidden tooltips stay hidden. Container tooltips also respect the reader's mineral discoveries.
+
+The Woodcutter recipe accepts date palm logs for either leg. The Magic Mirror checks the arrival space for hazards such as magma and lava before returning you to a bed or anchor. If the fallback is also dangerous, the trip cancels.
+
+At short Cloud Distance settings, moving while the slider settles could leave a gap in the sky. Fast and Puffy now check newly visible tiles during the transition. Soft Volumetric can skip an obsolete refresh when you double back.
+
+## Earlier changes in r129
 
 At a **Cartography Table**, put a prospecting map above your Atlas. Take the updated Atlas and keep the original map for **Check X**. Press **J** in the Atlas to jump to the newest lead and cycle between targets. **Shift+J** goes back and **R** returns to you. A red X marks an unverified lead, even on unexplored parchment.
 
@@ -336,9 +344,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.113. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.114. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.113.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.114.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -352,7 +360,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.113 · World Generator 0.15.113 · Biomes 0.6.113 · Mobs 0.62.113 · Weather & Effects 0.1.113
+Core 0.14.114 · World Generator 0.15.114 · Biomes 0.6.114 · Mobs 0.62.114 · Weather & Effects 0.1.114
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

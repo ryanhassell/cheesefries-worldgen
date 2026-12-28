@@ -27,6 +27,18 @@ public final class SampleDisplay {
         return SampleKnowledge.unknown(Minecraft.getInstance().player, stack);
     }
 
+    // Only the enclosing local tooltip has a reader. Vanilla creates child stacks and
+    // asks for their hover names directly, without passing that player along.
+    private static final ScopedValue<Predicate<ItemStack>> CONTAINER_READER = ScopedValue.newInstance();
+
+    public static void withContainerReader(Predicate<ItemStack> hidden, Runnable draw) {
+        ScopedValue.where(CONTAINER_READER, hidden).run(draw);
+    }
+
+    public static boolean hiddenInContainer(ItemStack child) {
+        return CONTAINER_READER.isBound() && CONTAINER_READER.get().test(child);
+    }
+
     public static Component label() {
         return Component.translatable("item.realistic_worldgen.unidentified_sample");
     }

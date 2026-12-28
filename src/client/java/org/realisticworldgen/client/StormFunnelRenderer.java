@@ -15,7 +15,7 @@ import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
-import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -122,18 +122,40 @@ public final class StormFunnelRenderer {
      * translucent, no depth write, back faces culled, reverse-Z compare) with a shader that only samples the texture times the
      * vertex colour. Distance haze is the geometry's job ({@link FunnelGeometry}); {@code -Drwg.tornado.fog=true} restores the old route.
      */
-    private static final RenderPipeline NO_FOG = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "pipeline/tornado_no_fog"))
-            .withVertexShader(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "core/rwg_tornado"))
-            .withFragmentShader(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "core/rwg_tornado"))
-            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-            .withVertexBinding(0, DefaultVertexFormat.ENTITY)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-            .build();
+    private static RenderPipeline haze(OitStage stage) {
+        var builder = RenderPipeline.builder()
+                .withVertexShader(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "core/rwg_tornado"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "core/rwg_tornado"))
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                .withVertexBinding(0, DefaultVertexFormat.ENTITY)
+                .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                .withLocation(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "pipeline/tornado_no_fog"
+                        + (stage == null ? "" : "_" + stage.name().toLowerCase(java.util.Locale.ROOT))));
+        if (stage == null) {
+            builder.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false));
+        } else {
+            builder.withSnippet(switch (stage) {
+                case DEPTH_BOUNDS -> RenderPipelines.OIT_DEPTH_BOUNDS_SNIPPET;
+                case TRANSMITTANCE -> RenderPipelines.OIT_TRANSMITTANCE_SNIPPET;
+                case ACCUMULATE -> RenderPipelines.OIT_ACCUMULATE_SNIPPET;
+            });
+        }
+        return builder.build();
+    }
+
+    private static final RenderPipeline NO_FOG = haze(null);
+    static RenderPipeline hazePipeline(OitStage stage) {
+        return stage == null ? NO_FOG : OitHaze.STAGES[stage.ordinal()];
+    }
+
+    private static final class OitHaze {
+        static final RenderPipeline[] STAGES = java.util.Arrays.stream(OitStage.values())
+                .map(StormFunnelRenderer::haze).toArray(RenderPipeline[]::new);
+    }
+
     /**
      * The same pipeline with depth WRITE and a cutout shader (TL-r3): the solid layers of look E (neck, ropes, cores, sheaths, the mound) enter the
      * main depth, so the cloud pass that runs after them is not blended over a funnel that stands in front of the deck.
@@ -167,11 +189,10 @@ public final class StormFunnelRenderer {
         };
         var id = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "textures/weather/tornado/" + name + ".png");
         // REPEAT and NEAREST: the funnel bands turn and rise by scrolling UVs past [0,1].
-        var builder = RenderSetup.nonOitBuilder(VANILLA_FOG
-                ? RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.BANNER_PATTERN, null))
-                : writesDepth(look, layer) ? NO_FOG_CUT : NO_FOG)
-                .withForcedSolidModelPhase()
-                .withTexture("Sampler0", id, () -> RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
+        var builder = VANILLA_FOG ? RenderSetup.builder(SurfRenderer::sheetPipeline)
+                : writesDepth(look, layer) ? RenderSetup.nonOitBuilder(NO_FOG_CUT).withForcedSolidModelPhase()
+                : RenderSetup.builder(StormFunnelRenderer::hazePipeline);
+        builder.withTexture("Sampler0", id, () -> RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
         if (VANILLA_FOG) builder.useLightmap();
         var type = RenderType.create("realistic_worldgen_tornado_" + name, builder.sortOnUpload().createRenderSetup());
         TYPES[look][layer] = type;

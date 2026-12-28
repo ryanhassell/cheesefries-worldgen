@@ -1411,9 +1411,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 }
             }
             if(biome.is(Biomes.FROZEN_OCEAN)||biome.is(Biomes.DEEP_FROZEN_OCEAN)) {
-                system.surfaceExtensions().extendFrozenOcean(context.getMinSurfaceLevel(),biome.value(),new BlockColumn() {
+                system.surfaceExtensions().extendFrozenOcean(context.getMinSurfaceLevel(),biome.value(),new FrozenOceanColumn(getSeaLevel(),top) {
                     public BlockState getBlock(int y) {return chunk.getBlockState(pos.set(bx,y,bz));}
-                    public void setBlock(int y,BlockState state) {
+                    @Override void place(int y,BlockState state) {
                         if(chunk.getHeightAccessorForGeneration().isOutsideBuildHeight(y)) return;
                         chunk.setBlockState(pos.set(bx,y,bz),state);
                         if(!state.getFluidState().isEmpty()) chunk.markPosForPostProcessing(pos);

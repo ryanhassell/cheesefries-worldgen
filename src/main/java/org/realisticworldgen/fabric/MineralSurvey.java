@@ -94,6 +94,13 @@ final class MineralSurvey {
         return new Pass(origin,district,null,chunks,false).search(bodies);
     }
 
+    // WORLD_SURFACE counts short grass and thin snow. Check the support, but keep the
+    // original height for headroom and the 64-block limit. Never skip a second layer.
+    static boolean thinCover(BlockState state) {
+        return state.is(Blocks.SHORT_GRASS)||((state.is(Blocks.SNOW)||state.getBlock() instanceof SurfaceSnowBlock)
+                &&state.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS)<8);
+    }
+
     // Merchant surveys and explicit table checks use the same cover, column and ore rules.
     static boolean safeSurface(Ground ground,int x,int top,int z,BlockState cover) {
         return cover.isSolidRender()&&!cover.is(BlockTags.LOGS)&&!cover.is(BlockTags.LEAVES)
@@ -186,9 +193,15 @@ final class MineralSurvey {
                 int top=ground.height(x,z),lo=Math.max(top-DEPTH,body.minY),hi=Math.min(top,body.maxY);
                 if(lo>hi) continue;
                 if((reads+=3)>MAX_READS) return null;
+                int start=top;
                 var cover=ground.state(x,top,z);
+                if(thinCover(cover)) {
+                    if(++reads>MAX_READS) return null;
+                    start--;
+                    cover=ground.state(x,start,z);
+                }
                 if(!safeSurface(ground,x,top,z,cover)) continue;
-                for(int y=top;y>=lo;y--) {
+                for(int y=start;y>=lo;y--) {
                     if(++reads>MAX_READS) return null;
                     var state=ground.state(x,y,z);
                     if(!surveyable(state)) break;

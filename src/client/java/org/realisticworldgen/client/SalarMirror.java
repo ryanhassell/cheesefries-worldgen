@@ -3,7 +3,6 @@ package org.realisticworldgen.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -66,7 +65,7 @@ public final class SalarMirror {
     private static RenderType type;
     /** The sheet's render type. */
     public static RenderType type() {
-        if(type==null) type=RenderTypes.bannerPattern(SurfRenderer.FOAM);
+        if(type==null) type=SurfRenderer.sheet(SurfRenderer.FOAM);
         return type;
     }
 

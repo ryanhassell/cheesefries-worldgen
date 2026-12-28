@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -129,7 +128,7 @@ public final class WispRenderer {
     }
 
     private static RenderType type() {
-        if(type==null)type=RenderTypes.bannerPattern(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/wind_trace.png"));
+        if(type==null)type=SurfRenderer.sheet(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/particle/wind_trace.png"));
         return type;
     }
 

@@ -121,11 +121,13 @@ final class SurveyTable {
         if(!ground.inside(x,z)) return null;
         int top=ground.height(x,z);
         var cover=ground.state(x,top,z);
+        int first=MineralSurvey.thinCover(cover)?1:0;
+        if(first!=0) cover=ground.state(x,top-first,z);
         if(!MineralSurvey.safeSurface(ground,x,top,z,cover)) return null;
         List<Deposit> bodies=null;
-        for(int depth=0;depth<=MineralSurvey.DEPTH;depth++) {
+        for(int depth=first;depth<=MineralSurvey.DEPTH;depth++) {
             int y=top-depth;
-            var state=depth==0?cover:ground.state(x,y,z);
+            var state=depth==first?cover:ground.state(x,y,z);
             if(!MineralSurvey.surveyable(state)) return null;
             if(ground.naturalOre(x,y,z,state)!=lead.ore) continue;
             if(bodies==null) bodies=geology.get();

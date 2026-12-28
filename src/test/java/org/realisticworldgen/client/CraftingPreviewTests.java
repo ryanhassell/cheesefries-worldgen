@@ -17,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
 import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
 import net.minecraft.world.item.crafting.display.RecipeDisplayId;
 import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
@@ -34,7 +35,7 @@ class CraftingPreviewTests {
         Bootstrap.bootStrap();
         for (var item : List.of(Items.COAL, Items.GLASS, Items.GOLD_NUGGET, Items.IRON_NUGGET,
                 Items.COPPER_NUGGET, Items.IRON_INGOT, Items.GOLD_INGOT, Items.COPPER_INGOT, Items.GOLD_BLOCK,
-                Items.CRAFTING_TABLE, Items.GOLDEN_CARROT, Items.CARROT, Items.LANTERN)) {
+                Items.FURNACE, Items.CRAFTING_TABLE, Items.GOLDEN_CARROT, Items.CARROT, Items.LANTERN)) {
             var holder = item.builtInRegistryHolder();
             if (!holder.areComponentsBound()) holder.bindComponents(DataComponents.COMMON_ITEM_COMPONENTS);
         }
@@ -123,6 +124,29 @@ class CraftingPreviewTests {
                 assertEquals(List.of(entry), group.getRecipes());
             }
         }
+    }
+
+    @Test void furnaceChecksTheCurrentIngredientFamilyAndViewerOnly() {
+        // Registered vanilla grains stand in for the raw silver and zinc samples in modded recipes.
+        var metal = Ingredient.of(Items.IRON_NUGGET).display();
+        var other = Ingredient.of(Items.GOLD_NUGGET).display();
+        var hosts = Ingredient.of(Items.COAL, Items.IRON_NUGGET).display();
+        var result = new SlotDisplay.ItemStackSlotDisplay(new ItemStackTemplate(Items.IRON_INGOT, 1));
+        var station = new SlotDisplay.ItemSlotDisplay(Items.FURNACE);
+        var preview = new FurnaceRecipeDisplay(metal, other, result, station, 200, 0.7f);
+        var tagged = new FurnaceRecipeDisplay(hosts, other, result, station, 100, 0.7f);
+        var swapped = new FurnaceRecipeDisplay(other, metal, result, station, 200, 0.7f);
+        Predicate<ItemStack> unknown = s -> s.is(Items.IRON_NUGGET);
+        assertTrue(CraftingPreview.reveals(preview, unknown));
+        assertTrue(CraftingPreview.reveals(tagged, unknown));
+        assertFalse(CraftingPreview.reveals(preview, s -> false));
+        assertFalse(CraftingPreview.reveals(swapped, s -> true));
+        assertTrue(CraftingPreview.reveals(preview, unknown));
+        var entry = new RecipeDisplayEntry(new RecipeDisplayId(3), tagged, OptionalInt.empty(),
+                RecipeBookCategories.FURNACE_MISC, Optional.empty());
+        var group = new RecipeCollection(List.of(entry));
+        assertFalse(CraftingPreview.matches(group, "minecraft:iron_ingot", ContextMap.EMPTY, Item.TooltipContext.EMPTY, unknown));
+        assertTrue(CraftingPreview.matches(group, "minecraft:iron_ingot", ContextMap.EMPTY, Item.TooltipContext.EMPTY, s -> false));
     }
 
     @Test void searchPreservesGenuineMixedMatchesIncludingTheSameIngotFromABlock() {

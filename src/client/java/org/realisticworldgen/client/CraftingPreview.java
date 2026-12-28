@@ -14,6 +14,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
 import net.minecraft.world.item.crafting.display.RecipeDisplay;
 import net.minecraft.world.item.crafting.display.RecipeDisplayId;
 import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
@@ -21,6 +22,7 @@ import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplay;
 import org.realisticworldgen.fabric.GoldPanContent;
 import org.realisticworldgen.fabric.NewOreItems;
+import org.realisticworldgen.fabric.SampleCatalog;
 import org.realisticworldgen.fabric.UraniumGlassContent;
 import org.realisticworldgen.mixin.SampleRecipeLookup;
 
@@ -99,6 +101,19 @@ public final class CraftingPreview {
     }
 
     public static boolean reveals(RecipeDisplay display, Predicate<ItemStack> unknown) {
+        // Picking up raw ore can unlock smelting and blasting before the viewer tests it.
+        // Check the ingredient (including multi-host tags), never the fuel or a finished stack.
+        if (display instanceof FurnaceRecipeDisplay furnace) {
+            var product = single(furnace.result());
+            if (product == null || !ingot(product)) return false;
+            var id = BuiltInRegistries.ITEM.getKey(product);
+            if (!id.getNamespace().equals("realistic_worldgen") && !id.getNamespace().equals("minecraft")) return false;
+            for (var sample : furnace.ingredient().resolveForStacks(ContextMap.EMPTY)) {
+                var family = SampleCatalog.key(sample);
+                if (family != null && id.getPath().equals(family + "_ingot") && unknown.test(sample)) return true;
+            }
+            return false;
+        }
         var inputs = switch (display) {
             case ShapedCraftingRecipeDisplay shaped -> shaped.ingredients();
             case ShapelessCraftingRecipeDisplay shapeless -> shapeless.ingredients();

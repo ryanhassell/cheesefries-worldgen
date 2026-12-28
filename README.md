@@ -1,10 +1,20 @@
-# Cheesefries’ World Generator 0.15.111
+# Cheesefries’ World Generator 0.15.112
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Fixed a rendering error that could close Minecraft when a wind streak or tornado appeared with Improved Transparency on. Both effects keep their translucent layers. Salt reflections use the same corrected rendering path. Your graphics settings stay as you left them.
+
+A master prospector can now offer a chart when short grass or a layer of snow covers solid ground above the deposit. **Check X** at the Prospecting Table recognizes the same sites. You still need a suitable deposit.
+
+Furnace and blast furnace recipe hints now keep untested silver and zinc hidden. When you discover a mineral, an open recipe search refreshes without retyping the query.
+
+New frozen ocean chunks can join the top of an iceberg to the ice below. This closes a one-block water gap where both parts form over deep water. It leaves existing chunks and shallow shores alone.
+
+## Earlier changes in r127
 
 Switch clouds back on after a long pause and the current cloud bank returns immediately. Changing cloud styles while the world is paused releases the previous style’s buffers and cancels its unused uploads. Long sessions and large clock jumps no longer restart a quiet cloud cell’s cooldown.
 
@@ -289,9 +299,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.111. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.112. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.111.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.112.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -305,7 +315,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.111 · World Generator 0.15.111 · Biomes 0.6.111 · Mobs 0.62.111 · Weather & Effects 0.1.111
+Core 0.14.112 · World Generator 0.15.112 · Biomes 0.6.112 · Mobs 0.62.112 · Weather & Effects 0.1.112
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

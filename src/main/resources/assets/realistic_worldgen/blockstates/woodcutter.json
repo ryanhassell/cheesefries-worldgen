@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "realistic_worldgen:block/woodcutter"
+    },
+    "facing=east": {
+      "model": "realistic_worldgen:block/woodcutter",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "realistic_worldgen:block/woodcutter",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "realistic_worldgen:block/woodcutter",
+      "y": 270
+    }
+  }
+}

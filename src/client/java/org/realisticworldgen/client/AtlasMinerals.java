@@ -14,7 +14,7 @@ import org.realisticworldgen.fabric.RealisticWorldgen;
 
 import static org.realisticworldgen.client.ProspectingSites.Site;
 
-/** Only player-verified outcrops. An unexamined lead never enters this layer. */
+/** Confirmed finds belong to the player. Red X marks belong only to the opened Atlas. */
 final class AtlasMinerals {
     enum Mode {
         ELEMENTS, ICONS, OFF;
@@ -33,6 +33,35 @@ final class AtlasMinerals {
     private final Map<String,ItemStack> icons=new HashMap<>();
     Mode mode=Mode.ELEMENTS;
     Site hover;
+    private boolean hoveringChart;
+    private List<Site> charts=List.of();
+    private int focus=-1;
+
+    void bind(List<org.realisticworldgen.fabric.AtlasProspects.Mark> marks) {
+        charts=marks.reversed().stream().map(m->new Site(m.ore(),"minecraft:overworld",m.x(),m.z())).toList();
+        focus=-1;
+    }
+
+    Site nextChart(String dimension,boolean reverse) {
+        if(charts.isEmpty()||!charts.getFirst().dimension().equals(dimension))return null;
+        focus=focus<0?(reverse?charts.size()-1:0):Math.floorMod(focus+(reverse?-1:1),charts.size());
+        if(mode==Mode.OFF)mode=Mode.ELEMENTS;
+        return charts.get(focus);
+    }
+
+    boolean hasCharts() {return !charts.isEmpty();}
+
+    Site selectedChart(MapRaster.Camera cam,String dimension) {
+        if(focus<0||mode==Mode.OFF)return null;
+        var mark=charts.get(focus);
+        return mark.dimension().equals(dimension)&&Math.abs(cam.centerX()-mark.x()-.5)<1
+                &&Math.abs(cam.centerZ()-mark.z()-.5)<1?mark:null;
+    }
+
+    String displayName(Site site) {
+        String title=name(site.ore());
+        return site!=hover||hoveringChart?Component.translatable("gui.realistic_worldgen.atlas.chart_label",title).getString():title;
+    }
     static String symbol(String ore) {
         return switch(ore) {
             case "iron" -> "Fe";
@@ -73,10 +102,24 @@ final class AtlasMinerals {
     }
     void draw(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension,
               List<MapLabels.Request> labels,double[] player,int resolution) {
+        draw(g,font,cam,book,dimension,labels,player,resolution,ProspectingSites.entries());
+    }
+
+    // A chart carries its own coordinates and does not need an explored terrain tile.
+    void pending(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension) {
+        draw(g,font,cam,book,dimension,new ArrayList<>(),null,book.size(),List.of());
+    }
+
+    private void draw(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension,
+                      List<MapLabels.Request> labels,double[] player,int resolution,List<Site> found) {
         hover=null;
         if(mode==Mode.OFF) return;
         int start=labels.size();
-        for(var site:ProspectingSites.entries()) {
+        // Prefer verified seals at the same spot unless the user explicitly jumped to a chart.
+        for(int i=focus<0?0:-1;i<found.size()+charts.size();i++) {
+            boolean chart=i<0||i>=found.size();
+            if(i>=found.size()&&i-found.size()==focus)continue;
+            var site=i<0?charts.get(focus):chart?charts.get(i-found.size()):found.get(i);
             if(!site.dimension().equals(dimension)) continue;
             var p=WrappedMap.screen(book.size(),cam,site.x()+.5,site.z()+.5);
             if(p[3]<=0) continue;
@@ -89,13 +132,13 @@ final class AtlasMinerals {
             var moved=book.clearHeading(x,y,13,p,player,resolution);
             if(moved!=null) {x=moved.x();y=moved.y();}
             boolean occupied=false;
-            for(int i=start;i<labels.size();i++) {
-                var old=labels.get(i);
+            for(int j=start;j<labels.size();j++) {
+                var old=labels.get(j);
                 if(Math.abs(x-old.x())<24&&Math.abs(y-old.y())<24) {occupied=true;break;}
             }
             if(occupied) continue;
             boolean hot=Math.abs(g.mouseX()-x)<=11&&Math.abs(g.mouseY()-y)<=12;
-            if(hot) hover=site;
+            if(hot) {hover=site;hoveringChart=chart;}
             String text=mark(mode,site.ore());
             int finish=seal(site.ore());
             int edge=hot?0xffa1311c:switch(finish) {
@@ -115,7 +158,11 @@ final class AtlasMinerals {
             } else {
                 g.text(font,AtlasLettering.ink(text),x-AtlasLettering.width(font,text)/2,top+7,edge,false);
             }
-            labels.add(new MapLabels.Request(x,y,hot?name(site.ore()):"",edge,110,13));
+            if(chart) {
+                g.text(font,AtlasLettering.ink("X"),x+6,top+15,0xffffe3a5,false);
+                g.text(font,AtlasLettering.ink("X"),x+5,top+14,0xffa42612,false);
+            }
+            labels.add(new MapLabels.Request(x,y,hot?displayName(site):"",edge,110,13));
         }
     }
 }

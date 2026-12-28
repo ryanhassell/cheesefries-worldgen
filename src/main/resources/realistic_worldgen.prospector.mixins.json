@@ -3,6 +3,9 @@
   "package": "org.realisticworldgen.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AtlasCartographyMixin",
+    "AtlasIngredientMixin",
+    "AtlasChartReturnMixin",
     "ProspectorPoolAccessor",
     "ProspectorRestockMixin",
     "ProspectorDisconnectMixin",

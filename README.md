@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.112
+# Cheesefries’ World Generator 0.15.113
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+At a **Cartography Table**, put a prospecting map above your Atlas. Take the updated Atlas and keep the original map for **Check X**. Press **J** in the Atlas to jump to the newest lead and cycle between targets. **Shift+J** goes back and **R** returns to you. A red X marks an unverified lead, even on unexplored parchment.
+
+Use the **Woodcutter** to make bark-covered fences, gates, stairs, slabs, buttons and pressure plates. Craft it with an iron ingot above a row of three planks and a log beneath each end. The **Kiln** fires building materials twice as fast as a furnace. Place three bricks across the top row and a furnace between two bricks in the middle row.
+
+Craft the **Magic Mirror** with a glass pane in the center, silver ingots to its left, right and above, and an ender pearl below. Hold use for one second to return to your spawn. It recharges in 30 seconds.
+
+## Earlier changes in r128
 
 Fixed a rendering error that could close Minecraft when a wind streak or tornado appeared with Improved Transparency on. Both effects keep their translucent layers. Salt reflections use the same corrected rendering path. Your graphics settings stay as you left them.
 
@@ -86,6 +94,33 @@ All 11 nugget types now follow the discovery rules. The Prospector’s Guide has
 
 Fresh snow in a loaded area needs local snowfall strong enough to show flakes. The ice halo respects cloud distance. Standing in quicksand now sinks you slowly. Sprinting and jumping pull you deeper. Hold sneak and move toward a clear, level bank to climb out.
 
+## Copy a prospecting map into an Atlas
+
+At a cartography table, place the **prospecting map in the upper slot** and the **Atlas in the lower slot**. Take the updated Atlas, then collect the original chart. You can still use that chart at a Prospecting Table to check the X. Shift-clicking works too.
+
+Open that Atlas in the Overworld and press **J** to center the newest chart. Press it again to cycle through older charts, or **Shift+J** to go back. **R** returns to your location. The red X beside an ore seal marks a lead, separate from a verified discovery. Copying a chart reveals no surrounding terrain and grants no mineral knowledge. The normal **O** overlay toggle applies to chart marks too.
+
+Each book holds up to 256 different targets. A duplicate, full book or unsupported chart leaves the output empty. You can share a marked Atlas with another player.
+
+## Woodcutter and kiln
+
+Place an iron ingot above the middle of a row of three planks. Put a log under each outer plank to craft a **Woodcutter**. The recipe appears when you obtain iron.
+
+Insert an unstripped log or bark-covered wood block, select a shape, then take the finished pieces. The bark matches the input. One cut uses one block. The ten Overworld log families, date palm, bamboo blocks, crimson and warped stems and their hyphae all work. Closing the screen returns uncut material.
+
+| Cut | Pieces per block |
+| --- | ---: |
+| Fence | 3 |
+| Fence gate | 1 |
+| Stairs | 4 |
+| Slab | 8 |
+| Pressure plate | 2 |
+| Button | 4 |
+
+To craft a **Kiln**, put three individual clay bricks across the top row and a brick, furnace and brick across the middle row. You unlock the recipe with your first brick. Use ordinary furnace fuel. Sand, clay, clay balls, netherrack, stone, local rocks such as shale, peat, resin clumps, colored terracotta and other building materials fire in half the usual time. One coal makes eight glass in forty seconds. Hoppers can feed materials from above and fuel from the sides, then collect the results from below.
+
+Data packs can extend the `realistic_worldgen:kiln_inputs` item tag. Each input needs a smelting recipe. The kiln uses its result and experience value.
+
 ## Overview
 
 Create a planet with a coastline, river network and its own seasons. The terrain model links tectonic plates to mountains and basins, then follows water downhill through rivers, lakes and caves.
@@ -109,6 +144,8 @@ Set **Cloud Distance** in Video Settings to control how far you can see clouds i
 Look for cracked ice among the snowdrifts on newly generated ice shelves. The middle can give way on the first step and drop you into a deep, blue-bottomed hollow. Take the firm snow around the rim to cross safely. Existing chunks keep their original surfaces.
 
 ## Reading a planet
+
+Craft a **Magic Mirror** with a glass pane in the center, a silver ingot above it and on each side, and an ender pearl below. Hold use for one second to return to your current spawn point. Release early to cancel. The mirror works across dimensions and leaves a charged respawn anchor intact. If your bed or anchor is missing or obstructed, you return to world spawn. The mirror recharges in 30 seconds.
 
 The Atlas remembers where it drew waves at each survey resolution. If you zoom out and return to the same surveyed water, the waves settle back into place.
 
@@ -299,9 +336,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.112. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.113. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.112.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.113.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -315,7 +352,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.112 · World Generator 0.15.112 · Biomes 0.6.112 · Mobs 0.62.112 · Weather & Effects 0.1.112
+Core 0.14.113 · World Generator 0.15.113 · Biomes 0.6.113 · Mobs 0.62.113 · Weather & Effects 0.1.113
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

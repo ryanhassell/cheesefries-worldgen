@@ -13,6 +13,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class AtlasKnowledgeTests {
     private static final String WORLD="minecraft:overworld";
 
+    @Test void chartFocusIsPerAtlasNewestFirstAndOverworldOnly() {
+        var book=new AtlasMinerals();
+        assertNull(book.nextChart(WORLD,false));
+        book.bind(List.of(new org.realisticworldgen.fabric.AtlasProspects.Mark("iron",20,90),
+                new org.realisticworldgen.fabric.AtlasProspects.Mark("copper",-3100,4000)));
+        book.mode=AtlasMinerals.Mode.OFF;
+        assertNull(book.nextChart("minecraft:the_nether",false));
+        assertEquals(AtlasMinerals.Mode.OFF,book.mode);
+        var newest=book.nextChart(WORLD,false);
+        assertEquals(-3100,newest.x());
+        assertEquals(AtlasMinerals.Mode.ELEMENTS,book.mode);
+        assertEquals("iron",book.nextChart(WORLD,false).ore());
+        assertEquals(newest,book.nextChart(WORLD,true));
+        assertEquals("iron",book.nextChart(WORLD,true).ore());
+        assertNull(new AtlasMinerals().nextChart(WORLD,false));
+        book.bind(List.of());
+        assertNull(book.nextChart(WORLD,false));
+    }
+
     @Test void bothModesConcealTheSymbolIconSealAndBookMarginUntilKnown() {
         var raw=Arrays.stream(Ore.values()).map(o->new ProspectingLog.Site(o.id(),WORLD,-40,90)).toList();
         var sites=new ProspectingSites(new ProspectingLog(raw));

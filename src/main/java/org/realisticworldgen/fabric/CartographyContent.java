@@ -25,6 +25,7 @@ public final class CartographyContent {
 
     /** The client installs a screen opener here. True selects the Atlas, false the Globe. */
     public static Consumer<Boolean> open = atlas -> {};
+    public static Consumer<net.minecraft.world.item.ItemStack> openAtlas = stack -> open.accept(true);
 
     public static Consumer<BlockPos> aim = pos -> {};
     public static Predicate<Player> onStand = player -> false;
@@ -49,9 +50,13 @@ public final class CartographyContent {
         var lens=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"telescope");
         var telescope=Registry.register(BuiltInRegistries.ITEM,lens,new TelescopeItem(new Item.Properties()
                 .setId(ResourceKey.create(Registries.ITEM,lens)).stacksTo(1)));
+        var mirrorId = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "magic_mirror");
+        var mirror = Registry.register(BuiltInRegistries.ITEM, mirrorId, new MagicMirrorItem(new Item.Properties()
+                .setId(ResourceKey.create(Registries.ITEM, mirrorId)).stacksTo(1).rarity(net.minecraft.world.item.Rarity.RARE)));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
             entries.accept(atlas);
             entries.accept(telescope);
+            entries.accept(mirror);
         });
     }
 
@@ -64,7 +69,7 @@ public final class CartographyContent {
         var properties = new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).stacksTo(1);
         return Registry.register(BuiltInRegistries.ITEM, id, new Item(properties) {
             @Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
-                if (level.isClientSide() && player.isLocalPlayer()) open.accept(true);
+                if (level.isClientSide() && player.isLocalPlayer()) openAtlas.accept(player.getItemInHand(hand));
                 return InteractionResult.SUCCESS;
             }
 

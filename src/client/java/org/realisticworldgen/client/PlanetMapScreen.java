@@ -138,6 +138,7 @@ public final class PlanetMapScreen extends Screen {
     private final AtlasPlaces.Index placeIndex=new AtlasPlaces.Index();
     void highlight(WildlifeMap.Sighting location) {highlight=location;}
     private final AtlasMinerals minerals=new AtlasMinerals();
+    void charts(java.util.List<org.realisticworldgen.fabric.AtlasProspects.Mark> marks) {minerals.bind(marks);}
     private AtlasBook book;
     private int keyPage;
     private AtlasLettering lettering;
@@ -756,6 +757,11 @@ public final class PlanetMapScreen extends Screen {
             overlays(g,mx,my);
         }
         var cam=drawnCamera==null?rasterCamera():drawnCamera;
+        if(!rendered&&minerals.hasCharts()) {
+            g.enableScissor(mapX,mapY,mapX+mapSize,mapY+mapSize);
+            minerals.pending(g,font,cam,book,dimension());
+            g.disableScissor();
+        }
         var target=inside(mx,my)?worldAt(mx,my):new double[]{cam.centerX(),cam.centerZ()};
         var s=target==null?null:sampleAt(target[0],target[1]);
         String name=s==null?Component.translatable("gui.realistic_worldgen.atlas."+
@@ -776,11 +782,13 @@ public final class PlanetMapScreen extends Screen {
             name=animalName(selected);
             coords=selected.x()+"  /  "+selected.z();
         }
-        if(minerals.hover!=null) {
-            name=AtlasMinerals.name(minerals.hover.ore());
-            coords=minerals.hover.x()+"  /  "+minerals.hover.z();
+        var mineral=minerals.hover;
+        if(mineral==null&&selected==null&&place==null)mineral=minerals.selectedChart(cam,dimension());
+        if(mineral!=null) {
+            name=minerals.displayName(mineral);
+            coords=mineral.x()+"  /  "+mineral.z();
         }
-        book.notes(g,font,title.getString(),name,coords,cam,selected!=null&&minerals.hover==null,minerals.mode,preferences.atlasLabels,keyPage);
+        book.notes(g,font,title.getString(),name,coords,cam,selected!=null&&mineral==null,minerals.mode,preferences.atlasLabels,keyPage);
         lettering.editor(g,font);
         var notice=waypointFile.notice();
         if(notice!=null) g.text(font,notice.title,mapX+4,mapY+4,0xff8b261b,false);
@@ -1512,6 +1520,16 @@ public final class PlanetMapScreen extends Screen {
         if(event.isEscape()&&place!=null) {place=null;placeCard=null;return true;}
         boolean animate=preferences.animate();
         int key=event.key();
+        if(pocket&&key==InputConstants.KEY_J) {
+            var target=minerals.nextChart(dimension(),event.hasShiftDown());
+            if(target!=null) {
+                highlight=null;
+                place=null;
+                placeCard=null;
+                focus(target.x()+.5,target.z()+.5,384);
+                return true;
+            }
+        }
         if(pocket&&key==InputConstants.KEY_O) {minerals.mode=minerals.mode.next();return true;}
         if(pocket&&(key==InputConstants.KEY_V||key==InputConstants.KEY_G
                 ||key==InputConstants.KEY_T)) return super.keyPressed(event);

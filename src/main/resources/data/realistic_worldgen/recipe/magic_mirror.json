@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [" S ", "SGS", " E "],
+  "key": {
+    "S": "realistic_worldgen:silver_ingot",
+    "G": "minecraft:glass_pane",
+    "E": "minecraft:ender_pearl"
+  },
+  "result": { "id": "realistic_worldgen:magic_mirror", "count": 1 }
+}

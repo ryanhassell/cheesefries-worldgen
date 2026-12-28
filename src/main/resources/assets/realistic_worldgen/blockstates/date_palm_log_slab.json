@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "realistic_worldgen:block/date_palm_log_slab"
+    },
+    "type=top": {
+      "model": "realistic_worldgen:block/date_palm_log_slab_top"
+    },
+    "type=double": {
+      "model": "realistic_worldgen:block/date_palm_log_double_slab"
+    }
+  }
+}

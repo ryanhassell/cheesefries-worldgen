@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:oak_log_slab",
+    "realistic_worldgen:spruce_log_slab",
+    "realistic_worldgen:birch_log_slab",
+    "realistic_worldgen:jungle_log_slab",
+    "realistic_worldgen:acacia_log_slab",
+    "realistic_worldgen:dark_oak_log_slab",
+    "realistic_worldgen:mangrove_log_slab",
+    "realistic_worldgen:cherry_log_slab",
+    "realistic_worldgen:pale_oak_log_slab",
+    "realistic_worldgen:poplar_log_slab",
+    "realistic_worldgen:crimson_log_slab",
+    "realistic_worldgen:warped_log_slab",
+    "realistic_worldgen:bamboo_log_slab",
+    "realistic_worldgen:date_palm_log_slab"
+  ]
+}

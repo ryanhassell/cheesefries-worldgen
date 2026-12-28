@@ -1,0 +1,102 @@
+package org.realisticworldgen.fabric;
+
+import java.util.List;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
+import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.planet.Deposits.Ore;
+
+public class AtlasCartographyGameTests {
+    private static ItemStack atlas() {
+        return new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("realistic_worldgen:atlas")).orElseThrow());
+    }
+
+    private static ItemStack chart(ServerLevel level,int x,int z,Ore ore) {
+        var stack=new ItemStack(Items.FILLED_MAP);
+        MapItem.applyNewSavedData(level,stack,x,z,(byte)1,true,true);
+        ProspectingMap.chart(stack,MapItem.getSavedData(stack,level),
+                new MineralSurvey.Find(ore,new BlockPos(x,80,z),10),(cx,cz)->null);
+        return stack;
+    }
+
+    private static CartographyTableMenu table(GameTestHelper h,ServerPlayer owner) {
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        h.getLevel().setBlockAndUpdate(pos,Blocks.CARTOGRAPHY_TABLE.defaultBlockState());
+        owner.snapTo(Vec3.atCenterOf(pos));
+        return new CartographyTableMenu(1,owner.getInventory(),ContainerLevelAccess.create(h.getLevel(),pos));
+    }
+
+    @GameTest public void transcribeAndKeepChartForSurvey(GameTestHelper h) {
+        var level=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        var menu=table(h,player);
+        var book=atlas();
+        var name=Component.literal("Gabi's Atlas");
+        book.set(DataComponents.CUSTOM_NAME,name);
+        var chart=chart(level,256,-256,Ore.COPPER);
+        chart.set(DataComponents.CUSTOM_NAME,Component.literal("The old mine"));
+        var original=chart.copy();
+        menu.getSlot(3).set(chart);
+        menu.getSlot(4).set(book);
+        menu.quickMoveStack(player,4);
+        menu.quickMoveStack(player,3);
+        h.assertTrue(AtlasProspects.isAtlas(menu.getSlot(1).getItem())&&ItemStack.matches(menu.getSlot(0).getItem(),original),
+                "shift click into both slots");
+        var expected=new AtlasProspects.Mark("copper",256,-256);
+        h.assertTrue(AtlasProspects.marks(menu.getSlot(2).getItem()).equals(List.of(expected))
+                &&AtlasProspects.marks(menu.getSlot(1).getItem()).isEmpty(),"preview leaves input unchanged");
+        var result=menu.quickMoveStack(player,2);
+        h.assertTrue(name.equals(result.get(DataComponents.CUSTOM_NAME))&&AtlasProspects.marks(result).equals(List.of(expected)),
+                "renamed book and chart use the actual X");
+        h.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(),original)&&menu.getSlot(1).getItem().isEmpty()
+                &&menu.getSlot(2).getItem().isEmpty(),"keep the map, take only one book");
+        var ops=level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        var saved=ItemStack.CODEC.encodeStart(ops,result).getOrThrow();
+        var loaded=ItemStack.CODEC.parse(ops,saved).getOrThrow();
+        menu.getSlot(1).set(loaded);
+        h.assertTrue(menu.getSlot(2).getItem().isEmpty(),"duplicate blocked after save");
+        menu.getSlot(0).set(chart(level,-512,768,Ore.GOLD));
+        h.assertTrue(AtlasProspects.marks(menu.getSlot(2).getItem()).equals(List.of(expected,
+                new AtlasProspects.Mark("gold",-512,768))),"a second chart keeps the earlier X");
+        h.assertTrue(AtlasProspects.marks(atlas()).isEmpty(),"no marks in a different book");
+        h.succeed();
+    }
+
+    @GameTest public void noStaleResultsAndVanillaCopiesStillWork(GameTestHelper h) {
+        var player=h.makeMockServerPlayerInLevel();
+        var menu=table(h,player);
+        var chart=chart(h.getLevel(),256,256,Ore.IRON);
+        menu.getSlot(0).set(chart);
+        menu.getSlot(1).set(atlas());
+        h.assertTrue(AtlasProspects.isAtlas(menu.getSlot(2).getItem()),"valid output");
+        var wrong=chart.copy();
+        wrong.remove(DataComponents.MAP_DECORATIONS);
+        menu.getSlot(0).set(wrong);
+        h.assertTrue(menu.getSlot(2).getItem().isEmpty(),"reject ordinary map even with title");
+        net.minecraft.world.level.saveddata.maps.MapItemSavedData.addTargetDecoration(
+                wrong,new BlockPos(1280,60,1280),"prospect/iron",MapDecorationTypes.RED_X);
+        menu.getSlot(0).set(wrong);
+        h.assertTrue(menu.getSlot(2).getItem().isEmpty(),"reject off-map X");
+        menu.getSlot(0).set(chart);
+        menu.getSlot(1).set(new ItemStack(Items.MAP));
+        var copies=menu.quickMoveStack(player,2);
+        h.assertTrue(copies.is(Items.FILLED_MAP)&&copies.getCount()==2&&menu.getSlot(0).getItem().isEmpty()
+                &&menu.getSlot(1).getItem().isEmpty(),"vanilla map cloning unchanged");
+        h.succeed();
+    }
+}

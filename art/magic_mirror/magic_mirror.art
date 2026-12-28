@@ -1,0 +1,41 @@
+@art 1
+@name magic_mirror
+@kind flat
+@size 16x16
+@palette-limit 16
+@style silver hand mirror, twilight glass, ender pearl pommel
+
+[palette base]
+W = fffdf4 silver.white
+H = e0e9ff silver.lit
+S = a1acd0 silver.pale
+s = 73789c silver.mid
+d = 444365 silver.dark
+k = 232039 silver.line
+L = d1ffff sky.flash
+A = 80d6eb sky.light
+B = 4a92ce sky.blue
+b = 27588d sky.deep
+n = 173459 sky.shade
+G = 92ffe1 pearl.flash
+g = 28af90 pearl.lit
+t = 18605c pearl.mid
+x = 12333b pearl.rim
+
+[mirror 16x16 @ 0,0]
+.........ddddd..
+.......dHWWHSsd.
+......dWHnnbnHSd
+.....dHSbAALWnSd
+.....dWbAALWABnd
+....dHSBALWABnSd
+....dWnALWABBnSk
+....dHnAABBbbnSk
+....ksSbBBbnnsdk
+...dSHssnnnSHsk.
+...kWHdSHHssdk..
+..dHSskddddkk...
+.kSssdk.........
+dHGgxk..........
+dsgtxk..........
+.kxxk...........

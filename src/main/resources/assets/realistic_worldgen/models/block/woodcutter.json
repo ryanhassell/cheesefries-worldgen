@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/stonecutter", "textures": {"particle": "realistic_worldgen:block/woodcutter_side", "bottom": "minecraft:block/oak_planks", "top": "realistic_worldgen:block/woodcutter_top", "side": "realistic_worldgen:block/woodcutter_side"}}

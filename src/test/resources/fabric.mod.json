@@ -6,10 +6,13 @@
   "entrypoints": {
     "fabric-gametest": [
       "org.realisticworldgen.fabric.AtlasWaterGameTests",
+      "org.realisticworldgen.fabric.MagicMirrorGameTests",
       "org.realisticworldgen.fabric.FieldMineralGameTests",
       "org.realisticworldgen.fabric.RockCrystalGameTests",
       "org.realisticworldgen.fabric.GarnetPolishGameTests",
       "org.realisticworldgen.fabric.MineralWorkshopGameTests",
+      "org.realisticworldgen.fabric.WorkshopGameTests",
+      "org.realisticworldgen.fabric.AtlasCartographyGameTests",
       "org.realisticworldgen.fabric.NestCraftingGameTests",
       "org.realisticworldgen.fabric.NuggetDiscoveryGameTests",
       "org.realisticworldgen.fabric.ProspectorWorkshopGameTests",

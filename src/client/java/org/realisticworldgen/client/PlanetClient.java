@@ -104,6 +104,8 @@ public final class PlanetClient implements ClientModInitializer {
         var menus=(WritableRegistry<MenuScreens.ScreenConstructor<?,?>>)BuiltInClientRegistries.MENU_SCREEN;
         // NO-19: the blast furnace screen for the mod's own five-slot menu.
         MenuScreens.register(menus,org.realisticworldgen.fabric.ProspectorMenu.TYPE,ProspectorScreen::new);
+        MenuScreens.register(menus,org.realisticworldgen.fabric.Workshop.CUTTING,WorkshopScreens.Cutter::new);
+        MenuScreens.register(menus,org.realisticworldgen.fabric.Workshop.FIRING,WorkshopScreens.Kiln::new);
         MenuScreens.register(menus,org.realisticworldgen.fabric.FluxBlastFurnaceMenu.TYPE,FluxBlastFurnaceScreen::new);
 
         MenuScreens.register(menus,org.realisticworldgen.fabric.LeadLinedChestMenu.TYPE,net.minecraft.client.gui.screens.inventory.ContainerScreen::new);
@@ -198,6 +200,16 @@ public final class PlanetClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_ink"),AtlasInk.LIBRARY);
         AtlasWildlife.install();
         ProspectingSites.install();
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack,context,flag,lines)->
+                org.realisticworldgen.fabric.AtlasProspects.tooltip(stack,lines));
+        org.realisticworldgen.fabric.CartographyContent.openAtlas=stack->{
+            var client=net.minecraft.client.Minecraft.getInstance();
+            if(client.player!=null&&client.gui.screen()==null) {
+                var screen=new PlanetMapScreen(null,true);
+                screen.charts(org.realisticworldgen.fabric.AtlasProspects.marks(stack));
+                client.gui.setScreen(screen);
+            }
+        };
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.ProspectorMenu.Report.TYPE,
                 (packet,context)->packet.apply(context.client().player));
         MountedView.install();

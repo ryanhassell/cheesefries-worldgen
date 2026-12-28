@@ -1,0 +1,4 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": { "layer0": "realistic_worldgen:item/magic_mirror" }
+}

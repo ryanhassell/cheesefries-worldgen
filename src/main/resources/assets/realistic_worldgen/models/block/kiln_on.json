@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/orientable", "textures": {"front": "realistic_worldgen:block/kiln_front_on", "top": "realistic_worldgen:block/kiln_top", "side": "realistic_worldgen:block/kiln_side"}}

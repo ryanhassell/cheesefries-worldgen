@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_silver": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [{ "items": "realistic_worldgen:silver_ingot" }] }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipes": "realistic_worldgen:magic_mirror" }
+    }
+  },
+  "requirements": [["has_silver", "has_the_recipe"]],
+  "rewards": { "recipes": ["realistic_worldgen:magic_mirror"] }
+}

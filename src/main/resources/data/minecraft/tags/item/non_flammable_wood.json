@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:crimson_log_fence",
+    "realistic_worldgen:crimson_log_fence_gate",
+    "realistic_worldgen:crimson_log_stairs",
+    "realistic_worldgen:crimson_log_slab",
+    "realistic_worldgen:crimson_log_pressure_plate",
+    "realistic_worldgen:crimson_log_button",
+    "realistic_worldgen:warped_log_fence",
+    "realistic_worldgen:warped_log_fence_gate",
+    "realistic_worldgen:warped_log_stairs",
+    "realistic_worldgen:warped_log_slab",
+    "realistic_worldgen:warped_log_pressure_plate",
+    "realistic_worldgen:warped_log_button"
+  ]
+}

@@ -39,7 +39,7 @@ class FieldMineralTrimTests {
     private static final Path RES = Path.of("src/main/resources");
     private static final String ASSETS = "assets/realistic_worldgen/";
     private static final List<String> NAMES = List.of("nickel", "ilmenite", "apatite", "scheelite",
-            "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal");
+            "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal", "fluorite");
 
     @BeforeAll static void bootstrap() {
         SharedConstants.tryDetectVersion();
@@ -119,7 +119,7 @@ class FieldMineralTrimTests {
     @Test void paletteStepsAreOpaqueDistinctAndOrderedLikeTheVanillaKey() throws IOException {
         var colours = new HashSet<Integer>();
         for (var name : List.of("chromium", "nickel", "ilmenite", "apatite", "scheelite",
-                "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal")) {
+                "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal", "fluorite")) {
             var png = RES.resolve(ASSETS + "textures/palettes/trim/" + name + ".png");
             var image = ImageIO.read(png.toFile());
             assertEquals(8, image.getWidth());
@@ -134,6 +134,17 @@ class FieldMineralTrimTests {
                 previous = light;
             }
         }
+    }
+
+    @Test void fluoriteUsesTheLooseGemsOwnMintAndViolet() throws IOException {
+        var gem = ImageIO.read(RES.resolve(ASSETS + "textures/item/fluorite.png").toFile());
+        var colours = new HashSet<Integer>();
+        for (int y = 0; y < gem.getHeight(); y++)
+            for (int x = 0; x < gem.getWidth(); x++) colours.add(gem.getRGB(x, y));
+        var trim = ImageIO.read(RES.resolve(ASSETS + "textures/palettes/trim/fluorite.png").toFile());
+        for (int x = 0; x < 8; x++) assertTrue(colours.contains(trim.getRGB(x, 0)));
+        assertEquals(0xFF52CDBC, trim.getRGB(1, 0));
+        assertEquals(0xFFA889F2, trim.getRGB(2, 0));
     }
 
     @Test void everyFieldIconUsesItsMatchingAtlasPermutationAndArmourLayer() throws IOException {

@@ -1359,7 +1359,9 @@ public final class StyleAObjects<B> {
         double camCloudX = view.camX() - drift.x(), camCloudZ = view.camZ() - drift.z();
         double d = key == null ? 0 : SkyTileGrid.horizontalDistance(key, camCloudX, camCloudZ);
         double range = part.kind() == StyleAPart.FAIR ? view.fieldRange() : view.deckRange();
-        double fade = range > 0 ? clamp01((range - d) / (RANGE_FADE_FRACTION * range)) : 0;
+        // At short sliders even the full field range can end before a visible cloud's centre tile.
+        double nearest = part.kind() == StyleAPart.FAIR ? Math.max(0, d - StyleATileMesher.CUMULUS_REACH) : d;
+        double fade = range > 0 ? clamp01((range - nearest) / (RANGE_FADE_FRACTION * range)) : 0;
         double bias = 0;
         if (part.kind() == StyleAPart.FAIR && key != null) {
             bias = ((key.tx() & 1) + 2 * (key.tz() & 1) + 1) * Math.max(MIN_BIAS, d * BIAS_PER_BLOCK);

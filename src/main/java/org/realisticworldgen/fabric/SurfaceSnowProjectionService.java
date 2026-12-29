@@ -106,6 +106,8 @@ public final class SurfaceSnowProjectionService {
             int natural=naturalCandidate&&(existing||temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C)
                     ?PowderSnowStormPolicy.naturalLayers((Double.isNaN(blended)?live.depthMetres():blended)
                     *SurfaceStormSnowVisualPolicy.FRESH_SNOW_DENSITY_KG_M3,pos.asLong(),SnowDepthField.salt(fingerprint)):0;
+            if(natural>0)natural=GaleSteppeSnow.at(level,model,pos).target(natural,existingLayers,
+                    PowderSnowStormPolicy.MAX_TOTAL_LAYERS,firstPacket);
             natural=localPowderTarget(existingLayers,natural,
                     naturalStorm&&temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C,()->at(pos));
             // The formation threshold is not a melt threshold: existing powder survives at -5 C after a -6 C storm.
@@ -903,6 +905,8 @@ public final class SurfaceSnowProjectionService {
         if(!owned&&floor>0) {storm.retire(packed);floor=0;}
         int natural=live.natural(physical,cell,packed),old=WeatherLoggedCoverService.is(level,pos,WeatherLoggedCoverData.Kind.SNOW)
                 ?WeatherLoggedCoverService.layers(level,pos,WeatherLoggedCoverData.Kind.SNOW):layers(here);
+        if(natural>0)natural=GaleSteppeSnow.at(level,model,pos).target(natural,old,
+                SurfaceStormSnowVisualPolicy.MAX_WEATHER_LAYERS,catchup);
         // Retained command history is authoritative and can decline. The old marker must not pin melted layers.
         int absolute=SurfaceStormSnowVisualPolicy.accumulatedTarget(old,natural,0,command);
         if(floor!=command) {

@@ -39,8 +39,8 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>The block never guesses what should grow back. {@link #ORIGINAL} records the exact supported plant family and
  * {@link #HALF} records paired plants. Tall grass and large ferns are converted and restored only while both halves
- * are loaded and still form the exact owned pair. A player edit to either half therefore makes thaw refuse the whole
- * operation instead of overwriting the edit.</p>
+ * are loaded and still form the exact owned pair. Snow left on the lower half can melt without restoring a plant
+ * through a player edit.</p>
  *
  * <p>Ordinary snow occupies the lower half at vanilla layer heights. Powder in a tall plant can reach sixteen total
  * layers: the lower state carries the first eight and the upper state carries the next eight. Both states mirror the
@@ -191,6 +191,18 @@ public final class SnowloggedVegetationBlock extends Block {
         return setPair(level,lowerPos,lower,upper,newLower,newUpper,flags);
     }
 
+    /** One settled warm visit. Only thaw can lower the remaining snow after the upper half was removed. */
+    static boolean meltUnmarkedLayer(ServerLevel level,BlockPos pos,int target) {
+        if(target<0||target>=8||!level.hasChunkAt(pos)) return false;
+        BlockState lower=level.getBlockState(pos);
+        if(kind(lower)!=Kind.SNOW||lower.getValue(HALF)!=DoubleBlockHalf.LOWER||layers(lower)!=target+1) return false;
+        if(target==0) return restore(level,pos,Block.UPDATE_ALL);
+        if(lower.getValue(ORIGINAL).tall&&!isSnowlogged(level.getBlockState(pos.above())))
+            return lower.getBlock()==registered(level)&&setOne(level,pos,lower.setValue(LAYERS,target),
+                    Block.UPDATE_ALL|Block.UPDATE_KNOWN_SHAPE);
+        return placeOrSet(level,pos,target,Block.UPDATE_ALL);
+    }
+
     /**
      * Restores the recorded vanilla plant. If a player has changed either half of a tall pair, the changed half is
      * untouched and only the remaining weather-owned half is retired; the plant is not recreated through the edit.
@@ -215,8 +227,15 @@ public final class SnowloggedVegetationBlock extends Block {
         BlockPos upperPos=lowerPos.above();
         if(!level.hasChunkAt(upperPos)) return false;
         BlockState upper=level.getBlockState(upperPos);
-        if(!intactTallPair(lower,upper))
-            return setOne(level,lowerPos,Blocks.AIR.defaultBlockState(),flags|Block.UPDATE_KNOWN_SHAPE);
+        if(!intactTallPair(lower,upper)) {
+            if(!setOne(level,lowerPos,Blocks.AIR.defaultBlockState(),flags|Block.UPDATE_KNOWN_SHAPE)) return false;
+            // Keep the edited upper block quiet, but let the supporting turf recompute its snow flag.
+            BlockPos soil=lowerPos.below();
+            if((flags&Block.UPDATE_KNOWN_SHAPE)==0&&level.getBlockState(soil).getValueOrElse(BlockStateProperties.SNOWY,false))
+                level.neighborShapeChanged(Direction.UP,soil,lowerPos,level.getBlockState(lowerPos),
+                        pairWriteFlags(flags)&~Block.UPDATE_SUPPRESS_DROPS,Block.UPDATE_LIMIT-1);
+            return true;
+        }
         return setPair(level,lowerPos,lower,upper,original.vanillaLower(),original.vanillaUpper(),flags);
     }
 

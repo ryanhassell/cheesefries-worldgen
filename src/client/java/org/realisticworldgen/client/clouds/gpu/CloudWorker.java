@@ -177,6 +177,11 @@ public final class CloudWorker<R> implements AutoCloseable {
             return false;
         }
 
+        /** Fair clouds belong to their centre tile but can reach past its boundary. */
+        default double cumulusReach() {
+            return 0;
+        }
+
         /** Map-driven: whether the tile's map region changed since its last build started (any thread). */
         default boolean tileDirty(long tileId) {
             return false;
@@ -419,8 +424,11 @@ public final class CloudWorker<R> implements AutoCloseable {
         List<Candidate> candidates = new ArrayList<>();
         List<Long> visible = new ArrayList<>();
         if (cycleHasSource) {
-            double tileRange = Math.max(v.fieldRange(), v.deckRange());
             for (int group = 0; group < SkyTileGrid.GROUPS; group++) {
+                // Only low tiles own cumulus. The draw still uses the unpadded per-pixel edge.
+                double field = v.fieldRange();
+                if (group == CloudSource.GROUP_LOW && field > 0 && lastFadeEnd > 0) field += mesher.cumulusReach();
+                double tileRange = Math.max(field, v.deckRange());
                 SceneSnapshot.Drift drift = v.drift(group);
                 for (SkyTileGrid.Entry e : SkyTileGrid.coverage(group, v.camX() - drift.x(), v.camZ() - drift.z(),
                         tileRange, tileRange, 0)) {
@@ -581,13 +589,15 @@ public final class CloudWorker<R> implements AutoCloseable {
             var old = lastView.drift(g);
             double ox = lastView.camX() - old.x(), oz = lastView.camZ() - old.z();
             if (x == ox && z == oz && r <= lastFadeEnd) continue;
-            // Even while growing, diameter below three tiles: at most sixteen candidates per group.
-            int x1 = SkyTileGrid.tileIndex(x + r), z1 = SkyTileGrid.tileIndex(z + r);
-            for (int tx = SkyTileGrid.tileIndex(x - r); tx <= x1; tx++) {
-                for (int tz = SkyTileGrid.tileIndex(z - r); tz <= z1; tz++) {
+            // Test the same owner footprint as cycle, including during a slider fade.
+            double margin = g == CloudSource.GROUP_LOW ? mesher.cumulusReach() : 0;
+            double radius = r + margin;
+            int x1 = SkyTileGrid.tileIndex(x + radius), z1 = SkyTileGrid.tileIndex(z + radius);
+            for (int tx = SkyTileGrid.tileIndex(x - radius); tx <= x1; tx++) {
+                for (int tz = SkyTileGrid.tileIndex(z - radius); tz <= z1; tz++) {
                     var tile = new SkyTileGrid.TileKey(g, tx, tz);
-                    if (SkyTileGrid.horizontalDistance(tile, ox, oz) < lastFadeEnd
-                            || SkyTileGrid.horizontalDistance(tile, x, z) >= r) continue;
+                    if (SkyTileGrid.horizontalDistance(tile, ox, oz) < lastFadeEnd + margin
+                            || SkyTileGrid.horizontalDistance(tile, x, z) >= radius) continue;
                     Schedule s = schedule.get(SkyTileGrid.id(tile));
                     // A cut can cancel an unsent tile. Retry it on return, but
                     // never keep replacing a busy worker's plan on a rapid reversal.

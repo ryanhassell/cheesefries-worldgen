@@ -55,6 +55,7 @@ class SampleTrimPreviewTests {
         checkPreview("realistic_worldgen:sapphire");
         checkPreview("realistic_worldgen:jade");
         checkPreview("realistic_worldgen:opal");
+        checkPreview("realistic_worldgen:fluorite");
     }
 
     @Test void replacingRubyWithUnknownSapphireMasksOnlyTheNewMaterial() {

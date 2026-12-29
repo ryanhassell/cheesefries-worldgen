@@ -59,12 +59,18 @@ final class RiverBearings {
     // Give a direction for this current only. A loose garnet cannot trigger the reading.
     static Component pyrope(StreamGarnet.Sign sign,ItemStack off,boolean allowed,BlockPos bed,
                             IntPredicate water,Supplier<RiverFlowSample> current,Component ordinary) {
-        if(!allowed||(sign!=StreamGarnet.Sign.TRACE&&sign!=StreamGarnet.Sign.GEM)||!off.is(Items.COMPASS))
-            return ordinary;
-        int depth=PanAction.waterAbove(water);
-        if(depth<PanAction.MIN_WATER||depth>PanAction.MAX_WATER) return ordinary;
-        var up=upstreamAt(bed,depth,current.get());
+        if(sign!=StreamGarnet.Sign.TRACE&&sign!=StreamGarnet.Sign.GEM) return ordinary;
+        var up=panUpstream(off,allowed,bed,water,current);
         return up==null?ordinary:Component.translatable(sign.key()+".upstream",up);
+    }
+
+    // The current above this pan, never a bearing to a deposit or a branch at the next fork.
+    static Component panUpstream(ItemStack off,boolean allowed,BlockPos bed,IntPredicate water,
+                                 Supplier<RiverFlowSample> current) {
+        if(!allowed||!off.is(Items.COMPASS)) return null;
+        int depth=PanAction.waterAbove(water);
+        if(depth<PanAction.MIN_WATER||depth>PanAction.MAX_WATER) return null;
+        return upstreamAt(bed,depth,current.get());
     }
 
     private static Component upstreamAt(BlockPos bed,int depth,RiverFlowSample flow) {

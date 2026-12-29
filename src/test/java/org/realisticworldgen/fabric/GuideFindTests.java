@@ -117,6 +117,35 @@ class GuideFindTests {
         assertFalse(guide.compared().contains(SALTPETER));
     }
 
+    @Test void shaleBeneathAmberMatchesOnlyPagesAlreadyRecorded() {
+        var shale=Identifier.parse("realistic_worldgen:shale");
+        var coal=add(Entry.COAL,plain());
+        var coalOnly=reload(examine(null,shale,coal).replacement());
+        assertEquals(Set.of(Entry.COAL),read(coalOnly).matched());
+        assertTrue(read(coalOnly).finds().isEmpty());
+
+        var amber=reload(GuideDiscoveries.merge(plain(),Set.of("amber")));
+        assertTrue(examine(null,Identifier.parse("realistic_worldgen:shale_coal_ore"),amber).replacement().isEmpty());
+        assertTrue(examine(null,Identifier.parse("minecraft:sandstone"),amber).replacement().isEmpty());
+        var result=examine(null,shale,amber);
+        assertFalse(result.replacement().isEmpty(),"A recorded amber find should match plain shale");
+        var amberOnly=reload(result.replacement());
+        assertEquals(Set.of(AMBER),read(amberOnly).compared());
+        assertTrue(read(amberOnly).samples().isEmpty());
+        var page=GuideFolio.open(amberOnly).minerals().getFirst();
+        assertEquals(List.of(Identifier.parse("minecraft:stone"),shale),page.rocks());
+        assertTrue(page.matched());
+
+        var late=record(AMBER,coalOnly);
+        assertTrue(read(late).compared().isEmpty());
+        var both=reload(examine(null,shale,record(AMBER,coal)).replacement());
+        assertEquals(Set.of(Entry.COAL),read(both).matched());
+        assertEquals(Set.of(AMBER),read(both).compared());
+        assertEquals(0,read(both).pairs());
+        assertTrue(examine(null,shale,both).replacement().isEmpty());
+        assertTrue(examine(null,Identifier.parse("minecraft:stone"),both).replacement().isEmpty());
+    }
+
     @Test void leaveUnrelatedBlocksAndEditedBooksAlone() {
         var legacy=add(Entry.GOLD,plain());
         var nodule=record(MANGANESE_NODULE,legacy);

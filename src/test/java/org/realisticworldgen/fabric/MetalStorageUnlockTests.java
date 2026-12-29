@@ -61,6 +61,21 @@ class MetalStorageUnlockTests {
         assertEquals(9, unpack.getAsJsonObject("result").get("count").getAsInt());
     }
 
+    @Test void finishedLeadAlsoTeachesRiverBootsWithoutIdentifyingSamples() throws IOException {
+        var unpack = data("recipe/lead_ingot_from_lead_block");
+        assertEquals(ID + "lead_ingot", unpack.getAsJsonObject("result").get("id").getAsString());
+        var boots = unlock("combat", "lead_boots", "lead_ingot");
+        assertEquals(JsonParser.parseString("""
+                {"X":"realistic_worldgen:lead_ingot"}
+                """), boots.get("key"));
+        assertEquals(JsonParser.parseString("""
+                ["X X","X X"]
+                """), boots.get("pattern"));
+        assertEquals(ID + "lead_boots", boots.getAsJsonObject("result").get("id").getAsString());
+        assertEquals("lead", SampleCatalog.family(Identifier.parse(ID + "raw_lead")));
+        assertEquals("lead", SampleCatalog.family(Identifier.parse(ID + "lead_nugget")));
+    }
+
     @Test void waxRecipeFollowsTheExactFullBlockInHand() throws IOException {
         for (var block : List.of("bronze_block", "brown_bronze_block", "green_bronze_block",
                 "silver_block", "film_silver_block", "black_silver_block")) {

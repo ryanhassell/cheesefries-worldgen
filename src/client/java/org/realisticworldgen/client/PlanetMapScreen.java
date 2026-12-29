@@ -33,7 +33,7 @@ public final class PlanetMapScreen extends Screen {
     // A public chart can arrive while the map is closed. Keep its request tied to
     // the originating dimension, and never recycle its token on reconnect.
     private static final ChartRequests charts=new ChartRequests();
-    static void clearCharts() {charts.clear();WaypointFile.clearParsed();}
+    static void clearCharts() {charts.clear();WaypointFile.clearParsed();AtlasLettering.WIDTHS.clear();}
     static void cancelChartRequests() {charts.cancelPending();}
     static void receiveChart(GlobeChartPackets.Reply reply) {charts.receive(reply);}
 
@@ -915,7 +915,8 @@ public final class PlanetMapScreen extends Screen {
         for(var sight:WildlifeMap.sightings()) if(!sight.equals(highlight)) paw(g,cam,sight,text,false,player);
         if(highlight!=null) paw(g,cam,highlight,text,true,player);
         placeNames(text,cam);
-        lettering.render(g,font,book,text);
+        lettering.render(g,font,book,text,minecraft.options.forceUnicodeFont().get(),
+                minecraft.options.japaneseGlyphVariants().get());
     }
 
     private void toggleAtlasLabels() {

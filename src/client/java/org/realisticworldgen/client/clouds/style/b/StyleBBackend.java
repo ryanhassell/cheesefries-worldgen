@@ -155,8 +155,8 @@ public final class StyleBBackend implements CloudBackend {
         double fieldRange = budget.cullRange(field);
         double deckRange = budget.cullRange(deck);
         float partial = frame.partialTicks();
-        // The cloud distance fade: the worker plans (meshes, uploads) no tile whose nearest point is beyond the fade end; the
-        // frame view below keeps the full ranges so the per-tile range dissolve does not stack on the per-pixel fade.
+        // The worker includes low tile owners of overhanging cumulus. The frame below keeps the full
+        // ranges so the per-pixel edge is applied only once.
         SceneSnapshot.View view = new SceneSnapshot.View(frame.cameraX(), frame.cameraY(), frame.cameraZ(), frame.gameTime(),
                 environment.dayTime(partial), CloudDistanceFade.capRange(fieldRange), CloudDistanceFade.capRange(deckRange), low,
                 mid, high);

@@ -1,10 +1,22 @@
-# Cheesefries’ World Generator 0.15.143
+# Cheesefries’ World Generator 0.15.145
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+At a smithing table, use fluorite for a new armor trim color. After recording amber, compare it with shale at the Prospecting Table. Collect a lead ingot to learn the lead boots recipe.
+
+Cumulus clouds stay visible when the edge of a cloud reaches inside your Cloud Distance setting. A warm spell can now melt the remaining snow on a clipped tall grass plant without regrowing the part you cut.
+
+## Earlier changes in r160
+
+The Atlas keeps lake names on the water when you survey dry banks. Lake margins can freeze over a river in winter while fast falls and hot springs stay open. River sources avoid leaving unsupported snow.
+
+Observers detect changes in a Solar Cell’s redstone output. The Prospector’s Guide explains when greisen pockets can form. Brush the dark hollow by tin to recover a sample. Mining destroys the find. Pocket settings on older saves stay as you left them.
+
+## Earlier changes in r159
 
 The Prospector’s Guide shows both gallium circuits after you record a Gallium Nugget. Match Tin with Greisen for brushing instructions. The uranium page waits for the matching discoveries before naming lead or teaching the Fever Thermometer recipe.
 
@@ -493,7 +505,7 @@ The guide has 24 field finds alongside the 19 surveyed ores. Each field find has
 <details>
 <summary>Show mineral locations, recipes and armor trims</summary>
 
-Look for raw chromite in peridotite, manganese nodules on clay or gravel, and saltpeter on limestone or karst. Brush orange flecks in coal beds for amber. The guide accepts stone as a support for amber, but stone alone tells you little.
+Look for raw chromite in peridotite, manganese nodules on clay or gravel, and saltpeter on limestone or karst. Brush orange flecks in coal beds for amber. Compare recorded amber with stone or shale in the guide. Neither rock alone proves a find.
 
 Blast pentlandite from gabbro for nickel. Put four nickel ingots around redstone dust to make a compass. Blast ilmenite from anorthosite for white dye. Try apatite from phosphorite on crops, or put scheelite from skarn between four brass ingots in a cross to make an anemometer. Nickel ingots, ilmenite, apatite and scheelite also work as armor trim.
 
@@ -597,9 +609,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.143. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.145. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.143.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.145.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -613,7 +625,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.143 · World Generator 0.15.143 · Biomes 0.6.143 · Mobs 0.62.143 · Weather & Effects 0.1.143
+Core 0.14.145 · World Generator 0.15.145 · Biomes 0.6.145 · Mobs 0.62.145 · Weather & Effects 0.1.145
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

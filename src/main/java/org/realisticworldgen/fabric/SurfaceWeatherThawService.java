@@ -237,11 +237,8 @@ final class SurfaceWeatherThawService {
             if(SnowloggedVegetationBlock.isSnowlogged(generated)) {
                 int target=unmarkedPlantTarget(SnowloggedVegetationBlock.kind(generated),SnowloggedVegetationBlock.layers(generated),
                         cover.pos().asLong(),markers,storm,clock.source().modelFingerprint(),cover.cell(),clock.pendingTicks());
-                if(target>=0&&settledGeneratedWarmth(model,cover,boundary,warmth)) {
-                    int flags=net.minecraft.world.level.block.Block.UPDATE_ALL;
-                    if(target==0)SnowloggedVegetationBlock.restore(level,cover.pos(),flags);
-                    else SnowloggedVegetationBlock.placeOrSet(level,cover.pos(),target,flags);
-                }
+                if(target>=0&&settledGeneratedWarmth(model,cover,boundary,warmth))
+                    SnowloggedVegetationBlock.meltUnmarkedLayer(level,cover.pos(),target);
                 continue;
             }
             if(generated.is(WorldgenContent.SURFACE_SNOW)

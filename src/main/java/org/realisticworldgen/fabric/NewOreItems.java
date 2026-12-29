@@ -39,7 +39,7 @@ public final class NewOreItems {
     public static final Item SAPPHIRE=make("sapphire",FieldMineralTrims.trim(new Item.Properties(),"sapphire"));
     public static final Item GARNET=make("garnet"),
             JADE=make("jade",FieldMineralTrims.trim(new Item.Properties(),"jade")),
-            FLUORITE=make("fluorite"),
+            FLUORITE=make("fluorite",FieldMineralTrims.trim(new Item.Properties(),"fluorite")),
             OPAL=make("opal",FieldMineralTrims.trim(new Item.Properties(),"opal")),
             PERIDOT=make("peridot");
     public static final Item SALTPETER=make("saltpeter"),AMBER=make("amber");

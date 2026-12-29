@@ -313,8 +313,12 @@ public final class FieldMineralGameTests {
         checkTrim(test, player, pos, NewOreItems.JADE, "jade");
         test.assertTrue("opal".equals(SampleCatalog.key(new ItemStack(NewOreItems.OPAL))), "Unknown opal");
         checkTrim(test, player, pos, NewOreItems.OPAL, "opal");
+        var fluorite = new ItemStack(NewOreItems.FLUORITE);
+        test.assertTrue("fluorite".equals(SampleCatalog.key(fluorite)) && FluxBlastFurnaceMenu.isFlux(fluorite),
+                "Fluorite must remain a specimen and a flux");
+        checkTrim(test, player, pos, NewOreItems.FLUORITE, "fluorite");
         player.getInventory().clearContent();
-        System.out.println("QA_FIELD_SMITHING_PASS nickel ilmenite apatite scheelite chromium kyanite rhodochrosite topaz tourmaline ruby sapphire jade opal");
+        System.out.println("QA_FIELD_SMITHING_PASS nickel ilmenite apatite scheelite chromium kyanite rhodochrosite topaz tourmaline ruby sapphire jade opal fluorite");
         test.succeed();
     }
 }

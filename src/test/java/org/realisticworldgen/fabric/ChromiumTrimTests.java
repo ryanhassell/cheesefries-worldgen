@@ -44,7 +44,7 @@ final class ChromiumTrimTests {
                         "realistic_worldgen:ilmenite", "realistic_worldgen:apatite", "realistic_worldgen:scheelite",
                         "realistic_worldgen:kyanite", "realistic_worldgen:rhodochrosite", "realistic_worldgen:topaz",
                         "realistic_worldgen:tourmaline", "realistic_worldgen:ruby", "realistic_worldgen:sapphire",
-                        "realistic_worldgen:jade", "realistic_worldgen:opal"),
+                        "realistic_worldgen:jade", "realistic_worldgen:opal", "realistic_worldgen:fluorite"),
                 tag.getAsJsonArray("values").asList().stream().map(v -> v.getAsString()).toList());
         assertEquals("realistic_worldgen:chromium_ingot", tag.getAsJsonArray("values").get(0).getAsString());
         assertTrue(read("fabric.mod").getAsJsonObject("entrypoints").getAsJsonArray("client").asList().stream()

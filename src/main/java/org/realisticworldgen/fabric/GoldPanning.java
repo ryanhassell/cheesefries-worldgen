@@ -237,7 +237,11 @@ public final class GoldPanning {
         if(draw.showsTin()) {
             var tin=draw.recovered()?first(PlacerLoot.roll(level,pos,player,tool,StreamTin.TABLE,random.nextLong())):ItemStack.EMPTY;
             deliver(level,player,at,tin);
-            report(player,pos,tin,FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),tinLine(draw,known)),
+            var line=tinLine(draw,known,()->RiverBearings.panUpstream(player.getOffhandItem(),
+                    level.dimension()==Level.OVERWORLD&&!player.isSpectator(),pos,
+                    n->SalmonRun.swimWater(level.getBlockState(pos.above(n))),
+                    ()->RiverFlow.sample(level,pos.getX(),pos.getY()+1,pos.getZ())));
+            report(player,pos,tin,FieldSurvey.pan(player,FieldSurvey.tin(pos,draw,tin),line),
                     draw.spent()||draw.recovered()?LensCue.Tier.NEUTRAL:LensCue.Tier.TRACE);
             return new Result(Kind.PLAIN,tin,pan);
         }
@@ -267,6 +271,16 @@ public final class GoldPanning {
         if(sign==StreamPlatinum.Sign.NUGGET&&!known.contains(Deposits.Ore.PLATINUM.id()))
             return Component.translatable(StreamPlatinum.Sign.TRACE.key(true));
         return Component.translatable(sign.key(false));
+    }
+
+    // A compass adds a local direction to a visible trace, even if the pan paid no nugget.
+    static Component tinLine(StreamTin.Draw draw,Set<String> known,Supplier<Component> bearing) {
+        if(!draw.showsTin()) return null;
+        var up=draw.spent()?null:bearing.get();
+        if(up==null) return tinLine(draw,known);
+        String size=draw.tin().coarse()?"coarse":"fine";
+        if(!known.contains(Deposits.Ore.TIN.id())) return RiverBearings.text("grains."+size,up);
+        return Component.translatable("message."+RealisticWorldgen.ID+".stream_tin."+size+".upstream",up);
     }
 
     static Component tinLine(StreamTin.Draw draw,Set<String> known) {

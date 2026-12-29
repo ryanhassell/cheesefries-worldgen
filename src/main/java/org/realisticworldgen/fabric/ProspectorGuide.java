@@ -75,8 +75,8 @@ final class ProspectorGuide {
         RAW_CHROMITE("raw_chromite","item",RealisticWorldgen.ID+":peridotite"),
         MANGANESE_NODULE("manganese_nodule","block","minecraft:clay","minecraft:gravel"),
         SALTPETER("saltpeter","item",RealisticWorldgen.ID+":limestone",RealisticWorldgen.ID+":karst"),
-        // One documented support for a brushable seam in a coal bed, not a predictor of amber.
-        AMBER("amber","item","minecraft:stone"),
+        // Examples of rock beneath a brushable seam. Neither predicts a find on its own.
+        AMBER("amber","item","minecraft:stone",RealisticWorldgen.ID+":shale"),
         PENTLANDITE("pentlandite","item",RealisticWorldgen.ID+":gabbro"),
         ILMENITE("ilmenite","item",RealisticWorldgen.ID+":anorthosite"),
         APATITE("apatite","item",RealisticWorldgen.ID+":phosphorite"),

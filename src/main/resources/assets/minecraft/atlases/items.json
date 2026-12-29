@@ -16,7 +16,8 @@
         "realistic_worldgen_ruby": "realistic_worldgen:trim/ruby",
         "realistic_worldgen_sapphire": "realistic_worldgen:trim/sapphire",
         "realistic_worldgen_jade": "realistic_worldgen:trim/jade",
-        "realistic_worldgen_opal": "realistic_worldgen:trim/opal"
+        "realistic_worldgen_opal": "realistic_worldgen:trim/opal",
+        "realistic_worldgen_fluorite": "realistic_worldgen:trim/fluorite"
       },
       "textures": [
         "minecraft:trims/items/helmet_trim",

@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import java.util.*;
+import java.util.function.ToIntFunction;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
@@ -20,6 +21,34 @@ final class AtlasLettering {
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"folio"));
     private static final Identifier SCROLLS=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_labels.png");
     static final int LAND=0xff5a301c,WATER=0xff174e57,PIN=0xff932c1b;
+    // Client thread only. A warm reopen can reuse widths for still-live names,
+    // without keeping any text, survey, marker positions or hit boxes alive.
+    static final class Widths {
+        private final Map<String,Integer> measured=new WeakHashMap<>();
+        private Object font;
+        private boolean uniform,japanese;
+
+        void clear() {measured.clear();font=null;}
+
+        ToIntFunction<String> forFont(Object font,boolean uniform,boolean japanese,ToIntFunction<String> measure) {
+            if(this.font!=font||this.uniform!=uniform||this.japanese!=japanese) {
+                clear();
+                this.font=font;
+                this.uniform=uniform;
+                this.japanese=japanese;
+            }
+            return text->{
+                Integer known=measured.get(text);
+                if(known!=null) return known;
+                int width=measure.applyAsInt(text);
+                if(measured.size()>=2*Waypoints.MAX) measured.clear();
+                measured.put(text,width);
+                return width;
+            };
+        }
+    }
+    static final Widths WIDTHS=new Widths();
+
     private record Hit(int x,int y,int width,AtlasPlaces.Place place) {
         boolean inside(double u,double v) {return u>=x&&v>=y&&u<x+width&&v<y+14;}
     }
@@ -52,11 +81,13 @@ final class AtlasLettering {
     void clear() {hits.clear();drawn.clear();}
     void register(String label,AtlasPlaces.Place place) {drawn.put(label,place);}
 
-    void render(GuiGraphicsExtractor g,Font f,AtlasBook book,List<MapLabels.Request> labels) {
+    void render(GuiGraphicsExtractor g,Font f,AtlasBook book,List<MapLabels.Request> labels,
+                boolean uniform,boolean japanese) {
+        var scroll=WIDTHS.forFont(f,uniform,japanese,s->width(f,s)+20);
         int inset=Math.max(5,book.size()/17);
         var bounds=new MapLabels.Bounds(book.x()+inset,book.y()+inset,book.size()-2*inset,book.size()-2*inset);
-        for(var label:MapLabels.place(labels,bounds,s->width(f,s)+20)) {
-            int x=label.x(),y=label.y()-2,w=width(f,label.text())+20;
+        for(var label:MapLabels.place(labels,bounds,scroll)) {
+            int x=label.x(),y=label.y()-2,w=scroll.applyAsInt(label.text());
             int v=label.color()==WATER?14:label.color()==LAND?0:28;
             g.blit(GuiPipeline.TEXTURED,SCROLLS,x,y,0,v,9,14,40,42);
             g.blit(GuiPipeline.TEXTURED,SCROLLS,x+9,y,19,v,w-18,14,2,14,40,42);

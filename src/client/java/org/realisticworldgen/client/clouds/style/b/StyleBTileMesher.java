@@ -220,6 +220,11 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
     // ---------------------------------------------------------------------------------------------------------------
 
     @Override
+    public double cumulusReach() {
+        return StyleATileMesher.CUMULUS_REACH;
+    }
+
+    @Override
     public boolean mapDriven() {
         return true;
     }
@@ -349,7 +354,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         List<SkyTileGrid.TileKey> out = new ArrayList<>();
         for (SkyTileGrid.TileKey key : snapshot.tiles()) {
             if (key.group() == CloudSource.GROUP_LOW
-                    && SkyTileGrid.horizontalDistance(key, camX, camZ) <= view.fieldRange()) {
+                    && SkyTileGrid.horizontalDistance(key, camX, camZ) <= view.fieldRange() + cumulusReach()) {
                 out.add(key);
             }
         }
@@ -402,7 +407,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         PuffyPacker.Light light = PuffyPacker.Light.at(view.dayTime(), snapshot.cameraRain());
 
         // Cumulus: owned by the tile holding the centre, in cloud space (as style A).
-        if (group == CloudSource.GROUP_LOW && horizontal <= view.fieldRange()) {
+        if (group == CloudSource.GROUP_LOW && horizontal <= view.fieldRange() + cumulusReach()) {
             CumulusField f = field(snapshot);
             List<CumulusInstance> world = new ArrayList<>();
             f.collect(snapshot.asSource(group), Double.NaN, x0, z0, x1, z1, drift.x(), drift.z(), snapshot.tick(), world);

@@ -11,8 +11,8 @@ package org.realisticworldgen.client.clouds;
  *       draw whose box reaches past {@code 0.75 x end} ({@link #reachesBand}) goes to the blended {@code MESH_EDGE}
  *       pipeline; every other body stays opaque. The temporal fades of CL-9 (patch flips, hand-overs, cross-fades, the
  *       intro ramp) stay a per-pixel dither. On the CPU the planning ranges are capped to {@code fadeEnd}
- *       ({@link #capRange}) and a part whose whole box lies beyond it is not emitted ({@link #beyond}), so cloud farther
- *       out is never meshed, uploaded or drawn.</li>
+ *       ({@link #capRange}). Low tiles also account for the reach of cumulus beyond their centre tile.
+ *       A part whose whole box lies beyond the edge is not emitted ({@link #beyond}).</li>
  *   <li>Style C (march): the ray stops at {@code fadeEnd / |dir.xz|}, and every voxel's opacity is multiplied by the same
  *       law at the voxel's ray distance.</li>
  * </ul>

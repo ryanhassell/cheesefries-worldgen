@@ -56,6 +56,8 @@ final class AtlasInk {
         }
         @Override protected void apply(Sheets sheets,ResourceManager resources,ProfilerFiller profiler) {
             current=sheets;
+            // The same Font instance can acquire different glyphs on a resource reload.
+            AtlasLettering.WIDTHS.clear();
         }
         Sheets get(ResourceManager resources) {
             // Fallback for clients opening before the first reload callback.

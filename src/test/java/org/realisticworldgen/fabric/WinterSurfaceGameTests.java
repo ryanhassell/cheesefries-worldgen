@@ -3,8 +3,10 @@ package org.realisticworldgen.fabric;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.HashMap;
 import java.util.List;
@@ -50,6 +52,47 @@ public final class WinterSurfaceGameTests {
                 test.assertTrue(SeasonalIceService.surfaceReport(owned,p.above(3),true,column::get)==null,
                         "Stale ownership or covered water");
             }
+        }
+        test.succeed();
+    }
+
+    @GameTest public void brokenTallGrassThawsWithoutReplacingTheTop(GameTestHelper test) {
+        var level=test.getLevel();
+        var soil=test.absolutePos(new BlockPos(3,2,3));
+        var lower=soil.above();
+        var upper=lower.above();
+        var plant=SnowloggedVegetationBlock.Original.TALL_GRASS;
+        var markers=new SurfaceSnowMarkerSavedData();
+        var storm=new SurfaceStormSnowSavedData();
+        int flags=Block.UPDATE_ALL;
+        for(var kind:SnowloggedVegetationBlock.Kind.values()) {
+            boolean ordinary=kind==SnowloggedVegetationBlock.Kind.SNOW;
+            int depth=ordinary?7:16;
+            level.setBlockAndUpdate(soil,Blocks.GRASS_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(lower,plant.vanillaLower());
+            level.setBlockAndUpdate(upper,plant.vanillaUpper());
+            test.assertTrue(SnowloggedVegetationBlock.placeOrSet(level,lower,kind,depth,flags),"Missing tall cover");
+            var edit=ordinary?Blocks.AIR.defaultBlockState():Blocks.STONE.defaultBlockState();
+            level.setBlockAndUpdate(upper,edit);
+            test.assertTrue(level.getBlockState(soil).getValue(BlockStateProperties.SNOWY)
+                    &&SnowloggedVegetationBlock.layers(level.getBlockState(lower))==depth,"Lost the lower half");
+            if(ordinary) {
+                test.assertTrue(!SnowloggedVegetationBlock.placeOrSet(level,lower,8,flags),"Grew a broken pair");
+                test.assertTrue(!SnowloggedVegetationBlock.placeOrSet(level,lower,6,flags),"Projection adopted a broken pair");
+                for(int n=depth;n>0;n--) {
+                    var state=level.getBlockState(lower);
+                    int target=SurfaceWeatherThawService.unmarkedPlantTarget(SnowloggedVegetationBlock.kind(state),
+                            SnowloggedVegetationBlock.layers(state),lower.asLong(),markers,storm,847,13,0);
+                    test.assertTrue(target==n-1&&SnowloggedVegetationBlock.meltUnmarkedLayer(level,lower,target)
+                            &&SnowloggedVegetationBlock.layers(level.getBlockState(lower))==target,
+                            "Stuck or skipped melt at "+n);
+                    if(target>0) test.assertTrue(level.getBlockState(soil).getValue(BlockStateProperties.SNOWY),"Uncovered turf too early");
+                }
+            } else {
+                test.assertTrue(SnowloggedVegetationBlock.restore(level,lower,flags),"Failed to clear remaining powder");
+            }
+            test.assertTrue(level.getBlockState(lower).isAir()&&level.getBlockState(upper)==edit,"Recreated edited plant");
+            test.assertTrue(level.getBlockState(soil)==Blocks.GRASS_BLOCK.defaultBlockState(),"Snowy turf after "+kind);
         }
         test.succeed();
     }

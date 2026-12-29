@@ -488,9 +488,16 @@ public final class RiverHeadDecoration {
     }
     private static void hollow(Col k,double d) {
         var s=k.s;
-        if(s.look()!=null||s.lx().length==0) return;
-        var near=nearLine(s,s.wet(),s.lx().length-1,k.x,k.z);
-        if(near.dist()>2.2||near.at()-s.wet()>6/STEP||k.depth>=1||!solid(k.at(0))||!free(k.at(1))) return;
+        if(s.look()!=null||s.lx().length<2) return;
+        if(s.wet()==s.lx().length-1) {
+            // A fully wet run ends at the hollow centre. There is no dry segment
+            // to project onto. Dress only bare banks, leaving existing cover in place.
+            if(s.source()!=RiverNetwork.Source.RUNOFF_UPLAND||s.seep()||d>2.2||!k.at(1).isAir()) return;
+        } else {
+            var near=nearLine(s,s.wet(),s.lx().length-1,k.x,k.z);
+            if(near.dist()>2.2||near.at()-s.wet()>6/STEP||!free(k.at(1))) return;
+        }
+        if(k.depth>=1||!solid(k.at(0))) return;
         if(s.arid()>=.5) return;                                          // an arid head gets the gully and the seep instead
         double p=k.r(1);
         if(soil(k.at(0))) {

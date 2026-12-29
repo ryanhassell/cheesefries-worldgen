@@ -6,8 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.PanStock;
 import org.realisticworldgen.planet.PanYield;
 import org.realisticworldgen.planet.PlacerHost;
 
@@ -60,6 +62,56 @@ class PanDisclosureTests {
             assertTrue(spent.spent());
             assertEquals(spent.line(),GoldPanning.tinLine(spent,Set.of()));
         }
+    }
+
+    @Test void compassReadsTheCurrentWithoutIdentifyingAnUnknownGrainOrSpendingAnotherPan() {
+        var bed=new BlockPos(0,80,0);
+        var compass=new ItemStack(Items.COMPASS);
+        for(int reach:List.of(6,7)) for(double roll:List.of(0.0,.99)) {
+            var stock=new PanStock();
+            var sample=StreamTin.sample(new StreamTinTests.Fork(),0,80,0,PlacerHost.COARSE,
+                    cell->cell==19?1:0,cell->reach);
+            var draw=StreamTin.draw(stock,sample,PlacerHost.COARSE,0,0,100,.99,roll);
+            assertTrue(draw.showsTin());
+            assertEquals(roll==0,draw.recovered());
+            String size=reach==6?"coarse":"fine";
+            var up=RiverBearings.panUpstream(compass,true,bed,n->n<=(reach==6?1:2),
+                    ()->RiverBearingsTests.flow(bed,1,0));
+            assertEquals(Component.translatable(SalmonReading.KEY+"west"),up);
+            var hidden=GoldPanning.tinLine(draw,Set.of(),()->up);
+            neutral(hidden);
+            assertEquals(RiverBearings.text("grains."+size,up),hidden);
+            assertEquals(hidden,GoldPanning.tinLine(draw,Set.of("silver"),()->up));
+            var known=GoldPanning.tinLine(draw,Set.of("tin"),()->up);
+            assertEquals(Component.translatable("message.realistic_worldgen.stream_tin."+size+".upstream",up),known);
+            for(var line:List.of(known,hidden)) {
+                var key=((TranslatableContents)line.getContents()).getKey();
+                assertTrue(lang.get(key).getAsString().contains("Upstream %s"));
+            }
+            assertEquals(GoldPanning.tinLine(draw,Set.of()),GoldPanning.tinLine(draw,Set.of(),()->null));
+            assertEquals(5,stock.size());
+            assertEquals(.70,stock.stock(0,0,100),1e-6);
+        }
+        assertEquals(1,compass.getCount());
+        assertTrue(lang.get("guide.realistic_worldgen.field.tin").getAsString().contains("compass offhand"));
+    }
+
+    @Test void emptySpentAndUnusableWaterCannotPointToAMine() {
+        var empty=PanYield.pan(null,PlacerHost.COARSE,1,0,0);
+        var dry=StreamTin.resolve(empty,null,1,0);
+        assertNull(GoldPanning.tinLine(dry,Set.of(),()->fail("empty")));
+        var spent=StreamTin.resolve(empty,new StreamTin.Grains(true,1),0,0);
+        assertEquals(spent.line(),GoldPanning.tinLine(spent,Set.of(),()->fail("depleted")));
+        var bed=RiverBearingsTests.BED;
+        var compass=new ItemStack(Items.COMPASS);
+        assertNull(RiverBearings.panUpstream(ItemStack.EMPTY,true,bed,n->fail("water"),()->fail("flow")));
+        assertNull(RiverBearings.panUpstream(compass,false,bed,n->fail("water"),()->fail("flow")));
+        for(int depth:List.of(0,3))
+            assertNull(RiverBearings.panUpstream(compass,true,bed,n->n<=depth,()->fail("depth")));
+        assertNull(RiverBearings.panUpstream(compass,true,bed,n->n==1,()->null));
+        var still=new org.realisticworldgen.planet.RiverFlowSample(5,1,0,.08F,1,0,0,-1,0,0,64,65);
+        assertNull(RiverBearings.panUpstream(compass,true,bed,n->n==1,()->still));
+        assertNull(RiverBearings.panUpstream(compass,true,bed.above(),n->n<=2,()->RiverBearingsTests.flow(1,0)));
     }
 
     @Test void platinumKeepsTheRockClueWithoutNamingThePayout() {

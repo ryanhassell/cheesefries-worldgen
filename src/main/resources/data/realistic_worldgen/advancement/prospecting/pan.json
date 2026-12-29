@@ -9,7 +9,7 @@
     },
     "description": {
       "translate": "advancements.realistic_worldgen.field_notes.riverbed.description",
-      "fallback": "Hold Use on sand or gravel in shallow water for four seconds. Check red streaks by pale sand for iron clues, even with “No colour”. Pan red grains with a compass offhand to read the flow. Brush dry gilded beds."
+      "fallback": "Hold Use for four seconds on shallow sand or gravel, including Shale Gravel. Check red streaks by pale sand for iron clues, even with “No colour”. Pan red grains or dark grains with a compass offhand to read the flow. Brush dry gilded beds."
     },
     "announce_to_chat": false,
     "show_toast": false

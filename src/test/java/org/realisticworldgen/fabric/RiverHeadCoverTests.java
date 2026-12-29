@@ -210,4 +210,46 @@ class RiverHeadCoverTests {
             }
         }
     }
+
+    // Small 847, head 46633. Keep the last segment and the seeded roll, as in the actual wet-ended rill.
+    private static RiverHeadDecoration.Site runoff(int wet) {
+        return new RiverHeadDecoration.Site(-4076778884272173550L,46633,RiverNetwork.Source.RUNOFF_UPLAND,null,false,
+                -5566.127595890626,3623.004131244348,0,81,.501943,.864901,0,
+                new double[]{-5568.135367554005,-5566.127595890626},new double[]{3619.544528239994,3623.004131244348},
+                wet,false,0,0,0,-.196559,.492576,.063266);
+    }
+
+    @Test void runoffDressesDryBanksAtTheFinalWetPointOnly() {
+        var s=runoff(1);
+        for(var c:List.of(new Column(-5568,3622,Blocks.AIR),new Column(-5567,3624,Blocks.AIR),
+                new Column(-5565,3621,Blocks.AIR),new Column(-5566,3623,Blocks.WATER))) {
+            RiverHeadDecoration.decorate(c,(x,z)->100,-5568,3616,List.of(s),List.of());
+            assertTrue(c.cells[0].is(Blocks.GRASS_BLOCK));
+            assertTrue(c.cells[1].is(switch(c.x) {
+                case -5568 -> Blocks.FERN;
+                case -5567 -> Blocks.MOSS_CARPET;
+                case -5566 -> Blocks.WATER;
+                default -> Blocks.AIR; // eligible roll beyond the radius
+            }));
+        }
+    }
+
+    @Test void wetEndpointKeepsCoverStructuresAndSeepPlansAndLeavesTheDryTailRuleAlone() {
+        var s=runoff(1);
+        var box=new BoundingBox(-5568,101,3622,-5568,101,3622);
+        var plan=new SeepStart.Plan(46633,"run",-5568,3622,0,List.of(),java.util.Map.of(),List.of());
+        for(var cover:List.of(Blocks.SNOW,Blocks.SHORT_GRASS,Blocks.FERN,Blocks.WATER)) {
+            var c=new Column(-5568,3622,cover);
+            var initial=c.cells.clone();
+            RiverHeadDecoration.decorate(c,(x,z)->100,-5568,3616,List.of(s),List.of());
+            assertArrayEquals(initial,c.cells);
+        }
+        var c=new Column(-5568,3622,Blocks.AIR);
+        RiverHeadDecoration.decorate(c,(x,z)->100,-5568,3616,List.of(s),List.of(),List.of(),List.of(box));
+        assertTrue(c.cells[1].isAir());
+        RiverHeadDecoration.decorate(c,(x,z)->100,-5568,3616,List.of(s),List.of(),List.of(plan),List.of());
+        assertTrue(c.cells[1].isAir());
+        RiverHeadDecoration.decorate(c,(x,z)->100,-5568,3616,List.of(runoff(0)),List.of());
+        assertTrue(c.cells[1].is(Blocks.FERN));
+    }
 }

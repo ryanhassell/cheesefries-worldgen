@@ -90,7 +90,8 @@ final class WaypointFile {
         String identity="singleplayer:"+save.toAbsolutePath().normalize();
         String key=Waypoints.worldKey(identity+"\n"+seed);
         Path target=dir.resolve(key+".txt");
-        if(!Files.notExists(target)) return read(target,warn);
+        var existing=readIfPresent(target,warn);
+        if(existing!=null) return existing;
 
         // A legacy path-only file has no seed. Bind it once to the first save
         // that opens it, without editing or moving the original. Later saves
@@ -102,7 +103,8 @@ final class WaypointFile {
         if(!Files.notExists(owner)) return linked(target,key,legacy,owner,warn);
         try(var channel=lockChannel(dir);var lock=channel.tryLock()) {
             if(lock==null) return blocked(Notice.BUSY);
-            if(!Files.notExists(target)) return read(target,warn);
+            existing=readIfPresent(target,warn);
+            if(existing!=null) return existing;
             if(!Files.notExists(owner)) return linked(target,key,legacy,owner,warn);
             var imported=read(legacy,warn);
             if(!imported.writable()) return imported;
@@ -134,7 +136,14 @@ final class WaypointFile {
     }
 
     static WaypointFile read(Path file,Consumer<String> warn) throws IOException {
-        if(Files.notExists(file)) return new WaypointFile(file,List.of(),null,null);
+        var existing=readIfPresent(file,warn);
+        return existing!=null?existing:new WaypointFile(file,List.of(),null,null);
+    }
+
+    // Probe once per attempt. Only absence permits a legacy lookup, even if the
+    // seeded file is empty, damaged or from a newer version.
+    private static WaypointFile readIfPresent(Path file,Consumer<String> warn) throws IOException {
+        if(Files.notExists(file)) return null;
         String data=Files.readString(file);
         // Always read the file: an external edit can preserve both size and
         // timestamp. Each screen still gets a fresh, independently editable list.

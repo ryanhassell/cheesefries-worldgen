@@ -247,13 +247,13 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         return new TileMeshes(fair, fair == null ? -1 : fairLod, deck, deck == null ? -1 : deckLod);
     }
 
-    /** The cumulus whose centres the tile holds, in cloud space (empty outside the low group and the field range). */
+    /** The cumulus whose centres the tile holds, in cloud space (low tiles within reach of the field). */
     private List<CumulusInstance> cloudsOf(SceneSnapshot snapshot, SkyTileGrid.TileKey key, double x0, double z0, double x1,
                                            double z1, double horizontal) {
         List<CumulusInstance> clouds = new ArrayList<>();
         SceneSnapshot.View view = snapshot.view();
         int group = key.group();
-        if (group == CloudSource.GROUP_LOW && horizontal <= view.fieldRange()) {
+        if (group == CloudSource.GROUP_LOW && horizontal <= view.fieldRange() + cumulusReach()) {
             SceneSnapshot.Drift drift = view.drift(group);
             CumulusField f = field(snapshot);
             List<CumulusInstance> world = new ArrayList<>();
@@ -295,6 +295,11 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
     // ---------------------------------------------------------------------------------------------------------------
     // The cloud map (CM-3)
     // ---------------------------------------------------------------------------------------------------------------
+
+    @Override
+    public double cumulusReach() {
+        return CUMULUS_REACH;
+    }
 
     @Override
     public boolean mapDriven() {

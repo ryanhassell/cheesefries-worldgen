@@ -10,7 +10,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluids;
@@ -44,9 +43,25 @@ record ProspectingMap(int level) implements LootItemFunction {
         var find=MineralSurvey.survey(origin,MineralSurvey.District.values()[level-2],
                 r->deposits.near(x-r,z-r,x+r,z+r),chunks);
         return issue(stack,find,chunks,pos->{
-            MapItem.applyNewSavedData(world,stack,pos.getX(),pos.getZ(),(byte)1,true,true);
-            return MapItem.getSavedData(stack,world);
+            var data=sheet(pos.getX(),pos.getZ());
+            var id=world.getFreeMapId();
+            world.setMapData(id,data);
+            stack.set(DataComponents.MAP_ID,id);
+            return data;
         });
+    }
+
+    static MapItemSavedData sheet(int x,int z) {
+        var map=MapItemSavedData.createFresh(x,z,(byte)1,true,true,Level.OVERWORLD);
+        int cx=SurveySketch.center(x),cz=SurveySketch.center(z);
+        if(map.centerX==cx&&map.centerZ==cz)return map;
+        // Vanilla's public factory always snaps to the grid. The save codec also supports
+        // off-grid centres. Keep every other vanilla default intact, including tracking.
+        var ops=net.minecraft.nbt.NbtOps.INSTANCE;
+        var tag=(net.minecraft.nbt.CompoundTag)MapItemSavedData.CODEC.encodeStart(ops,map).getOrThrow();
+        tag.putInt("xCenter",cx);
+        tag.putInt("zCenter",cz);
+        return MapItemSavedData.CODEC.parse(ops,tag).getOrThrow();
     }
 
     // Vanilla skips an empty result. A failed district never allocates a saved map.

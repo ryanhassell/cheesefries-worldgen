@@ -141,7 +141,12 @@ final class SurfaceSnowMigrationLifecycle {
                         SurfaceSnowOwnershipMigration.MAX_CATCH_UP_DAYS_PER_CELL)
                     :SurfaceSnowMigrationPlanRuntime.capture(journal,river,sparse,markers,forcing.checkpointSource(policy),
                         sparseSource,canopy,SurfaceSnowOwnershipMigration.MAX_CATCH_UP_DAYS_PER_CELL);
-            state.capture=capture;state.days=forcing::prepare;state.aligned=journal.present();
+            state.capture=capture;state.aligned=journal.present();
+            if(state.aligned)state.days=forcing::prepare; // Recover an existing journal with its original policy.
+            else {
+                var calendar=AtmosphereService.calendar(level,WeatherClockService.observe(level));
+                state.days=tick->forcing.prepareForAlignment(tick,calendar);
+            }
             state.retryAfterDay=day;
             // Persist source ownership before a journal can reference it. A partial later save can always recover it.
             state.phase=Phase.SAVING_INPUTS;save(level,state);

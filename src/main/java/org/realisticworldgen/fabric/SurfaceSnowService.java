@@ -232,6 +232,10 @@ public final class SurfaceSnowService {
         return viewFirstRetained<0?origin:Math.max(viewFirstRetained,origin);
     }
 
+    // Mean of max(0,sin(2*pi*day)) over one day is 1/pi. Sample at that irradiance
+    // once per synthetic step so a two-day stride cannot repeat noon or night for two years.
+    private static final long MEAN_SUN_TICK=Math.round(Year.TICKS_A_DAY*Math.asin(1/Math.PI)/(2*Math.PI));
+
     /** The cell's snowpack at {@code empty}'s tick from its climate and the point of the year (zero for warm cells). */
     static SurfaceSnowBudget.State climatologicalStart(PlanetModel model,int cell,SurfaceSnowBudget.State empty,
                                                          SeasonCalendar calendar) {
@@ -241,7 +245,11 @@ public final class SurfaceSnowService {
         long shift=Math.floorMod(calendar.seasonTick(at),Year.TICKS)-Math.floorMod(at,Year.TICKS);
         double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));
         return SurfaceSnowClimatology.seed(POLICY,empty,AtmosphereInputs.annualRainMm(model.moisture(cell)),
-                tick->SurfaceMicroclimate.sample(model,p[0],p[1],tick+shift,0,0).surfaceCelsius());
+                tick->{
+                    long date=tick+shift;
+                    long offset=Math.floorMod(MEAN_SUN_TICK-date,Year.TICKS_A_DAY);
+                    return SurfaceMicroclimate.sampleWithSunOffset(model,p[0],p[1],date,offset,0,0).surfaceCelsius();
+                });
     }
 
     private static void registerConsumer(ServerLevel level,SurfaceSnowSavedData data,long now) {

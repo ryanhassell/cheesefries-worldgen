@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.116
+# Cheesefries’ World Generator 0.15.117
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Master prospectors can now chart deposits near the edge of a map. When a survey finds a suitable deposit there, the map shifts to keep the marker on the page. Merchants still need suitable ore in their local survey area.
+
+Craft nine tin ingots into a **Tin Block**, or turn it back into all nine ingots. Use a stone pickaxe or better to collect it. Bronze ingots and fresh bronze blocks unlock their storage recipes. Collect an unwaxed bronze or silver block to learn how to preserve that finish with honeycomb.
+
+Initial snow estimates use average daily sunlight. When older snow data first catches up with the calendar, a long storm counts once and its temperature applies for the duration of the storm.
+
+## Earlier changes in r132
 
 In the Prospector’s Guide, select a survey mineral you’ve found on your planet. Click **Atlas** or press **A** to center your newest recorded site for that mineral in the current dimension. **Esc** returns to the guide. A borrowed guide or a purchased chart alone won’t reveal a site.
 
@@ -358,9 +366,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.116. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.117. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.116.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.117.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -374,7 +382,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.116 · World Generator 0.15.116 · Biomes 0.6.116 · Mobs 0.62.116 · Weather & Effects 0.1.116
+Core 0.14.117 · World Generator 0.15.117 · Biomes 0.6.117 · Mobs 0.62.117 · Weather & Effects 0.1.117
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

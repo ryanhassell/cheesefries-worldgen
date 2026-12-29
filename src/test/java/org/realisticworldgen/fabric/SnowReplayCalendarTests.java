@@ -21,7 +21,7 @@ class SnowReplayCalendarTests {
     @Test void oldCellsAfterADroppedDayAndNewCellsStartAtTheSameLocalWinter() {
         var router=PrecipitationRouter.ledgerFromZero(131);
         var source=new SurfaceSnowService.Source(MODEL.fingerprint(),router.identity());
-        for(int cell:new int[]{250,691}) {
+        for(int cell:new int[]{250,650,691}) {
             long date=(cell==250?125:269)*DAY;
             var locked=PLAY.withRate(date,0);
             for(long at:new long[]{date,date+320*DAY,date+350*DAY}) {
@@ -35,7 +35,7 @@ class SnowReplayCalendarTests {
                 var pack=data.cells().get(cell);
                 assertEquals(at,pack.nextWeatherTick());
                 assertEquals(empty.sourceIdentity(),pack.sourceIdentity());
-                assertEquals(cell==250?102.7222:55.9262,pack.storedSweMm(),.001);
+                assertEquals(cell==250?79.7184:cell==650?12.3478:0,pack.storedSweMm(),.001);
                 data.set(Map.of(cell,empty));
                 assertEquals(DAY,SurfaceSnowService.advance(data,source,at,List.of(cell),routed).drySubstitutedTicks());
                 assertEquals(pack,data.cells().get(cell));
@@ -133,5 +133,25 @@ class SnowReplayCalendarTests {
                 saved.slice().orElseThrow(),f.runoff,Runnable::run,PLAY).join();
         assertEquals(start+1000,SurfaceFullSnowRiverPendingBoundary.reconcileSlice(saved,graph,check).creditedThroughTick());
         assertEquals(old.slice().snow().meltDigest(),check.slice().snow().meltDigest());
+    }
+
+    @Test void syntheticYearsUseAverageSunlightInsteadOfRepeatingOneSolarHour() {
+        for(int cell:new int[]{250,691})for(long day:new long[]{122,125,269,289}) {
+            long cursor=day*DAY;
+            var actual=SurfaceSnowBudget.initial(MODEL.fingerprint(),131,cell,POLICY,cursor);
+            var seeded=SurfaceSnowService.climatologicalStart(MODEL,cell,actual,PLAY);
+            var date=SurfaceSnowBudget.initial(MODEL.fingerprint(),131,cell,POLICY,PLAY.seasonTick(cursor));
+            double[] p=MODEL.grid.block(MODEL.grid.face(cell),MODEL.grid.x(cell),MODEL.grid.z(cell));
+            var mean=SurfaceSnowClimatology.seed(POLICY,date,AtmosphereInputs.annualRainMm(MODEL.moisture(cell)),t->{
+                double sum=0;
+                for(int hour=0;hour<24;hour++)
+                    sum+=SurfaceMicroclimate.sampleWithSunOffset(MODEL,p[0],p[1],t,
+                            Math.floorMod(hour*1000+500-t,DAY),0,0).surfaceCelsius();
+                return sum/24;
+            });
+            assertEquals(mean.storedSweMm(),seeded.storedSweMm(),1.5);
+            assertEquals(actual.sourceIdentity(),seeded.sourceIdentity());
+            assertEquals(cursor,seeded.nextWeatherTick());
+        }
     }
 }

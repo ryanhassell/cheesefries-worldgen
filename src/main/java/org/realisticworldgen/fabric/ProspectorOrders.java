@@ -271,19 +271,6 @@ final class ProspectorOrders {
         return new Result(ItemStack.EMPTY,Component.translatable(KEY+reason,args));
     }
 
-    private static MapItemSavedData sheet(int x,int z) {
-        var map=MapItemSavedData.createFresh(x,z,(byte)1,true,true,Level.OVERWORLD);
-        int cx=SurveySketch.center(x),cz=SurveySketch.center(z);
-        if(map.centerX==cx&&map.centerZ==cz)return map;
-        // Vanilla's public factory always snaps to the grid. The save codec also supports
-        // off-grid centres. Keep every other vanilla default intact, including tracking.
-        var ops=net.minecraft.nbt.NbtOps.INSTANCE;
-        var tag=(net.minecraft.nbt.CompoundTag)MapItemSavedData.CODEC.encodeStart(ops,map).getOrThrow();
-        tag.putInt("xCenter",cx);
-        tag.putInt("zCenter",cz);
-        return MapItemSavedData.CODEC.parse(ops,tag).getOrThrow();
-    }
-
     // The worker sees original geology. Do not charge for a known exhausted X.
     // A silk-touched replacement can still have real ore below it in the same column.
     private static MineralSurvey.Find recheck(MineralSurvey.Find find,MineralSurvey.Ground ground) {
@@ -329,7 +316,7 @@ final class ProspectorOrders {
             find=recheck(find,target);
             if(find==null)return pending!=null&&connected.getAsBoolean()?pending.depleted(pos):fail("failed");
         }
-        var data=sheet(pos.getX(),pos.getZ());
+        var data=ProspectingMap.sheet(pos.getX(),pos.getZ());
         System.arraycopy(draft.sketch(),0,data.colors,0,data.colors.length);
         var chart=new ItemStack(Items.FILLED_MAP);
         // Overprint known terrain, but never load a missing chunk for the preview.

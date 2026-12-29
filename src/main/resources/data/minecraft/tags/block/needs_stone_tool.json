@@ -1,6 +1,7 @@
 {
   "values": [
     "realistic_worldgen:massive_chromite",
+    "realistic_worldgen:tin_block",
     "#realistic_worldgen:silver_ladder",
     "#realistic_worldgen:bronze_ladder",
     "#realistic_worldgen:host_ores/iron",

@@ -172,24 +172,33 @@ final class MineralSurvey {
                         var ground=chunks.chunk(cx,cz);
                         if(ground==null) continue;
                         var probe=new Probe(a,ground,cx,cz);
-                        var found=check(probe,0,4);
+                        var found=check(probe,0,4,false);
                         if(found!=null) return found;
                         probes.add(probe);
                     }
             }
             for(int start=4;start<256;start*=4) for(var probe:probes) {
-                var found=check(probe,start,start*4);
+                var found=check(probe,start,start*4,false);
+                if(found!=null||reads>=MAX_READS) return found;
+            }
+            // Give ordinary sheets first refusal. Only spend the remaining read budget
+            // on seam columns, using the same loaded chunks and the table's aligned centre.
+            for(var probe:probes) {
+                int x=probe.cx<<4,z=probe.cz<<4;
+                if(onPaper(x)&&onPaper(x+15)&&onPaper(z)&&onPaper(z+15)) continue;
+                var found=check(probe,0,256,true);
                 if(found!=null||reads>=MAX_READS) return found;
             }
             return null;
         }
 
-        private Find check(Probe p,int first,int end) {
+        private Find check(Probe p,int first,int end,boolean seam) {
             var a=p.area;var body=a.body;var ground=p.ground;
             for(int i=first;i<end;i++) {
                 int col=(136+73*i)&255,x=(p.cx<<4)+(col&15),z=(p.cz<<4)+(col>>4);
-                if(x<a.left||x>a.right||z<a.near||z>a.far||outer&&local(x,z)
-                        ||!onPaper(x)||!onPaper(z)||!ground.inside(x,z)) continue;
+                if(x<a.left||x>a.right||z<a.near||z>a.far||outer&&local(x,z)) continue;
+                boolean atEdge=!onPaper(x)||!onPaper(z);
+                if(atEdge!=seam||!ground.inside(x,z)) continue;
                 int top=ground.height(x,z),lo=Math.max(top-DEPTH,body.minY),hi=Math.min(top,body.maxY);
                 if(lo>hi) continue;
                 if((reads+=3)>MAX_READS) return null;

@@ -827,5 +827,10 @@ public final class WorldgenContent {
             entries.accept(iceSheet);
             sands.forEach(entries::accept);
         });
+
+        // MU-54. A plain storage block, outside the weathering ladders.
+        var tin=registerBlockItem("tin_block",new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)
+                .setId(ResourceKey.create(Registries.BLOCK,id("tin_block")))));
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(entries->entries.accept(tin));
     }
 }

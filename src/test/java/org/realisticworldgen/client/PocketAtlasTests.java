@@ -59,7 +59,7 @@ class PocketAtlasTests {
         assertTrue(all.stream().anyMatch(p->p.text().startsWith("Lake ")));
     }
     @Test void spriteStripsLoadOnceAndSwapOnlyWhenTheResourcePackIsApplied() {
-        int[] reads={0};
+        var reads=new java.util.HashMap<Identifier,Integer>();
         var loader=getClass().getClassLoader();
         var resources=(ResourceManager)Proxy.newProxyInstance(loader,new Class<?>[]{ResourceManager.class},
                 (proxy,method,args)->{
@@ -67,7 +67,7 @@ class PocketAtlasTests {
                     var id=(Identifier)args[0];
                     var stream=loader.getResourceAsStream("assets/"+id.getNamespace()+"/"+id.getPath());
                     assertNotNull(stream);
-                    reads[0]++;
+                    reads.merge(id,1,Integer::sum);
                     return stream;
                 });
         var library=new AtlasInk.Library();
@@ -75,13 +75,19 @@ class PocketAtlasTests {
         library.apply(original,resources,null);
         assertNotNull(original.sprites());
         for(int i=0;i<10;i++) assertSame(original,library.get(resources));
-        assertEquals(10,reads[0]);
+        assertEquals(72*24,original.oreSeals().length);
+        assertEquals(16*16,original.paw().length);
+        assertEquals(12,reads.size());
+        reads.values().forEach(count->assertEquals(1,count.intValue()));
         var replacement=library.prepare(resources,null);
         assertSame(original,library.get(resources));
         library.apply(replacement,resources,null);
         assertSame(replacement,library.get(resources));
         assertNotSame(original.sprites(),replacement.sprites());
-        assertEquals(20,reads[0]);
+        assertNotSame(original.oreSeals(),replacement.oreSeals());
+        assertNotSame(original.paw(),replacement.paw());
+        assertEquals(12,reads.size());
+        reads.values().forEach(count->assertEquals(2,count.intValue()));
     }
 
     @Test void firstDrawDoesNotWaitForNamesOrDisplayAnOlderPagesLabels() {

@@ -389,6 +389,50 @@ public final class SampleUseGameTests {
     }
 
     @GameTest
+    public void bottleInstrumentsLearnOnlyOnTake(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var observer = actor(test);
+        for (boolean dial : new boolean[]{false, true}) {
+            var player = actor(test);
+            var output = dial ? WorldgenContent.BAROMETER : WorldgenContent.THERMOMETER;
+            var name = dial ? "barometer" : "thermometer";
+            var recipe = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, name + "_from_bottle"));
+            player.getInventory().setItem(2, new ItemStack(NewOreItems.BRASS_INGOT));
+            player.inventoryMenu.broadcastChanges();
+            test.assertTrue(player.getRecipeBook().contains(recipe), "Brass unlocks " + name);
+            player.getInventory().clearContent();
+            known(test, player);
+            var menu = open(test, player, pos, CraftingMenu.class);
+            put(test, player, 1, Items.GLASS_PANE);
+            put(test, player, 2, Items.GLASS_BOTTLE);
+            put(test, player, 3, NewOreItems.TIN_NUGGET);
+            put(test, player, 4, NewOreItems.BRASS_INGOT);
+            put(test, player, 5, dial ? NewOreItems.BRASS_INGOT : Items.GLASS_PANE);
+            if (dial) put(test, player, 6, NewOreItems.BRASS_INGOT);
+            put(test, player, 7, NewOreItems.GALLIUM_NUGGET);
+            put(test, player, 8, NewOreItems.GALLIUM_NUGGET);
+            test.assertTrue(!menu.getSlot(0).hasItem(), "Short a nugget");
+            put(test, player, 9, NewOreItems.GALLIUM_NUGGET);
+            var expected = new ItemStack(output);
+            test.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(), expected), "Preview " + name);
+            known(test, player);
+            blockedShift(test, player, 0);
+            menu.clicked(0, 0, ContainerInput.PICKUP, player);
+            test.assertTrue(ItemStack.matches(menu.getCarried(), expected), "Take one " + name);
+            for (int i = 1; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unspent input " + i);
+            known(test, player, "tin", "gallium_nugget");
+            observer.getInventory().setItem(2, menu.getCarried());
+            menu.setCarried(ItemStack.EMPTY);
+            observer.inventoryMenu.broadcastChanges();
+            known(test, observer);
+            player.closeContainer();
+        }
+        test.succeed();
+    }
+
+    @GameTest
     public void feverThermometerCraftAndShare(GameTestHelper test) {
         var pos = site(test);
         var level = test.getLevel();

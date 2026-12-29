@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.138
+# Cheesefries’ World Generator 0.15.139
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+A personal Atlas flag hidden under an ore seal or a wildlife mark is protected from Delete. You can still select exposed flag pixels. River labels favor surveyed channels over nearby banks.
+
+You can craft a wall thermometer or barometer without mercury. Start with three gallium nuggets, one tin nugget and a glass bottle. Add a brass ingot and two glass panes for a wall thermometer, or three brass ingots and one pane for a barometer.
+
+Lead blocks now shield you from the strongest nearby uranium deposit in the game. Each block in the way halves its contribution. Open parts of stairs and slabs leave gaps. Other deposits, radon and the contents of your inventory still count.
+
+## Earlier changes in r154
 
 Cut a block of laterite at a stonecutter to make **soft laterite bricks**. Use a shovel while they are soft. Leave open sky above or beside the block to let it harden permanently. Mine the hardened bricks with a pickaxe and use them for stairs, walls and slabs. Natural laterite stays as it was.
 
@@ -357,6 +365,13 @@ When two flags overlap in the pocket Atlas, hovering or deleting a flag now targ
 
 **High-wind alarm.** Place a comparator facing away from the anemometer. Leave it in compare mode and put a redstone block against one side. Place a bell directly in front of the comparator. The bell rings when the signal rises to 15 (a sampled peak of at least 28 m/s). Without the side input, even calm air powers the bell. Strong wind alone can trigger this alarm, so it doesn’t confirm a tornado.
 
+**Wall instruments without mercury.** At a crafting table, combine three gallium nuggets, one tin nugget and a glass bottle with the parts below in any order. Blasting raw bauxite can yield gallium. Picking up brass unlocks both recipes.
+
+| Instrument | Brass ingots | Glass panes |
+|---|---|---|
+| Wall thermometer | 1 | 2 |
+| Barometer | 3 | 1 |
+
 **Barometer.** Put a mercury bucket in the center of a crafting table, a brass ingot above it and on each side, and a glass pane below. Mount the dial on a wall. Use it to check sea-level pressure in hPa and see whether it is rising, steady or falling. A comparator reads from 1 to 11, with 6 near standard pressure. If a fresh reading is unavailable, the needle holds its last position and the signal drops to zero.
 
 With storm warnings enabled, stand still for a second and use the barometer to check the nearest warning. If it tracks a tornado or hurricane passing within 600 blocks of you in the next five minutes, the reading includes its distance and bearing. Falling pressure alone cannot confirm a storm. A pressure-only reading does not guarantee safety.
@@ -364,6 +379,8 @@ With storm warnings enabled, stand still for a second and use the barometer to c
 **Wall thermometer.** A comparator against the thermometer or its supporting wall reads the temperature in four-degree steps. The signal crosses from 4 to 5 as the air warms to 0 °C. Both instruments refresh about every five seconds. Use either for an immediate reading.
 
 **Galvanic cell.** Craft one with three zinc ingots across the top row, salt in the center and three copper ingots across the bottom. Use the cell with both hands empty to read its last sample. Dry gives 0, rain or fresh water gives 7, and salt water or water touching a cell in an ocean biome gives 15. For a rain alarm, keep the top exposed and all six faces away from water. Allow about five seconds for the signal to update.
+
+**Lead shielding.** Craft nine lead ingots into a block and build between yourself and a uranium deposit. Each lead block in the way halves that deposit’s contribution to your dose. Cut, aged and waxed lead work too. Gaps in stairs and slabs let the field through. Only the strongest deposit is checked, up to 24 cells from you. Other deposits, radon and uranium in your pack still count. The Geiger counter still points out the deposit.
 
 **Lead boots.** Stand on a riverbed to cut the current’s push by 70%. Swimming upward takes longer. Remove the boots before trying to surface in rapids.
 
@@ -540,9 +557,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.138. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.139. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.138.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.139.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -556,7 +573,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.138 · World Generator 0.15.138 · Biomes 0.6.138 · Mobs 0.62.138 · Weather & Effects 0.1.138
+Core 0.14.139 · World Generator 0.15.139 · Biomes 0.6.139 · Mobs 0.62.139 · Weather & Effects 0.1.139
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>
@@ -700,7 +717,7 @@ This build uses Core 0.2.1 so that a slow oasis calculation no longer blocks oth
 
 World Generator supplies the food web shared with Mobs. Lions can take wildebeest, ostriches and giraffe calves. Adult giraffes are too large. Add Mobs to see lion prides. World Generator still works with Core alone.
 
-## Snow and chunk loading in 0.1.1
+## Snow and chunk loading in 0.1.2
 
 Snow updates prioritize areas waiting to appear on screen. Empty, dry periods can advance together. Existing snow still advances one weather step at a time. Chunks waiting for snow data have a bounded retry period.
 

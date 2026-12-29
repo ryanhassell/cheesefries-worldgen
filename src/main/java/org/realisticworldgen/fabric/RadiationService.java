@@ -60,7 +60,8 @@ public final class RadiationService {
             if(sickness!=null) player.removeEffect(sickness);
             return;
         }
-        double field=radiation==null?0:radiation.fieldAt(player.getX(),player.getY(),player.getZ());
+        // Only the once-per-second dose sees walls. The Geiger still locates the underlying deposit.
+        double field=radiation==null?0:RadiationShield.field(player.level(),radiation,player.position());
         double radon=radiation==null?0:radiation.radonAt(player.getX(),player.getY(),player.getZ());
         List<ItemStack> held=new ArrayList<>(player.getInventory().getContainerSize());
         for(int i=0;i<player.getInventory().getContainerSize();i++) held.add(player.getInventory().getItem(i));

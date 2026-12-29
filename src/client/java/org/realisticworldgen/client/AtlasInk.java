@@ -38,12 +38,13 @@ final class AtlasInk {
     // Read the strips during resource preparation. Only their read-only pixels
     // are shared. Each screen's worker still owns its press and scratch buffers.
     record Sheets(int[] cascades,int[] wildlands,int[] landforms,int[] variants,int[] grasses,
-                  int[] sprites,int[] special,int[] fields,int[] banks,int[] wayfinders) {
+                  int[] sprites,int[] special,int[] fields,int[] banks,int[] wayfinders,int[] oreSeals,int[] paw) {
         static Sheets load(ResourceManager resources) {
             return new Sheets(read(resources,CASCADES,128),read(resources,WILDLANDS,128),read(resources,LANDFORMS,128),
                     read(resources,asset("atlas_variants"),128,32),read(resources,GRASSES,48),
                     read(resources,SYMBOLS,112),read(resources,SPECIAL,112),read(resources,FIELDS,64),
-                    read(resources,asset("atlas_banks"),64),read(resources,asset("atlas_wayfinders"),64));
+                    read(resources,asset("atlas_banks"),64),read(resources,asset("atlas_wayfinders"),64),
+                    read(resources,asset("atlas_oreseals"),72,24),read(resources,asset("atlas_paw"),16));
         }
     }
 

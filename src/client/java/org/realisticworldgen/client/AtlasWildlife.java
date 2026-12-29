@@ -12,6 +12,32 @@ public final class AtlasWildlife {
                                        java.util.List<WildlifeMap.Sighting> sightings) {
         return selected.dimension().equals(dimension) && sightings.contains(selected) ? selected : null;
     }
+
+    // Paws are painted after personal flags. Keep the final screen positions
+    // for this frame, including any displacement around the player arrow.
+    static final class Paws {
+        private record Paw(int x,int y,boolean selected) {}
+        private final java.util.List<Paw> marks=new java.util.ArrayList<>();
+
+        void clear() {marks.clear();}
+        void stamp(int x,int y,boolean selected) {marks.add(new Paw(x,y,selected));}
+
+        AtlasBook.Cover cover(int[] paw,AtlasBook.Cover minerals) {
+            if(marks.isEmpty()) return minerals;
+            return (x,y)->{
+                if(minerals!=null&&minerals.covers(x,y)) return true;
+                for(int i=marks.size()-1;i>=0;i--) {
+                    var mark=marks.get(i);
+                    int u=x-mark.x(),v=y-mark.y();
+                    // The selected paw has a solid 20px backing and a one-pixel outline.
+                    if(mark.selected()&&u>=-11&&u<11&&v>=-11&&v<11) return true;
+                    if(u>=-8&&u<8&&v>=-8&&v<8&&(paw==null||(paw[(v+8)*16+u+8]>>>24)!=0)) return true;
+                }
+                return false;
+            };
+        }
+    }
+
     static void install() {
         WildlifeMap.install(AtlasWildlife::available,AtlasWildlife::show);
     }

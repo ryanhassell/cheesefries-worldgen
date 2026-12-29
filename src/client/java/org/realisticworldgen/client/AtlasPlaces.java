@@ -83,7 +83,7 @@ final class AtlasPlaces {
     private static final class Cluster {
         final District district;
         final int hash;
-        int count,x,z;
+        int count,riverCells,x,z;
         double best=Double.NEGATIVE_INFINITY;
         Cluster(District district) {
             this.district=district;
@@ -91,6 +91,14 @@ final class AtlasPlaces {
         }
         void visit(AtlasSample s) {
             count++;
+            // Older surveys have only the biome name. Keep those candidates until
+            // the first surveyed channel, then choose the closest channel to centre.
+            if(district.type==Type.RIVER) {
+                if(s.has(AtlasSample.RIVER)) {
+                    riverCells++;
+                    if(riverCells==1) best=Double.NEGATIVE_INFINITY;
+                } else if(riverCells>0) return;
+            }
             int width=district.type.width,wx=16*s.chunkX()+8,wz=16*s.chunkZ()+8;
             double dx=(double)wx/width-district.col,dz=(double)wz/width-district.row;
             double score=-(dx*dx+dz*dz);
@@ -135,7 +143,8 @@ final class AtlasPlaces {
             case FALLS,VOLCANO -> 1;
             case RIVER,LAKE,PEAK,BAY -> 2;
             default -> 5;
-        }).sorted(Comparator.comparingInt((Cluster c)->c.district.type.rank).thenComparingInt(c->c.count).reversed())
+        }).sorted(Comparator.comparingInt((Cluster c)->c.district.type.rank)
+                .thenComparingInt(c->c.riverCells).thenComparingInt(c->c.count).reversed())
                 .map(Cluster::label).toList();
     }
 }

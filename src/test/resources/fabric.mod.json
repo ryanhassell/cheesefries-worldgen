@@ -9,6 +9,7 @@
       "org.realisticworldgen.fabric.UraniniteGlassGameTests",
       "org.realisticworldgen.fabric.PeridotiteLiftGameTests",
       "org.realisticworldgen.fabric.MagicMirrorGameTests",
+      "org.realisticworldgen.fabric.RadiationShieldGameTests",
       "org.realisticworldgen.fabric.FieldMineralGameTests",
       "org.realisticworldgen.fabric.CalamineGameTests",
       "org.realisticworldgen.fabric.RockCrystalGameTests",

@@ -97,8 +97,16 @@ record AtlasBook(int x,int y,int size,int page) {
     // A visible cloth pixel wins over a nearby anchor, in reverse paint order.
     int pinAt(List<Waypoints.Waypoint> pins,String dimension,MapRaster.Camera cam,
               double mouseX,double mouseY,int[] wayfinders) {
+        return pinAt(pins,dimension,cam,mouseX,mouseY,wayfinders,null);
+    }
+
+    @FunctionalInterface interface Cover {boolean covers(int x,int y);}
+
+    int pinAt(List<Waypoints.Waypoint> pins,String dimension,MapRaster.Camera cam,
+              double mouseX,double mouseY,int[] wayfinders,Cover cover) {
         double px=mouseX-x,py=mouseY-y;
         if(!(px>=0&&py>=0&&px<size&&py<size)||underCompass((int)mouseX,(int)mouseY)) return -1;
+        if(cover!=null&&cover.covers((int)mouseX,(int)mouseY)) return -1;
         double radius=size*.04,limit=radius*radius;
         record Flag(int index,int left,int top,double distance) {}
         List<Flag> nearby=null;
@@ -121,10 +129,10 @@ record AtlasBook(int x,int y,int size,int page) {
             if(nearby==null) nearby=new ArrayList<>(4);
             nearby.add(new Flag(i,left,top,d));
         }
-        if(nearest<0||wayfinders==null||nearby.getFirst().index()==nearest) return nearest;
+        if(nearest<0||wayfinders==null||cover==null&&nearby.getFirst().index()==nearest) return nearest;
 
         // On blank paper, clamping can leave the nearest foot behind another
-        // flag. Check only the area reachable by a nearby foot plus its sprite.
+        // flag or seal. Check only the area reachable by a nearby foot plus its sprite.
         int reach=(int)Math.ceil(radius)+16, width=2*reach+1;
         var covered=new BitSet(width*width);
         limit=radius*radius;
@@ -136,7 +144,8 @@ record AtlasBook(int x,int y,int size,int page) {
                 for(int c=Math.max(0,-sx);c<16&&sx+c<width;c++) {
                     if((wayfinders[r*64+32+c]>>>24)==0||underCompass(flag.left()+c,flag.top()+r)) continue;
                     int bit=(sy+r)*width+sx+c;
-                    if(!covered.get(bit)) exposed=true;
+                    if(!exposed&&!covered.get(bit)
+                            &&(cover==null||!cover.covers(flag.left()+c,flag.top()+r))) exposed=true;
                     covered.set(bit);
                 }
             }

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "show_notification": false,
+  "ingredients": [
+    "realistic_worldgen:gallium_nugget",
+    "realistic_worldgen:gallium_nugget",
+    "realistic_worldgen:gallium_nugget",
+    "realistic_worldgen:tin_nugget",
+    "minecraft:glass_bottle",
+    "realistic_worldgen:brass_ingot",
+    "realistic_worldgen:brass_ingot",
+    "realistic_worldgen:brass_ingot",
+    "minecraft:glass_pane"
+  ],
+  "result": {
+    "id": "realistic_worldgen:barometer",
+    "count": 1
+  }
+}

@@ -135,6 +135,7 @@ public final class PlanetMapScreen extends Screen {
     private final boolean pocket;
     private static final Identifier PAW=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"textures/gui/atlas_paw.png");
     private WildlifeMap.Sighting highlight,hovered;
+    private final AtlasWildlife.Paws paws=new AtlasWildlife.Paws();
     private final AtlasPlaces.Index placeIndex=new AtlasPlaces.Index();
     void highlight(WildlifeMap.Sighting location) {highlight=location;}
     private final AtlasMinerals minerals=new AtlasMinerals();
@@ -252,7 +253,7 @@ public final class PlanetMapScreen extends Screen {
         pickedCamera=null;
         rendered=false;shownCamera=null;drawnCamera=drawnBitmap=null;uploaded=null;dirty=true;
         // No mineral overlay runs while the replacement page is in flight.
-        minerals.hover=null;
+        minerals.clearFrame();
         place=null;placeCard=null;
     }
     private void showView(AtlasPackets.View next,String key) {
@@ -758,6 +759,7 @@ public final class PlanetMapScreen extends Screen {
         }
     }
     private void drawBook(GuiGraphicsExtractor g,int mx,int my) {
+        paws.clear();
         hovered=null;
         if(highlight!=null) highlight=AtlasWildlife.retain(highlight,dimension(),WildlifeMap.sightings());
         lettering.clear();
@@ -779,21 +781,19 @@ public final class PlanetMapScreen extends Screen {
         String coords=target==null?"":(int)Math.floor(target[0])+"  /  "+(int)Math.floor(target[1]);
         if(s!=null&&s.has(AtlasSample.WATERFALL))
             name=Component.translatable("gui.realistic_worldgen.atlas.falls").getString();
-        if(inside(mx,my)&&preferences.showWaypoints) {
-            int hit=atlasPinAt(cam,mx,my);
-            if(hit>=0) {
-                var pin=waypoints.get(hit);
-                name=pin.name();
-                coords=pin.x()+"  /  "+pin.z();
-            }
+        int hit=inside(mx,my)&&preferences.showWaypoints?atlasPinAt(cam,mx,my):-1;
+        if(hit>=0) {
+            var pin=waypoints.get(hit);
+            name=pin.name();
+            coords=pin.x()+"  /  "+pin.z();
         }
-        var selected=hovered!=null?hovered:highlight;
+        var selected=hit>=0?null:hovered!=null?hovered:highlight;
         if(selected!=null) {
             name=animalName(selected);
             coords=selected.x()+"  /  "+selected.z();
         }
-        var mineral=minerals.hover;
-        if(mineral==null&&selected==null&&place==null)mineral=minerals.selectedChart(cam,dimension());
+        var mineral=hit<0?minerals.hover:null;
+        if(hit<0&&mineral==null&&selected==null&&place==null)mineral=minerals.selectedChart(cam,dimension());
         if(mineral!=null) {
             name=minerals.displayName(mineral);
             coords=mineral.x()+"  /  "+mineral.z();
@@ -808,7 +808,10 @@ public final class PlanetMapScreen extends Screen {
             "realistic_worldgen","textures/gui/atlas_wayfinders.png");
 
     private int atlasPinAt(MapRaster.Camera cam,double x,double y) {
-        return book.pinAt(waypoints,dimension(),cam,x,y,AtlasInk.LIBRARY.get(minecraft.getResourceManager()).wayfinders());
+        if(waypoints.isEmpty()) return -1;
+        var sheets=AtlasInk.LIBRARY.get(minecraft.getResourceManager());
+        var cover=paws.cover(sheets.paw(),minerals.cover(sheets.oreSeals()));
+        return book.pinAt(waypoints,dimension(),cam,x,y,sheets.wayfinders(),cover);
     }
 
     private void atlasPins(GuiGraphicsExtractor g,MapRaster.Camera cam) {
@@ -885,6 +888,7 @@ public final class PlanetMapScreen extends Screen {
             g.fill(x-10,y-10,x+10,y+10,0xffffdea2);
             g.outline(x-11,y-11,22,22,0xff9f3320);
         }
+        if(!waypoints.isEmpty()) paws.stamp(x,y,selected);
         g.blit(GuiPipeline.TEXTURED,PAW,x-8,y-8,0,0,16,16,16,16);
         boolean named=selected||hovered==sight;
         text.add(new MapLabels.Request(x,y,named?animalName(sight):"",0xff8f2814,named?120:0,10));

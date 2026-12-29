@@ -78,6 +78,7 @@ final class AtlasMinerals {
     }
 
     void bind(List<org.realisticworldgen.fabric.AtlasProspects.Mark> marks) {
+        clearFrame();
         charts=marks.reversed().stream().map(m->new Site(m.ore(),"minecraft:overworld",m.x(),m.z())).toList();
         focus=-1;
     }
@@ -165,9 +166,39 @@ final class AtlasMinerals {
         return book.underCompass(x,y)?null:new AtlasBook.Stamp(x,y);
     }
 
+    // Only stamps painted on this page can obscure a flag. Keep the final position
+    // after heading avoidance, crowding and hover lift, not the deposit coordinates.
+    record Seal(int left,int top,int finish,boolean chart) {}
+    private final List<Seal> painted=new ArrayList<>();
+
+    void clearFrame() {
+        painted.clear();
+        hover=null;
+    }
+
+    Seal stamp(int x,int y,int finish,boolean chart,boolean hot) {
+        var seal=new Seal(x-12,y-12-(hot?1:0),finish,chart);
+        painted.add(seal);
+        return seal;
+    }
+
+    AtlasBook.Cover cover(int[] strip) {
+        if(painted.isEmpty()) return null;
+        return (x,y)->{
+            for(var seal:painted) {
+                int u=x-seal.left(),v=y-seal.top();
+                if(u<0||u>=24||v<0||v>=24) continue;
+                // The chart X and its offset highlight extend beyond the seal's ink.
+                if(seal.chart()&&u>=17&&u<23&&v>=15&&v<23) return true;
+                if(strip==null||(strip[v*72+24*seal.finish()+u]>>>24)!=0) return true;
+            }
+            return false;
+        };
+    }
+
     private void draw(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension,
                       List<MapLabels.Request> labels,double[] player,int resolution,List<Site> found) {
-        hover=null;
+        clearFrame();
         if(mode==Mode.OFF) return;
         int start=labels.size();
         // Prefer verified seals at the same spot unless the user explicitly jumped to a chart.
@@ -205,8 +236,9 @@ final class AtlasMinerals {
                 int row=book.y()+(int)p[1];
                 g.fill(Math.min(anchor,x),row,Math.max(anchor,x)+1,row+1,edge);
             }
-            int top=y-12-(hot?1:0);
-            g.blit(GuiPipeline.TEXTURED,ORE_SEALS,x-12,top,24*finish,0,24,24,72,24);
+            var stamp=stamp(x,y,finish,chart,hot);
+            int top=stamp.top();
+            g.blit(GuiPipeline.TEXTURED,ORE_SEALS,stamp.left(),top,24*finish,0,24,24,72,24);
             if(text.isEmpty()) {
                 var pose=g.pose();
                 pose.pushMatrix();

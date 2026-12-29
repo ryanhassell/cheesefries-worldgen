@@ -46,6 +46,7 @@ public final class AgeingRegistry {
         // Built here, not in a static initialiser: building makes blocks, which needs the block registry open (MATERIAL-USES.md line 326).
         SETS.add(BronzeLadder.build());
         SETS.add(SilverLadder.build());
+        SETS.add(LeadLadder.build());
         for(var set:SETS) {
             set.registerContent(GAME);
             CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(e->{for(var en:set.entries()) e.accept(en.block());});

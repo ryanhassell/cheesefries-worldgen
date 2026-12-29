@@ -11,8 +11,9 @@ import java.util.function.IntToDoubleFunction;
  * four model-cell centres around it, and the drift threshold uses ONE salt for the whole level, so the patch field is
  * continuous as well. Pure: no level, no clock; the weather projection and the thaw both call it, so they never disagree by a layer.
  *
- * <p>A neighbour that is on another cube face, off a bounded map, or has no depth (NaN) is replaced by the block's own cell, so
+ * <p>A neighbour that is on another cube face, or off a bounded map is replaced by the block's own cell, so
  * the blend never reads across a topology seam it cannot walk (a rare step remains there; see the S9 risk R5).
+ * Missing snow records inside the map contribute no weight. A recorded zero is a measured bare patch.
  */
 final class SnowDepthField {
     private SnowDepthField() {}
@@ -36,6 +37,17 @@ final class SnowDepthField {
         int face=grid.face(own);
         double v00=corner(grid,face,x0,z0,own,ownValue,value),v10=corner(grid,face,x0+1,z0,own,ownValue,value),
                 v01=corner(grid,face,x0,z0+1,own,ownValue,value),v11=corner(grid,face,x0+1,z0+1,own,ownValue,value);
+        if(Double.isNaN(v00)||Double.isNaN(v10)||Double.isNaN(v01)||Double.isNaN(v11)) {
+            // Substituting the owner for a missing corner switches that corner abruptly
+            // at the cell border. Renormalize the same four weights over known records.
+            // The owner is present and always has positive weight.
+            double weight=0,sum=0;
+            if(!Double.isNaN(v00)){double w=(1-tx)*(1-tz);weight+=w;sum+=w*v00;}
+            if(!Double.isNaN(v10)){double w=tx*(1-tz);weight+=w;sum+=w*v10;}
+            if(!Double.isNaN(v01)){double w=(1-tx)*tz;weight+=w;sum+=w*v01;}
+            if(!Double.isNaN(v11)){double w=tx*tz;weight+=w;sum+=w*v11;}
+            return sum/weight;
+        }
         return (v00*(1-tx)+v10*tx)*(1-tz)+(v01*(1-tx)+v11*tx)*tz;
     }
 
@@ -45,8 +57,7 @@ final class SnowDepthField {
         else if(grid.config.topology()==PlanetConfig.Topology.WRAPPED)cell=grid.index(face,x,z);
         else return ownValue;
         if(cell==own)return ownValue;
-        double v=value.applyAsDouble(cell);
-        return Double.isNaN(v)?ownValue:v;
+        return value.applyAsDouble(cell);
     }
 
     /** The drift threshold salt: one per level (the model fingerprint), never per cell, so the patches have no border. */

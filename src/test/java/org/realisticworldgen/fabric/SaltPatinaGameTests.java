@@ -29,6 +29,56 @@ import org.realisticworldgen.fabric.ageing.AgeingRegistry;
 
 /** The registered ladders and the actual salt pile item, in the isolated Fabric test level. */
 public final class SaltPatinaGameTests {
+    @GameTest public void leadBloomAndRecovery(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        var lead = AgeingRegistry.sets().stream().filter(set -> set.metal() == AgeingMetals.LEAD).findFirst().orElseThrow();
+        var dull = lead.block(1, AgeShape.BLOCK, false);
+        var trigger = AgeingMetals.LEAD.trigger();
+        level.setBlockAndUpdate(pos.above(2), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, dull.defaultBlockState());
+        test.assertTrue(trigger.holds(level, pos, 0) && !trigger.holds(level, pos, 1), "Dry lead stops at dull");
+        level.setBlockAndUpdate(pos.east(), Blocks.WATER.defaultBlockState());
+        test.assertTrue(trigger.holds(level, pos, 1), "Water against a side permits bloom");
+        level.setBlockAndUpdate(pos.east(), Blocks.AIR.defaultBlockState());
+
+        var hand = InteractionHand.OFF_HAND;
+        player.setItemInHand(hand, new ItemStack(Items.HONEYCOMB));
+        test.assertTrue(use(player, pos, Direction.WEST).consumesAction() && player.getItemInHand(hand).isEmpty()
+                && level.getBlockState(pos).is(lead.block(1, AgeShape.BLOCK, true)), "Wax must keep the current finish");
+        var salt = new ItemStack(WorldgenContent.SALT, 2);
+        player.setItemInHand(hand, salt);
+        test.assertTrue(!use(player, pos, Direction.WEST).consumesAction() && salt.getCount() == 2, "Wax rejects salt");
+        player.setItemInHand(hand, new ItemStack(Items.IRON_AXE));
+        test.assertTrue(use(player, pos, Direction.WEST).consumesAction() && level.getBlockState(pos).is(dull),
+                "First axe use removes only wax");
+        var bright = lead.block(0, AgeShape.BLOCK, false);
+        test.assertTrue(use(player, pos, Direction.WEST).consumesAction() && level.getBlockState(pos).is(bright),
+                "Second axe use recovers the storage block");
+        var state = level.getBlockState(pos);
+        var pick = new ItemStack(Items.STONE_PICKAXE);
+        test.assertTrue(pick.isCorrectToolForDrops(state) && !new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(state),
+                "Lead needs a stone pick or better");
+        var drops = Block.getDrops(state, level, pos, null, player, pick);
+        test.assertTrue(drops.size() == 1 && drops.getFirst().is(bright.asItem()) && drops.getFirst().getCount() == 1,
+                "Recovered block drops exactly once");
+
+        var top = lead.block(1, AgeShape.SLAB, false).defaultBlockState()
+                .setValue(SlabBlock.TYPE, SlabType.TOP).setValue(SlabBlock.WATERLOGGED, true);
+        level.setBlockAndUpdate(pos, top);
+        test.assertTrue(trigger.holds(level, pos, 1), "Water in the slab permits bloom");
+        player.setItemInHand(hand, salt);
+        var bloom = lead.block(2, AgeShape.SLAB, false).withPropertiesOf(top);
+        test.assertTrue(use(player, pos, Direction.WEST).consumesAction() && level.getBlockState(pos) == bloom
+                && salt.getCount() == 1, "One salt preserves slab half and water");
+        test.assertTrue(!use(player, pos, Direction.WEST).consumesAction() && level.getBlockState(pos) == bloom
+                && salt.getCount() == 1, "Bloom cannot consume another salt");
+        test.succeed();
+    }
+
     @GameTest public void registeredMetals(GameTestHelper test) {
         int bronze = 0, silver = 0;
         for (var set : AgeingRegistry.sets()) {

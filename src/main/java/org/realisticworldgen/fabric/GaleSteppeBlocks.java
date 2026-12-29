@@ -119,6 +119,10 @@ public final class GaleSteppeBlocks {
             var surface=store.get(bx,top,bz);
             var under=store.get(bx,top-1,bz);
             if(!surface.getFluidState().isEmpty()||surface.isAir()||under.isAir()||!under.getFluidState().isEmpty()) continue;
+            // OCEAN_FLOOR_WG can return a submerged bed even where the model is dry.
+            // Check the actual water before cutting the bed or heaping sand over it.
+            var above=store.get(bx,top+1,bz);
+            if(!above.getFluidState().isEmpty()) continue;
             boolean rooted=surface.is(Blocks.GRASS_BLOCK)||surface.is(Blocks.DIRT)||surface.is(Blocks.COARSE_DIRT)||surface.is(Blocks.PODZOL)||surface.is(Blocks.SAND);
             long h=Noise.mix(seed^SALT^((long)bx*0x9E3779B97F4A7C15L)^((long)bz*0xC2B2AE3D27D4EB4FL));
             double u=Noise.unit(h),u2=Noise.unit(h^0x5DEECE66DL);
@@ -163,8 +167,7 @@ public final class GaleSteppeBlocks {
                 continue;
             }
             if(!rooted) continue;
-            var above=store.get(bx,top+1,bz);
-            if(!above.isAir()&&!(above.canBeReplaced()&&above.getFluidState().isEmpty())) continue;
+            if(!above.isAir()&&!above.canBeReplaced()) continue;
             // Every outcome below replaces the old cover, including bare patches. Clear
             // only a matching upper half so tall grass cannot hang above the new cover.
             if(above.getBlock() instanceof DoublePlantBlock&&above.getValue(DoublePlantBlock.HALF)==DoubleBlockHalf.LOWER) {

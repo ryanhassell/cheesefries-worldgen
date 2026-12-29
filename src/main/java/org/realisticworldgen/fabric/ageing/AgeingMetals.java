@@ -14,5 +14,8 @@ public final class AgeingMetals {
     public static final AgeingMetal<SilverAge> SILVER=new AgeingMetal<>("silver",SilverAge.class,AgeRule.FLAT,.5f,SilverRule.TRIGGER,false);
     /** Flat rule, one way, no salt (MU-5). */
     public static final AgeingMetal<LateriteAge> LATERITE=new AgeingMetal<>("laterite",LateriteAge.class,AgeRule.FLAT,.5f,AgeTrigger.ALWAYS,false);
-    public static final List<AgeingMetal<?>> ALL=List.of(BRONZE,SILVER,LATERITE);
+    /** MU-17. Natural bloom requires water or rain. Salt is the deliberate shortcut. */
+    public static final AgeingMetal<LeadLadder.Stage> LEAD=new AgeingMetal<>("lead",LeadLadder.Stage.class,
+            AgeRule.VANILLA,0f,LeadLadder::canAge,true);
+    public static final List<AgeingMetal<?>> ALL=List.of(BRONZE,SILVER,LATERITE,LEAD);
 }

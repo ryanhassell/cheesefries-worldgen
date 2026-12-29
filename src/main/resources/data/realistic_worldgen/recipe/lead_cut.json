@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "lead_cut",
+  "key": {
+    "#": "realistic_worldgen:lead_block"
+  },
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "result": {
+    "count": 4,
+    "id": "realistic_worldgen:lead_cut"
+  }
+}

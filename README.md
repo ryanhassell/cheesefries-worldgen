@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.133
+# Cheesefries’ World Generator 0.15.134
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Craft a **Lead Block** from nine lead ingots. Bright lead dulls over time. Water or rain can give dull lead a white bloom. Salt advances the finish one stage, honeycomb preserves it and an axe removes wax or scrapes back one stage. Use a stonecutter for cut blocks, stairs and slabs. Only bright, unwaxed, uncut blocks convert back to ingots.
+
+Combine a **zinc nugget** with a **honey bottle** to make **Calamine Salve**. You keep the glass bottle. In game, one application clears current Poison and halves the duration of new burns for two minutes. An existing fire keeps its timer.
+
+Gale Steppe dunes and hollows now check for water above the ground before changing a riverbed.
+
+## Earlier changes in r149
 
 Surround one loose sapphire with eight glass blocks to craft eight **Sapphire Glass** blocks. They resist explosions and need Silk Touch to collect. Taking the result identifies the sample. A visitor’s rejected clicks at a brewing stand no longer cost the brewer a discovery. Charged Mica Capacitors moved by a piston now power devices through the block in front.
 
@@ -494,9 +502,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.133. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.134. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.133.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.134.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -510,7 +518,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.133 · World Generator 0.15.133 · Biomes 0.6.133 · Mobs 0.62.133 · Weather & Effects 0.1.133
+Core 0.14.134 · World Generator 0.15.134 · Biomes 0.6.134 · Mobs 0.62.134 · Weather & Effects 0.1.134
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -298,7 +298,7 @@ final class SurfaceWeatherThawService {
     /**
      * The layers the projection would draw at a marked block from the stored snowpack: the same {@link SnowDepthField} the
      * projection uses (blended over the four surrounding cell centres, one drift salt for the level), so the two never
-     * disagree by a layer. A neighbour with no stored state stands in as the block's own cell.
+     * disagree by a layer. A neighbour with no stored state carries no weight.
      */
     static int thawLayers(org.realisticworldgen.planet.PlanetGrid grid,SurfaceSnowProjectionService.PhysicalSnow stored,int cell,
                           SurfaceSnowBudget.State physical,BlockPos pos,long levelFingerprint) {

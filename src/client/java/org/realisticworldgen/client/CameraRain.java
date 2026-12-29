@@ -21,19 +21,19 @@ final class CameraRain {
     private Object world, viewer;
     private long source, game;
     private double weather, x, y, z;
-    private boolean initialized, wet;
+    private boolean initialized, wet, lightVisible;
     // One surface-climate publication interval of continuous local rain.
     private static final int CONFIRM = LocalWeatherPackets.SEND_TICKS;
     private int lightTicks;
 
     void clear() {
         world = viewer = null;
-        initialized = wet = false;
+        initialized = wet = lightVisible = false;
         lightTicks = 0;
     }
 
     boolean visible(Object level) {
-        return (wet || lightTicks == CONFIRM) && level == world;
+        return (wet || lightVisible) && level == world;
     }
 
     /** Called after the timeline and health corrections, never from a render pass or particle. */
@@ -66,14 +66,23 @@ final class CameraRain {
         // Allow confirmed local rain throughout the active moisture band.
         // Keep the separate light latch so traces, dry country and lost coverage still clear it.
         boolean light = !wet && p.rain() > LEAVE && now.feet().rain() > LEAVE
-                && belowFlakeThreshold(p.snow()) && belowFlakeThreshold(now.feet().snow())
                 && moisture > (float) AtmosColumn.BAND_MOISTURE_ON && moisture <= 1
                 && !now.holding() && now.jumpBlend() == 0 && now.introRamp() == 1 && now.staleFactor() == 1
                 && now.extrapolateTicks() <= AtmosState.STEP_TICKS;
         // A server time update can skip one predicted tick. Count the new observation once,
         // never credit the skipped tick. Duplicates returned above and larger gaps start over.
         boolean adjacent = continued && (now.gameTime() == game + 1 || now.gameTime() == game + 2);
-        lightTicks = !light ? 0 : adjacent ? Math.min(CONFIRM, lightTicks + 1) : 1;
+        // Visible flakes still veto light rain. While liquid stays dominant at both sites,
+        // keep only a completed confirmation so the last flake leaves no gap in the shower.
+        boolean clearLight = light && belowFlakeThreshold(p.snow()) && belowFlakeThreshold(now.feet().snow());
+        if (clearLight) {
+            lightTicks = adjacent ? Math.min(CONFIRM, lightTicks + 1) : 1;
+        } else if (!light || !adjacent || lightTicks != CONFIRM
+                || !(p.snow() >= 0 && p.snow() < p.rain())
+                || !(now.feet().snow() >= 0 && now.feet().snow() < now.feet().rain())) {
+            lightTicks = 0;
+        }
+        lightVisible = clearLight && lightTicks == CONFIRM;
         world = level;
         viewer = player;
         source = now.sourceId();

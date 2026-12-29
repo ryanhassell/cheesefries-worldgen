@@ -59,6 +59,7 @@ public final class RealisticWorldgen implements ModInitializer {
 
     @Override public void onInitialize() {
         WorldgenContent.register();
+        Calamine.register();
         Workshop.register();
         OpalExperiment.registerFluorite();
         OpalExperiment.registerRuby();
@@ -83,7 +84,10 @@ public final class RealisticWorldgen implements ModInitializer {
         MineralDiscoveries.register();
         SampleKnowledge.register();
         TrimBonuses.register();
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> GarnetPolish.unlock(handler.player));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            GarnetPolish.unlock(handler.player);
+            Calamine.unlock(handler.player);
+        });
         SeasonalCanopyAttachment.register();
         WeatherLoggedCoverAccess.register();
         WeatherSurfaceCoatingAccess.register();

@@ -4,6 +4,7 @@
     "#minecraft:planks",
     "#minecraft:slabs",
     "#minecraft:stairs",
+    "#realistic_worldgen:lead_ladder",
     "realistic_worldgen:bronze_cut_slab",
     "realistic_worldgen:bronze_cut_stairs",
     "realistic_worldgen:waxed_bronze_cut_slab",

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "dull_lead_cut",
+  "key": {
+    "#": "realistic_worldgen:dull_lead_block"
+  },
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "result": {
+    "count": 4,
+    "id": "realistic_worldgen:dull_lead_cut"
+  }
+}

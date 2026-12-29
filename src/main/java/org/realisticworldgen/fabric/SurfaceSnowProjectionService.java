@@ -152,7 +152,7 @@ public final class SurfaceSnowProjectionService {
     /**
      * SX-9: the visible weather layers at a block, the one place the projection and the thaw both draw from. The drawn depth is
      * blended over the four model-cell centres around the block and the drift threshold uses one salt for the level, so the
-     * layers have no step at a cell border. {@code field} gives the neighbours' states (null: the own cell stands in).
+     * layers have no step at a cell border. {@code field} gives the neighbours' states (missing records carry no weight).
      */
     static int blendedLayers(org.realisticworldgen.planet.PlanetGrid grid,long levelFingerprint,long packed,int cell,
                              SurfaceSnowBudget.State own,PhysicalSnow field,

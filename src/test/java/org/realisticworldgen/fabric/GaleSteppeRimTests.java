@@ -1,7 +1,16 @@
 package org.realisticworldgen.fabric;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.GaleSteppe;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.PlanetModel;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GaleSteppeRimTests {
@@ -60,6 +69,32 @@ class GaleSteppeRimTests {
             // Even a locally owned column may touch the uncertain mask.
             assertEquals(1,right.limit(1,8,6));
             assertEquals(6,left.limit(10,8,6));
+        }
+    }
+
+    @Test void floodedBlowoutColumnsKeepTheirBedAndWater() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var config=new PlanetConfig(32768,48,8,.70,1,.45,63,PlanetConfig.Topology.BOUNDED,true);
+        var model=new PlanetModel(99,config);
+        // Two points on one blowout. Keep the heightmap floor fixed and vary only the block above.
+        checkBlowout(model,8971,-8582,Blocks.SAND.defaultBlockState());
+        checkBlowout(model,8940,-8578,Blocks.AIR.defaultBlockState());
+    }
+
+    private static void checkBlowout(PlanetModel model,int x,int z,BlockState dryTop) {
+        int top=model.column(x,z).top(model.config.seaLevel());
+        for(var cover:List.of(Blocks.AIR,Blocks.WATER,Blocks.SEAGRASS)) {
+            var written=new HashMap<Integer,BlockState>();
+            GaleSteppeBlocks.build(model,GaleSteppe.of(model),x&~15,z&~15,-58,319,
+                    (bx,bz)->top,(bx,bz)->bx==x&&bz==z,new GaleSteppeBlocks.Store() {
+                public BlockState get(int bx,int y,int bz) {
+                    return written.getOrDefault(y,(y<=top?Blocks.STONE:y==top+1?cover:Blocks.AIR).defaultBlockState());
+                }
+                public void set(int bx,int y,int bz,BlockState state) {written.put(y,state);}
+            });
+            if(cover==Blocks.AIR) assertSame(dryTop,written.get(top));
+            else assertTrue(written.isEmpty(),"submerged column "+x+","+z+" "+written);
         }
     }
 }

@@ -377,6 +377,76 @@ public class AtlasCartographyGameTests {
         h.succeed();
     }
 
+    @GameTest public void swappedAtlasReturnsCheckedOutBookOnceOnFullClose(GameTestHelper h) {
+        swappedBooks(h,false);
+    }
+
+    @GameTest public void swappedAtlasPaysOnceOnRepeatedShift(GameTestHelper h) {
+        swappedBooks(h,true);
+    }
+
+    private static void swappedBooks(GameTestHelper h,boolean quick) {
+        var player=h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        var menu=table(h,player);
+        player.containerMenu=menu;
+        var bag=player.getInventory();
+        var copper=chart(h.getLevel(),256,-256,Ore.COPPER);
+        var gold=chart(h.getLevel(),-512,768,Ore.GOLD);
+        var quarry=AtlasProspects.append(atlas(),SurveyTable.lead(gold));
+        var coast=AtlasProspects.append(atlas(),SurveyTable.lead(copper));
+        quarry.set(DataComponents.CUSTOM_NAME,Component.literal("Quarry"));
+        coast.set(DataComponents.CUSTOM_NAME,Component.literal("Coast"));
+        var first=new AtlasProspects.Mark("copper",256,-256);
+        var second=new AtlasProspects.Mark("gold",-512,768);
+        int max=copper.getMaxStackSize();
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)bag.setItem(i,new ItemStack(Items.STONE,64));
+        bag.setItem(1,gold.copy());
+        bag.setItem(2,coast.copy());
+        bag.setItem(6,copper.copyWithCount(max-2));
+        menu.getSlot(0).set(copper.copyWithCount(3));
+        menu.getSlot(1).set(quarry.copy());
+        var expected=menu.getSlot(2).getItem().copy();
+        h.assertTrue(AtlasProspects.marks(expected).equals(List.of(second,first))
+                &&quarry.getHoverName().equals(expected.getHoverName()),"Initial named book and both Xs");
+
+        for(int i=0;i<4;i++)menu.clicked(2,0,ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(ItemStack.matches(quarry,menu.getSlot(1).getItem())
+                &&ItemStack.matches(expected,menu.getSlot(2).getItem()),"Blocked transfers keep the input and preview");
+        menu.clicked(0,1,ContainerInput.SWAP,player);
+        h.assertTrue(!menu.getSlot(2).hasItem(),"Quarry already contains gold");
+        menu.clicked(2,0,ContainerInput.QUICK_MOVE,player);
+        menu.clicked(1,2,ContainerInput.SWAP,player);
+        var preview=menu.getSlot(2).getItem();
+        h.assertTrue(AtlasProspects.marks(preview).equals(List.of(first,second))
+                &&coast.getHoverName().equals(preview.getHoverName()),"Preview follows both replacements");
+        menu.clicked(0,1,ContainerInput.SWAP,player);
+        h.assertTrue(!menu.getSlot(2).hasItem(),"Coast already contains copper");
+        menu.clicked(1,2,ContainerInput.SWAP,player);
+        h.assertTrue(ItemStack.matches(expected,menu.getSlot(2).getItem()),"Restored original preview");
+
+        if(quick) {
+            bag.setItem(8,ItemStack.EMPTY);
+            for(int i=0;i<6;i++)menu.clicked(2,0,ContainerInput.QUICK_MOVE,player);
+        } else menu.clicked(2,0,ContainerInput.PICKUP,player);
+        h.assertTrue(ItemStack.matches(expected,quick?bag.getItem(8):menu.getCarried())
+                &&ItemStack.matches(menu.getSlot(0).getItem(),copper.copyWithCount(3))
+                &&!menu.getSlot(1).hasItem()&&!menu.getSlot(2).hasItem(),"One checkout retains all three charts");
+        player.closeContainer();
+        menu.removed(player);
+        h.assertTrue(menu.getCarried().isEmpty()&&!menu.getSlot(0).hasItem()
+                &&ItemStack.matches(bag.getItem(6),copper.copyWithCount(max))
+                &&ItemStack.matches(bag.getItem(1),gold)&&ItemStack.matches(bag.getItem(2),coast)
+                &&bag.countItem(quarry.getItem())==(quick?2:1),"Fill two spaces and leave the other pair untouched");
+        var drops=h.getLevel().getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(3),
+                e->AtlasProspects.isAtlas(e.getItem())||e.getItem().is(Items.FILLED_MAP));
+        h.assertTrue(drops.size()==(quick?1:2)
+                &&drops.stream().filter(e->ItemStack.matches(e.getItem(),copper)).count()==1
+                &&drops.stream().filter(e->ItemStack.matches(e.getItem(),expected)).count()==(quick?0:1),
+                "Only the third chart and any cursor book may overflow, once each");
+        h.succeed();
+    }
+
     @GameTest public void bulkMapCopiesRequireRoomForEachPair(GameTestHelper h) {
         var player=h.makeMockServerPlayerInLevel();
         var menu=table(h,player);

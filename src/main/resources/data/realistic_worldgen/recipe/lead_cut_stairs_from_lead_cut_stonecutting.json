@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:lead_cut",
+  "result": {
+    "id": "realistic_worldgen:lead_cut_stairs"
+  }
+}

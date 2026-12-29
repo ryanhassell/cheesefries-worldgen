@@ -99,6 +99,49 @@ class LightShowerTests {
         }
     }
 
+    @Test void minorityFlakesMaskButDoNotRestartAnEstablishedLightShower() {
+        int ticks = LocalWeatherPackets.SEND_TICKS;
+        for (boolean atEye : new boolean[]{true, false}) {
+            var gate = new CameraRain();
+            for (int i = 0; i < ticks; i++)
+                gate.update(sample(i, .136f, .079f), this, this, 8, 81.62, 8, true, .67f);
+            assertTrue(gate.visible(this));
+            var mixed = sample(0, .120f, .097f).camera();
+            var liquid = sample(0, .120f, .079f).camera();
+            for (int i = ticks; i < ticks + 101; i++) {
+                var n = new AtmosphereNow(true, 1, 1, i, i, 0, 1, 1, false, null, null, 0, 0,
+                        atEye ? mixed : liquid, atEye ? liquid : mixed, List.of(), List.of());
+                gate.update(n, this, this, 8, 81.62, 8, true, .67f);
+                assertFalse(gate.visible(this));
+            }
+            gate.update(sample(ticks + 101, .128f, .087f), this, this, 8, 81.62, 8, true, .67f);
+            assertTrue(gate.visible(this), "liquid stayed dominant throughout");
+            gate.update(sample(ticks + 102, .128f, .087f), this, this, 8, 81.62, 8, true, -1);
+            assertFalse(gate.visible(this));
+        }
+    }
+
+    @Test void flakesCannotFinishAPartialStartOrBridgeARealPhaseChange() {
+        int ticks = LocalWeatherPackets.SEND_TICKS;
+        for (String stop : List.of("partial", "equal", "snow", "lost", "gap", "dry", "clear")) {
+            var gate = new CameraRain();
+            int begin = stop.equals("partial") ? 1 : 0;
+            for (int i = begin; i < ticks; i++)
+                gate.update(sample(i, .12f, .079f), this, this, 8, 81.62, 8, true, .67f);
+            assertEquals(begin == 0, gate.visible(this));
+            float snow = stop.equals("equal") ? .12f : stop.equals("snow") ? .14f : .097f;
+            int time = stop.equals("gap") ? ticks + 2 : ticks;
+            gate.update(sample(time, .12f, snow), this, this, 8, 81.62, 8, !stop.equals("lost"),
+                    stop.equals("dry") ? .12f : .67f);
+            assertFalse(gate.visible(this));
+            if (stop.equals("clear")) gate.clear();
+            for (int i = 1; i <= ticks; i++) {
+                gate.update(sample(time + i, .12f, .079f), this, this, 8, 81.62, 8, true, .67f);
+                assertEquals(i == ticks, gate.visible(this), stop);
+            }
+        }
+    }
+
     @Test void requireContinuousLocalLiquidAndNeverConvertTheLightStartIntoStormHistory() {
         var gate = new CameraRain();
         int ticks = LocalWeatherPackets.SEND_TICKS;

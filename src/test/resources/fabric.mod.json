@@ -10,6 +10,7 @@
       "org.realisticworldgen.fabric.PeridotiteLiftGameTests",
       "org.realisticworldgen.fabric.MagicMirrorGameTests",
       "org.realisticworldgen.fabric.FieldMineralGameTests",
+      "org.realisticworldgen.fabric.CalamineGameTests",
       "org.realisticworldgen.fabric.RockCrystalGameTests",
       "org.realisticworldgen.fabric.GarnetPolishGameTests",
       "org.realisticworldgen.fabric.TinStorageGameTests",

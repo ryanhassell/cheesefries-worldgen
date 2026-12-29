@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_lead_block": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [{ "items": "realistic_worldgen:lead_block" }] }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipes": "realistic_worldgen:lead_ingot_from_lead_block" }
+    }
+  },
+  "requirements": [["has_lead_block", "has_the_recipe"]],
+  "rewards": { "recipes": ["realistic_worldgen:lead_ingot_from_lead_block"] }
+}

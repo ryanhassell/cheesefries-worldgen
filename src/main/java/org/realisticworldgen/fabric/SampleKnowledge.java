@@ -84,6 +84,7 @@ public final class SampleKnowledge {
         ((AttachmentTarget)player).setAttached(current,Set.copyOf(next));
         GuideDiscoveries.refresh(player);
         if ("garnet".equals(key)) GarnetPolish.unlock(player);
+        if ("zinc".equals(key)) Calamine.unlock(player);
         return true;
     }
 }

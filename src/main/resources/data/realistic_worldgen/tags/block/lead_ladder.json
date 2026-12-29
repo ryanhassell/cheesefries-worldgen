@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    "realistic_worldgen:lead_block",
+    "realistic_worldgen:lead_cut",
+    "realistic_worldgen:lead_cut_slab",
+    "realistic_worldgen:lead_cut_stairs",
+    "realistic_worldgen:waxed_lead_block",
+    "realistic_worldgen:waxed_lead_cut",
+    "realistic_worldgen:waxed_lead_cut_slab",
+    "realistic_worldgen:waxed_lead_cut_stairs",
+    "realistic_worldgen:dull_lead_block",
+    "realistic_worldgen:dull_lead_cut",
+    "realistic_worldgen:dull_lead_cut_slab",
+    "realistic_worldgen:dull_lead_cut_stairs",
+    "realistic_worldgen:waxed_dull_lead_block",
+    "realistic_worldgen:waxed_dull_lead_cut",
+    "realistic_worldgen:waxed_dull_lead_cut_slab",
+    "realistic_worldgen:waxed_dull_lead_cut_stairs",
+    "realistic_worldgen:bloom_lead_block",
+    "realistic_worldgen:bloom_lead_cut",
+    "realistic_worldgen:bloom_lead_cut_slab",
+    "realistic_worldgen:bloom_lead_cut_stairs",
+    "realistic_worldgen:waxed_bloom_lead_block",
+    "realistic_worldgen:waxed_bloom_lead_cut",
+    "realistic_worldgen:waxed_bloom_lead_cut_slab",
+    "realistic_worldgen:waxed_bloom_lead_cut_stairs"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_piece": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:waxed_lead_block"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:waxed_lead_cut",
+      "realistic_worldgen:waxed_lead_cut_from_waxed_lead_block_stonecutting",
+      "realistic_worldgen:waxed_lead_cut_slab_from_waxed_lead_block_stonecutting",
+      "realistic_worldgen:waxed_lead_cut_stairs_from_waxed_lead_block_stonecutting"
+    ]
+  }
+}

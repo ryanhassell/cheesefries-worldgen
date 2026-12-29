@@ -360,6 +360,60 @@ public final class SampleUseGameTests {
     }
 
     @GameTest(maxTicks = 460)
+    public void rubyDrinkOnCursorClosesBeforeDeathLoot(GameTestHelper test) {
+        takeBrewAtClose(test, true);
+    }
+
+    @GameTest(maxTicks = 460)
+    public void fluoriteSplashOnCursorClosesBeforeDisconnect(GameTestHelper test) {
+        takeBrewAtClose(test, false);
+    }
+
+    private static void takeBrewAtClose(GameTestHelper test, boolean death) {
+        var stand = prepared(test);
+        var level = test.getLevel();
+        var kind = death ? Items.POTION : Items.SPLASH_POTION;
+        stand.setItem(0, PotionContents.createItemStack(kind, Potions.AWKWARD));
+        stand.setItem(1, PotionContents.createItemStack(Items.LINGERING_POTION, Potions.AWKWARD));
+        var supplier = actor(test);
+        open(test, supplier, site(test), BrewingStandMenu.class);
+        put(test, supplier, 3, death ? NewOreItems.RUBY : NewOreItems.FLUORITE);
+        var collector = actor(test);
+        var menu = open(test, collector, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(420, () -> {
+            var brew = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(
+                    death ? OpalExperiment.HEALTH_BOOST : OpalExperiment.GLOWING);
+            var taken = PotionContents.createItemStack(kind, brew);
+            var left = PotionContents.createItemStack(Items.LINGERING_POTION, brew);
+            known(test, supplier, death ? "ruby" : "fluorite");
+            test.assertTrue(!FieldTransfers.active(menu), "Bottles in the stand alone must not opt in");
+            menu.clicked(0, 0, ContainerInput.PICKUP, collector);
+            known(test, collector);
+            test.assertTrue(stand.getItem(0).isEmpty() && ItemStack.matches(menu.getCarried(), taken),
+                    "Take one finished bottle on the cursor");
+            boolean drop = death && !level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
+            if (death) {
+                collector.setHealth(0);
+                collector.die(collector.damageSources().generic());
+            } else {
+                collector.disconnect();
+            }
+            test.assertTrue(collector.containerMenu == collector.inventoryMenu && menu.getCarried().isEmpty()
+                    && stand.getItem(0).isEmpty() && ItemStack.matches(stand.getItem(1), left),
+                    "Return only the cursor before death loot or the player save");
+            if (death) level.setBlockAndUpdate(site(test), Blocks.AIR.defaultBlockState());
+            menu.removed(collector);
+            long saved = collector.getInventory().getNonEquipmentItems().stream()
+                    .filter(stack -> ItemStack.matches(stack, taken)).count();
+            var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    collector.getBoundingBox().inflate(3), e -> ItemStack.matches(e.getItem(), taken));
+            test.assertTrue(saved == (drop ? 0 : 1) && drops.size() == (drop ? 1 : 0),
+                    "One intact brew across loot and inventory after repeated cleanup");
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
     public void minedRubyTeachesOnlyItsBrewerAndSuppliesDrinksAndArrows(GameTestHelper test) {
         var stand = prepared(test);
         var level = test.getLevel();

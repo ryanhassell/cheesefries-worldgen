@@ -1,0 +1,20 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_piece": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:film_silver_cut_slab"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:waxed_film_silver_cut_slab_from_honeycomb"
+    ]
+  }
+}

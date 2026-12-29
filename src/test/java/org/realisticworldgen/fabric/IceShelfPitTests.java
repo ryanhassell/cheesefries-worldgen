@@ -94,6 +94,26 @@ class IceShelfPitTests {
         assertTrue(bowls>30&&seams>5,"rounded sections "+bowls+", seam crossings "+seams);
     }
 
+    @Test void nearSkipsThePreferredDriftAndKeepsTheFirmAlternative() {
+        var model=new PlanetModel(-8017371772679740918L,new PlanetConfig(
+                4096,64,8,.70,1,.45,SEA,PlanetConfig.Topology.BOUNDED,true));
+        var plot=new Plot(-416,1344);
+        IceShelfBlocks.build(IceShelves.of(model),-416,1344,MIN,MAX,SEA,
+                (x,z)->model.column(x,z).top(SEA),plot);
+        assertTrue(plot.get(-408,87,1344).is(Blocks.POWDER_SNOW));
+        assertTrue(plot.get(-416,87,1344).is(Blocks.SNOW_BLOCK));
+
+        var search=PlanetSites.kind("ice_shelf").search();
+        var near=search.find(new PlanetSites.Query(model,-415.5,1336.5,16,3,Long.MAX_VALUE));
+        var landing=near.hits().getFirst().site();
+        assertEquals(-416,landing.x());
+        assertEquals(1344,landing.z());
+        assertEquals(88,landing.y());
+        // Moving the origin east and north leaves only the powder candidate in range.
+        var driftOnly=search.find(new PlanetSites.Query(model,-407.5,1328.5,16,3,Long.MAX_VALUE));
+        assertTrue(driftOnly.sampledMiss());
+    }
+
     @Test void thinOrObstructedIceIsLeftIntactEvenAtTheCentre() {
         var plot=new Plot(-672,1360);
         int x=-665,z=1365,top=89;

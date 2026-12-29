@@ -2306,6 +2306,8 @@
   "advancements.realistic_worldgen.field_notes.threads.title": "Tarnished Threads",
   "gui.realistic_worldgen.atlas.untested": "Untested find",
   "gui.realistic_worldgen.atlas.chart_hint": "Copy a prospecting map at a Cartography Table.",
+  "gui.realistic_worldgen.atlas.chart_recorded": "You recorded this mineral at X.",
+  "gui.realistic_worldgen.atlas.chart_nearby": "You recorded this mineral within %s blocks of X.",
   "gui.realistic_worldgen.atlas.chart_copy": "Place above an Atlas at a Cartography Table to copy the X.",
   "gui.realistic_worldgen.atlas.chart_count": "Prospecting maps recorded: %s / %s",
   "gui.realistic_worldgen.atlas.chart_keys": "J centers the next mark. Shift+J shows the previous one.",

@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
+import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -69,7 +70,13 @@ public final class AtlasProspects {
         return output;
     }
 
+    public enum History { NONE, EXACT, NEARBY }
+
     public static void tooltip(ItemStack stack,List<Component> lines) {
+        tooltip(stack,lines,mark->History.NONE);
+    }
+
+    public static void tooltip(ItemStack stack,List<Component> lines,Function<Mark,History> history) {
         // Vanilla can return immutable empty or warning-only rows for hidden tooltips.
         if(lines.isEmpty()||stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip())return;
         if(isAtlas(stack)) {
@@ -78,8 +85,16 @@ public final class AtlasProspects {
                 lines.add(Component.translatable(TEXT+"chart_count",marks.size(),LIMIT).withStyle(ChatFormatting.GOLD));
                 lines.add(Component.translatable(TEXT+"chart_keys").withStyle(ChatFormatting.GRAY));
             } else lines.add(Component.translatable(TEXT+"chart_hint").withStyle(ChatFormatting.GRAY));
-        } else if(SurveyTable.lead(stack)!=null) {
-            lines.add(Component.translatable(TEXT+"chart_copy").withStyle(ChatFormatting.GRAY));
+            return;
         }
+        var lead=SurveyTable.lead(stack);
+        if(lead==null)return;
+        // A personal reminder, never written to the shared offer or its copies.
+        var match=history.apply(new Mark(lead.ore().id(),lead.x(),lead.z()));
+        if(match==History.EXACT)
+            lines.add(Component.translatable(TEXT+"chart_recorded").withStyle(ChatFormatting.AQUA));
+        else if(match==History.NEARBY)
+            lines.add(Component.translatable(TEXT+"chart_nearby",ProspectingLog.RADIUS).withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable(TEXT+"chart_copy").withStyle(ChatFormatting.GRAY));
     }
 }

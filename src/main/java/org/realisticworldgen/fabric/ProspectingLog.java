@@ -13,6 +13,13 @@ import org.realisticworldgen.planet.Deposits.Ore;
 /** A bounded, private history of confirmed finds. Contains neither depth nor reserve estimates. */
 public record ProspectingLog(List<Site> sites) implements CustomPacketPayload {
     static final int LIMIT=256, RADIUS=64;
+
+    // The chart preview and the saved log must agree at the edge of a district.
+    public static boolean withinRadius(int x,int z,int otherX,int otherZ) {
+        double dx=(double)x-otherX,dz=(double)z-otherZ;
+        return dx*dx+dz*dz<=RADIUS*RADIUS;
+    }
+
     static final ProspectingLog EMPTY=new ProspectingLog(List.of());
     public record Site(String ore,String dimension,int x,int z) {
         static final Codec<Site> CODEC=RecordCodecBuilder.create(i->i.group(
@@ -27,8 +34,7 @@ public record ProspectingLog(List<Site> sites) implements CustomPacketPayload {
         }
         boolean covers(Site other) {
             if(!ore.equals(other.ore)||!dimension.equals(other.dimension)) return false;
-            double dx=(double)x-other.x,dz=(double)z-other.z;
-            return dx*dx+dz*dz<=RADIUS*RADIUS;
+            return withinRadius(x,z,other.x,other.z);
         }
     }
     public ProspectingLog {

@@ -1,14 +1,17 @@
 package org.realisticworldgen.fabric;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.gamerules.GameRules;
 
 /** Server close policy for the optional Naturalist and for field work in shared menus. */
@@ -33,8 +36,17 @@ public final class FieldTransfers {
                     || SurveyTable.lead(menu.getSlot(CartographyTableMenu.MAP_SLOT).getItem()) != null
                     || AtlasProspects.isAtlas(menu.getCarried()) || SurveyTable.lead(menu.getCarried()) != null;
         }
+        if (menu instanceof BrewingStandMenu) return gemBottle(menu.getCarried());
         // Exact payment can leave the output slot empty with the purchase still on the cursor.
         return menu instanceof MerchantMenu && (fieldSale(menu.getCarried()) || fieldSale(menu.getSlot(2).getItem()));
+    }
+
+    // Only protect the two distinct gem brews. Opal produces ordinary vanilla Luck.
+    private static boolean gemBottle(ItemStack stack) {
+        if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION)) return false;
+        var contents = stack.get(DataComponents.POTION_CONTENTS);
+        return contents != null && contents.potion().filter(potion ->
+                potion.is(OpalExperiment.HEALTH_BOOST) || potion.is(OpalExperiment.GLOWING)).isPresent();
     }
 
     private static boolean fieldSale(ItemStack stack) {

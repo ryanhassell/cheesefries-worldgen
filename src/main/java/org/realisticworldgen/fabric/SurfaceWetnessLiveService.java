@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.level.ServerLevel;
 import org.realisticworldgen.planet.*;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import java.math.BigInteger;
 import java.util.*;
@@ -60,7 +61,8 @@ public final class SurfaceWetnessLiveService {
             return;
         }
         try {
-            IntervalSource intervals=new RoutedSource(generator.model(),atmosGrid(generator.model()),router);
+            IntervalSource intervals=new RoutedSource(generator.model(),atmosGrid(generator.model()),router,
+                    AtmosphereService.calendar(level,clock));
             registerWithRouter(level);
             advance(data,source,target,cells,intervals);
             REJECTED_WATER_STATES.remove(level);
@@ -130,8 +132,14 @@ public final class SurfaceWetnessLiveService {
     static final class RoutedSource implements IntervalSource {
         private final PlanetModel model;private final org.realisticworldgen.planet.atmosphere.AtmosGrid grid;
         private final PrecipitationRouter router;
+        private final SeasonCalendar calendar;
         RoutedSource(PlanetModel model,org.realisticworldgen.planet.atmosphere.AtmosGrid grid,PrecipitationRouter router) {
+            this(model,grid,router,SeasonCalendar.identity());
+        }
+        RoutedSource(PlanetModel model,org.realisticworldgen.planet.atmosphere.AtmosGrid grid,PrecipitationRouter router,
+                     SeasonCalendar calendar) {
             this.model=model;this.grid=grid;this.router=router;
+            this.calendar=calendar==null?SeasonCalendar.identity():calendar;
         }
         /** Compatibility seam for callers that still pass the retired catalog authority; it is ignored. */
         RoutedSource(PlanetModel model,org.realisticworldgen.planet.atmosphere.AtmosGrid grid,PrecipitationRouter router,
@@ -147,20 +155,22 @@ public final class SurfaceWetnessLiveService {
             var mode=router.modeAt(from);
             if(mode==PrecipitationRouter.Mode.GAP) {
                 router.interval((int)cell,from,to,to);// counted dry
-                return microclimate(model,cell,from,to,0);
+                return microclimate(model,cell,from,to,0,calendar);
             }
             if(mode!=PrecipitationRouter.Mode.LEDGER)throw new IllegalStateException("no wetness source answers tick "+from);
             var iv=WetnessLedgerForcing.interval(WetnessLedgerForcing.covering(router,from,to),grid,(int)cell,from,to);
             if(iv.temperatureKnown()&&iv.sunKnown())
                 return new Weather(iv.liquidMm(),iv.temperatureC(),iv.windMetresPerSecond(),iv.solarFraction());
-            var fallback=microclimate(model,cell,from,to,iv.liquidMm());
+            var fallback=microclimate(model,cell,from,to,iv.liquidMm(),calendar);
             return new Weather(iv.liquidMm(),iv.temperatureKnown()?iv.temperatureC():fallback.temperatureC(),
                 iv.windMetresPerSecond(),iv.sunKnown()?iv.solarFraction():fallback.solarFraction());
         }
     }
-    private static Weather microclimate(PlanetModel model,long cell,long from,long to,double liquidMm) {
+    private static Weather microclimate(PlanetModel model,long cell,long from,long to,double liquidMm,SeasonCalendar calendar) {
         long mid=from+(to-from)/2;var block=cellBlock(model,(int)cell);
-        var climate=SurfaceMicroclimate.sample(model,block[0],block[1],mid,Math.min(1,liquidMm/5),0);
+        // The interval may predate a rate change. Only annual air follows the calendar.
+        var climate=SurfaceMicroclimate.sampleAtSeason(model,block[0],block[1],mid,0,calendar.seasonTick(mid),
+                Math.min(1,liquidMm/5),0);
         return new Weather(liquidMm,climate.surfaceCelsius(),climate.windMetresPerSecond(),climate.shortwaveWattsPerSquareMetre()/850);
     }
 

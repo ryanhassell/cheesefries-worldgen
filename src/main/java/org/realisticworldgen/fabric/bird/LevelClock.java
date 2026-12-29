@@ -36,6 +36,12 @@ public final class LevelClock {
     @FunctionalInterface public interface Fledger {void fledge(ServerLevel level,BlockPos nest,BirdEggs.Species species,int n);}
     public static volatile Fledger FLEDGER=LevelClock::fledgeAdults;
 
+    /** A wall cup belongs to a flock, not a single BirdBehaviour.Nester. Queried only
+     *  for a nearby adult on an attendance-dependent roll. Never acquire a claim here. */
+    public interface WallCupParent {
+        boolean tendsCup(BlockPos pos);
+    }
+
     /** The default fledge: {@code n} adults of the species' type, just above the nest. Nothing if the type is not registered. */
     static void fledgeAdults(ServerLevel level,BlockPos nest,BirdEggs.Species species,int n) {
         var type=chickType(species);
@@ -179,6 +185,7 @@ public final class LevelClock {
             var box=new AABB(pos).inflate(1);
             return !level.getEntitiesOfClass(Mob.class,box,m->!m.isBaby()&&m.isAlive()
                     &&(clutch==BirdEggs.Species.OSTRICH?m instanceof OstrichClutch.Bird b&&b.guarding(pos)
+                        :clutch==BirdEggs.Species.CAVE_SWIFTLET?m instanceof WallCupParent flock&&flock.tendsCup(pos)
                         :m instanceof BirdBehaviour.Nester n&&(clutch==null||n.kind().species()==clutch))).isEmpty();
         }
         @Override public boolean typeExists(BirdEggs.Species species) {return chickType(species)!=null;}

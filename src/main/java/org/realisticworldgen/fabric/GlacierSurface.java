@@ -67,6 +67,14 @@ final class GlacierSurface {
         if(a.part()==IceShelves.Part.BERG||a.crack()||a.water()!=DRY) return;
         int top=a.top(),base=Math.max(ground,(int)Math.ceil(a.keel())-1);
         if(top-base<3) return;
+        var rim=shelfRim(shelves,a,x,z,sea);
+        if(rim.flat&&rim.interior&&pit(a.shelf().seed(),x,top,z,base,sea,store)) return;
+        dress(a.shelf().seed(),x,top,z,base,new Rim(rim.flat,true,rim.water==DRY?0:top-rim.water,rim.water,false),store);
+    }
+
+    private record ShelfRim(boolean flat,boolean interior,int water) {}
+    private static ShelfRim shelfRim(IceShelves shelves,IceShelves.At a,int x,int z,int sea) {
+        int top=a.top();
         boolean flat=!a.melt()&&a.ridge()<1;
         boolean interior=a.part()==IceShelves.Part.SHELF&&a.front()>6&&a.hinge()>4;
         int water=DRY;
@@ -78,8 +86,21 @@ final class GlacierSurface {
             if(edge!=DRY) water=Math.max(water,edge);
             if(edge!=DRY||Math.abs(n.top()-top)>1) flat=false;
         }
-        if(flat&&interior&&pit(a.shelf().seed(),x,top,z,base,sea,store)) return;
-        dress(a.shelf().seed(),x,top,z,base,new Rim(flat,true,water==DRY?0:top-water,water,false),store);
+        return new ShelfRim(flat,interior,water);
+    }
+
+    private static final double FIRN_BLUE=.70;
+
+    // The locator has already excluded cracks, pools and pits. Predict the drift on
+    // intact shelf ice without loading blocks. A steep rim or blue vein stays firm.
+    static boolean shelfDrift(IceShelves shelves,IceShelves.At a,int x,int z,int sea) {
+        long seed=a.shelf().seed();
+        return drift(seed,x,z,true)&&vein(seed,x,z)<=FIRN_BLUE&&shelfRim(shelves,a,x,z,sea).flat;
+    }
+
+    private static boolean drift(long seed,int x,int z,boolean firn) {
+        return !firmLane(seed,x,z)
+                &&field(seed^0xD411L,x,z,8)+.35*field(seed^0xD412L,x,z,3)>(firn?-.07:.43);
     }
 
     record Rim(boolean flat,boolean firn,int drop,int water,boolean recess) {}
@@ -158,7 +179,7 @@ final class GlacierSurface {
             store.set(x,y-4,z,Blocks.BLUE_ICE.defaultBlockState());
         }
         double blue=vein(seed,sx,sz);
-        if(blue>(rim.drop>0?-.48:rim.firn?.70:.44)) {
+        if(blue>(rim.drop>0?-.48:rim.firn?FIRN_BLUE:.44)) {
             // Continue a coloured patch down its exposed wall, stopping at the first
             // change of material. Never fill existing air, meltwater, rubble or rock.
             int depth=Math.min(16,Math.max(rim.drop,2)+(int)Math.floor(2*blue));
@@ -167,8 +188,7 @@ final class GlacierSurface {
                 if(!ice(old)) break;
                 if(!old.is(Blocks.BLUE_ICE)) store.set(x,h,z,Blocks.BLUE_ICE.defaultBlockState());
             }
-        } else if(rim.flat&&rim.drop==0&&rim.water==DRY&&!firmLane(seed,sx,sz)
-                &&field(seed^0xD411L,sx,sz,8)+.35*field(seed^0xD412L,sx,sz,3)>(rim.firn?-.07:.43)
+        } else if(rim.flat&&rim.drop==0&&rim.water==DRY&&drift(seed,sx,sz,rim.firn)
                 &&ice(store.get(x,y-1,z))&&ice(store.get(x,y-2,z))) {
             store.set(x,y,z,Blocks.POWDER_SNOW.defaultBlockState());
         }

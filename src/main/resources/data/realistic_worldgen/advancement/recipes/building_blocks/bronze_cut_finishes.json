@@ -1,0 +1,24 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_piece": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:bronze_cut"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:bronze_cut_slab",
+      "realistic_worldgen:bronze_cut_slab_from_bronze_cut_stonecutting",
+      "realistic_worldgen:bronze_cut_stairs",
+      "realistic_worldgen:bronze_cut_stairs_from_bronze_cut_stonecutting",
+      "realistic_worldgen:waxed_bronze_cut_from_honeycomb"
+    ]
+  }
+}

@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.126
+# Cheesefries’ World Generator 0.15.127
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Hover over a prospector’s chart before you buy it. An aqua note appears if your own records show the same mineral at the X or within 64 blocks. It also works on charts in your inventory. The note describes a previous find and says nothing about how much ore remains.
+
+Pick up aged bronze or silver to learn the recipes that keep that finish as you shape the metal. Use honeycomb on a cut piece to keep its color. A Health Boost or Glowing bottle on your cursor at the brewing stand is now handled before death drops or logout.
+
+## Earlier changes in r142
 
 Craft one platinum ingot with an eligible tool or piece of armor. The plated item can survive a drop in lava. Ordinary fire and the despawn timer still apply, and wearing it gives no lava protection.
 
@@ -197,6 +203,8 @@ All 11 nugget types now follow the discovery rules. The Prospector’s Guide has
 Fresh snow in a loaded area needs local snowfall strong enough to show flakes. The ice halo respects cloud distance. Standing in quicksand now sinks you slowly. Sprinting and jumping pull you deeper. Hold sneak and move toward a clear, level bank to climb out.
 
 ## Copy a prospecting map into an Atlas
+
+Hover over a prospector's chart before buying it. An aqua line tells you if your own records place the same mineral at the X or within 64 blocks. You can also check a chart in your inventory. A past find says nothing about how much ore remains.
 
 At a cartography table, place the **prospecting map in the upper slot** and the **Atlas in the lower slot**. Take the updated Atlas, then collect the original chart. You can still use that chart at a Prospecting Table to check the X. Shift-clicking works too.
 
@@ -438,9 +446,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.126. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.127. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.126.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.127.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -454,7 +462,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.126 · World Generator 0.15.126 · Biomes 0.6.126 · Mobs 0.62.126 · Weather & Effects 0.1.126
+Core 0.14.127 · World Generator 0.15.127 · Biomes 0.6.127 · Mobs 0.62.127 · Weather & Effects 0.1.127
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

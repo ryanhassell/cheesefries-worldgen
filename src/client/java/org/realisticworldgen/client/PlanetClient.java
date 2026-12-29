@@ -201,7 +201,7 @@ public final class PlanetClient implements ClientModInitializer {
         AtlasWildlife.install();
         ProspectingSites.install();
         net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack,context,flag,lines)->
-                org.realisticworldgen.fabric.AtlasProspects.tooltip(stack,lines));
+                org.realisticworldgen.fabric.AtlasProspects.tooltip(stack,lines,ProspectingSites::chartHistory));
         org.realisticworldgen.fabric.CartographyContent.openAtlas=stack->{
             var client=net.minecraft.client.Minecraft.getInstance();
             if(client.player!=null&&client.gui.screen()==null) {

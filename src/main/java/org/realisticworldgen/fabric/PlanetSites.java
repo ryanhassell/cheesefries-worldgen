@@ -1859,8 +1859,9 @@ public final class PlanetSites {
             double[] image=q.image(x+.5,z+.5);
             if(Math.hypot(image[0]-q.x(),image[1]-q.z())>q.radius()) continue;
             int bx=(int)Math.floor(image[0]),bz=(int)Math.floor(image[1]);
-            var site=shelfLanding(shelves.at(bx,bz),bx,bz,l.summary,claims,matches);
-            if(site==null) continue;
+            var a=shelves.at(bx,bz);
+            var site=shelfLanding(a,bx,bz,l.summary,claims,matches);
+            if(site==null||GlacierSurface.shelfDrift(shelves,a,bx,bz,q.model().config.seaLevel())) continue;
             best=rank;landing=site;
         }
         return landing==null?List.of():List.of(landing);

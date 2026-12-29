@@ -57,4 +57,32 @@ public final class GreisenPocketGameTests {
                 &&SampleKnowledge.unknown(player,new ItemStack(NewOreItems.FLUORITE)),"Brushing never identifies a specimen");
         test.succeed();
     }
+
+    @GameTest public void anotherBrusherFinishesOppositeLava(GameTestHelper test) {
+        var level=test.getLevel();
+        var pos=test.absolutePos(new BlockPos(3,3,3));
+        var starter=test.makeMockPlayer(GameType.SURVIVAL);
+        var finisher=test.makeMockPlayer(GameType.SURVIVAL);
+        var first=new ItemStack(Items.BRUSH);
+        var last=new ItemStack(Items.BRUSH);
+        level.setBlockAndUpdate(pos,GreisenContent.POCKET.defaultBlockState());
+        level.setBlockAndUpdate(pos.south().below(),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.south(),Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(pos.north(),Blocks.AIR.defaultBlockState());
+        Brushables.seed(level.getChunkAt(pos),pos,GreisenPocket.TABLE,847L);
+        var pocket=(BrushableBlockEntity)level.getBlockEntity(pos);
+        long now=level.getGameTime();
+        test.assertTrue(!pocket.brush(now,level,starter,Direction.NORTH,first),"Started on the north side");
+        var find=pocket.getItem().copy();
+        test.assertTrue(!pocket.brush(now,level,finisher,Direction.SOUTH,last),"Shared cooldown");
+        level.setBlockAndUpdate(pos.north(),Blocks.LAVA.defaultBlockState());
+        for(int i=1;i<=9;i++) {
+            test.assertTrue(pocket.brush(now+i*10L,level,finisher,Direction.SOUTH,last)==(i==9),"Only the tenth stroke finishes");
+        }
+        var drops=level.getEntitiesOfClass(ItemEntity.class,new AABB(pos).inflate(1.5));
+        test.assertTrue(drops.size()==1&&ItemStack.matches(find,drops.getFirst().getItem())
+                &&drops.getFirst().blockPosition().equals(pos.south()),"One original find on the open side");
+        test.assertTrue(level.getBlockEntity(pos)==null&&level.getBlockState(pos).is(GreisenContent.GREISEN),"Spent once");
+        test.succeed();
+    }
 }

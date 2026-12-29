@@ -83,7 +83,7 @@ final class AtlasPlaces {
     private static final class Cluster {
         final District district;
         final int hash;
-        int count,riverCells,x,z;
+        int count,riverCells,lakeEvidence,x,z;
         double best=Double.NEGATIVE_INFINITY;
         Cluster(District district) {
             this.district=district;
@@ -98,6 +98,15 @@ final class AtlasPlaces {
                     riverCells++;
                     if(riverCells==1) best=Double.NEGATIVE_INFINITY;
                 } else if(riverCells>0) return;
+            } else if(district.type==Type.LAKE) {
+                // A lake biome can include dry banks. Prefer surveyed lake cells,
+                // then water on older pages, before relying on the biome alone.
+                int evidence=s.has(AtlasSample.LAKE)?2:s.has(AtlasSample.WATER)?1:0;
+                if(evidence<lakeEvidence) return;
+                if(evidence>lakeEvidence) {
+                    lakeEvidence=evidence;
+                    best=Double.NEGATIVE_INFINITY;
+                }
             }
             int width=district.type.width,wx=16*s.chunkX()+8,wz=16*s.chunkZ()+8;
             double dx=(double)wx/width-district.col,dz=(double)wz/width-district.row;

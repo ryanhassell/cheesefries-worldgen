@@ -10,6 +10,8 @@ import net.minecraft.world.level.block.CrackingIceBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
 import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.riverform.RiverType;
@@ -87,6 +89,31 @@ class WinterIceTests {
         assertTrue(SeasonalIceService.geothermal(types,warm));
         assertFalse(SeasonalIceService.geothermal(types,new RiverCurrents.Current(15498,.6875,1,0,.3,.00245,122,122)));
         assertFalse(SeasonalIceService.geothermal(types,new RiverCurrents.Current(15499,.625,1,0,.3,.00245,122,122)));
+    }
+
+    @Test void aStandingLakeCanReachAcrossTheOutletCellBoundary() {
+        var model=new PlanetModel(104,PlanetConfig.Size.SMALL.config());
+        var edge=new BlockPos(-1348,81,-5594);
+        var column=model.column(edge.getX(),edge.getZ());
+        int lake=model.lakes.lake(model.grid.cellAt(-1336,-5584));
+        assertTrue(lake>=0);
+        assertEquals(-1,model.lakes.lake(model.grid.cellAt(edge.getX(),edge.getZ())));
+        assertEquals(lake,model.lakeAt(edge.getX(),edge.getZ(),column.height()));
+        assertFalse(RiverCurrents.of(model).at(edge.getX(),edge.getY(),edge.getZ()).present());
+        var margin=SeasonalIceService.lakeMargin(model,edge,column);
+        assertNotNull(margin);
+        assertEquals(10347,margin.cell());
+        assertNull(SeasonalIceService.lakeMargin(model,edge.above(),column));
+
+        // A different channel crosses a lower basin. The footprint by itself is insufficient.
+        var crossing=new BlockPos(-396,81,-5331);
+        var higher=model.column(crossing.getX(),crossing.getZ());
+        int below=model.lakeAt(crossing.getX(),crossing.getZ(),higher.height());
+        assertTrue(below>=0);
+        assertEquals(79,model.lakes.lakes().get(below).level());
+        assertEquals(81,higher.water());
+        assertFalse(RiverCurrents.of(model).at(crossing.getX(),crossing.getY(),crossing.getZ()).present());
+        assertNull(SeasonalIceService.lakeMargin(model,crossing,higher));
     }
 
     @Test void coldAndThawAlwaysPassThroughBrittleIce() {

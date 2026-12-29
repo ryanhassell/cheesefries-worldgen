@@ -93,6 +93,46 @@ class RiverHeadCoverTests {
         assertSame(Blocks.GRAVEL.defaultBlockState(),RiverHeadDecoration.apronRubble(Identifier.parse("other:quartzite"),.2));
     }
 
+@Test void coldBankChecksTheFinishedBedBeforeLayingSnow() {
+        // Both rolls at (3,11) place snow. The apron leaves this bed in place.
+        for(boolean apron:List.of(false,true)) {
+            var site=new RiverHeadDecoration.Site(847,1,apron?RiverNetwork.Source.GLACIER:RiverNetwork.Source.SNOWMELT,
+                    apron?RiverFeatures.Kind.APRON:RiverFeatures.Kind.SNOW_HOLLOW,false,8,8,apron?8:7,100,1,0,0,
+                    new double[]{1,8},new double[]{8,8},1,false,0,0,0,.23,.66,0);
+            for(var bed:List.of(Blocks.STONE,Blocks.SNOW_BLOCK,Blocks.PACKED_ICE,Blocks.BLUE_ICE,Blocks.ICE)) {
+                var c=new Column(3,11,Blocks.AIR);
+                c.cells[0]=bed.defaultBlockState();
+                RiverHeadDecoration.decorate(c,(x,z)->100,0,0,List.of(site),List.of());
+                assertSame(bed.defaultBlockState(),c.cells[0]);
+                if(bed==Blocks.STONE||bed==Blocks.SNOW_BLOCK)
+                    assertEquals(2,c.cells[1].getValue(SnowLayerBlock.LAYERS).intValue());
+                else assertTrue(c.cells[1].isAir(),site.look()+" on "+bed);
+            }
+            if(apron) {
+                var rubble=new Column(4,11,Blocks.AIR);
+                rubble.cells[0]=Blocks.PACKED_ICE.defaultBlockState();
+                RiverHeadDecoration.decorate(rubble,(x,z)->100,0,0,List.of(site),List.of());
+                assertTrue(rubble.cells[0].is(Blocks.COBBLESTONE));
+                assertTrue(rubble.cells[1].is(Blocks.SNOW));
+            }
+        }
+    }
+
+    @Test void hollowSourceDoesNotStrandExistingSnowOnItsNewIceBed() {
+        var c=new Column(8,8,Blocks.SNOW);
+        c.dress(true);
+        assertTrue(c.cells[0].is(Blocks.PACKED_ICE));
+        assertTrue(c.cells[1].isAir());
+        var denied=new Column(8,8,Blocks.SNOW) {
+            @Override public void set(int x,int y,int z,BlockState state) {
+                if(y!=100) super.set(x,y,z,state);
+            }
+        };
+        var old=denied.cells.clone();
+        denied.dress(true);
+        assertArrayEquals(old,denied.cells);
+    }
+
     @Test void meadowFernReplacesBothHalvesOfTheOldPlant() {
         for(var plant:List.of(Blocks.TALL_GRASS,Blocks.LARGE_FERN)) {
             var c=new Column(2,8,plant);

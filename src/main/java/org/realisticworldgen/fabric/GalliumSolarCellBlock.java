@@ -2,7 +2,6 @@ package org.realisticworldgen.fabric;
 
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -22,7 +21,6 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
 /** NO-25. A passive source with the footprint of a daylight detector. */
 public final class GalliumSolarCellBlock extends Block {
     private static final VoxelShape SHAPE = Block.column(16, 0, 6);
-    private static final Direction[] SIDES = Direction.values();
     static final int PERIOD = 40;
 
     GalliumSolarCellBlock(Properties properties) {
@@ -89,11 +87,7 @@ public final class GalliumSolarCellBlock extends Block {
         if (!ready) return;
         int next = sky ? read(level, pos) : 0;
         if (next == current.getValue(POWER)) return;
-        if (level.setBlock(pos, current.setValue(POWER, next), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE)) {
-            for (var side : SIDES) {
-                var neighbor = pos.relative(side);
-                if (!level.isOutsideBuildHeight(neighbor)) level.neighborChanged(neighbor, this, null);
-            }
-        }
+        // As for a daylight detector, observers need shape updates as well as redstone notifications.
+        level.setBlockAndUpdate(pos, current.setValue(POWER, next));
     }
 }

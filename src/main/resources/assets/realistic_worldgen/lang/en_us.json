@@ -2486,7 +2486,7 @@
   "gui.realistic_worldgen.notebook.use.devices": "Heat Switch\nPut a nugget between two brass ingots. Add a glass pane above and redstone dust below.\nSolar Cell\nPair a nugget with a daylight detector.",
   "gui.realistic_worldgen.notebook.use.gallium_switch": "Heat Switch · Heat cuts the signal. Cooling restores it.",
   "gui.realistic_worldgen.notebook.use.gallium_solar_cell": "Solar Cell · Clouds and shade weaken the signal.",
-  "gui.realistic_worldgen.notebook.use.pocket": "On new planets, brush dark hollows in greisen by tin. Mining ruins the find.",
+  "gui.realistic_worldgen.notebook.use.pocket": "If enabled, pockets can form only in new terrain. Brush dark hollows by tin. Mining ruins the find.",
   "gui.realistic_worldgen.notebook.use.brush": "Keep brushing until one item drops.",
   "gui.realistic_worldgen.notebook.use.fever_thermometer": "Fever Thermometer\nCombine three gallium nuggets, one tin nugget, a glass bottle and a brass ingot. Use it to check your dose.",
   "gui.realistic_worldgen.notebook.untested": "Test a sample with flint or this guide at a Prospecting Table.",

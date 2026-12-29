@@ -406,7 +406,13 @@ public final class RiverHeadDecoration {
     // ---- SNOWMELT: snow in the hollow, ice at the source, gravel and stone in the grooves ----------------------------------
     private static void snowHollow(Col k,double d) {
         var s=k.s;
-        if(d<1.2&&k.depth<1&&solid(k.at(0))) {k.put(0,Blocks.PACKED_ICE.defaultBlockState());return;}   // ice at the source
+        if(d<1.2&&k.depth<1&&solid(k.at(0))) {
+            // The vanilla snow pass ran first. Retire its layer only if we changed its support.
+            var old=k.at(0);
+            k.put(0,Blocks.PACKED_ICE.defaultBlockState());
+            if(old!=k.at(0)&&k.at(1).is(Blocks.SNOW)) k.put(1,Blocks.AIR.defaultBlockState());
+            return;
+        }
         var near=nearLine(s,0,s.lx().length-1,k.x,k.z);
         boolean groove=near.dist()<=1.2&&near.at()>=0;
         if(groove&&d<=s.radius()+4) {
@@ -421,8 +427,14 @@ public final class RiverHeadDecoration {
             int dx=2*across.getStepX(),dz=2*across.getStepZ();
             int relief=k.gd.top(k.x-dx,k.z-dz)+k.gd.top(k.x+dx,k.z+dz)-2*k.g;
             int layers=Math.clamp((int)Math.round(1+.5*relief+k.r(3)),1,3);
-            k.put(1,Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS,layers));
+            drift(k,layers);
         }
+    }
+
+    // Exposed layers become surface_snow. Check the actual bed after any apron rubble.
+    private static void drift(Col k,int layers) {
+        if(!SurfaceSnowBlock.refusesSnow(k.at(0)))
+            k.put(1,Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS,layers));
     }
 
     // ---- GLACIER: a gravel and cobble apron with ice chunks and snow on the banks ----------------------------------------
@@ -454,7 +466,7 @@ public final class RiverHeadDecoration {
         }
         var near=nearLine(s,0,s.lx().length-1,k.x,k.z);
         if(near.dist()<=4&&near.dist()>1.2&&free(k.at(1))&&k.r(2)<.55)
-            k.put(1,Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS,k.r(3)<.5?1:2));
+            drift(k,k.r(3)<.5?1:2);
     }
 
     // ---- LAKE: one row of cobblestone across the outlet, on the bed ---------------------------------------------------------

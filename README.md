@@ -10,13 +10,13 @@ The Prospector’s Guide shows both gallium circuits after you record a Gallium 
 
 The Atlas now keeps small surveyed bogs, inland deltas, swamps and volcanic features visible when a survey finishes among peaks.
 
-On older planets, use `/planet pockets status` to check eligibility for brushable greisen pockets. Back up the world first. The single-player owner or dedicated server console can preview `/planet pockets enable`, then use `/planet pockets enable confirm` and restart. Omit the slash at the console. Only newly generated terrain is eligible. Use `disable` in place of `enable` to turn future generation off. Explicit preset settings stay locked.
+On older planets without a saved pocket setting, brushable pockets stay off until the owner opts in. Operators can check the current and next settings with `/planet pockets status`. Back up the world first. The single-player owner or dedicated server console can preview `/planet pockets enable`, then use `/planet pockets enable confirm` and restart. Omit the slash at the console. Only newly generated terrain is eligible. Use `disable` in place of `enable` to turn future generation off. Explicit preset settings stay locked.
 
 ## Earlier changes in r158
 
 Craft a Solar Cell with a daylight detector and a gallium nugget. Its redstone signal follows sunlight, shade and clouds. For a Heat Switch, place a gallium nugget between two brass ingots, with a glass pane above and redstone dust below. It supplies power 15 while solid, cuts power at 30 °C and resets at 28 °C. Try a lit campfire beside it in a cool, shaded place.
 
-On new planets, look for a dark recess in greisen next to tin. Brush it for a single find. Mining it destroys the find. Existing saves keep their deposit settings, so these pockets will stay off there even in unexplored chunks.
+Look for a dark recess in greisen next to tin. Brush it for a single find. Mining it destroys the find. Enabling pockets leaves existing mines and partially generated terrain unchanged.
 
 The Atlas can show a small meadow once you finish surveying it. Spare blank maps and glass panes are safer when you disconnect after moving them around the cartography table.
 

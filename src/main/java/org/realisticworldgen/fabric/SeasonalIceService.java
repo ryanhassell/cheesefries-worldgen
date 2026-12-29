@@ -13,6 +13,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.realisticworldgen.fabric.SurfaceWeatherThawService.ThermalHistory;
 import org.realisticworldgen.fabric.season.SurfaceAir;
+import org.realisticworldgen.planet.FrozenFalls;
+import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
 import org.realisticworldgen.planet.RiverTypes;
@@ -202,6 +204,7 @@ public final class SeasonalIceService {
         }
         if(!edge)return false;
         var current=RiverCurrents.of(model).at(pos.getX(),pos.getY(),pos.getZ());
+        RiverTypes.Where margin=null;
         if(current.present()) {
             double speed=routedSpeed(current.speedBlocksPerTick(),SurfaceRiverFlowService.currentScale(level,current.reach()));
             if(!calmEnough(speed))return false;
@@ -209,17 +212,35 @@ public final class SeasonalIceService {
             // A waterfall or unsupported current has no horizontal Current record. Do not let its source cells freeze;
             // a standing lake sharing the coarse outlet cell remains eligible.
             var column=model.column(pos.getX(),pos.getZ());
-            boolean channelOwnsSurface=Double.isFinite(column.riverWater())&&column.channelDistance()<1
+            boolean possibleChannel=Double.isFinite(column.riverWater())&&column.channelDistance()<1
                     &&!(Double.isFinite(column.water())&&column.water()>column.riverWater()+1e-6)
                     &&model.lakes.lake(cell)<0;
-            if(Double.isFinite(column.fallingWater())||channelOwnsSurface)return false;
+            if(Double.isFinite(column.fallingWater()))return false;
+            if(possibleChannel) {
+                margin=lakeMargin(model,pos,column);
+                if(margin==null)return false;
+            }
         }
         var clock=WeatherClockService.observe(level);
         var climate=history(level,model,cell,clock);
         if(!canStart(clock,climate.current()-lapse(model,cell,pos)))return false;
-        // Match the river's winter biome and steam. Reuse the current's reach and
-        // station only for a cold, slow channel. Standing lakes have no current.
+        // Match the station used for steam even when the lake masks the current.
+        if(margin!=null)return model.riverTypes().at(margin.cell(),margin.t())!=RiverType.GEOTHERMAL;
         return !current.present()||!geothermal(model.riverTypes(),current);
+    }
+
+    // The contained lake can reach past its last basin cell. Only its actual
+    // surface qualifies. A channel crossing the footprint at another grade
+    // also has no Current and must stay protected.
+    static RiverTypes.Where lakeMargin(PlanetModel model,BlockPos pos,PlanetModel.Sample column) {
+        if(model.config.topology()==PlanetConfig.Topology.CUBE
+                ||column.water()!=pos.getY()||column.riverWater()!=column.water())return null;
+        int x=pos.getX(),z=pos.getZ();
+        int lake=model.lakeAt(x,z,column.height());
+        if(lake<0||model.lakes.lakes().get(lake).level()!=column.water())return null;
+        var station=RiverTypes.where(model,x,z);
+        if(station==null||model.rivers.waterfall(station.cell())!=null||FrozenFalls.of(model).openBrink(x,z))return null;
+        return station;
     }
 
     // A random shore tick can land on a skipped cold night between two warm days.

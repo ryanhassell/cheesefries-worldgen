@@ -3,6 +3,7 @@
   "package": "org.realisticworldgen.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": ["BombImpactSoundMixin",
+    "GreisenPocketBrushMixin",
     "SeasonalIceMiningMixin",
     "PlatinumLavaMixin",
     "TelescopeMixin", "LegacyRegistryAliasesMixin", "LegacyFrostPaletteMixin", "LegacyFrostStructureMixin", "LegacyDenItemMixin", "LegacyRiverStackMixin",

@@ -1,6 +1,11 @@
 package org.realisticworldgen.client;
 
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
@@ -56,6 +61,23 @@ final class GuideUsesTests {
         assertEquals(Identifier.parse("minecraft:brush"), Example.BRUSH.item);
         assertEquals(Identifier.parse("realistic_worldgen:gallium_switch"), Example.SWITCH.item);
         assertEquals(Identifier.parse("realistic_worldgen:gallium_solar_cell"), Example.CELL.item);
+    }
+
+    @Test void onlyMatchedTinGetsTheConditionalPocketNote() throws IOException {
+        var selection = new GuideSelection(49, 6);
+        var detail = Component.literal("Host clue.");
+        var unmatched = examples(book(plate("tin", false, 3)), selection);
+        assertSame(detail, useNote(unmatched, detail));
+        var matched = examples(book(plate("tin", true, 3)), selection);
+        String key = "gui.realistic_worldgen.notebook.use.pocket";
+        assertEquals(detail.copy().append(" ").append(Component.translatable(key)), useNote(matched, detail));
+        assertEquals("Host clue.", detail.getString());
+        var file = Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json");
+        String note = JsonParser.parseString(Files.readString(file)).getAsJsonObject()
+                .get(key).getAsString().toLowerCase(Locale.ROOT);
+        assertTrue(note.contains("if enabled") && note.contains("only in new terrain"));
+        assertTrue(note.contains("brush") && note.contains("mining"));
+        assertFalse(note.contains("/") || note.contains("new planets"));
     }
 
     @Test void doseRecipeRequiresBothTestedIngredientsInThisVolume() {

@@ -421,6 +421,37 @@ public final class SampleUseGameTests {
         test.succeed();
     }
 
+    @GameTest(maxTicks = 80)
+    public void solarCellNotifiesAnObserverOnlyWhenTheReadingChanges(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        var cell = WorldgenContent.GALLIUM_SOLAR_CELL;
+        var power = net.minecraft.world.level.block.state.properties.BlockStateProperties.POWER;
+        var facing = net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+        var reader = pos.east();
+        // Enclose the cell before adding the observer so setup cannot pulse it.
+        for (var side : Direction.values())
+            level.setBlockAndUpdate(pos.relative(side), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, cell.defaultBlockState());
+        level.setBlockAndUpdate(reader, Blocks.OBSERVER.defaultBlockState().setValue(facing, Direction.WEST));
+        test.runAfterDelay(20, () -> {
+            test.assertTrue(level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos) == 0, "Dark chamber");
+            // Seed a stale reading silently, independent of the first staggered tick.
+            int flags = net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE;
+            level.setBlock(pos, cell.defaultBlockState().setValue(power, 15), flags);
+            var ticks = level.getBlockTicks();
+            test.assertTrue(!ticks.hasScheduledTick(reader, Blocks.OBSERVER), "Unexpected setup pulse");
+            level.getBlockState(pos).tick(level, pos, level.getRandom());
+            test.assertTrue(level.getBlockState(pos).getValue(power) == 0, "Cell did not discharge");
+            test.assertTrue(ticks.hasScheduledTick(reader, Blocks.OBSERVER), "Observer missed the power change");
+            test.runAfterDelay(8, () -> {
+                level.getBlockState(pos).tick(level, pos, level.getRandom());
+                test.assertTrue(!ticks.hasScheduledTick(reader, Blocks.OBSERVER), "Pulse for unchanged reading");
+                test.succeed();
+            });
+        });
+    }
+
     @GameTest(maxTicks = 115)
     public void solarCellReadsSkyAndDischargesUnderCover(GameTestHelper test) {
         var pos = site(test);

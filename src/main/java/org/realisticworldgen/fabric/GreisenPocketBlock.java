@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 
 /** Solid rock. Only world generation supplies a find. No item, mining drop or default loot. */
-final class GreisenPocketBlock extends BrushableBlock {
+public final class GreisenPocketBlock extends BrushableBlock {
     private static final Identifier ID=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"rock_pocket");
 
     GreisenPocketBlock(Block host) {

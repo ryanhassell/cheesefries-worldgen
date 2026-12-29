@@ -10,6 +10,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +27,21 @@ public final class OpalExperiment {
 
     static final ResourceKey<Potion> HEALTH_BOOST = ResourceKey.create(Registries.POTION,
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "health_boost"));
+
+    static final ResourceKey<Potion> ANTIDOTE = ResourceKey.create(Registries.POTION,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "antidote"));
+    private static Holder<MobEffect> antidote;
+
+    public static Holder<MobEffect> antidote() {
+        return antidote;
+    }
+
+    static void registerJade() {
+        antidote = Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT, ANTIDOTE.identifier(),
+                new MobEffect(MobEffectCategory.BENEFICIAL, 0x38ac88) {});
+        Registry.register(BuiltInRegistries.POTION, ANTIDOTE,
+                new Potion(RealisticWorldgen.ID + ".antidote", new MobEffectInstance(antidote, 4 * 60 * 20)));
+    }
 
     static void registerRuby() {
         Registry.register(BuiltInRegistries.POTION, HEALTH_BOOST,
@@ -61,6 +78,8 @@ public final class OpalExperiment {
     public static OpalExperiment start(ServerPlayer supplier, Container stand) {
         var gem = stand.getItem(3);
         if (gem.getCount() != 1) return null;
+        if (gem.is(NewOreItems.JADE))
+            return witness(supplier, stand, BuiltInRegistries.POTION.getOrThrow(ANTIDOTE), "jade");
         if (gem.is(NewOreItems.RUBY))
             return witness(supplier, stand, BuiltInRegistries.POTION.getOrThrow(HEALTH_BOOST), "ruby");
         if (gem.is(NewOreItems.FLUORITE))

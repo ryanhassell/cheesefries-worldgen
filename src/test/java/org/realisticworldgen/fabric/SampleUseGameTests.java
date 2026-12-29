@@ -585,6 +585,91 @@ public final class SampleUseGameTests {
     }
 
     @GameTest(maxTicks = 460)
+    public void jadeBrewerLearnsAndDrinkerResistsFreshPoison(GameTestHelper test) {
+        var level = test.getLevel();
+        var stand = prepared(test);
+        var supplier = actor(test);
+        var drinker = actor(test);
+        stand.setItem(1, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.AWKWARD));
+        stand.setItem(2, PotionContents.createItemStack(Items.LINGERING_POTION, Potions.AWKWARD));
+        open(test, supplier, site(test), BrewingStandMenu.class);
+        put(test, supplier, 3, NewOreItems.JADE);
+        supplier.closeContainer();
+        var menu = (BrewingStandMenu) open(test, drinker, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(menu.getBrewingTicks() > 0 && SampleKnowledge.unknown(drinker, stand.getItem(3)),
+                    "Stand must hide the unfinished experiment");
+            known(test, supplier);
+            known(test, drinker);
+        });
+        test.runAfterDelay(420, () -> {
+            var brew = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(OpalExperiment.ANTIDOTE);
+            var bottles = new Item[]{Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION};
+            for (int i = 0; i < bottles.length; i++)
+                test.assertTrue(ItemStack.matches(stand.getItem(i), PotionContents.createItemStack(bottles[i], brew)),
+                        "Unexpected Antidote result in slot " + i);
+            test.assertTrue(stand.getItem(3).isEmpty() && stand.getItem(4).isEmpty(), "Spend the jade and fuel");
+            known(test, supplier, "jade");
+            known(test, drinker);
+            test.assertTrue(!FieldTransfers.active(menu), "Stand inventory is not carried");
+            menu.clicked(0, 0, ContainerInput.PICKUP, drinker);
+            test.assertTrue(FieldTransfers.active(menu), "Protect the cursor bottle");
+            menu.clicked(32, 0, ContainerInput.PICKUP, drinker);
+            drinker.closeContainer();
+            var hand = drinker.getMainHandItem();
+            test.assertTrue(hand.is(Items.POTION), "Collect the drink");
+            var empty = hand.finishUsingItem(level, drinker);
+            drinker.setItemInHand(InteractionHand.MAIN_HAND, empty);
+            var guard = drinker.getEffect(OpalExperiment.antidote());
+            test.assertTrue(empty.is(Items.GLASS_BOTTLE) && guard != null && guard.getDuration() == 4800,
+                    "Expected four minutes and an empty bottle");
+            test.assertTrue(!drinker.addEffect(MercuryFluid.poisonEffect())
+                    && !drinker.addEffect(new MobEffectInstance(MobEffects.POISON, 60), supplier)
+                    && !drinker.hasEffect(MobEffects.POISON), "Fresh Poison reached the drinker");
+            test.assertTrue(supplier.addEffect(MercuryFluid.poisonEffect()), "Protection leaked to the brewer");
+            test.assertTrue(drinker.addEffect(new MobEffectInstance(MobEffects.HUNGER, 60))
+                    && drinker.addEffect(new MobEffectInstance(MobEffects.NAUSEA, 60)), "Other hazards changed");
+            drinker.removeEffect(OpalExperiment.antidote());
+            test.assertTrue(drinker.addEffect(MercuryFluid.poisonEffect()), "Permanent protection");
+            known(test, drinker);
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void hopperAntidoteHasNoWitnessAndLeavesOldPoisonAlone(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = site(test);
+        var stand = prepared(test);
+        stand.setItem(1, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        level.setBlockAndUpdate(pos.above(), Blocks.HOPPER.defaultBlockState());
+        var hopper = (HopperBlockEntity) level.getBlockEntity(pos.above());
+        hopper.setItem(0, new ItemStack(NewOreItems.JADE));
+        var watcher = actor(test);
+        var menu = open(test, watcher, pos, BrewingStandMenu.class);
+        watcher.snapTo(Vec3.atBottomCenterOf(pos.east(2).above()));
+        test.runAfterDelay(420, () -> {
+            var brew = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(OpalExperiment.ANTIDOTE);
+            test.assertTrue(hopper.isEmpty() && stand.getItem(3).isEmpty()
+                    && ItemStack.matches(stand.getItem(0), PotionContents.createItemStack(Items.POTION, brew))
+                    && ItemStack.matches(stand.getItem(1), PotionContents.createItemStack(Items.POTION, Potions.WATER)),
+                    "Automated stand must only convert the Awkward Potion");
+            menu.clicked(0, 0, ContainerInput.SWAP, watcher);
+            watcher.closeContainer();
+            watcher.addEffect(new MobEffectInstance(MobEffects.POISON, 60));
+            var empty = watcher.getMainHandItem().finishUsingItem(level, watcher);
+            watcher.setItemInHand(InteractionHand.MAIN_HAND, empty);
+            test.assertTrue(watcher.hasEffect(OpalExperiment.antidote()), "Hopper bottle has no effect");
+            watcher.forceAddEffect(MercuryFluid.poisonEffect(), null);
+            var old = watcher.getEffect(MobEffects.POISON);
+            test.assertTrue(old != null && old.getDuration() == 60 && old.getAmplifier() == 0,
+                    "Antidote cleared old Poison or allowed the stronger refresh");
+            known(test, watcher);
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
     public void minedRubyTeachesOnlyItsBrewerAndSuppliesDrinksAndArrows(GameTestHelper test) {
         var stand = prepared(test);
         var level = test.getLevel();

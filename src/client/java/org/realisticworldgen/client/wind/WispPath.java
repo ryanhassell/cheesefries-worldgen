@@ -127,33 +127,52 @@ public final class WispPath {
         int steps=Math.max(1,(int)Math.ceil(Math.sqrt(mx*mx+my*my+mz*mz)/WispTuning.SUBSTEP));
         int hit=-1;
         for(int q=1;q<=steps;q++)if(solid.at(hx+mx*q/steps,hy+my*q/steps,hz+mz*q/steps)) {hit=q;break;}
-        if(hit>0) {
-            double px=hx+mx*hit/steps,py=hy+my*hit/steps,pz=hz+mz*hit/steps,need=-1;
-            for(int q=1;q<=2*(int)WispTuning.MAX_RISE;q++)if(!solid.at(px,py+.5*q,pz)) {need=.5*q;break;}
-            if(need<0) {
-                // Too high to climb: the wisp stops where it is and fades out.
-                fadeOut();
-                hold();
-                return true;
-            }
-            risePending=need+WispTuning.CLEARANCE;
-            double c=Math.min(risePending,WispTuning.CLIMB_RATE);
-            risePending-=c;
-            nbx=bx;nbz=bz;nby=by+c;
-            cx=nbx+meander[0]-m0x+curl[0];cy=nby+meander[1]-m0y+curl[1];cz=nbz+meander[2]-m0z+curl[2];
-        }
+        if(hit>0)return climb(solid,hx+mx*hit/steps,hy+my*hit/steps,hz+mz*hit/steps);
         // The history keeps SUB samples per tick, so a fast curl is still drawn round: the base and the meander move
         // linearly across the tick and the curl is evaluated at the fractional time.
+        int previous=newest,previousCount=count;
         for(int q=1;q<SUB;q++) {
             double f=q/(double)SUB;
             curlAt(age-cStartOrNone()-1+f,curlOld);
-            record(bx+(nbx-bx)*f+meanderOld[0]+(meander[0]-m0x-meanderOld[0])*f+curlOld[0],
-                    by+(nby-by)*f+meanderOld[1]+(meander[1]-m0y-meanderOld[1])*f+curlOld[1],
-                    bz+(nbz-bz)*f+meanderOld[2]+(meander[2]-m0z-meanderOld[2])*f+curlOld[2]);
+            double x=bx+(nbx-bx)*f+meanderOld[0]+(meander[0]-m0x-meanderOld[0])*f+curlOld[0],
+                    y=by+(nby-by)*f+meanderOld[1]+(meander[1]-m0y-meanderOld[1])*f+curlOld[1],
+                    z=bz+(nbz-bz)*f+meanderOld[2]+(meander[2]-m0z-meanderOld[2])*f+curlOld[2];
+            // A bend or a diagonal across a lip can put a drawn point in a third block.
+            // Only those need a lookup. A climb overwrites the whole in-progress tick.
+            if(!sameBlock(x,y,z,hx,hy,hz)&&!sameBlock(x,y,z,cx,cy,cz)&&solid.at(x,y,z)) {
+                newest=previous;count=previousCount;
+                return climb(solid,x,y,z);
+            }
+            record(x,y,z);
         }
         meanderOld[0]=meander[0]-m0x;meanderOld[1]=meander[1]-m0y;meanderOld[2]=meander[2]-m0z;
         bx=nbx;by=nby;bz=nbz;hx=cx;hy=cy;hz=cz;
         record(hx,hy,hz);
+        return true;
+    }
+
+    private static boolean sameBlock(double x,double y,double z,double a,double b,double c) {
+        return Math.floor(x)==Math.floor(a)&&Math.floor(y)==Math.floor(b)&&Math.floor(z)==Math.floor(c);
+    }
+
+    private boolean climb(Solid solid,double px,double py,double pz) {
+        double need=-1;
+        for(int q=1;q<=2*(int)WispTuning.MAX_RISE;q++)if(!solid.at(px,py+.5*q,pz)) {need=.5*q;break;}
+        // Keep the climb vertical at the last clear head. Applying a new curl or meander
+        // here can carry the trail straight through the face even with the base held still.
+        double c=Math.min(need+WispTuning.CLEARANCE,WispTuning.CLIMB_RATE);
+        if(need<0||(Math.floor(hy)!=Math.floor(hy+c)&&solid.at(hx,hy+c,hz))) {
+            // Too high or blocked from above. Keep the last clear point and fade.
+            fadeOut();
+            hold();
+            return true;
+        }
+        risePending=need+WispTuning.CLEARANCE-c;
+        for(int q=1;q<=SUB;q++)record(hx,hy+c*q/SUB,hz);
+        hy+=c;
+        // Rebase at the lifted head so the next free tick resumes without a catch-up jump.
+        meanderOld[0]=meander[0]-m0x;meanderOld[1]=meander[1]-m0y;meanderOld[2]=meander[2]-m0z;
+        bx=hx-meanderOld[0]-curl[0];by=hy-meanderOld[1]-curl[1];bz=hz-meanderOld[2]-curl[2];
         return true;
     }
 

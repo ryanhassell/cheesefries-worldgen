@@ -372,6 +372,58 @@ public final class WorkshopGameTests {
         h.succeed();
     }
 
+    @GameTest public void kilnKeepsFuelWhenStackedBucketSwapWouldVoidIt(GameTestHelper h) {
+        var level=h.getLevel();
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        var player=openWorkshop(h,pos,Workshop.KILN);
+        var menu=(KilnMenu)player.containerMenu;
+        var kiln=(Kiln)level.getBlockEntity(pos);
+        var reserve=new ItemStack(Items.COAL,64);
+        reserve.set(DataComponents.CUSTOM_NAME,Component.literal("Kiln reserve"));
+        kiln.setItem(1,reserve.copy());
+        kiln.setItem(2,new ItemStack(Items.GLASS,64));
+        var inv=player.getInventory();
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)inv.setItem(i,new ItemStack(Items.STONE,64));
+        inv.setItem(0,new ItemStack(Items.BUCKET,16));
+        inv.setItem(9,reserve.copyWithCount(63));
+        player.setGameMode(GameType.CREATIVE);
+        h.assertTrue(player.hasInfiniteMaterials()&&player.containerMenu==menu,"Creative access to stocked kiln");
+        menu.clicked(30,0,ContainerInput.QUICK_MOVE,player);
+        menu.clicked(2,0,ContainerInput.QUICK_MOVE,player);
+        menu.clicked(1,0,ContainerInput.SWAP,player);
+        h.assertTrue(ItemStack.matches(kiln.getItem(1),reserve)&&ItemStack.matches(inv.getItem(9),reserve.copyWithCount(63))
+                &&ItemStack.matches(inv.getItem(0),new ItemStack(Items.BUCKET,16))&&kiln.getItem(2).getCount()==64,
+                "One free coal space cannot take the whole reserve. Refuse the swap before splitting buckets");
+        level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState());
+        h.assertTrue(menu.quickMoveStack(player,1).isEmpty()&&menu.quickMoveStack(player,2).isEmpty(),
+                "Stale menu cannot claim dropped fuel or glass");
+        player.closeContainer();
+        var drops=level.getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(3)).stream()
+                .map(ItemEntity::getItem).toList();
+        h.assertTrue(drops.stream().filter(s->ItemStack.isSameItemSameComponents(s,reserve)).mapToInt(ItemStack::getCount).sum()==64
+                &&drops.stream().filter(s->s.is(Items.GLASS)).mapToInt(ItemStack::getCount).sum()==64
+                &&inv.countItem(Items.COAL)==63&&inv.countItem(Items.BUCKET)==16,"Break returns both full slots once");
+        h.succeed();
+    }
+
+    @GameTest public void kilnCanReturnFuelAcrossTwoPartialStacks(GameTestHelper h) {
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        var player=openWorkshop(h,pos,Workshop.KILN);
+        var menu=(KilnMenu)player.containerMenu;
+        var kiln=(Kiln)h.getLevel().getBlockEntity(pos);
+        kiln.setItem(1,new ItemStack(Items.COAL,64));
+        var inv=player.getInventory();
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)inv.setItem(i,new ItemStack(Items.STONE,64));
+        inv.setItem(Inventory.SLOT_OFFHAND,new ItemStack(Items.BUCKET,2));
+        inv.setItem(9,new ItemStack(Items.COAL,17));
+        inv.setItem(10,new ItemStack(Items.COAL,47));
+        player.setGameMode(GameType.CREATIVE);
+        menu.clicked(1,Inventory.SLOT_OFFHAND,ContainerInput.SWAP,player);
+        h.assertTrue(inv.countItem(Items.COAL)==128&&ItemStack.matches(inv.getItem(Inventory.SLOT_OFFHAND),new ItemStack(Items.BUCKET))
+                &&ItemStack.matches(kiln.getItem(1),new ItemStack(Items.BUCKET)),"Full fuel return fits across two stacks");
+        h.succeed();
+    }
+
     @GameTest public void kilnCursorFollowsDeathRulesWithoutEmptyingTheKiln(GameTestHelper h) {
         var pos=h.absolutePos(new BlockPos(2,2,2));
         var level=h.getLevel();

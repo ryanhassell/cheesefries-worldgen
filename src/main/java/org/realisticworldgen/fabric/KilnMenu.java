@@ -43,6 +43,34 @@ public final class KilnMenu extends AbstractContainerMenu {
 
     @Override public boolean stillValid(Player player) {return kiln.stillValid(player);}
 
+    @Override public void clicked(int index,int button,ContainerInput action,Player player) {
+        if(index==1&&action==ContainerInput.SWAP&&player.hasInfiniteMaterials()
+                &&(Inventory.isHotbarSlot(button)||button==Inventory.SLOT_OFFHAND)) {
+            var bag=player.getInventory();
+            var held=bag.getItem(button);
+            // A stacked bucket swap leaves the hand occupied. Inventory.add silently
+            // discards any remaining fuel for Creative players, even in a shared kiln.
+            if(held.is(Items.BUCKET)&&held.getCount()>1&&!canReturnFuel(bag,button,kiln.getItem(1)))return;
+        }
+        super.clicked(index,button,action,player);
+    }
+
+    private static boolean canReturnFuel(Inventory bag,int source,ItemStack fuel) {
+        if(fuel.isEmpty()||bag.getFreeSlot()>=0)return true;
+        if(!fuel.isStackable())return false;
+        int left=fuel.getCount();
+        // Inventory.add merges into the main inventory and a matching offhand stack.
+        for(int i=0;i<=Inventory.INVENTORY_SIZE;i++) {
+            int slot=i==Inventory.INVENTORY_SIZE?Inventory.SLOT_OFFHAND:i;
+            var stack=bag.getItem(slot);
+            if(!ItemStack.isSameItemSameComponents(stack,fuel))continue;
+            int count=stack.getCount()-(slot==source?1:0);
+            left-=Math.max(0,bag.getMaxStackSize(stack)-count);
+            if(left<=0)return true;
+        }
+        return false;
+    }
+
     @Override public ItemStack quickMoveStack(Player player,int index) {
         if(index<0||index>=slots.size()||!stillValid(player))return ItemStack.EMPTY;
         Slot slot=getSlot(index);

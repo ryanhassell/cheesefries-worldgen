@@ -92,12 +92,13 @@ public final class FieldTransfers {
         return !stack.isEmpty() && (stack.getItem() instanceof SaltItem || SaltedFoods.isSalted(stack.getItem()));
     }
 
-    // Only protect the two distinct gem brews. Opal produces ordinary vanilla Luck.
+    // Protect the distinct gem brews. Opal produces ordinary vanilla Luck.
     private static boolean gemBottle(ItemStack stack) {
         if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION)) return false;
         var contents = stack.get(DataComponents.POTION_CONTENTS);
         return contents != null && contents.potion().filter(potion ->
-                potion.is(OpalExperiment.HEALTH_BOOST) || potion.is(OpalExperiment.GLOWING)).isPresent();
+                potion.is(OpalExperiment.ANTIDOTE) || potion.is(OpalExperiment.HEALTH_BOOST)
+                        || potion.is(OpalExperiment.GLOWING)).isPresent();
     }
 
     private static boolean fieldSale(ItemStack stack) {

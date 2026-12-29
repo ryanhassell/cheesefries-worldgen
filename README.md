@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.131
+# Cheesefries’ World Generator 0.15.132
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Brew a **Jade Antidote** with one loose jade gem from serpentinite and up to three Awkward Potions in a fueled brewing stand. Each drink protects you against new Poison effects for four minutes. Existing Poison runs its course. You can also make splash potions, lingering potions and tipped arrows.
+
+Creative players with full inventories can safely swap stacked buckets at the kiln without losing fuel.
+
+## Earlier changes in r147
 
 Mine greisen around tin deposits with a pickaxe for a chance at a **Mica Flake**. Fortune improves the odds. Silk Touch keeps the rock intact.
 
@@ -482,9 +488,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.131. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.132. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.131.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.132.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -498,7 +504,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.131 · World Generator 0.15.131 · Biomes 0.6.131 · Mobs 0.62.131 · Weather & Effects 0.1.131
+Core 0.14.132 · World Generator 0.15.132 · Biomes 0.6.132 · Mobs 0.62.132 · Weather & Effects 0.1.132
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

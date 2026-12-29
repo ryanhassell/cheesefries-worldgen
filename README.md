@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.120
+# Cheesefries’ World Generator 0.15.121
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+A disconnect now returns uncut Woodcutter logs and items on your cursor before the player save, subject to available inventory space. Death follows the world’s inventory rules. The Kiln keeps its fuel, inputs and remaining output. The Woodcutter discards the unpaid preview.
+
+The Prospecting Table shows how many plain emeralds and compasses you have when an order is short. Named items and lodestone compasses stay out of the count. Two polished jaspilite slabs or two schist flagstone slabs in separate crafting slots make one matching full block.
+
+## Earlier changes in r136
 
 Use a loose **sapphire**, **jade** or **opal** with armor and a trim template at a smithing table. Previewing the trim keeps an unknown sample unidentified. Taking the finished armor teaches you the gemstone.
 
@@ -268,7 +274,7 @@ Use the arrows or scroll over the tray to change trays. Scroll over a long entry
 
 ### Ordering a chart
 
-On a Cheesefries planet, choose one of the 19 surveys on the right. Keep a plain compass and plain emeralds in your inventory or hotbar. Click **Buy chart**. The search can reach a faraway deposit without loading chunks. Leave the table open until the map appears in the slot below the button. Closing while the search runs cancels the order without payment. Each chart costs one compass plus the price shown. Named items and lodestone compasses stay untouched.
+On a Cheesefries planet, choose one of the 19 surveys on the right. Keep a plain compass and plain emeralds in your inventory or hotbar. A red count shows what you have against the cost. For example, **8/10** means you need two more emeralds and **0/1** means you need a plain compass. Hover over **Buy chart** for the counts. Click **Buy chart**. The search can reach a faraway deposit without loading chunks. Leave the table open until the map appears in the slot below the button. Closing while the search runs cancels the order without payment. Each chart costs one compass plus the price shown. Named items and lodestone compasses stay untouched.
 
 | Emeralds | Minerals |
 | --- | --- |
@@ -390,9 +396,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.120. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.121. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.120.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.121.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -406,7 +412,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.120 · World Generator 0.15.120 · Biomes 0.6.120 · Mobs 0.62.120 · Weather & Effects 0.1.120
+Core 0.14.121 · World Generator 0.15.121 · Biomes 0.6.121 · Mobs 0.62.121 · Weather & Effects 0.1.121
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

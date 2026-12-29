@@ -27,6 +27,7 @@
         "cave_onyx": true,
         "micro_geodes": true,
         "raised_shores": true,
+        "soda_inlet_beds": true,
         "planet": {
           "side": 16384,
           "sea_level": 63,

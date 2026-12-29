@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "realistic_worldgen:schist_flagstone_slab",
+    "realistic_worldgen:schist_flagstone_slab"
+  ],
+  "result": {
+    "id": "realistic_worldgen:schist_flagstone",
+    "count": 1
+  }
+}

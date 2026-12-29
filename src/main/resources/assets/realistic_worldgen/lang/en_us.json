@@ -2163,6 +2163,7 @@
   "gui.realistic_worldgen.prospector.selected": "Selected · %s",
   "gui.realistic_worldgen.prospector.ready": "From inventory",
   "gui.realistic_worldgen.prospector.payment": "Need payment",
+  "gui.realistic_worldgen.prospector.tally": "Plain emeralds %1$s of %2$s. Plain compasses %3$s of 1.",
   "gui.realistic_worldgen.prospector.collect": "Take chart",
   "gui.realistic_worldgen.prospector.unavailable": "Unavailable",
   "gui.realistic_worldgen.prospector.buy_tip": "Find a deposit anywhere on this planet. You only pay when the chart is ready.",

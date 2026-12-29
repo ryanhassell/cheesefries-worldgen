@@ -129,8 +129,18 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     public int price(int i){return ProspectorOrders.price(i);}
     public boolean afford(int i){return i>=0&&i<count()&&ProspectorOrders.afford(inventory,i);}
     public boolean ordering(){return ordering.get()>0;}
+    /** Only the portion of each plain ingredient that would be spent. */
+    public record Payment(int emeralds,int price,boolean compass) {
+        public boolean ready(){return price>0&&emeralds==price&&compass;}
+    }
+    // Never present a shortfall while working, moving a stack or collecting a paid chart.
+    public Payment quote(int i) {
+        if(closed||ordering()||!getCarried().isEmpty()||!tray.getItem(RESULT).isEmpty()||i<0||i>=count())return null;
+        return ProspectorOrders.quote(inventory,i);
+    }
     public boolean canBuy(int i){
-        return !closed&&!ordering()&&getCarried().isEmpty()&&tray.getItem(RESULT).isEmpty()&&afford(i);
+        var offer=quote(i);
+        return offer!=null&&offer.ready();
     }
 
     private enum Task { EMPTY, SECOND, INVALID, QUIET, ASSAY, BIND, RECORD, ROCK, GUIDE, TEST, READ, ANNOTATE, METALS, RIB }

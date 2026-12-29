@@ -7,18 +7,30 @@ import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 public final class WorkshopGameTests {
     @GameTest public void recipesAndCuts(GameTestHelper h) {
@@ -134,6 +146,68 @@ public final class WorkshopGameTests {
         player.getInventory().setItem(0,ItemStack.EMPTY);
         menu.removed(player);
         h.assertTrue(player.getInventory().countItem(Items.BIRCH_LOG)==2,"return unused logs only");
+        h.succeed();
+    }
+
+    private static ServerPlayer openWorkshop(GameTestHelper h,BlockPos pos,Block block) {
+        var level=h.getLevel();
+        level.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west().below(),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos,block.defaultBlockState());
+        var player=h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.west()));
+        player.getInventory().clearContent();
+        var hit=new BlockHitResult(Vec3.atCenterOf(pos).add(-0.5,0,0),Direction.WEST,pos,false);
+        player.gameMode.useItemOn(player,level,player.getMainHandItem(),InteractionHand.MAIN_HAND,hit);
+        h.assertTrue(!player.hasInfiniteMaterials()&&player.containerMenu.stillValid(player),"working Survival menu");
+        return player;
+    }
+
+    @GameTest public void woodcutterReturnsUncutLogsAndOnlyTheTakenBatchBeforeDisconnect(GameTestHelper h) {
+        var player=openWorkshop(h,h.absolutePos(new BlockPos(2,2,2)),Workshop.CUTTER);
+        var bag=player.getInventory();
+        var menu=(WoodcutterMenu)player.containerMenu;
+        var logs=new ItemStack(Items.OAK_LOG,17);
+        logs.set(DataComponents.CUSTOM_NAME,Component.literal("Marked oak"));
+        bag.setItem(9,logs.copy());
+        menu.clicked(menu.findSlot(bag,9).orElseThrow(),0,ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(menu.clickMenuButton(player,0),"fence cut");
+        var batch=Workshop.cuts(logs).getFirst().stack();
+        menu.clicked(1,0,ContainerInput.PICKUP,player);
+        h.assertTrue(ItemStack.matches(menu.getCarried(),batch)&&ItemStack.matches(menu.getSlot(1).getItem(),batch),
+                "one batch held and a second preview");
+        player.disconnect();
+        h.assertTrue(player.hasDisconnected()&&player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty()
+                &&!menu.getSlot(0).hasItem()&&!menu.getSlot(1).hasItem(),"return before player save");
+        menu.removed(player);
+        h.assertTrue(bag.countItem(Items.OAK_LOG)==16&&bag.countItem(batch.getItem())==3
+                &&bag.getNonEquipmentItems().stream().anyMatch(s->ItemStack.matches(s,logs.copyWithCount(16))),
+                "keep the named stock and exactly one paid batch");
+        h.succeed();
+    }
+
+    @GameTest public void kilnCursorFollowsDeathRulesWithoutEmptyingTheKiln(GameTestHelper h) {
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        var level=h.getLevel();
+        var player=openWorkshop(h,pos,Workshop.KILN);
+        var menu=(KilnMenu)player.containerMenu;
+        var kiln=(Kiln)level.getBlockEntity(pos);
+        kiln.setItem(0,new ItemStack(Items.SAND,4));
+        kiln.setItem(1,new ItemStack(Items.COAL,2));
+        for(int i=0;i<200;i++)AbstractFurnaceBlockEntity.serverTick(level,pos,level.getBlockState(pos),kiln);
+        menu.clicked(2,1,ContainerInput.PICKUP,player);
+        h.assertTrue(ItemStack.matches(menu.getCarried(),new ItemStack(Items.GLASS)),"half of two fired glass");
+        boolean keep=level.getGameRules().get(GameRules.KEEP_INVENTORY);
+        player.setHealth(0);
+        player.die(player.damageSources().generic());
+        h.assertTrue(player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty(),"close before death loot");
+        int spilled=level.getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(2)).stream()
+                .map(ItemEntity::getItem).filter(s->s.is(Items.GLASS)).mapToInt(ItemStack::getCount).sum();
+        h.assertTrue(spilled==(keep?0:1)&&player.getInventory().countItem(Items.GLASS)==(keep?1:0),"one cursor item");
+        h.assertTrue(ItemStack.matches(kiln.getItem(0),new ItemStack(Items.SAND,2))
+                &&ItemStack.matches(kiln.getItem(1),new ItemStack(Items.COAL))
+                &&ItemStack.matches(kiln.getItem(2),new ItemStack(Items.GLASS)),"kiln contents stay put");
         h.succeed();
     }
 

@@ -53,6 +53,27 @@ class GarnetPolishTests {
         }
     }
 
+    @Test void twoMatchingSlabsRecoverOnlyTheirFinishedBlock() throws IOException {
+        for (String base : SOURCES.keySet()) {
+            String name = base + "_from_slabs";
+            String block = MOD + ":" + base, slab = block + "_slab";
+            var recipe = read(DATA + "recipe/" + name + ".json");
+            assertEquals("minecraft:crafting_shapeless", recipe.get("type").getAsString());
+            assertEquals(List.of(slab, slab), recipe.getAsJsonArray("ingredients").asList().stream()
+                    .map(e -> e.getAsString()).toList());
+            assertEquals(block, recipe.getAsJsonObject("result").get("id").getAsString());
+            assertEquals(1, recipe.getAsJsonObject("result").get("count").getAsInt());
+            var unlock = read(DATA + "advancement/recipes/building_blocks/" + name + ".json");
+            var trigger = unlock.getAsJsonObject("criteria").getAsJsonObject("has_slab");
+            assertEquals("minecraft:inventory_changed", trigger.get("trigger").getAsString());
+            assertEquals(slab, trigger.getAsJsonObject("conditions").getAsJsonArray("items")
+                    .get(0).getAsJsonObject().get("items").getAsString());
+            var rewards = unlock.getAsJsonObject("rewards").getAsJsonArray("recipes");
+            assertEquals(1, rewards.size());
+            assertEquals(MOD + ":" + name, rewards.get(0).getAsString());
+        }
+    }
+
     @Test void oneBlockTileForAllFormsAndExactShapeFiles() throws IOException {
         var lang = read(ART + "lang/en_us.json");
         for (String base : SOURCES.keySet()) {

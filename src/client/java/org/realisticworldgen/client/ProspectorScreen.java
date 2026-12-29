@@ -34,7 +34,8 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
     private int selected;
     private Component hint = Component.empty(), status = Component.empty();
     private List<FormattedCharSequence> lines = List.of();
-    private boolean shortPayment;
+    private ProspectorMenu.Payment shortage;
+    private Component tally = Component.empty();
 
     public ProspectorScreen(ProspectorMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, 294, 220);
@@ -107,20 +108,27 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
         boolean occupied = result != null && result.hasItem();
         boolean holding = !menu.getCarried().isEmpty();
         boolean waiting = menu.ordering();
-        shortPayment = !waiting && !occupied && !holding && !menu.afford(selected);
+        var quote = menu.quote(selected);
+        boolean shortPayment = quote != null && !quote.ready();
+        var nextShortage = shortPayment ? quote : null;
         buy.setMessage(text(waiting ? "searching" : "buy"));
-        buy.active = !occupied && menu.canBuy(selected);
+        buy.active = quote != null && quote.ready();
         Component label = text(waiting ? "working" : holding ? "cursor" : occupied ? "collect" : shortPayment ? "payment" : buy.active ? "ready" : "unavailable");
-        if (reset || !label.equals(status)) {
+        if (reset || !label.equals(status) || !java.util.Objects.equals(shortage, nextShortage)) {
             status = label;
+            shortage = nextShortage;
+            tally = shortPayment ? text("tally", quote.emeralds(), quote.price(), quote.compass() ? 1 : 0) : Component.empty();
             Component help = waiting || holding ? hint : occupied || (!buy.active && !shortPayment) ? status
                     : text(shortPayment ? "payment_tip" : "buy_tip");
-            buy.setTooltip(Tooltip.create(offer(selected).copy().append("\n").append(help)));
+            var tip = offer(selected).copy().append("\n");
+            if (shortPayment) tip.append(tally).append("\n");
+            buy.setTooltip(Tooltip.create(tip.append(help)));
         }
     }
 
     @Override public Component getNarrationMessage() {
-        return getTitle().copy().append(". ").append(hint).append(" ").append(status);
+        var message = getTitle().copy().append(". ").append(hint).append(" ").append(status);
+        return shortage == null ? message : message.append(". ").append(tally);
     }
 
     private final class MineralButton extends Button {
@@ -189,8 +197,8 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
         g.fill(43, 40, 50, 42, SHADOW);
         g.fill(46, 37, 48, 45, SHADOW);
         bevel(g, 185, 123, 98, 20, 0xffbe955b, LIGHT, PAPER);
-        g.fill(232, 129, 233, 137, 0xffcbac76);
-        g.fill(229, 132, 236, 133, 0xffcbac76);
+        g.fill(238, 129, 239, 137, 0xffcbac76);
+        g.fill(235, 132, 242, 133, 0xffcbac76);
         bevel(g, 222, 180, 24, 22, 0xffb88b4a, LIGHT, 0xffcba26c);
         g.fill(194, 190, 215, 191, 0xffbc8a4d);
         g.fill(253, 190, 274, 191, 0xffbc8a4d);
@@ -212,16 +220,25 @@ public final class ProspectorScreen extends AbstractContainerScreen<ProspectorMe
         }
     }
 
+    // Larger resource-pack glyphs can keep the price alone. The full count stays in the tooltip.
+    private void ingredient(GuiGraphicsExtractor g, int have, int need, int x, int width) {
+        String price = Integer.toString(need);
+        String label = have < need ? have + "/" + price : price;
+        if (font.width(label) > width) label = price;
+        g.text(font, label, x + (width - font.width(label)) / 2, 129, have < need ? ERROR : INK, false);
+    }
+
     @Override protected void extractLabels(GuiGraphicsExtractor g) {
         label(g, title, 30, 10, 139, false, INK);
         label(g, playerInventoryTitle, 10, 118, 160, false, INK);
         label(g, text("charts"), 182, 10, 102, true, INK);
         label(g, menu.name(selected), 182, 110, 104, true, INK);
-        label(g, status, 182, 171, 104, true, shortPayment ? ERROR : INK);
-        g.item(emerald, 190, 125);
-        g.item(compass, 242, 125);
-        g.text(font, Integer.toString(menu.price(selected)), 209, 129, INK, false);
-        g.text(font, "1", 261, 129, INK, false);
+        label(g, status, 182, 171, 104, true, shortage != null ? ERROR : INK);
+        g.item(emerald, 187, 125);
+        g.item(compass, 244, 125);
+        int price = menu.price(selected);
+        ingredient(g, shortage == null ? price : shortage.emeralds(), price, 204, 30);
+        ingredient(g, shortage == null || shortage.compass() ? 1 : 0, 1, 262, 18);
         for (int i = 0; i < Math.min(lines.size(), LINES); i++)
             g.text(font, lines.get(i), 10, 60 + 10 * i, INK, false);
         if (lines.size() > LINES) {

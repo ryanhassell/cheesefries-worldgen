@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProspectorMenuTests {
     @BeforeAll static void setup() {
         ProspectorGuideTests.setup();
-        for(var type:java.util.List.of(Items.DIORITE,Items.RAW_COPPER,Items.COAL,Items.FILLED_MAP)) {
+        for(var type:java.util.List.of(Items.DIORITE,Items.RAW_COPPER,Items.COAL,Items.FILLED_MAP,Items.IRON_NUGGET)) {
             var holder=type.builtInRegistryHolder();
             if(!holder.areComponentsBound()) holder.bindComponents(DataComponents.COMMON_ITEM_COMPONENTS);
         }
@@ -64,6 +64,66 @@ class ProspectorMenuTests {
         assertTrue(one.canBuy(0));
         assertEquals(10,owner.getItem(0).getCount());
         assertTrue(owner.getItem(35).is(Items.COMPASS));
+    }
+
+    @Test void chartTallyTracksOnlyThePlainItemsThatCouldPayForThisOffer() {
+        var owner=bag();
+        var desk=new ProspectorMenu(3,owner);
+        var named=new ItemStack(Items.EMERALD,64);
+        named.set(DataComponents.CUSTOM_NAME,Component.literal("Keepsake"));
+        var linked=new ItemStack(Items.COMPASS);
+        linked.set(DataComponents.LODESTONE_TRACKER,
+                new net.minecraft.world.item.component.LodestoneTracker(java.util.Optional.empty(),true));
+        owner.setItem(1,named);
+        owner.setItem(2,linked);
+        owner.setItem(8,new ItemStack(Items.EMERALD,7));
+        owner.setItem(35,new ItemStack(Items.EMERALD,6));
+        desk.getSlot(1).set(new ItemStack(Items.COMPASS));
+        var before=owner.getTimesChanged();
+        for(int i=0;i<desk.count();i++) {
+            int cost=desk.price(i);
+            assertEquals(new ProspectorMenu.Payment(Math.min(cost,13),cost,false),desk.quote(i));
+            assertFalse(desk.canBuy(i));
+            assertFalse(desk.afford(i));
+        }
+        assertEquals(before,owner.getTimesChanged());
+        owner.setItem(3,new ItemStack(Items.COMPASS,2));
+        for(int i=0;i<desk.count();i++) {
+            int cost=desk.price(i);
+            assertEquals(new ProspectorMenu.Payment(Math.min(cost,13),cost,true),desk.quote(i));
+            assertEquals(cost<=13,desk.canBuy(i));
+            assertEquals(desk.afford(i),desk.quote(i).ready());
+        }
+        assertEquals(7,owner.getItem(8).getCount());
+        assertEquals(6,owner.getItem(35).getCount());
+        assertEquals(2,owner.getItem(3).getCount());
+        assertEquals(64,named.getCount());
+        assertEquals(1,linked.getCount());
+    }
+
+    @Test void noShortfallWhileMovingItemsSearchingOrCollectingAndNoStudySideEffects() {
+        var owner=bag();
+        var desk=new ProspectorMenu(3,owner);
+        var sample=new ItemStack(Items.IRON_NUGGET);
+        desk.getSlot(0).set(sample);
+        assertTrue(SampleKnowledge.unknown(null,sample));
+        var hint=desk.hint(0);
+        assertNull(desk.quote(-1));
+        assertNull(desk.quote(desk.count()));
+        assertEquals(new ProspectorMenu.Payment(0,10,false),desk.quote(0));
+        desk.setCarried(new ItemStack(Items.EMERALD));
+        assertNull(desk.quote(0));
+        desk.setCarried(ItemStack.EMPTY);
+        desk.setData(0,1);
+        assertNull(desk.quote(5));
+        desk.setData(0,0);
+        desk.getSlot(2).set(new ItemStack(Items.FILLED_MAP));
+        assertNull(desk.quote(0));
+        desk.getSlot(2).set(ItemStack.EMPTY);
+        owner.setItem(0,new ItemStack(Items.EMERALD,8));
+        assertEquals(new ProspectorMenu.Payment(8,10,false),desk.quote(0));
+        assertEquals(hint,desk.hint(0));
+        assertTrue(SampleKnowledge.unknown(null,desk.getSlot(0).getItem()));
     }
 
     @Test void aStackFeedsOneInputAndAPlainCompassStaysInTheBag() {

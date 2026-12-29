@@ -125,6 +125,32 @@ public final class GarnetPolishGameTests {
         test.succeed();
     }
 
+    @GameTest public void rejoinSlabsWithoutDiscoveringTheAbrasive(GameTestHelper test) {
+        var player = open(test, Blocks.CRAFTING_TABLE);
+        var menu = (CraftingMenu) player.containerMenu;
+        var bag = player.getInventory();
+        for (String base : BASES) {
+            var slab = BuiltInRegistries.ITEM.getOptional(id(base + "_slab")).orElseThrow();
+            var block = BuiltInRegistries.ITEM.getOptional(id(base)).orElseThrow();
+            var join = recipe(base + "_from_slabs");
+            test.assertTrue(!player.getRecipeBook().contains(join), "Unexpected earlier unlock " + base);
+            bag.setItem(2, new ItemStack(slab, 2));
+            player.inventoryMenu.broadcastChanges();
+            test.assertTrue(player.getRecipeBook().contains(join), "Missing slab unlock " + base);
+            put(player, 1, bag.removeItem(2, 1));
+            test.assertTrue(!menu.getSlot(0).hasItem(), "One slab cannot restore a block");
+            put(player, 5, bag.removeItem(2, 1));
+            test.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(), new ItemStack(block)), "Preview " + base);
+            menu.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+            test.assertTrue(!menu.getSlot(1).hasItem() && !menu.getSlot(5).hasItem()
+                    && bag.countItem(slab) == 0 && bag.countItem(block) == 1, "Recovery cost " + base);
+            recipes(test, player, false);
+            test.assertTrue(SampleKnowledge.known(player).isEmpty(), "Masonry taught a mineral");
+        }
+        player.closeContainer();
+        test.succeed();
+    }
+
     @GameTest public void registeredSetsCutAndDropThemselves(GameTestHelper test) {
         var level = test.getLevel();
         var pick = new ItemStack(Items.WOODEN_PICKAXE);

@@ -95,14 +95,17 @@ final class ProspectorOrders {
     }
 
     static boolean afford(Inventory inventory,int i) {
-        int cost=price(i);
-        return cost>0&&payment(inventory,cost,false);
+        return valid(i)&&quote(inventory,i).ready();
+    }
+
+    static ProspectorMenu.Payment quote(Inventory inventory,int i) {
+        return payment(inventory,price(i),false);
     }
 
     // Same walk for quoting and committing. Only commit after a successful check and issue
     // in the same server action. Equipment, offhand, cursor and table slots never participate.
-    private static boolean payment(Inventory inventory,int emeralds,boolean commit) {
-        int compass=1;
+    private static ProspectorMenu.Payment payment(Inventory inventory,int cost,boolean commit) {
+        int emeralds=cost,compass=1;
         var items=inventory.getNonEquipmentItems();
         for(int slot=0;slot<items.size();slot++) {
             var stack=items.get(slot);
@@ -116,9 +119,9 @@ final class ProspectorOrders {
                 compass=0;
             } else continue;
             if(commit) inventory.removeItem(slot,take);
-            if(emeralds==0&&compass==0) return true;
+            if(emeralds==0&&compass==0) break;
         }
-        return false;
+        return new ProspectorMenu.Payment(cost-emeralds,cost,compass==0);
     }
 
     // Server ticks survive menu reopens, dimension changes and player object replacement.
@@ -213,7 +216,7 @@ final class ProspectorOrders {
     static Component preflight(Inventory inventory,int i,BooleanSupplier claim) {
         int cost=price(i);
         if(cost==0)return Component.translatable(KEY+"invalid");
-        if(!payment(inventory,cost,false))return Component.translatable(KEY+"payment",cost);
+        if(!payment(inventory,cost,false).ready())return Component.translatable(KEY+"payment",cost);
         if(!claim.getAsBoolean())return Component.translatable(KEY+"wait");
         return null;
     }
@@ -310,7 +313,7 @@ final class ProspectorOrders {
         if(find.ore()!=ProspectorGuide.ALL.get(i).ore||!SurveyTable.validCoordinate(pos.getX())
                 ||!SurveyTable.validCoordinate(pos.getZ())||draft.sketch()==null||draft.sketch().length!=128*128)
             return fail("failed");
-        if(!payment(inventory,cost,false))return fail("payment",cost);
+        if(!payment(inventory,cost,false).ready())return fail("payment",cost);
         // A closed channel can precede ServerPlayer.disconnect() by a menu tick.
         if(!connected.getAsBoolean())return fail("failed");
         int cx=pos.getX()>>4,cz=pos.getZ()>>4;
@@ -325,7 +328,7 @@ final class ProspectorOrders {
         var chart=new ItemStack(Items.FILLED_MAP);
         // Overprint known terrain, but never load a missing chunk for the preview.
         ProspectingMap.chart(chart,data,find,(x,z)->x==cx&&z==cz?target:chunks.chunk(x,z));
-        if(!payment(inventory,cost,false))return fail("payment",cost);
+        if(!payment(inventory,cost,false).ready())return fail("payment",cost);
         // The channel may also close during the loaded-terrain preview.
         if(!connected.getAsBoolean())return fail("failed");
         chart.set(DataComponents.MAP_ID,save.apply(data));

@@ -416,6 +416,35 @@ public final class SampleKnowledgeGameTests {
         test.succeed();
     }
 
+    @GameTest public void bandedRockAndSkarnStayPersonalInEitherOrder(GameTestHelper test) {
+        var pos = table(test);
+        var reader = player(test, pos.west());
+        var visitor = player(test, pos.east());
+        SampleKnowledge.learn(reader, "iron");
+        for (var p : java.util.List.of(reader, visitor)) {
+            var menu = open(test, p, pos);
+            var bag = p.getInventory();
+            var first = p == reader ? JaspiliteContent.JASPILITE : SpeleoContent.SKARN;
+            var second = p == reader ? SpeleoContent.SKARN : JaspiliteContent.JASPILITE;
+            bag.setItem(9, new ItemStack(first, 2));
+            bag.setItem(10, new ItemStack(second, 2));
+            shift(test, p, 9, FIND);
+            shift(test, p, 10, REFERENCE);
+            submit(test, p, "compare");
+            String key = p == reader ? "rib.banded_iron" : "rib.banded_contact";
+            test.assertTrue(menu.hint().equals(Component.translatable(KEY + key))
+                    && ItemStack.matches(menu.getSlot(REFERENCE).getItem(), new ItemStack(second))
+                    && SampleKnowledge.known(p).equals(p == reader ? Set.of("iron") : Set.of()),
+                    "Comparison spent a rock or shared a discovery");
+            var delayed = new ProspectorMenu.Report(menu.containerId, menu.hint());
+            menu.getSlot(REFERENCE).set(new ItemStack(Items.COPPER_NUGGET));
+            delayed.apply(p);
+            test.assertTrue(menu.hint(0).equals(Component.empty()), "Old contact described an unknown nugget");
+            rejected(test, p, "Unknown nugget beside host rock");
+        }
+        test.succeed();
+    }
+
     @GameTest public void paidSurveyClosesBeforeDeathDrops(GameTestHelper test) {
         var pos = table(test);
         var p = player(test, pos.west());

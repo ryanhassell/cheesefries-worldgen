@@ -37,12 +37,17 @@ import java.util.concurrent.CompletableFuture;
 /** Selectable generator: composes Minecraft's pipeline with the seed-bound planetary density. */
 public final class PlanetChunkGenerator extends ChunkGenerator {
     // Keep the options flat in generator JSON. The outer codec is already at DFU's 16-field limit.
-    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes) {
+    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes,boolean lowlandRocks) {
+        MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes) {
+            this(rare,bauxite,onyx,geodes,false);
+        }
         static final MapCodec<MineralBeds> CODEC=RecordCodecBuilder.mapCodec(i->i.group(
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("rare_host_beds",false).forGetter(MineralBeds::rare),
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("bauxite_crusts",false).forGetter(MineralBeds::bauxite),
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("cave_onyx",false).forGetter(MineralBeds::onyx),
-                com.mojang.serialization.Codec.BOOL.optionalFieldOf("micro_geodes",false).forGetter(MineralBeds::geodes)
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("micro_geodes",false).forGetter(MineralBeds::geodes),
+                // Missing in a saved generator means no new river rocks, even in its unexplored chunks.
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("lowland_river_rocks",false).forGetter(MineralBeds::lowlandRocks)
         ).apply(i,MineralBeds::new));
     }
 
@@ -52,6 +57,20 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("raised_shores",false).forGetter(ShoreBeds::raised),
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("soda_inlet_beds",false).forGetter(ShoreBeds::inlets)
         ).apply(i,ShoreBeds::new));
+
+        // Only a new planet leaving the Small/Medium grids loses the preset opt-in.
+        // Existing custom worlds can legitimately have saved true on any grid.
+        ShoreBeds forCreation(PlanetConfig source,PlanetConfig target) {
+            return inlets&&inletGrid(source)&&!inletGrid(target) ? new ShoreBeds(raised,false) : this;
+        }
+
+        private static boolean inletGrid(PlanetConfig config) {
+            var small=PlanetConfig.Size.SMALL;
+            var medium=PlanetConfig.Size.MEDIUM;
+            return config.topology()==PlanetConfig.Topology.BOUNDED
+                    &&((config.side()==small.side&&config.resolution()==small.resolution)
+                    ||(config.side()==medium.side&&config.resolution()==medium.resolution));
+        }
     }
 
     public static final MapCodec<PlanetChunkGenerator> CODEC=RecordCodecBuilder.mapCodec(i->i.group(
@@ -338,7 +357,18 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         Runtime result=runtime;if(result==null) throw new IllegalStateException("Planet generator used before world seed initialization");return result;
     }
     public PlanetModel model() { return ready().model; }
-    public PlanetChunkGenerator withConfig(PlanetConfig replacement) {return new PlanetChunkGenerator(replacement,planetBiomes.unboundCopy(),baseSettings,subBiomes,rockStrata,glowCaveDetails,galeSteppeRims,oldGrowthSnags,alpineLakeBeds,coastalKarst,boundedIceFronts,taperedSeaStacks,shoreBeds,mineralBeds,noises,functions);}
+    public PlanetChunkGenerator withConfig(PlanetConfig replacement) {
+        return copyWith(replacement,shoreBeds);
+    }
+
+    /** Only for Customize in Create World. Loading and ordinary copies keep the saved choice. */
+    public PlanetChunkGenerator withCreationConfig(PlanetConfig replacement) {
+        return copyWith(replacement,shoreBeds.forCreation(config,replacement));
+    }
+
+    private PlanetChunkGenerator copyWith(PlanetConfig replacement,ShoreBeds beds) {
+        return new PlanetChunkGenerator(replacement,planetBiomes.unboundCopy(),baseSettings,subBiomes,rockStrata,glowCaveDetails,galeSteppeRims,oldGrowthSnags,alpineLakeBeds,coastalKarst,boundedIceFronts,taperedSeaStacks,beds,mineralBeds,noises,functions);
+    }
     /** As NoiseBasedChunkGenerator decorates its biomes: old-chunk blending, then below-zero retrogeneration. */
     @Override protected NoiseBiomeResolver decorateBiomeResolver(Blender blender,ProtoChunk chunk,NoiseBiomeResolver resolver) {
         return RetroGen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk);
@@ -2990,6 +3020,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         if(planetBiomes.hasMercuryCaves()) carveMercuryCaves(chunk);
         // Loose specimens fit only in open water left after all seabed and cave decoration.
         ManganeseFields.place(chunk,model());
+        // The actual bed, habitat and structure bounds and finished water cover must all agree.
+        if(mineralBeds.lowlandRocks()) LowlandRiverRocks.place(decorationGround,model(),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ());
         ownGeneratedSurfaceSnow(chunk,WorldgenContent.SURFACE_SNOW.defaultBlockState());
         }
     }

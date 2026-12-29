@@ -89,11 +89,25 @@ public record GuideFolio(List<Plate> minerals, int total, int compared, int comp
             case COAL -> match && book.finds().contains(ProspectorGuide.Supplement.AMBER);
             case SILVER -> !match && book.samples().contains(ProspectorGuide.Entry.GOLD);
             case DIAMOND -> book.samples().contains(ProspectorGuide.Entry.GARNET);
-            case GOLD, LEAD, ZINC, PLATINUM, JADE, RUBY, SAPPHIRE -> match && ProspectorGuide.PAIRS.stream()
+            case IRON, GOLD, LEAD, ZINC, PLATINUM, JADE, RUBY, SAPPHIRE -> match && ProspectorGuide.PAIRS.stream()
                     .anyMatch(pair -> (pair.first() == entry || pair.second() == entry) && pair.ready(book.samples()));
             default -> false;
         };
-        return ProspectorGuide.text(linked ? key + ".linked" : key);
+        var note = ProspectorGuide.text(linked ? key + ".linked" : key);
+        if (!match) return note;
+
+        // The loose stones look alike. Compare only host matches in this copy, without
+        // adding serialized pages that would invalidate existing written guides.
+        var other = switch (entry) {
+            case LAPIS -> ProspectorGuide.Entry.SAPPHIRE;
+            case SAPPHIRE -> ProspectorGuide.Entry.LAPIS;
+            case GARNET -> ProspectorGuide.Entry.RUBY;
+            case RUBY -> ProspectorGuide.Entry.GARNET;
+            default -> null;
+        };
+        if (other == null || !book.matched().contains(other)) return note;
+        boolean blue = entry == ProspectorGuide.Entry.LAPIS || entry == ProspectorGuide.Entry.SAPPHIRE;
+        return note.copy().append(" ").append(ProspectorGuide.text(blue ? "float.blue" : "float.red"));
     }
 
     private static Component study(ProspectorGuide.Collection book, ProspectorGuide.Supplement entry) {

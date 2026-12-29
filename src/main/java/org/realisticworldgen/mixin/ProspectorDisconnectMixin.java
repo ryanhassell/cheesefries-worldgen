@@ -1,6 +1,7 @@
 package org.realisticworldgen.mixin;
 
 import net.minecraft.server.level.ServerPlayer;
+import org.realisticworldgen.fabric.FieldTransfers;
 import org.realisticworldgen.fabric.KilnMenu;
 import org.realisticworldgen.fabric.ProspectorMenu;
 import org.realisticworldgen.fabric.WoodcutterMenu;
@@ -17,7 +18,8 @@ abstract class ProspectorDisconnectMixin {
     @Unique
     private static boolean realisticWorldgen$hasWorkshopMenu(ServerPlayer player) {
         var menu = player.containerMenu;
-        return menu instanceof ProspectorMenu || menu instanceof WoodcutterMenu || menu instanceof KilnMenu;
+        return menu instanceof ProspectorMenu || menu instanceof WoodcutterMenu || menu instanceof KilnMenu
+                || FieldTransfers.active(menu);
     }
 
     // After disconnect() vanilla saves the inventory first, then drops open tray items on removal.
@@ -36,6 +38,6 @@ abstract class ProspectorDisconnectMixin {
                     + "Lnet/minecraft/world/damagesource/DamageSource;)V"), require = 1, allow = 1)
     private void realisticWorldgen$closeSurveyBeforeDeathLoot(CallbackInfo ci) {
         var player = (ServerPlayer) (Object) this;
-        if (realisticWorldgen$hasWorkshopMenu(player)) player.closeContainer();
+        if (realisticWorldgen$hasWorkshopMenu(player)) FieldTransfers.closeBeforeLoot(player);
     }
 }

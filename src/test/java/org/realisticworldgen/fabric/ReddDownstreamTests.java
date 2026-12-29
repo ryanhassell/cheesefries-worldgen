@@ -42,4 +42,32 @@ class ReddDownstreamTests {
         assertNull(Redds.downstream(Y,X,Z,p->true,p->p.getY()<=Y-(p.getX()==X+11?1:0)));
         assertNull(Redds.downstream(Y,X,Z,p->true,p->false));
     }
+
+    @Test void aBendMustKeepBothThePitAndItsFirstMoundInMovingWater() {
+        // The river drops one block, turns south, then continues east off the ray.
+        // The pit and the first mound see the same drop at opposite distance parity.
+        for(int drop=3;drop<=Redds.FLOW_REACH;drop++) {
+            int step=X+drop;
+            java.util.function.Predicate<BlockPos> water=p->{
+                int x=p.getX(),z=p.getZ(),y=p.getY();
+                if(z==Z&&x<step) return y==Y||y==Y-1;
+                return y==Y-1&&(x==step&&z==Z||x>=step&&z==Z+1);
+            };
+            assertArrayEquals(new int[]{1,0},Redds.downstream(Y,X,Z,p->true,water));
+            assertTrue(Redds.moving(Y,X,Z,p->true,water),"pit at distance "+drop);
+            assertTrue(Redds.moving(Y,X+1,Z,p->true,water),"first mound at distance "+(drop-1));
+        }
+    }
+
+    @Test void oddRisersStillNeedLoadedWaterWithinReach() {
+        assertFalse(Redds.moving(Y,X,Z,p->p.getX()<16,p->{
+            assertTrue(p.getX()<16,"unloaded east bank");
+            return p.getY()<=Y;
+        }));
+        assertFalse(Redds.moving(Y,X,Z,p->true,p->p.getY()<=Y-(p.getX()==X+11?1:0)));
+        assertFalse(Redds.moving(Y,X,Z,p->true,p->false));
+        java.util.function.Predicate<BlockPos> inlet=p->p.getY()<=Y+(p.getX()==X&&p.getZ()==Z-3?1:0);
+        assertTrue(Redds.moving(Y,X,Z,p->true,inlet));
+        assertNull(Redds.downstream(Y,X,Z,p->true,inlet));
+    }
 }

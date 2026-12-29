@@ -175,6 +175,8 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     }
 
     // Field lessons from two portable rocks. A traded stone is just as useful, and proves no local deposit.
+    private static final Identifier JASPILITE=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"jaspilite");
+    private static final Identifier SKARN=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"skarn");
     private static final Identifier QUARTZITE=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"quartzite");
     private static final Identifier GREISEN=Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"greisen");
     private static final Identifier CALCITE=Identifier.withDefaultNamespace("calcite");
@@ -182,6 +184,11 @@ public final class ProspectorMenu extends AbstractContainerMenu {
     static String ribNote(Identifier first,Identifier second,Set<String> known) {
         if(second==null) return QUARTZITE.equals(first)||GREISEN.equals(first)||CALCITE.equals(first)
                 ?"rib."+first.getPath():null;
+        // The iron page compares two different host settings, not a shared vein.
+        if((JASPILITE.equals(first)&&SKARN.equals(second))||(SKARN.equals(first)&&JASPILITE.equals(second))) {
+            if(known.contains("iron"))return known.contains("copper")?"rib.banded_both":"rib.banded_iron";
+            return known.contains("copper")?"rib.banded_copper":"rib.banded_contact";
+        }
         var foot=QUARTZITE.equals(first)?second:QUARTZITE.equals(second)?first:null;
         if(GREISEN.equals(foot))return known.contains("tin")?"rib.tin":"rib.greisen_seam";
         if(!CALCITE.equals(foot))return null;

@@ -43,6 +43,33 @@ public class AtlasCartographyGameTests {
         return new CartographyTableMenu(1,owner.getInventory(),ContainerLevelAccess.create(h.getLevel(),pos));
     }
 
+    @GameTest public void disconnectDuringAtlasImportReturnsOnlyOwnedItems(GameTestHelper h) {
+        for(boolean take:new boolean[]{false,true}) {
+            var player=h.makeMockServerPlayerInLevel();
+            var menu=table(h,player);
+            player.containerMenu=menu;
+            var original=chart(h.getLevel(),256,-256,Ore.COPPER);
+            var book=AtlasProspects.append(atlas(),new SurveyTable.Lead(Ore.RUBY,81,33));
+            book.set(DataComponents.CUSTOM_NAME,Component.literal("Field notes"));
+            menu.getSlot(0).set(original.copy());
+            menu.getSlot(1).set(book.copy());
+            var result=menu.getSlot(2).getItem().copy();
+            h.assertTrue(AtlasProspects.marks(result).size()==2,"one existing and one pending mark");
+            if(take)menu.clicked(2,0,ContainerInput.PICKUP,player);
+            h.assertTrue(take?ItemStack.matches(menu.getCarried(),result):menu.getCarried().isEmpty(),"import state");
+            player.disconnect();
+            h.assertTrue(player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty()
+                    &&!menu.getSlot(0).hasItem()&&!menu.getSlot(1).hasItem(),"empty before save");
+            menu.removed(player);
+            var bag=player.getInventory();
+            h.assertTrue(bag.countItem(Items.FILLED_MAP)==1&&bag.countItem(book.getItem())==1
+                    &&bag.getNonEquipmentItems().stream().anyMatch(s->ItemStack.matches(s,original))
+                    &&bag.getNonEquipmentItems().stream().anyMatch(s->ItemStack.matches(s,take?result:book)),
+                    "return chart and exactly one named Atlas, never grant the preview");
+        }
+        h.succeed();
+    }
+
     @GameTest public void transcribeAndKeepChartForSurvey(GameTestHelper h) {
         var level=h.getLevel();
         var player=h.makeMockServerPlayerInLevel();

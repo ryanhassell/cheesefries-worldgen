@@ -193,25 +193,25 @@ public final class Redds {
      *
      *  This is the one measurement R396 had to get right and the one a fixed window cannot make: a river's treads are
      *  fifty blocks long in a riffle and three in a drop, so a reading taken over any set distance either smears a
-     *  short tread into nothing or misses a long one entirely. Asking instead for the NEAREST riser answers at every
-     *  scale, costs at most eight rays of five steps, and is exactly what a redd needs to know. */
+     *  short tread into nothing or misses a long one entirely. Match downstream's even samples first, then
+     *  check the intervening steps only on a miss. A narrow bend can leave the ray after just one block. */
     public static boolean moving(LevelReader level,int surfaceY,int x,int z) {
+        return moving(surfaceY,x,z,p->level.hasChunkAt(p.getX(),p.getZ()),
+                p->level.getFluidState(p).is(FluidTags.WATER));
+    }
+
+    static boolean moving(int surfaceY,int x,int z,Predicate<BlockPos> loaded,Predicate<BlockPos> water) {
         var cursor=new BlockPos.MutableBlockPos();
-        for(int i=0;i<8;i++) {
+        for(int first=2;first<=3;first++) for(int i=0;i<8;i++) {
             double a=i*Math.PI/4,dx=Math.cos(a),dz=Math.sin(a);
-            for(int r=2;r<=FLOW_REACH;r+=2) {
+            for(int r=first;r<=FLOW_REACH;r+=2) {
                 int px=x+(int)Math.round(dx*r),pz=z+(int)Math.round(dz*r);
-                if(!level.hasChunkAt(px,pz)) break;
                 cursor.set(px,surfaceY,pz);
-                boolean here=level.getFluidState(cursor).is(FluidTags.WATER);
-                cursor.set(px,surfaceY-1,pz);
-                boolean under=level.getFluidState(cursor).is(FluidTags.WATER);
-                // The sheet has given out and there is still water below it: that is a riser, and the water at this
-                // block is on its way to it.
-                if(!here&&under) return true;
-                cursor.set(px,surfaceY+1,pz);
-                // Or the tread above this one is within reach, which says the same thing from the other end.
-                if(here&&level.getFluidState(cursor).is(FluidTags.WATER)) return true;
+                if(!loaded.test(cursor)) break;
+                // Water above a wet cell feeds the tread. Water below a dry one takes it away.
+                boolean here=water.test(cursor);
+                cursor.set(px,surfaceY+(here?1:-1),pz);
+                if(water.test(cursor)) return true;
             }
         }
         return false;

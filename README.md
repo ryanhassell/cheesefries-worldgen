@@ -1,10 +1,22 @@
-# Cheesefries’ World Generator 0.15.121
+# Cheesefries’ World Generator 0.15.122
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Disconnecting during a Naturalist Table binding, an Atlas chart transfer or a field trade now settles the items before the player save. Leave room for returned items. Death follows the world’s inventory rules.
+
+At the Prospecting Table, put jaspilite and skarn in either order and choose Compare. You keep both rocks. The clues depend on which metals you’ve discovered. Match both red or both blue gemstones to their host rocks in one guide for tips on loose stones uphill.
+
+Salmon can recognize flowing water at narrow bends where a one-block drop is easy to miss. The Atlas checks nearby symbols first when laying out dense pages, keeping the same placement order.
+
+Small zoom changes on the bounded planet map now request enough weather data to replace the previous globe forecast. A time skip that crosses a warm spell and finishes cold no longer melts generated snow during that intermediate step.
+
+Customizing a new Small or Medium planet to a larger grid leaves soda inlet corrections off for the larger size. Existing planets keep their saved choice.
+
+## Earlier changes in r137
 
 A disconnect now returns uncut Woodcutter logs and items on your cursor before the player save, subject to available inventory space. Death follows the world’s inventory rules. The Kiln keeps its fuel, inputs and remaining output. The Woodcutter discards the unpaid preview.
 
@@ -396,9 +408,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.121. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.122. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.121.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.122.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -412,7 +424,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.121 · World Generator 0.15.121 · Biomes 0.6.121 · Mobs 0.62.121 · Weather & Effects 0.1.121
+Core 0.14.122 · World Generator 0.15.122 · Biomes 0.6.122 · Mobs 0.62.122 · Weather & Effects 0.1.122
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

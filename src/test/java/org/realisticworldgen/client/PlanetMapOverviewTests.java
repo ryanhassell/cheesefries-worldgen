@@ -61,6 +61,31 @@ class PlanetMapOverviewTests {
         assertEquals(globe, request(camera));
     }
 
+    @Test void aFractionalStripCannotKeepThePreviousGlobeStormAfterASmallZoom() {
+        for (boolean alongX : new boolean[]{true, false}) {
+            var camera = new MapCamera(MapProjection.bounded(SIDE));
+            var sky = new PlanetAtmosphereLayer();
+            sky.receive(answer(1, request(camera), 49), camera.surface(), 0);
+            camera.toggleView(false);
+            MapInteraction.zoomAt(camera, .1, 1, .5, .5, false);
+            MapInteraction.drag(camera, alongX ? 6 : 0, alongX ? 0 : 6, 336, 1);
+            var view = pose(camera);
+            var area = request(camera);
+            // Small planet. The nearest 512-block grid line is -512, so
+            // the server clamps that axis at the full sheet's snap margin.
+            int margin = (SIDE - area.span()) / 2;
+            int x = alongX ? Math.max(-512, area.centerX() - margin) : 0;
+            int z = alongX ? 0 : Math.max(-512, area.centerZ() - margin);
+            var packet = new PlanetMapCloudOverlayPolicy.Frame(x, z, SIDE);
+            var fresh = answer(2, packet, 50);
+            sky.receive(fresh, camera.surface(), 5_000_000_000L);
+            assertSame(fresh, sky.request(view, 5_000_000_001L).data(), "fresh radar should cover the view");
+            // A real pan past the packet still uses the overview.
+            MapInteraction.drag(camera, alongX ? -4 : 0, alongX ? 0 : -4, 336, 1);
+            assertEquals(1, sky.request(pose(camera), 5_000_000_002L).data().token());
+        }
+    }
+
     @Test void preserveRegionalCentresWrappedSeamsAndCubeLayout() {
         var local = PlanetMapCloudOverlayPolicy.frame(false, Topology.BOUNDED.ordinal(), SIDE, -63.25, 17.9, 1023.25);
         assertEquals(new PlanetMapCloudOverlayPolicy.Frame(-64, 17, 1024), local);

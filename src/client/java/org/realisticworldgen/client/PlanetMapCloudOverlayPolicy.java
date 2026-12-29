@@ -54,13 +54,16 @@ final class PlanetMapCloudOverlayPolicy {
     static Frame frame(boolean whole,int topology,int side,double centerX,double centerZ,double span) {
         if(whole) return topology==PlanetConfig.Topology.CUBE.ordinal()
                 ?new Frame(side/2,0,4*side):new Frame(0,0,side);
-        // At full width the server has no spare margin around the integer
-        // request centre. A fractional pan can then make every fresh answer
-        // lose to the old globe sheet until it expires. On a bounded map the
-        // origin covers every playable block, including after a switch back.
-        if(topology==PlanetConfig.Topology.BOUNDED.ordinal()&&Math.ceil(span)>=side)
-            return new Frame(0,0,side);
-        return new Frame((int)Math.floor(centerX),(int)Math.floor(centerZ),Math.clamp((int)Math.ceil(span),64,side));
+        int width=Math.clamp((int)Math.ceil(span),64,side);
+        if(topology==PlanetConfig.Topology.BOUNDED.ordinal()
+                &&side-width<=Math.ceilDiv(side,AtmosphereMapPackets.MIN_GRID)+2) {
+            // Near full width even half a radar cell of snapping can consume all
+            // the server's padding. Reserve a block per edge for the floored centre
+            // or a fractional strip can keep the entire old globe forecast selected.
+            width+=2;
+            if(width>=side) return new Frame(0,0,side);
+        }
+        return new Frame((int)Math.floor(centerX),(int)Math.floor(centerZ),width);
     }
     /** Changed views send at the first server-safe tick; unchanged views retry every {@link #REGULAR_REQUEST_TICKS} ticks. */
     static boolean requestDue(long nowTick,long lastRequestTick,boolean viewChanged) {

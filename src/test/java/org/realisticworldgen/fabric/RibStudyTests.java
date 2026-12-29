@@ -41,6 +41,40 @@ class RibStudyTests {
         assertNull(ribNote(CALCITE,GREISEN,Set.of()));
     }
 
+    @Test void bandedStoneAndSkarnCompareOnlyTheReadersKnownMetals() throws IOException {
+        var bands=Identifier.parse("realistic_worldgen:jaspilite");
+        var contact=Identifier.parse("realistic_worldgen:skarn");
+        var lang=JsonParser.parseString(Files.readString(Path.of(
+                "src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
+        var tip=lang.get("guide.realistic_worldgen.match.iron").getAsString();
+        assertTrue(tip.contains("jaspilite")&&tip.contains("skarn"));
+        for(var stone:List.of(bands,contact)) {
+            assertNull(SampleCatalog.family(stone));
+            assertTrue(ProspectorGuide.Entry.IRON.hosts.contains(stone));
+            assertNull(ribNote(stone,null,Set.of()));
+            assertNull(ribNote(stone,stone,SampleCatalog.ids()));
+            for(String name:List.of("other:jaspilite","other:skarn","realistic_worldgen:polished_jaspilite",
+                    "realistic_worldgen:skarn_tungsten_ore","minecraft:iron_nugget","minecraft:copper_nugget",
+                    "minecraft:written_book","realistic_worldgen:hand_lens","minecraft:calcite")) {
+                var wrong=Identifier.parse(name);
+                assertNull(ribNote(stone,wrong,Set.of()));
+                assertNull(ribNote(wrong,stone,SampleCatalog.ids()));
+            }
+        }
+        for(var known:List.of(Set.of("silver"),Set.of("iron"),Set.of("copper"),Set.of("iron","copper"))) {
+            String key=ribNote(bands,contact,known);
+            assertEquals(key,ribNote(contact,bands,known));
+            assertTrue(key.startsWith("rib.")); // Revalidate late table reports against both slots.
+            String note=lang.get("menu.realistic_worldgen.prospector."+key).getAsString().toLowerCase(Locale.ROOT);
+            assertTrue(note.contains("jaspilite")&&note.contains("skarn"));
+            assertEquals(known.contains("iron"),note.contains("iron"));
+            assertEquals(known.contains("copper"),note.contains("copper"));
+            assertFalse(note.contains("silver")||note.contains("lodestone"));
+        }
+        assertEquals("rib.banded_contact",ribNote(bands,contact,Set.of()));
+        assertEquals("rib.banded_both",ribNote(bands,contact,SampleCatalog.ids()));
+    }
+
     @Test void bothOrdersOnlyNameRelevantPersonalDiscoveries() throws IOException {
         var lang=JsonParser.parseString(Files.readString(Path.of(
                 "src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();

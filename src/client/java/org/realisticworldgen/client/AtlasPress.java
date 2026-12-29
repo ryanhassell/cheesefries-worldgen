@@ -1,6 +1,7 @@
 package org.realisticworldgen.client;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import org.realisticworldgen.atlas.BoundedCache;
@@ -251,6 +252,57 @@ final class AtlasPress {
     private static boolean wooded(int k) {return k==3||k==4||k>=26&&k<=30||k==32;}
     private static boolean water(int contour) {return (contour&255)*255>=(contour>>>16)*121;}
 
+    // A search cannot cross more than one strip on either axis. Intersect the
+    // two masks in list order, so equal scores still pick the same first stamp.
+    // Use layout units (u,v), never the rounded ink position between zoom stops.
+    static final class Neighbours {
+        private BitSet[] columns=new BitSet[0],rows=new BitSet[0];
+        private final BitSet matches=new BitSet();
+        private int width;
+
+        void reset(double extent,double reach,int expected) {
+            width=(int)Math.ceil(reach);
+            int count=(int)extent/width+3;
+            if(count>columns.length) {
+                columns=new BitSet[count];
+                rows=new BitSet[count];
+                for(int i=0;i<count;i++) {
+                    columns[i]=new BitSet(expected);
+                    rows[i]=new BitSet(expected);
+                }
+            } else {
+                for(int i=0;i<count;i++) {
+                    columns[i].clear();
+                    rows[i].clear();
+                }
+            }
+        }
+
+        void add(int index,double u,double v) {
+            int x=(int)u/width,y=(int)v/width;
+            for(int i=0;i<3;i++) {
+                columns[x+i].set(index);
+                rows[y+i].set(index);
+            }
+        }
+
+        // Scratch result, valid until the next search in this index.
+        BitSet near(double u,double v) {
+            matches.clear();
+            matches.or(columns[(int)u/width+1]);
+            matches.and(rows[(int)v/width+1]);
+            return matches;
+        }
+    }
+
+    private static final int STEP=27;
+    private final Neighbours options=new Neighbours(),placed=new Neighbours();
+
+    private void choose(ArrayList<Stamp> chosen,Stamp stamp) {
+        placed.add(chosen.size(),stamp.u,stamp.v);
+        chosen.add(stamp);
+    }
+
     private record Candidate(Stamp stamp,int rank) {}
     private record Anchor(double x,double z,int key,int kind,boolean restored) {}
     // Coarse previews and the broader river bends before local readings
@@ -335,6 +387,8 @@ final class AtlasPress {
         int stride=(int)Math.round(Math.max(TILE/2,.65*pitch)/scale);
         obstacles(n,mask);
         var chosen=new ArrayList<Stamp>();
+        double waterGap=Math.max(44,3.1*pitch); // largest of the spacing tests below
+        placed.reset(n*scale,waterGap,n);
         // Return to the exact old layout when zooming back out. On entering
         // a new band, keep existing ink first, then fill newly available space.
         var layout=new Layout((int)width,c.level(),local);
@@ -365,7 +419,7 @@ final class AtlasPress {
             boolean valid=(mask[y*n+x]&63)==a.kind&&printable(n,mask,x,y,a.kind);
             if(!valid&&!a.restored) continue;
             var s=new Stamp(x,y,a.key,a.kind,u*scale,v*scale,a.restored);
-            if(valid&&space(chosen,0,s,0)) chosen.add(s);
+            if(valid&&space(chosen,0,s,0)) choose(chosen,s);
             else if(a.restored) {
                 if(lost==null) lost=new ArrayList<>();
                 lost.add(s);
@@ -420,6 +474,7 @@ final class AtlasPress {
         candidates.sort(Comparator.comparingInt(Candidate::rank)
                 .thenComparingInt(a->ridge(a.stamp.kind)?-coverage[a.stamp.y*n+a.stamp.x]:0)
                 .thenComparingInt(a->a.stamp.key));
+        boolean indexed=false;
         for(var candidate:candidates) {
             var s=candidate.stamp;
             boolean chain=ridge(s.kind),trees=wooded(s.kind);
@@ -427,21 +482,32 @@ final class AtlasPress {
             // wide scales leave more space between groups, especially on water.
             boolean grass=s.kind==AtlasInk.PLAINS||s.kind==FIELD;
             double gap=chain?Math.max(21,1.5*pitch):trees?Math.max(19,1.5*pitch)
-                    :grass?Math.max(19,1.55*pitch):s.kind==WATER?Math.max(44,3.1*pitch)
+                    :grass?Math.max(19,1.55*pitch):s.kind==WATER?waterGap
                     :Math.max(19,1.65*pitch);
             int start=chosen.size();
-            boolean restore=candidate.rank==-1&&lost!=null&&!space(lost,0,s,0);
+            boolean restore=candidate.rank==-1&&lost!=null&&lost.stream().anyMatch(a->overlaps(a.u-s.u,a.v-s.v));
             if(!space(chosen,start,s,gap)) {
                 // A partial survey can print a ridge beside an unread meadow.
                 // Honour the same first pick as a fresh page, yielding only the
                 // conflicting ridge ink. Keep all other reservations.
                 if(candidate.rank!=-1||!(grew||restore)||!space(chosen,start,s,gap,true)) continue;
                 if(!chosen.removeIf(a->ridge(a.kind)&&overlaps(a.u-s.u,a.v-s.v))) continue;
+                // Removing earlier ridges renumbers the surviving stamps.
+                placed.reset(n*scale,waterGap,n);
+                for(int i=0;i<chosen.size();i++) placed.add(i,chosen.get(i).u,chosen.get(i).v);
                 restore=true;
                 start=chosen.size();
             }
-            chosen.add(restore?new Stamp(s.x,s.y,s.key,s.kind,s.u,s.v,true):s);
+            choose(chosen,restore?new Stamp(s.x,s.y,s.key,s.kind,s.u,s.v,true):s);
             if(!chain&&!trees&&!grass) continue;
+            if(!indexed) {
+                options.reset(n*scale,STEP,candidates.size());
+                for(int i=0;i<candidates.size();i++) {
+                    var point=candidates.get(i).stamp;
+                    options.add(i,point.u,point.v);
+                }
+                indexed=true;
+            }
             // Grow both ways from the summit even if one end hits the bank.
             // Trees stay within one short step of their shared centre.
             int length=(chain?6:grass?2:5)+((s.key>>>9)&1);
@@ -457,7 +523,7 @@ final class AtlasPress {
                     k=3;
                     continue;
                 }
-                chosen.add(next);
+                choose(chosen,next);
                 prior=tail;
                 tail=chain?next:s;
             }
@@ -533,12 +599,13 @@ final class AtlasPress {
         return Math.abs(dx)<TILE-1e-7&&Math.abs(dy)<TILE-1e-7;
     }
 
-    private static boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap) {
+    private boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap) {
         return space(chosen,start,s,gap,false);
     }
 
-    private static boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap,boolean ignoreRidges) {
-        for(int i=0;i<chosen.size();i++) {
+    private boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap,boolean ignoreRidges) {
+        var matches=placed.near(s.u,s.v);
+        for(int i=matches.nextSetBit(0);i>=0;i=matches.nextSetBit(i+1)) {
             var prior=chosen.get(i);
             if(ignoreRidges&&ridge(prior.kind)) continue;
             double dx=s.u-prior.u,dy=s.v-prior.v;
@@ -557,11 +624,12 @@ final class AtlasPress {
         Stamp best=null;
         double score=Double.NEGATIVE_INFINITY;
         boolean chain=ridge(tail.kind);
-        for(var option:candidates) {
-            var s=option.stamp;
+        var matches=options.near(tail.u,tail.v);
+        for(int i=matches.nextSetBit(0);i>=0;i=matches.nextSetBit(i+1)) {
+            var s=candidates.get(i).stamp;
             if(s.kind!=tail.kind) continue;
             double dx=s.u-tail.u,dy=s.v-tail.v,d2=dx*dx+dy*dy;
-            if(d2>27*27||Math.max(Math.abs(dx),Math.abs(dy))<TILE) continue;
+            if(d2>STEP*STEP||Math.max(Math.abs(dx),Math.abs(dy))<TILE) continue;
             double quality=-Math.sqrt(d2);
             if(chain&&previous!=null) {
                 double ax=tail.u-previous.u,ay=tail.v-previous.v;

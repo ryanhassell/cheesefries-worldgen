@@ -138,6 +138,12 @@ final class SurfaceWeatherThawService {
         }
     }
 
+    // A warm step on the way to a cold clock target is not a thaw visit.
+    // Plain generated layers must wait for the same clock as plant and partial-block snow.
+    static boolean generatedThawTurn(boolean scheduled,long pendingTicks) {
+        return scheduled&&pendingTicks==0;
+    }
+
     static int maintenanceBudget(int loadedChunks) {
         return loadedChunks<=0?0:Math.min(4,Math.max(1,(loadedChunks+1199)/1200));
     }
@@ -208,7 +214,7 @@ final class SurfaceWeatherThawService {
             // The generator uses the dedicated SURFACE_SNOW identity specifically so non-player world snow can thaw;
             // vanilla SNOW remains untouched. With no creation timestamp, require reconstructed sustained warmth
             // before deleting it, rather than extending one warm endpoint backward across an unknown interval.
-            if(!generatedPass)continue;
+            if(!generatedThawTurn(generatedPass,clock.pendingTicks()))continue;
             var entry=cover.attachment();
             if(entry!=null) {
                 // A saved attachment can outlast its snow marker. Even the last layer under a new

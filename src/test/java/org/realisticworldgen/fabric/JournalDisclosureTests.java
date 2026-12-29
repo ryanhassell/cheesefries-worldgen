@@ -132,6 +132,18 @@ final class JournalDisclosureTests {
         }
     }
 
+    @Test void onlyTheVolumeWithCopperGetsTheExtraIronClue() {
+        var iron = reload(GuideDiscoveries.merge(plain(), Set.of("iron")));
+        var journal = reload(ProspectorGuide.examine(null, ProspectorGuide.Entry.IRON.hosts.getFirst(), iron).replacement());
+        var found = reload(GuideDiscoveries.merge(journal.copy(), Set.of("copper")));
+        for (var book : new ItemStack[]{journal, found}) {
+            var note = english(page(book, "iron").notes());
+            assertTrue(note.contains("jaspilite") && note.contains("skarn"), note);
+            assertEquals(book == found, note.contains("copper"), note);
+            assertTrue(GuideFolio.open(book).pairs().isEmpty());
+        }
+    }
+
     @Test void aCompletedPairCannotUnlockAnUnrelatedReference() {
         var book = GuideDiscoveries.merge(plain(), Set.of("lead", "zinc", "gold", "diamond"));
         for (var entry : new ProspectorGuide.Entry[]{ProspectorGuide.Entry.LEAD, ProspectorGuide.Entry.GOLD,
@@ -146,6 +158,55 @@ final class JournalDisclosureTests {
         assertTrue(english(page(linked, "gold").notes()).contains("silver"));
         assertTrue(english(page(linked, "diamond").notes()).contains("garnet"));
         assertEquals(1, GuideFolio.open(linked).pairs().size());
+    }
+
+    @Test void looseStoneCluesNeedBothRockMatchesInThisCopy() {
+        var marble = ProspectorGuide.Entry.LAPIS.hosts.getFirst();
+        assertTrue(ProspectorGuide.Entry.RUBY.hosts.contains(marble));
+        for (var companion : new ProspectorGuide.Entry[]{ProspectorGuide.Entry.SAPPHIRE, ProspectorGuide.Entry.GARNET}) {
+            boolean blue = companion == ProspectorGuide.Entry.SAPPHIRE;
+            String first = blue ? "lapis" : "ruby";
+            String second = companion.ore.id();
+            var other = companion.hosts.getFirst();
+            String clue = english(ProspectorGuide.text(blue ? "float.blue" : "float.red"));
+            assertTrue(clue.contains("brick") && clue.contains(first + " in marble"));
+            assertTrue(clue.contains(second + " in " + english(companion.hint())));
+            for (boolean reverse : new boolean[]{false, true}) {
+                var volume = reload(GuideDiscoveries.merge(plain(), Set.of(first, second)));
+                var half = reload(ProspectorGuide.examine(null, reverse ? other : marble, volume).replacement());
+                var before = page(half, reverse ? second : first).notes();
+                assertFalse(english(before).contains(clue));
+                assertNull(page(half, reverse ? first : second).notes());
+                var both = reload(ProspectorGuide.examine(null, reverse ? marble : other, half).replacement());
+                for (String id : Set.of(first, second)) {
+                    var note = english(page(both, id).notes());
+                    assertEquals(english(ProspectorGuide.text("match." + id)) + " " + clue, note);
+                }
+                assertTrue(GuideFolio.open(both).pairs().isEmpty());
+                assertEquals(2, GuideFolio.open(both).compared());
+                assertEquals(before, page(half, reverse ? second : first).notes());
+            }
+        }
+    }
+
+    @Test void sharedMarbleAndExistingRiverPairStayIndependentOfLooseStones() {
+        var gems = GuideDiscoveries.merge(plain(), Set.of("ruby", "lapis", "sapphire", "garnet"));
+        var marble = reload(ProspectorGuide.examine(null, ProspectorGuide.Entry.RUBY.hosts.getFirst(), gems).replacement());
+        var red = english(ProspectorGuide.text("float.red"));
+        var blue = english(ProspectorGuide.text("float.blue"));
+        assertFalse(english(page(marble, "ruby").notes()).contains(red));
+        assertFalse(english(page(marble, "lapis").notes()).contains(blue));
+        var river = reload(ProspectorGuide.examine(null, ProspectorGuide.Entry.SAPPHIRE.hosts.getFirst(), marble).replacement());
+        assertEquals(1, GuideFolio.open(river).pairs().size());
+        assertTrue(english(page(river, "sapphire").notes()).endsWith(blue));
+        assertFalse(english(page(river, "ruby").notes()).contains(red));
+        var full = reload(ProspectorGuide.examine(null, ProspectorGuide.Entry.GARNET.hosts.getFirst(), river).replacement());
+        assertEquals(GuideFolio.open(river).pairs().getFirst().page(), GuideFolio.open(full).pairs().getFirst().page());
+        assertEquals(1, GuideFolio.open(full).pairs().size());
+        for (var id : Set.of("ruby", "sapphire")) {
+            assertEquals(english(ProspectorGuide.text("match." + id + ".linked")) + " " + (id.equals("ruby") ? red : blue),
+                    english(page(full, id).notes()));
+        }
     }
 
     @Test void chromiteSourceFluxAndByproductAreThreeIndependentRecords() {

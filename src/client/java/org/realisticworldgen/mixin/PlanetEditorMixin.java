@@ -21,8 +21,8 @@ public abstract class PlanetEditorMixin {
                 var state=parent.getUiState();
                 // The generator is the authority on what it accepts; asking it keeps the screen's validation from drifting.
                 return new PlanetSettingsScreen(parent,generator.config,config->state.updateDimensions((registries,dimensions)->
-                        dimensions.replaceOverworldGenerator(registries,generator.withConfig(config))),
-                        config->{try {generator.withConfig(config);return "";} catch(IllegalArgumentException e) {return e.getMessage();}},
+                        dimensions.replaceOverworldGenerator(registries,generator.withCreationConfig(config))),
+                        config->{try {generator.withCreationConfig(config);return "";} catch(IllegalArgumentException e) {return e.getMessage();}},
                         state::getSeed,state::setSeed);
             });
     }

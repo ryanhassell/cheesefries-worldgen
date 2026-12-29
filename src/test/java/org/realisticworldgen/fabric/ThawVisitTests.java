@@ -6,12 +6,52 @@ import java.util.HashSet;
 import java.util.List;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.SeasonalTemperature;
+import org.realisticworldgen.planet.WeatherClock;
+import org.realisticworldgen.planet.Year;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ThawVisitTests {
     private static final long WEST = ChunkPos.pack(-1, 7);
     private static final long EAST = ChunkPos.pack(0, 7);
+
+    @Test void aWarmReplayStepBetweenTwoColdNightsCannotStripAnEarlyChunk() {
+        var model = new PlanetModel(847, new PlanetConfig(4096, 32, 8, .7, 1, .45, 63,
+                PlanetConfig.Topology.BOUNDED, true));
+        var calendar = SeasonCalendar.identity().forPlay(0);
+        var policy = WeatherClockService.POLICY;
+        var source = new WeatherClock.Source(1, 2, 847, 243);
+        long day = Year.TICKS_A_DAY, start = 4 * day + 18_000;
+        var state = WeatherClock.initial(policy, source, start, 0);
+        int cell = model.grid.cellAt(64, -1600);
+        double lapse = ThermometerReading.elevationAboveClimate(model, cell, 82)
+                * PlanetModel.LAPSE_PER_METRE * SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
+        assertTrue(SurfaceWeatherThawService.thermalHistory(model, cell, start, 0, 0, calendar).current() < lapse);
+        int warmSteps = 0;
+        boolean warm;
+        for (int i = 1; ; i++) {
+            assertTrue(i <= 24, "one day must drain under the current work cap");
+            state = WeatherClock.advance(policy, source, state, start + day + i - 1, i).state();
+            long now = state.processedWeatherTick() / 20 * 20;
+            var h = SurfaceWeatherThawService.thermalHistory(model, cell, now,
+                    WeatherClock.sunOffsetTicks(state), 0, calendar);
+            warm = SurfaceWeatherThawService.settledGeneratedWarmth(now - now % day,
+                    h.current() - lapse, h.previous() - lapse, h.before() - lapse);
+            if (state.pendingTicks() == 0) break;
+            if (warm) {
+                warmSteps++;
+                assertFalse(SurfaceWeatherThawService.generatedThawTurn(true, state.pendingTicks()));
+            }
+        }
+        assertTrue(warmSteps > 0);
+        assertFalse(warm, "the late visit is cold");
+        assertTrue(SurfaceWeatherThawService.generatedThawTurn(true, 0));
+        assertFalse(SurfaceWeatherThawService.generatedThawTurn(false, 0));
+    }
 
     @Test void powderRetriesCannotStripGeneratedSnowOnJustOneSide() {
         for (var order : List.of(List.of(WEST, EAST), List.of(EAST, WEST))) {

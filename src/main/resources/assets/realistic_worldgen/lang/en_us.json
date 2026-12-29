@@ -2326,6 +2326,8 @@
   "advancements.realistic_worldgen.field_notes.colour.title": "A Trace of Colour",
   "advancements.realistic_worldgen.field_notes.dark_bands.description": "Steel-grey grains can collect in black sand. Follow the river upstream and check the dark bands in serpentinite and peridotite.",
   "advancements.realistic_worldgen.field_notes.dark_bands.title": "Bands in Dark Rock",
+  "advancements.realistic_worldgen.field_notes.deep_heaps.description": "On the deep ocean floor, a low black heap can have two neighbors. Check clay and gravel up to six blocks each way.",
+  "advancements.realistic_worldgen.field_notes.deep_heaps.title": "Neighbors in the Deep",
   "advancements.realistic_worldgen.field_notes.dry_walls.description": "Check dry limestone and karst caves for a bumpy, cream-coloured crust. Take a pickaxe and bring a sample back to the table.",
   "advancements.realistic_worldgen.field_notes.dry_walls.title": "On the Dry Side",
   "advancements.realistic_worldgen.field_notes.first_steps.description": "At a prospecting table, put a sample on the left and flint or a book on the right. Choose Test. Use a book to keep a guide to your finds.",

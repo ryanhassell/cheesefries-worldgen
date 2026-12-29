@@ -31,22 +31,58 @@
               "type": "minecraft:item",
               "name": "realistic_worldgen:wood_chips",
               "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "realistic_worldgen:tree_hollow",
-                "state": {
-                  "held": "chips"
-                }
+                "type": "minecraft:any_of",
+                "terms": [
+                  {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "held": {
+                        "min": "chips",
+                        "max": "eggs_4"
+                      }
+                    }
+                  },
+                  {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "held": {
+                        "min": "eggs_1_cracked",
+                        "max": "eggs_4_hatching"
+                      }
+                    }
+                  }
+                ]
               }
             },
             {
               "type": "minecraft:item",
               "name": "realistic_worldgen:bird_nest",
               "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "realistic_worldgen:tree_hollow",
-                "state": {
-                  "held": "nest"
-                }
+                "type": "minecraft:any_of",
+                "terms": [
+                  {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "held": {
+                        "min": "nest",
+                        "max": "nest_eggs_4"
+                      }
+                    }
+                  },
+                  {
+                    "type": "minecraft:match_block",
+                    "blocks": "realistic_worldgen:tree_hollow",
+                    "state": {
+                      "held": {
+                        "min": "nest_eggs_1_cracked",
+                        "max": "nest_eggs_4_hatching"
+                      }
+                    }
+                  }
+                ]
               }
             },
             {

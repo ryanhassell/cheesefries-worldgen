@@ -168,6 +168,24 @@ public final class NestCraftingGameTests {
         h.succeed();
     }
 
+    @GameTest public void miningAnOccupiedHollowReturnsItsLiningOnce(GameTestHelper h) {
+        var level=h.getLevel();
+        var at=h.absolutePos(new BlockPos(3,3,3));
+        var axe=new ItemStack(Items.IRON_AXE);
+        // The loot conditions group the fresh and cracked states by their order in Held.
+        for(var held:Held.values()) {
+            if(!held.nest()) continue;
+            var hollow=TreeHollowBlock.of(Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState(),Direction.SOUTH,held);
+            var drops=Block.getDrops(hollow,level,at,null,null,axe);
+            var bed=held.woven()?BirdContent.BIRD_NEST.asItem():WorldgenContent.WOOD_CHIPS.asItem();
+            h.assertTrue(drops.size()==2&&drops.stream().allMatch(i->i.getCount()==1)
+                    &&drops.stream().anyMatch(i->i.is(WoodlandContent.TREE_HOLLOW.asItem()))
+                    &&drops.stream().anyMatch(i->ItemStack.matches(i,new ItemStack(bed))),
+                    "Expected a shell and one plain lining for "+held);
+        }
+        h.succeed();
+    }
+
     @GameTest public void chipsLineAnOpenUnclaimedHollowAndReturnAfterTheEgg(GameTestHelper h) {
         var level=h.getLevel();
         var player=h.makeMockServerPlayerInLevel();

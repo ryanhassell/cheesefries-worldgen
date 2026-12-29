@@ -11,7 +11,7 @@ final class DistantStormView {
     private static List<DistantStormLayout.Cue> live(SameTickStormCueCache<List<DistantStormLayout.Cue>> cache,Air.State air,double near) {
         var now=AtmosphereView.player();
         return cache.get(air.level,now.generation(),air.time,now.gameTime(),air.x,air.z,
-            ()->now.ready()?AtmosphereFacade.cues(now.cells(),air.x,air.z,near,DistantStormView::coldAt):List.of());
+            ()->now.ready()?AtmosphereFacade.cues(now,air.x,air.z,near,DistantStormView::coldAt):List.of());
     }
     /** Cold where the live sample at the cell's surface is at or below freezing: the cell's precipitation falls as snow. */
     private static boolean coldAt(double x,double z,double surfaceY) {

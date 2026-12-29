@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.140
+# Cheesefries’ World Generator 0.15.141
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Each worn chromium trim reduces armor wear from hits by 5% on average, up to 20%. At a short quartzite ridge, hold the hand lens with a compass in your other hand and inspect the base. An exposed mineral contact can give a third glint. Picking up a dark nodule unlocks Neighbors in the Deep in your field notes.
+
+Mining a lined tree hollow returns the nest or wood chips even after a bird moves in. Collect the eggs before mining to keep them.
+
+The Atlas leaves narrow rivers and ice visible beside grass and rock icons. New bogs leave space for cotton grass, riverbanks protect reeds and cane, and driftwood can catch against exposed stones.
+
+## Earlier changes in r156
 
 Place a fresh salt pile beside your path to thin snow and thaw exposed ice within two blocks over time. Natural salt flats stay as they were. A waterlogged pile pauses until it dries. Blue ice can refreeze meltwater. Pick up and place an old pile again to activate it.
 
@@ -533,6 +541,8 @@ Look for black seams in green peridotite in newly explored cliffs and caves. Min
 
 Blast Raw Chromite for iron nuggets. To collect chromium too, add fluorite in the flux slot and leave space for the chromium nuggets in the byproduct slot. Craft nine into an ingot. Combine the ingot with an iron tool, weapon or piece of armor to add the Stainless upgrade. It keeps your name, enchantments and existing damage. The upgrade doubles tool and weapon durability and increases armor durability by 60%.
 
+At a smithing table, combine a trim template, a piece of armor and a chromium ingot. Each chromium trim you wear reduces wear from hits across your armor by 5% on average, up to 20% for a full set. Small hits sometimes cost no durability. You still take the same damage.
+
 To search for garnets, wade into the shallows near a river mouth. Keep your head above water and aim your gold pan at sand under one or two blocks of water. Hold Use for four seconds. A promising wash can yield garnet.
 
 ## Dry washes
@@ -567,9 +577,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.140. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.141. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.140.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.141.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -583,7 +593,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.140 · World Generator 0.15.140 · Biomes 0.6.140 · Mobs 0.62.140 · Weather & Effects 0.1.140
+Core 0.14.141 · World Generator 0.15.141 · Biomes 0.6.141 · Mobs 0.62.141 · Weather & Effects 0.1.141
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>
@@ -727,7 +737,7 @@ This build uses Core 0.2.1 so that a slow oasis calculation no longer blocks oth
 
 World Generator supplies the food web shared with Mobs. Lions can take wildebeest, ostriches and giraffe calves. Adult giraffes are too large. Add Mobs to see lion prides. World Generator still works with Core alone.
 
-## Snow and chunk loading in 0.1.3
+## Snow and chunk loading in 0.1.4
 
 Snow updates prioritize areas waiting to appear on screen. Empty, dry periods can advance together. Existing snow still advances one weather step at a time. Chunks waiting for snow data have a bounded retry period.
 

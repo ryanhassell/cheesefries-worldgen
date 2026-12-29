@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class QuietProgressTests {
     private static final Path RES=Path.of("src/main/resources");
-    private static final List<String> FINDS=List.of("root","flakes","silver","stream_tin","veins","chromite","saltpeter");
+    private static final List<String> FINDS=List.of("root","flakes","silver","stream_tin","veins","chromite","saltpeter","deep_heaps");
     private static final List<String> FIELD=List.of("pan","pipe_study","jade_float","pyrope","stream_ruby","stream_sapphire","stream_platinum");
     private static final List<String> SURVEYS=List.of("garnet","jade","lead","platinum","ruby","sapphire","silver",
             "tin","uranium","zinc");
@@ -32,7 +32,7 @@ final class QuietProgressTests {
             "realistic_worldgen:peridotite","realistic_worldgen:oxide_rock","realistic_worldgen:greisen",
             "realistic_worldgen:geiger_counter","realistic_worldgen:gold_pan","realistic_worldgen:breccia");
     private static final Pattern ANSWER=Pattern.compile(
-            "(?i)\\b(gold|silver|tin|cassiterite|chromite|saltpeter|jade|garnet|pyrope|ruby|sapphire|corundum|"
+            "(?i)\\b(gold|silver|tin|cassiterite|chromite|manganese|saltpeter|jade|garnet|pyrope|ruby|sapphire|corundum|"
                     +"platinum|lead|uranium|uraninite|zinc|galena|sphalerite)\\b");
 
     @BeforeAll static void prepare() {
@@ -83,6 +83,20 @@ final class QuietProgressTests {
         }
     }
 
+    @Test void deepHeapsBelongsToTheFirstFindWithoutNamingTheSample() throws IOException {
+        var note=page("deep_heaps");
+        assertEquals("realistic_worldgen:prospecting/root",note.get("parent").getAsString());
+        var display=note.getAsJsonObject("display");
+        assertTrue(display.get("hidden").getAsBoolean());
+        assertEquals("minecraft:gravel",display.getAsJsonObject("icon").get("id").getAsString());
+        var hint=display.getAsJsonObject("description").get("fallback").getAsString();
+        for(String token:List.of("two neighbors","clay and gravel","six blocks each way")) assertTrue(hint.contains(token));
+        var items=note.getAsJsonObject("criteria").getAsJsonObject("sample").getAsJsonObject("conditions")
+                .getAsJsonArray("items");
+        assertEquals(1,items.size());
+        assertEquals("realistic_worldgen:manganese_nodule",items.get(0).getAsJsonObject().get("items").getAsString());
+    }
+
     @Test void inventoryFindsKeepTheOriginalItemsAndNeverAwardRecipesOrExperience() throws IOException {
         for(var id:FINDS) {
             var entry=page(id);
@@ -95,11 +109,12 @@ final class QuietProgressTests {
             if(items.isJsonArray()) items.getAsJsonArray().forEach(item->paths.add(item.getAsString()));
             else paths.add(items.getAsString());
             var expected=switch(id) {
-                case "root" -> List.of("raw_silver","raw_tin","gold_flake");
+                case "root" -> List.of("raw_silver","raw_tin","gold_flake","manganese_nodule");
                 case "veins" -> List.of("raw_silver","gold_flake");
                 case "flakes" -> List.of("gold_flake");
                 case "silver" -> List.of("raw_silver","silver_nugget");
                 case "stream_tin" -> List.of("raw_tin","tin_nugget");
+                case "deep_heaps" -> List.of("manganese_nodule");
                 case "chromite" -> List.of("raw_chromite");
                 case "saltpeter" -> List.of("saltpeter");
                 default -> throw new AssertionError(id);

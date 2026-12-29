@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -24,6 +25,8 @@ import net.minecraft.world.item.equipment.trim.TrimMaterial;
 public final class TrimBonuses {
     private static final List<EquipmentSlot> ARMOUR = List.of(
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
+    private static final ResourceKey<TrimMaterial> CHROMIUM = ResourceKey.create(Registries.TRIM_MATERIAL,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "chromium"));
     private static final ResourceKey<TrimMaterial> SAPPHIRE = ResourceKey.create(Registries.TRIM_MATERIAL,
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "sapphire"));
     private static final ResourceKey<TrimMaterial> OPAL = ResourceKey.create(Registries.TRIM_MATERIAL,
@@ -92,6 +95,22 @@ public final class TrimBonuses {
         if (trim == null || stack.isBroken()) return null;
         var gear = stack.get(DataComponents.EQUIPPABLE);
         return gear != null && gear.slot() == slot ? trim : null;
+    }
+
+    /** CP-5. Save one twentieth per worn chromium piece, rolling only the fractional point. */
+    public static int chromiumWear(int wear, EquipmentSlot charged, Function<EquipmentSlot, ItemStack> equipment,
+                                   IntUnaryOperator roll) {
+        if (wear <= 0 || !ARMOUR.contains(charged)) return wear;
+        int pieces = 0;
+        for (var slot : ARMOUR) {
+            var trim = wornTrim(slot, equipment.apply(slot));
+            if (trim != null && trim.material().is(CHROMIUM)) pieces++;
+        }
+        long twentieths = (long) wear * pieces;
+        int saved = (int) (twentieths / 20);
+        int remainder = (int) (twentieths % 20);
+        if (remainder != 0 && roll.applyAsInt(20) < remainder) saved++;
+        return wear - saved;
     }
 
     /** Shorten fresh Poison before vanilla merges it with the active dose. */

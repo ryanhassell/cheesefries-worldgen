@@ -1,0 +1,31 @@
+{
+  "parent": "realistic_worldgen:prospecting/root",
+  "display": {
+    "icon": {
+      "id": "minecraft:gravel"
+    },
+    "title": {
+      "translate": "advancements.realistic_worldgen.field_notes.deep_heaps.title",
+      "fallback": "Neighbors in the Deep"
+    },
+    "description": {
+      "translate": "advancements.realistic_worldgen.field_notes.deep_heaps.description",
+      "fallback": "On the deep ocean floor, a low black heap can have two neighbors. Check clay and gravel up to six blocks each way."
+    },
+    "hidden": true,
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "sample": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:manganese_nodule"
+          }
+        ]
+      }
+    }
+  }
+}

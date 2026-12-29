@@ -56,6 +56,9 @@ public final class BulrushBlock extends VegetationBlock implements SimpleWaterlo
     /** One part of a plant, waterlogged or not. */
     public BlockState state(Part part,boolean waterlogged) {return defaultBlockState().setValue(PART,part).setValue(WATERLOGGED,waterlogged);}
 
+    /** A dry foot is replaceable, but clearing just that block strands its stem or head. */
+    static boolean foot(BlockState state) {return state.hasProperty(PART)&&state.getValue(PART)==Part.BOTTOM;}
+
     /** The ground a reed roots in anywhere: the saturated fine ground of a pond's floor and margin. */
     static boolean wetGround(BlockState state) {
         return state.is(Blocks.MUD)||state.is(Blocks.MUDDY_MANGROVE_ROOTS)||state.is(WorldgenContent.GREY_MUD)||state.is(WorldgenContent.PEAT);

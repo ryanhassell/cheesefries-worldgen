@@ -5,12 +5,14 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SegmentableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.ArrayList;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** DECO-BLOCKS 2.4 (DB-7). {@code fallen_branches}: dead sticks, a flat litter of one to three segments laid by generation in
  *  two places.
@@ -37,6 +39,7 @@ final class BranchDeco {
     private BranchDeco() {}
 
     static final int FOREST_CAP=10,FLOOD_CAP=12;
+    private static final int SNAG_PROBES=2;
     static final double FOREST_CHANCE=.025,DENSE=1.6,FLOOD_CHANCE=.06,FLOOD_GATE=.4;
     /** The edge of a floodplain drift, in blocks. */
     static final int DRIFT=9;
@@ -145,13 +148,33 @@ final class BranchDeco {
         lay(g,seed,flood,FLOOD_CAP);
     }
 
+    /** The two-segment model occupies its west half when facing north. Turn that half
+     *  against one exposed rock. Keep the roll when a side is unknown or obstructed. */
+    static Direction snagFacing(DecoGround g,int x,int y,int z,Direction rolled,Predicate<BlockState> rock) {
+        Direction wall=null;
+        for(var side:DecoDecoration.HORIZONTAL) {
+            int sx=x+side.getStepX(),sz=z+side.getStepZ();
+            if(!g.inside(sx,sz)) return rolled;
+            var state=g.get(sx,y,sz);
+            if(state.isAir()||state.is(Blocks.SHORT_GRASS)||state.is(Blocks.FERN)) continue;
+            if(wall!=null||g.boxed(sx,y,sz)||!rock.test(state)) return rolled;
+            wall=side;
+        }
+        return wall==null?rolled:wall.getClockWise();
+    }
+
     private static void lay(DecoGround g,long seed,ArrayList<Cand> found,int cap) {
         found.sort((a,b)->a.score!=b.score?Double.compare(a.score,b.score):a.z!=b.z?Integer.compare(a.z,b.z):Integer.compare(a.x,b.x));
         var budget=new DecoDecoration.Budget(cap);
+        int probes=SNAG_PROBES;
         for(var c:found) {
             if(budget.left()<=0) break;
             int n=segments(DecoDecoration.roll(seed,SALT_SEGMENTS,c.x,c.groundY+1,c.z));
             var facing=DecoDecoration.HORIZONTAL[(int)(DecoDecoration.roll(seed,SALT_FACING,c.x,c.groundY+1,c.z)*4)&3];
+            if(c.flood&&n==2&&probes>0) {
+                probes--;
+                facing=snagFacing(g,c.x,c.groundY+1,c.z,facing,LowlandRiverRocks::stone);
+            }
             if(layOnGround(g,c.x,c.groundY,c.z,n,facing)) budget.take();
         }
     }

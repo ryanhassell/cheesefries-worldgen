@@ -131,6 +131,18 @@ class RibBearingTests {
                 p->p.equals(P.below())?Blocks.CALCITE.defaultBlockState():air));
     }
 
+    @Test void aCheckedFootStandsOutFromAnOrdinaryRibWithoutNamingTheMetal() {
+        var run=RibBearing.measure(P,Set.of(P,P.east())::contains);
+        assertNotNull(run);
+        var quiet=LensCue.Tier.NEUTRAL;
+        for(String key:List.of("quartzite","calcite","greisen","fluorite"))
+            assertSame(LensCue.Tier.TRACE,HandLensItem.comparison(run.line(key),quiet),key);
+        for(String key:List.of("lime_contact","tin_contact"))
+            assertSame(LensCue.Tier.CLEAR,HandLensItem.comparison(run.line(key),quiet),key);
+        for(String key:List.of("built","unclear","unknown_contact"))
+            assertSame(quiet,HandLensItem.comparison(run.line(key),quiet),key);
+    }
+
     @Test void contactReadingsKeepTheBearingAndTreatPlacedRockSeparately() throws Exception {
         var lang=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
         for(String key:List.of("lime_contact","tin_contact","built")) {

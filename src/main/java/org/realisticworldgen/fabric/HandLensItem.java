@@ -180,6 +180,8 @@ final class HandLensItem extends Item {
         if(outcome==null) return ordinary;
         if(!(outcome.getContents() instanceof TranslatableContents status)) return Tier.NEUTRAL;
         var key=status.getKey();
+        // Only the exposed, checked foot of a short quartzite rib strengthens the trace.
+        if(key.equals(RibBearing.KEY+"tin_contact")||key.equals(RibBearing.KEY+"lime_contact")) return Tier.CLEAR;
         if(key.equals(OutcropCheck.KEY+"fits")||key.equals(SaltLedge.KEY+"ready")
                 ||key.equals(FossilStudy.KEY+"report")||key.equals(PipeStudy.KEY+"record")||key.startsWith(PipeStudy.KEY+"seen.")
                 ||key.equals(PegmatiteStudy.KEY+"verified")||key.equals(PegmatiteStudy.KEY+"continues")
@@ -197,8 +199,7 @@ final class HandLensItem extends Item {
                 ||key.equals(RiverBearings.KEY+"move")||key.equals(RiverBearings.KEY+"coarser")
                 ||key.equals(RiverBearings.KEY+"compare")||key.equals(RiverBearings.KEY+"latest")
                 ||key.equals(RibBearing.KEY+"calcite")||key.equals(RibBearing.KEY+"greisen")
-                ||key.equals(RibBearing.KEY+"quartzite")||key.equals(RibBearing.KEY+"fluorite")
-                ||key.equals(RibBearing.KEY+"tin_contact")||key.equals(RibBearing.KEY+"lime_contact"))
+                ||key.equals(RibBearing.KEY+"quartzite")||key.equals(RibBearing.KEY+"fluorite"))
             return Tier.TRACE;
         return Tier.NEUTRAL;
     }

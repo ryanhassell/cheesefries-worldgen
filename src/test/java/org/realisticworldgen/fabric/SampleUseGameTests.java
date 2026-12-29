@@ -600,6 +600,51 @@ public final class SampleUseGameTests {
 
 
     @GameTest
+    public void chromiumCutsWearOnWornArmorOnly(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var player = actor(test);
+        // A fresh test connection has the same loading protection as a joining player.
+        player.connection.handleAcceptPlayerLoad(new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket());
+        test.assertTrue(player.connection.hasClientLoaded() && !player.hasInfiniteMaterials()
+                && !player.getAbilities().invulnerable, "Expected a damageable Survival player");
+        var menu = open(test, player, pos, SmithingMenu.class);
+        put(test, player, SmithingMenu.TEMPLATE_SLOT, Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+        put(test, player, SmithingMenu.BASE_SLOT, Items.IRON_HELMET);
+        put(test, player, SmithingMenu.ADDITIONAL_SLOT, NewOreItems.CHROMIUM_INGOT);
+        menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+        var helmet = menu.getCarried();
+        test.assertTrue(helmet.is(Items.IRON_HELMET) && helmet.has(DataComponents.TRIM), "Missing chromium trim");
+        menu.setCarried(ItemStack.EMPTY);
+        player.closeContainer();
+        known(test, player);
+
+        // 80 points charge exactly 20 durability before trims. No random rounding in these cases.
+        player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(120);
+        var armor = java.util.List.of(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS);
+        player.setItemSlot(EquipmentSlot.MAINHAND, helmet);
+        for (int count : new int[]{0, 1, 4, 0}) {
+            int i = 0;
+            for (var item : armor) {
+                var piece = new ItemStack(item);
+                if (i++ < count) piece.set(DataComponents.TRIM, helmet.get(DataComponents.TRIM));
+                player.setItemSlot(piece.get(DataComponents.EQUIPPABLE).slot(), piece);
+            }
+            player.setHealth(120);
+            player.setInvulnerableTime(0);
+            player.damageCooldownTime = 0;
+            test.assertTrue(player.hurtServer(test.getLevel(), player.damageSources().cactus(), 80F), "Hit rejected");
+            for (var slot : java.util.List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
+                test.assertTrue(player.getItemBySlot(slot).getDamageValue() == 20 - count,
+                        "Wrong wear on " + slot + " with " + count + " chromium trims");
+            }
+        }
+        test.assertTrue(helmet.getDamageValue() == 0, "Held helmet took wear");
+        known(test, player);
+        test.succeed();
+    }
+
+    @GameTest
     public void sapphireOnlyHelpsWhileWorn(GameTestHelper test) {
         var pos = site(test);
         test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());

@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,6 +51,29 @@ class RiverHeadCoverTests {
                     8,8,7,100,1,0,0,new double[]{1,8},new double[]{8,8},0,false,0,0,0,.23,.66,0);
             RiverHeadDecoration.decorate(this,(a,b)->100,0,0,List.of(site),List.of());
         }
+    }
+
+    @Test void dryReedKeepsItsFootAndMudOnBothBanks() {
+        // Use replaceable cover with real bulrush properties in the frozen vanilla registry.
+        var rush=new StateDefinition.Builder<Block,BlockState>(Blocks.SHORT_GRASS)
+                .add(BulrushBlock.PART,BulrushBlock.WATERLOGGED)
+                .create(Block::defaultBlockState,BlockState::new).any().setValue(BulrushBlock.WATERLOGGED,false);
+        var foot=rush.setValue(BulrushBlock.PART,BulrushBlock.Part.BOTTOM);
+        assertTrue(foot.canBeReplaced());
+        for(boolean cold:List.of(false,true)) {
+            var c=new Column(8,8,Blocks.AIR);
+            c.cells[0]=Blocks.MUD.defaultBlockState();
+            c.cells[1]=foot;
+            c.cells[2]=rush.setValue(BulrushBlock.PART,BulrushBlock.Part.TOP);
+            var original=c.cells.clone();
+            c.dress(cold);
+            assertArrayEquals(original,c.cells);
+        }
+        var skin=Blocks.PACKED_MUD.defaultBlockState();
+        assertTrue(SubBiomeDecoration.SurfacePlants.keepBankRoot(foot,skin));
+        assertTrue(SubBiomeDecoration.SurfacePlants.keepBankRoot(Blocks.SUGAR_CANE.defaultBlockState(),skin));
+        assertFalse(SubBiomeDecoration.SurfacePlants.keepBankRoot(Blocks.SHORT_GRASS.defaultBlockState(),skin));
+        assertFalse(SubBiomeDecoration.SurfacePlants.quicksandCover(foot));
     }
 
     @Test void glacierApronLeavesQuartziteShouldersAndKeepsOrdinaryRubble() {

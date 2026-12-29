@@ -712,9 +712,8 @@ final class AtlasPress {
             if(pick<11&&banks!=null) {sheet=banks;slot=2;}
             // Both ripple sheets can be transparent at the anchor. Check it
             // after spacing so a frozen centre cannot move neighbouring marks.
-            if((mask[s.y*n+s.x]&AtlasInk.FROZEN)!=0||!clear(s.x,s.y,n,TILE/2,2)) return;
+            if((mask[s.y*n+s.x]&AtlasInk.FROZEN)!=0) return;
         } else if(k>=AtlasInk.FALLS) {
-            if(wooded(k)&&!clear(s.x,s.y,n,10,1)) return;
             if(k>=18&&k<=24&&scratch[s.y*n+s.x]!=2) return;
             int index=k-AtlasInk.FALLS;
             sheet=plates[index/8];
@@ -740,8 +739,11 @@ final class AtlasPress {
         if(sheet==null) return;
         int width=sheet==variants?8*TILE:sheet.length/TILE;
         int left=s.x-TILE/2,top=s.y-TILE/2;
-        // Accept or reject the impression as a whole. Once placed, its ink
-        // is above the bank and water. Nothing cuts a canopy or a peak in half.
+        // printable already checked the same bank around new and reused
+        // anchors. Check the actual ink too, including corners outside that
+        // radius. A wet block field shares the rock plate with dry stony shore.
+        boolean dry=k<=SNOW&&k!=WATER||k>=25&&k<=32||k==AtlasInk.PLAINS
+                ||k==39&&!wet(mask[s.y*n+s.x]);
         if(left<0||top<0||left+TILE>n||top+TILE>n) return;
         for(int pass=0;pass<2;pass++) {
             for(int y=0;y<TILE;y++) {
@@ -755,7 +757,7 @@ final class AtlasPress {
                         // The pen can bend a shore away from its surveyed samples.
                         if(k==WATER&&(scratch[p]!=2||pools[p]==ICE
                                 ||!wet(mask[p])||(mask[p]&AtlasInk.FROZEN)!=0)) return;
-                        if(k==AtlasInk.PLAINS&&scratch[p]!=1) return;
+                        if(dry&&(scratch[p]!=1||wet(mask[p]))) return;
                     } else {
                         out[p]=rgba;
                         pools[p]=OCCUPIED;

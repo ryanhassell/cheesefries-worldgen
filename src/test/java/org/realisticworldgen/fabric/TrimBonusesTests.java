@@ -41,7 +41,8 @@ class TrimBonusesTests {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         materials = new MappedRegistry<>(Registries.TRIM_MATERIAL, Lifecycle.stable());
-        for (String name : List.of("realistic_worldgen:sapphire", "realistic_worldgen:jade", "other:sapphire",
+        for (String name : List.of("realistic_worldgen:chromium", "other:chromium",
+                "realistic_worldgen:sapphire", "realistic_worldgen:jade", "other:sapphire",
                 "realistic_worldgen:opal", "other:opal", "other:jade", "realistic_worldgen:ruby", "other:ruby")) {
             var id = Identifier.parse(name);
             Registry.register(materials, id, new TrimMaterial(id.withPrefix("trim/"), Component.literal(name)));
@@ -57,6 +58,59 @@ class TrimBonusesTests {
         gem.set(DataComponents.PROVIDES_TRIM_MATERIAL, materials.getOrThrow(key));
         var pattern = new TrimPattern(Identifier.parse("coast"), Component.literal("Coast"), false);
         return SmithingTrimRecipe.applyTrim(armour, gem, Holder.direct(pattern));
+    }
+
+    private int charged(int wear, int draw) {
+        return TrimBonuses.chromiumWear(wear, EquipmentSlot.CHEST, slot -> gear.getOrDefault(slot, ItemStack.EMPTY),
+                bound -> {
+                    assertEquals(20, bound);
+                    assertTrue(draw >= 0 && draw < bound, "Unexpected random draw");
+                    return draw;
+                });
+    }
+
+    @Test void chromiumSavesOneTwentiethPerPieceAcrossSmallAndLargeHits() {
+        var slots = List.of(EquipmentSlot.HEAD, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.CHEST);
+        gear.put(EquipmentSlot.CHEST, new ItemStack(Holder.direct(Items.IRON_CHESTPLATE)));
+        for (int pieces = 0; pieces <= 4; pieces++) {
+            if (pieces > 0) {
+                var slot = slots.get(pieces - 1);
+                gear.put(slot, trimmed(slot, "realistic_worldgen:chromium"));
+            }
+            assertEquals(20 - pieces, charged(20, -1));
+            for (int hit : new int[]{1, 2, 5, 19, 21, Integer.MAX_VALUE}) {
+                long total = 0;
+                for (int draw = 0; draw < 20; draw++) {
+                    int cost = charged(hit, draw);
+                    assertTrue(cost >= 0 && cost <= hit);
+                    total += cost;
+                }
+                assertEquals((long) hit * (20 - pieces), total);
+            }
+        }
+        assertEquals(0, charged(1, 3));
+        assertEquals(1, charged(1, 4));
+    }
+
+    @Test void chromiumRequiresCurrentIntactMatchingArmorAndIgnoresOtherGear() {
+        var boots = trimmed(EquipmentSlot.FEET, "realistic_worldgen:chromium");
+        gear.put(EquipmentSlot.HEAD, boots.copy());
+        gear.put(EquipmentSlot.OFFHAND, boots.copy());
+        gear.put(EquipmentSlot.LEGS, trimmed(EquipmentSlot.LEGS, "other:chromium"));
+        gear.put(EquipmentSlot.CHEST, trimmed(EquipmentSlot.CHEST, "realistic_worldgen:jade"));
+        assertEquals(1, charged(1, -1));
+        gear.put(EquipmentSlot.FEET, boots);
+        assertEquals(0, charged(1, 0));
+        assertEquals(1, charged(1, 1));
+        assertEquals(0, charged(0, -1));
+        assertEquals(-1, charged(-1, -1));
+        assertEquals(20, TrimBonuses.chromiumWear(20, EquipmentSlot.MAINHAND,
+                slot -> fail("Read armor for a hand charge"), bound -> fail("Rolled for tool wear")));
+        boots.set(DataComponents.MAX_DAMAGE, 10);
+        boots.set(DataComponents.DAMAGE, 10);
+        assertEquals(1, charged(1, -1));
+        gear.remove(EquipmentSlot.FEET);
+        assertEquals(1, charged(1, -1));
     }
 
     private void check(double value, int modifiers) {

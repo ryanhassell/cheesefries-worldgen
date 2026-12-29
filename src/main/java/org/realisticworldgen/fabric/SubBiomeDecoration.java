@@ -1254,12 +1254,18 @@ final class SubBiomeDecoration {
             clear(level,above,cover);
         }
 
+        // The dry skin clears replaceable plants. Bulrush has its own multi-block stem,
+        // and cane must keep a compatible soil even beside open water.
+        static boolean keepBankRoot(BlockState cover,BlockState top) {
+            return BulrushBlock.foot(cover)||cover.is(Blocks.SUGAR_CANE)&&!top.is(BlockTags.SUPPORTS_SUGAR_CANE);
+        }
+
         // Quicksand has no collision face. Keep the bed under submerged plants and
         // rooted cover the cleanup below cannot remove, including entire cane stacks.
         static boolean quicksandCover(BlockState cover) {
             if(cover.isAir()||cover.is(Blocks.WATER)) return true;
             if(!cover.getFluidState().isEmpty()||cover.hasBlockEntity()||cover.is(Blocks.DEAD_BUSH)
-                    ||cover.is(EruptionWritesLevel.PLAYER_BUILT)) return false;
+                    ||BulrushBlock.foot(cover)||cover.is(EruptionWritesLevel.PLAYER_BUILT)) return false;
             return cover.canBeReplaced()||flower(cover)||cover.is(Blocks.SNOW)||cover.getBlock() instanceof SaltPileBlock;
         }
 
@@ -1330,6 +1336,7 @@ final class SubBiomeDecoration {
         var floor=ground.floor();var feature=ground.feature();
         boolean dried=!flooded&&floor==Sabkhas.Floor.DRIED;
         BlockState top=flooded?Blocks.MUD.defaultBlockState():sabkhaSkin(ground,sand);
+        if(!flooded&&SurfacePlants.keepBankRoot(cover,top)) return;
         set(level,base,top);
         for(int d=1;d<=3;d++) {
             var below=base.below(d);

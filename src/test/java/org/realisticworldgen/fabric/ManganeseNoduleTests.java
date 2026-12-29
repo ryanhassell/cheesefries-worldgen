@@ -81,6 +81,21 @@ final class ManganeseNoduleTests {
         }
     }
 
+    @Test void deepHeapsSearchWindowReachesEveryCandidateEvenFromTheOuterStones() {
+        // Any of the three may be the first find. Bed and water checks can remove any subset.
+        var patch=candidates(-1280,2560,1);
+        var first=new Point(-1171,2576);
+        assertTrue(patch.contains(first));
+        assertTrue(patch.contains(new Point(first.x+6,first.z-3)));
+        for(int x=-256;x<=256;x+=128) for(int z=-256;z<=256;z+=128) {
+            var group=candidates(x,z,1);
+            for(var start:group) {
+                assertEquals(2,group.stream().filter(p -> !p.equals(start)
+                        && Math.abs(p.x-start.x)<=6 && Math.abs(p.z-start.z)<=6).count());
+            }
+        }
+    }
+
     private static JsonObject json(String path) throws IOException {
         return JsonParser.parseString(Files.readString(Path.of("src/main/resources",path+".json"))).getAsJsonObject();
     }

@@ -208,6 +208,11 @@ public final class RiverHeadDecoration {
             var bed=c.get(x,y,z);
             if(!solid(bed)) continue;
             var above=c.get(x,y+1,z);
+            if(BulrushBlock.foot(above)) return null;
+            // A frozen bank can be the only water for cane, even outside a protected plot.
+            if(bed.is(BlockTags.SUPPORTS_SUGAR_CANE_ADJACENTLY))
+                for(var side:Direction.Plane.HORIZONTAL)
+                    if(c.get(x+side.getStepX(),y+1,z+side.getStepZ()).is(Blocks.SUGAR_CANE)) return null;
             if(water(above)||free(above)) return protectedBlock(bed)?null:new Surface(y,bed,above);
         }
         return null;

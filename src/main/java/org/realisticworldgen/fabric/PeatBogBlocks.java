@@ -62,6 +62,20 @@ final class PeatBogBlocks {
                 .setValue(BlockStateProperties.PERSISTENT,Boolean.FALSE).setValue(BlockStateProperties.DISTANCE,1);
     }
 
+    private static boolean replaceable(BlockState old) {
+        return old.isAir()||old.canBeReplaced()&&old.getFluidState().isEmpty();
+    }
+
+    // The peat pass can leave a flower in the intended moss layer. Refuse that cotton
+    // column before changing the flower's soil or putting a second plant on its head.
+    static boolean clear(Store store,int x,int z,int base,int surface,int top,boolean cotton) {
+        for(int y=base;y<=top+2;y++) {
+            var old=store.get(x,y,z);
+            if(old.hasBlockEntity()||cotton&&y==top&&y>surface&&!replaceable(old)) return false;
+        }
+        return true;
+    }
+
     /** Builds the bog in the sixteen columns at (minX, minZ). {@code ground} is each column's top solid block after the
      *  surface pass; the peat is laid from the model's own ground (or from that surface, whichever is lower, so no skin
      *  of soil is left under the deposit) up to the bog's top. A column standing in water the model does not know
@@ -79,14 +93,12 @@ final class PeatBogBlocks {
             if(surface<=minY+4||top>=maxY-4) continue;
             if(!store.get(bx,surface+1,bz).getFluidState().isEmpty()) continue;
             int base=Math.max(minY+1,Math.min(surface,column.base));
-            boolean clear=true;
-            for(int y=base;y<=top+2&&clear;y++) if(store.get(bx,y,bz).hasBlockEntity()) clear=false;
-            if(!clear) continue;
+            if(!clear(store,bx,bz,base,surface,top,column.cotton)) continue;
             // The body, then the surface, then what stands on it. Over the old ground the peat fills only what it can
             // push into: air, a plant, or the snow the surface rule laid.
             for(int y=base;y<=column.top;y++) {
                 var old=store.get(bx,y,bz);
-                if(y>surface&&!old.isAir()&&!(old.canBeReplaced()&&old.getFluidState().isEmpty())) continue;
+                if(y>surface&&!replaceable(old)) continue;
                 BlockState laid=y==column.top&&!column.pool()?state(column.surface):WorldgenContent.PEAT.defaultBlockState();
                 if(laid==old) continue;
                 store.set(bx,y,bz,laid);written++;

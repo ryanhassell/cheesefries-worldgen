@@ -6,7 +6,6 @@ import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
 import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.Year;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
-import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
@@ -298,16 +297,20 @@ public final class AtmosphereFacade {
      * Distant cues from the live cells: position, radius and velocity of each cell and {@code rain = 1 - exp(-coreRate/P0)}
      * (or the same as snow where the probe says cold), filtered, ranked and cut exactly like the legacy layout.
      */
-    static List<DistantStormLayout.Cue> cues(List<CellView> cells, double observerX, double observerZ, double near,
+    static List<DistantStormLayout.Cue> cues(AtmosphereNow now, double observerX, double observerZ, double near,
                                              ColdProbe cold) {
         var cues = new ArrayList<DistantStormLayout.Cue>();
-        for (var c : cells) {
+        WeatherFrame frame = now.frameB() != null ? now.frameB() : now.frameA();
+        for (var c : now.cells()) {
             double strength = 1 - StrictMath.exp(-Math.max(0, c.coreRate) / WeatherSampler.P0);
             if (strength < CUE_MIN_STRENGTH) continue;
-            double distance = Math.hypot(c.x - observerX, c.z - observerZ);
+            // The sampler folds centres back onto the planet. Fog and curtains need the image beside the observer.
+            double x = AtmosphereSkyMapping.nearest(c.x, observerX, frame, true);
+            double z = AtmosphereSkyMapping.nearest(c.z, observerZ, frame, false);
+            double distance = Math.hypot(x - observerX, z - observerZ);
             if (distance < near || distance > CUE_FAR_BLOCKS) continue;
-            boolean snow = cold != null && cold.cold(c.x, c.z, c.surfaceY);
-            cues.add(new DistantStormLayout.Cue(c.x, c.z, snow ? 0 : strength, snow ? strength : 0, c.vx, c.vz, c.r));
+            boolean snow = cold != null && cold.cold(x, z, c.surfaceY);
+            cues.add(new DistantStormLayout.Cue(x, z, snow ? 0 : strength, snow ? strength : 0, c.vx, c.vz, c.r));
         }
         cues.sort(Comparator.comparingDouble(DistantStormLayout.Cue::strength).reversed());
         return List.copyOf(cues.subList(0, Math.min(CUE_MAX, cues.size())));

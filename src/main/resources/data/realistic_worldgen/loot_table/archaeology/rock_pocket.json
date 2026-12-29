@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:archaeology",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:rock_crystal_shard",
+          "weight": 54
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:mica_flake",
+          "weight": 25
+        },
+        {
+          "type": "minecraft:item",
+          "name": "realistic_worldgen:fluorite",
+          "weight": 20
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:emerald",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

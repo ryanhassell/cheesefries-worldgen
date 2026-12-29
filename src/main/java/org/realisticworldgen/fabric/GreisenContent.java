@@ -24,6 +24,8 @@ public final class GreisenContent {
             .sound(BlockSoundSets.STONE).strength(1.8F,6F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
 
+    static final GreisenPocketBlock POCKET=new GreisenPocketBlock(GREISEN);
+
     public static final Item MICA_FLAKE = new Item(new Item.Properties()
             .setId(ResourceKey.create(Registries.ITEM, id("mica_flake"))));
     public static final MicaCapacitorBlock CAPACITOR = new MicaCapacitorBlock(BlockBehaviour.Properties.of()
@@ -32,6 +34,7 @@ public final class GreisenContent {
 
     static void register() {
         Registry.register(BuiltInRegistries.BLOCK,id("greisen"),GREISEN);
+        POCKET.register();
         var item=new BlockItem(GREISEN,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id("greisen"))).useBlockDescriptionPrefix());
         Registry.register(BuiltInRegistries.ITEM,id("greisen"),item);item.registerBlocks(Item.BY_BLOCK,item);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(item));

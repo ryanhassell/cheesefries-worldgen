@@ -255,6 +255,12 @@ public final class WorldgenContent {
             .setId(ResourceKey.create(Registries.BLOCK, id("fuse_cord"))).mapColor(MapColor.SAND)
             .noCollision().noOcclusion().instabreak().sound(BlockSoundSets.GRASS).pushReaction(PushReaction.POPPED)
             .lightLevel(state -> state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT) ? 7 : 0));
+    public static final GalliumSolarCellBlock GALLIUM_SOLAR_CELL=new GalliumSolarCellBlock(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK,id("gallium_solar_cell")))
+            .mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(1.5F).requiresCorrectToolForDrops());
+    public static final GalliumSwitchBlock GALLIUM_SWITCH=new GalliumSwitchBlock(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK,id("gallium_switch")))
+            .mapColor(MapColor.METAL).sound(BlockSoundSets.METAL).strength(2F,4F).requiresCorrectToolForDrops());
     public static final GalvanicCellBlock GALVANIC_CELL=new GalvanicCellBlock(BlockBehaviour.Properties.of()
             .setId(ResourceKey.create(Registries.BLOCK,id("galvanic_cell")))
             .mapColor(MapColor.METAL).sound(BlockSoundSets.METAL).strength(2F,4F));
@@ -673,6 +679,12 @@ public final class WorldgenContent {
         var fuseCord = registerBlockItem("fuse_cord", FUSE_CORD);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS)
                 .register(entries -> entries.accept(fuseCord));
+        var solarCell=registerBlockItem("gallium_solar_cell",GALLIUM_SOLAR_CELL);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS)
+                .register(entries->entries.accept(solarCell));
+        var heatSwitch=registerBlockItem("gallium_switch",GALLIUM_SWITCH);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS)
+                .register(entries->entries.accept(heatSwitch));
         var galvanicCell=registerBlockItem("galvanic_cell",GALVANIC_CELL);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS)
                 .register(entries->entries.accept(galvanicCell));

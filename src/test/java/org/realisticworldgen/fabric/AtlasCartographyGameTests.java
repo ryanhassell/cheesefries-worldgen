@@ -502,6 +502,14 @@ public class AtlasCartographyGameTests {
     }
 
     @GameTest public void cursorSurveyChangeSurvivesDisconnectAfterAtlasImport(GameTestHelper h) {
+        checkSurveyChangeDisconnect(h, false);
+    }
+
+    @GameTest public void returnedSurveyChangeSurvivesDisconnectAfterAtlasImport(GameTestHelper h) {
+        checkSurveyChangeDisconnect(h, true);
+    }
+
+    private static void checkSurveyChangeDisconnect(GameTestHelper h, boolean putBack) {
         for (boolean lock : new boolean[]{false, true}) {
             var player = h.makeMockServerPlayerInLevel();
             player.setGameMode(GameType.SURVIVAL);
@@ -524,14 +532,52 @@ public class AtlasCartographyGameTests {
             var change = supplies.copyWithCount(2);
             h.assertTrue(ItemStack.matches(change, menu.getCarried()) && !menu.getSlot(0).hasItem()
                     && !menu.getSlot(1).hasItem() && !menu.getSlot(2).hasItem(), "Only the cursor holds change");
+            if (putBack) {
+                menu.clicked(1, 0, ContainerInput.PICKUP, player);
+                h.assertTrue(menu.getCarried().isEmpty() && ItemStack.matches(change, menu.getSlot(1).getItem()),
+                        "Both named spares are back in the additional slot");
+            }
             player.disconnect();
             h.assertTrue(player.containerMenu == player.inventoryMenu && menu.getCarried().isEmpty()
+                    && !menu.getSlot(1).hasItem()
                     && bag.getNonEquipmentItems().stream().anyMatch(s -> ItemStack.matches(change, s)),
                     "Bank the named leftovers before the disconnect save");
             menu.removed(player);
             h.assertTrue(bag.countItem(supplies.getItem()) == 2 && bag.countItem(Items.FILLED_MAP) == (lock ? 1 : 2)
                     && bag.countItem(book.getItem()) == 1 && bag.getNonEquipmentItems().stream().anyMatch(s -> ItemStack.matches(book, s)),
                     "Exactly one Atlas, the checked-out maps and two spares");
+        }
+        h.succeed();
+    }
+
+    @GameTest public void draggingSurveyChangePreservesBothTrayAndCursorOnDisconnect(GameTestHelper h) {
+        for (boolean lock : new boolean[]{false, true}) {
+            var player = h.makeMockServerPlayerInLevel();
+            player.setGameMode(GameType.SURVIVAL);
+            var menu = table(h, player);
+            player.containerMenu = menu;
+            var supplies = new ItemStack(lock ? Items.GLASS_PANE : Items.MAP, 6);
+            supplies.set(DataComponents.CUSTOM_NAME, Component.literal("Spare supplies"));
+            menu.getSlot(0).set(chart(h.getLevel(), 256, -256, Ore.COPPER));
+            menu.getSlot(1).set(supplies.copy());
+            menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            menu.clicked(1, 1, ContainerInput.PICKUP, player);
+            // Right drag one back into the tray and one into an empty hotbar slot.
+            menu.clicked(-999, CartographyTableMenu.getQuickcraftMask(0, 1), ContainerInput.QUICK_CRAFT, player);
+            menu.clicked(1, CartographyTableMenu.getQuickcraftMask(1, 1), ContainerInput.QUICK_CRAFT, player);
+            menu.clicked(32, CartographyTableMenu.getQuickcraftMask(1, 1), ContainerInput.QUICK_CRAFT, player);
+            menu.clicked(-999, CartographyTableMenu.getQuickcraftMask(2, 1), ContainerInput.QUICK_CRAFT, player);
+            var bag = player.getInventory();
+            h.assertTrue(ItemStack.matches(menu.getCarried(), supplies.copyWithCount(1))
+                    && ItemStack.matches(menu.getSlot(1).getItem(), supplies.copyWithCount(3))
+                    && ItemStack.matches(bag.getItem(2), supplies.copyWithCount(1)), "One on the cursor, three in the tray, one banked");
+            player.disconnect();
+            h.assertTrue(player.containerMenu == player.inventoryMenu && menu.getCarried().isEmpty()
+                    && !menu.getSlot(1).hasItem() && bag.countItem(supplies.getItem()) == 5,
+                    "All five named spares must be banked before the disconnect save");
+            menu.removed(player);
+            h.assertTrue(bag.countItem(Items.FILLED_MAP) == (lock ? 1 : 2) && bag.countItem(supplies.getItem()) == 5,
+                    "Only one payment and no duplicate refund");
         }
         h.succeed();
     }

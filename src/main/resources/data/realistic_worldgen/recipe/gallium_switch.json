@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "show_notification": false,
+  "pattern": [
+    " P ",
+    "BGB",
+    " R "
+  ],
+  "key": {
+    "P": "minecraft:glass_pane",
+    "B": "realistic_worldgen:brass_ingot",
+    "G": "realistic_worldgen:gallium_nugget",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "realistic_worldgen:gallium_switch",
+    "count": 1
+  }
+}

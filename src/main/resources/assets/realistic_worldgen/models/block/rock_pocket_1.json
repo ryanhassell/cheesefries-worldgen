@@ -1,0 +1,6 @@
+{
+  "parent": "realistic_worldgen:block/rock_pocket_0",
+  "textures": {
+    "dust": "minecraft:block/suspicious_gravel_1"
+  }
+}

@@ -71,7 +71,7 @@ public final class FieldTransfers {
                     || AtlasProspects.isAtlas(menu.getCarried()) || SurveyTable.lead(menu.getCarried()) != null) return true;
             if (!map.isEmpty() || !(menu.getSlot(CartographyTableMenu.RESULT_SLOT) instanceof SurveyChange change)) return false;
             if (!extra.isEmpty() && change.cheesefries$hasSurveyChange(extra)) return true;
-            return !menu.getCarried().isEmpty() && menu.getSlot(CartographyTableMenu.ADDITIONAL_SLOT) instanceof SurveyPickup pickup
+            return menu instanceof SurveyPickup pickup
                     && pickup.cheesefries$carryingChange(change, menu.getCarried());
         }
         if (menu instanceof BrewingStandMenu) return gemBottle(menu.getCarried());

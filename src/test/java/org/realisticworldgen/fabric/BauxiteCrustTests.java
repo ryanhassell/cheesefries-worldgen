@@ -62,10 +62,12 @@ final class BauxiteCrustTests {
 
     @Test void optInIsFlatAndIndependentOfTheOlderRareBedFlag() throws IOException {
         var codec=MineralBeds.CODEC.codec();
+        assertFalse(codec.parse(JsonOps.INSTANCE,JsonParser.parseString("{}")).getOrThrow().greisenPockets());
         for(boolean rare:new boolean[]{false,true}) for(boolean enable:new boolean[]{false,true}) for(boolean onyx:new boolean[]{false,true})
                 for(boolean geodes:new boolean[]{false,true}) for(boolean rocks:new boolean[]{false,true})
-                for(boolean rooted:new boolean[]{false,true}) for(boolean kaolin:new boolean[]{false,true}) {
-            var expected=new MineralBeds(rare,enable,onyx,geodes,rocks,rooted,kaolin);
+                for(boolean rooted:new boolean[]{false,true}) for(boolean kaolin:new boolean[]{false,true})
+                for(boolean pockets:new boolean[]{false,true}) {
+            var expected=new MineralBeds(rare,enable,onyx,geodes,rocks,rooted,kaolin,pockets);
             var json=codec.encodeStart(JsonOps.INSTANCE,expected).getOrThrow();
             assertEquals(rare,json.getAsJsonObject().has("rare_host_beds"));
             assertEquals(enable,json.getAsJsonObject().has("bauxite_crusts"));
@@ -73,15 +75,23 @@ final class BauxiteCrustTests {
             assertEquals(geodes,json.getAsJsonObject().has("micro_geodes"));
             assertEquals(rocks,json.getAsJsonObject().has("lowland_river_rocks"));
             assertEquals(kaolin,json.getAsJsonObject().has("kaolin_pockets"));
+            assertEquals(pockets,json.getAsJsonObject().has("greisen_pockets"));
             assertEquals(rooted,json.getAsJsonObject().has("rooted_ventifacts"));
             assertEquals(expected,codec.parse(JsonOps.INSTANCE,json).getOrThrow());
             json.getAsJsonObject().addProperty("rooted_ventifacts",false);
-            assertEquals(new MineralBeds(rare,enable,onyx,geodes,rocks,false,kaolin),codec.parse(JsonOps.INSTANCE,json).getOrThrow());
+            assertEquals(new MineralBeds(rare,enable,onyx,geodes,rocks,false,kaolin,pockets),codec.parse(JsonOps.INSTANCE,json).getOrThrow());
         }
         for(String size:new String[]{"small","medium","large","very_large"}) {
             var obj=JsonParser.parseString(Files.readString(DATA.resolve("worldgen/world_preset/"+size+".json")))
                     .getAsJsonObject().getAsJsonObject("dimensions").getAsJsonObject("minecraft:overworld").get("generator");
-            assertEquals(new MineralBeds(true,true,true,true,true,true,true),codec.parse(JsonOps.INSTANCE,obj).getOrThrow());
+            assertEquals(new MineralBeds(true,true,true,true,true,true,true,true),codec.parse(JsonOps.INSTANCE,obj).getOrThrow());
+            // A saved planet can have every earlier bed enabled and still predate pockets.
+            obj.getAsJsonObject().remove("greisen_pockets");
+            var legacy=codec.parse(JsonOps.INSTANCE,obj).getOrThrow();
+            assertEquals(new MineralBeds(true,true,true,true,true,true,true,false),legacy);
+            var saved=codec.encodeStart(JsonOps.INSTANCE,legacy).getOrThrow();
+            assertFalse(saved.getAsJsonObject().has("greisen_pockets"));
+            assertEquals(legacy,codec.parse(JsonOps.INSTANCE,saved).getOrThrow());
         }
     }
 

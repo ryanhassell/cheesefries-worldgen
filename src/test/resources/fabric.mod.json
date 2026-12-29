@@ -19,6 +19,7 @@
       "org.realisticworldgen.fabric.TinStorageGameTests",
       "org.realisticworldgen.fabric.FuseCordGameTests",
       "org.realisticworldgen.fabric.MicaCapacitorGameTests",
+      "org.realisticworldgen.fabric.GreisenPocketGameTests",
       "org.realisticworldgen.fabric.MineralWorkshopGameTests",
       "org.realisticworldgen.fabric.WorkshopGameTests",
       "org.realisticworldgen.fabric.AtlasCartographyGameTests",
@@ -36,6 +37,7 @@
       "org.realisticworldgen.fabric.PlatinumStorageGameTests",
       "org.realisticworldgen.fabric.ProspectingUpgradeGameTests",
       "org.realisticworldgen.fabric.SampleKnowledgeGameTests",
+      "org.realisticworldgen.fabric.GalliumCircuitGameTests",
       "org.realisticworldgen.fabric.SampleUseGameTests"
     ]
   }

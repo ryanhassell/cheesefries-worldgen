@@ -57,10 +57,15 @@ final class SurfaceRiverFloodEffectSavedData extends SavedData {
             throw new IllegalArgumentException("flood block effect lacks exact decoded projection authority");
         return new Replay(effect,playerTombstones);
     }
+    private boolean ownsMarker(SurfaceRiverStage.Cell cell) {
+        // Ownership describes the bank after recession. A queued removal can still be present in the chunk.
+        return effect.remove().contains(cell)
+                ||effect.ownership().values().stream().anyMatch(owner->owner.generated().contains(cell));
+    }
     /** Stages provenance before the player's bucket/break/removal is allowed to change the marker block. */
     void stagePlayerRemoval(long effectIdentity,SurfaceRiverStage.Cell cell) {
         if(!decoded||effect==null||effect.identity()!=effectIdentity||cell==null
-                ||effect.ownership().values().stream().noneMatch(owner->owner.generated().contains(cell))
+                ||!ownsMarker(cell)
                 ||playerTombstones.size()>=SurfaceRiverFloodProjectionIntent.MAX_PROJECTED_CELLS)
             throw new IllegalArgumentException("player flood removal lacks generated ownership");
         playerTombstones.add(cell);decoded=false;setDirty();
@@ -72,7 +77,7 @@ final class SurfaceRiverFloodEffectSavedData extends SavedData {
     }
     PlayerRemovalState requestPlayerRemoval(SurfaceRiverStage.Cell cell) {
         if(cell==null)throw new IllegalArgumentException("missing player flood removal cell");
-        if(effect==null||effect.ownership().values().stream().noneMatch(owner->owner.generated().contains(cell)))
+        if(effect==null||!ownsMarker(cell))
             return PlayerRemovalState.UNOWNED;
         if(playerTombstones.contains(cell))return decoded?PlayerRemovalState.PERMITTED:PlayerRemovalState.WAITING_FOR_RELOAD;
         if(!decoded||playerTombstones.size()>=SurfaceRiverFloodProjectionIntent.MAX_PROJECTED_CELLS)

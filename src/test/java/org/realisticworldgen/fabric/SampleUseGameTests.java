@@ -389,6 +389,190 @@ public final class SampleUseGameTests {
     }
 
     @GameTest
+    public void solarCellLearnsOnlyOnCraft(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var observer = actor(test);
+        var key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "gallium_solar_cell"));
+        player.getInventory().setItem(2, new ItemStack(Items.DAYLIGHT_DETECTOR));
+        player.inventoryMenu.broadcastChanges();
+        test.assertTrue(player.getRecipeBook().contains(key), "Detector unlock");
+        player.getInventory().clearContent();
+        known(test, player);
+        var menu = open(test, player, pos, CraftingMenu.class);
+        put(test, player, 9, Items.DAYLIGHT_DETECTOR);
+        test.assertTrue(!menu.getSlot(0).hasItem(), "Missing the sample");
+        put(test, player, 1, NewOreItems.GALLIUM_NUGGET);
+        var expected = new ItemStack(WorldgenContent.GALLIUM_SOLAR_CELL);
+        test.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(), expected), "Solar cell preview");
+        known(test, player);
+        blockedShift(test, player, 0);
+        menu.clicked(0, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(ItemStack.matches(menu.getCarried(), expected), "Take one solar cell");
+        for (int i = 1; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unspent input " + i);
+        known(test, player, "gallium_nugget");
+        observer.getInventory().setItem(2, menu.getCarried());
+        menu.setCarried(ItemStack.EMPTY);
+        observer.inventoryMenu.broadcastChanges();
+        known(test, observer);
+        player.closeContainer();
+        test.succeed();
+    }
+
+    @GameTest(maxTicks = 115)
+    public void solarCellReadsSkyAndDischargesUnderCover(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        var player = actor(test);
+        var block = WorldgenContent.GALLIUM_SOLAR_CELL;
+        var lit = net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT;
+        var power = net.minecraft.world.level.block.state.properties.BlockStateProperties.POWER;
+        var sky = net.minecraft.world.level.LightLayer.SKY;
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west(2).below(), Blocks.STONE.defaultBlockState());
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(block));
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false);
+        float angle = level.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.SUN_ANGLE, pos);
+        double height = Math.max(0, Math.cos(Math.toRadians(angle)));
+        int reading = (int)Math.round(level.getBrightness(sky, pos) * height
+                * (1 - UraniumGlassContent.sunOcclusion(level, pos)));
+        player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        var placed = level.getBlockState(pos);
+        test.assertTrue(player.getMainHandItem().isEmpty() && placed.is(block) && placed.getValue(power) == reading,
+                "Wrong placement reading");
+        test.assertTrue(placed.getShape(level, pos).max(Direction.Axis.Y) == 6.0 / 16, "Detector height");
+
+        // Simulate a stale noon value under cover without changing the level clock or weather.
+        for (var side : Direction.values())
+            level.setBlockAndUpdate(pos.relative(side), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, placed.setValue(power, 0));
+        level.setBlockAndUpdate(pos.east(), Blocks.REDSTONE_LAMP.defaultBlockState());
+        test.assertTrue(!level.getBlockState(pos.east()).getValue(lit), "Unpowered lamp");
+        level.setBlockAndUpdate(pos, placed.setValue(power, 15));
+        for (var side : Direction.values())
+            test.assertTrue(level.getSignal(pos, side) == 15 && level.getDirectSignal(pos, side) == 0, "Weak output");
+        test.assertTrue(level.getBlockState(pos.east()).getValue(lit), "Lamp did not light");
+        test.runAfterDelay(96, () -> {
+            var state = level.getBlockState(pos);
+            test.assertTrue(level.getBrightness(sky, pos) == 0, "Expected a dark chamber");
+            test.assertTrue(state.is(block) && state.getValue(power) == 0
+                    && !level.getBlockState(pos.east()).getValue(lit), "Stored output survived darkness");
+            level.setBlockAndUpdate(pos.west(), Blocks.AIR.defaultBlockState());
+            var expected = new ItemStack(block);
+            test.assertTrue(ItemStack.matches(expected, state.getCloneItemStack(level, pos, false)), "Wrong pick block");
+            var pick = new ItemStack(Items.IRON_PICKAXE);
+            test.assertTrue(state.requiresCorrectToolForDrops() && pick.isCorrectToolForDrops(state), "Pickaxe required");
+            player.setItemInHand(InteractionHand.MAIN_HAND, pick);
+            test.assertTrue(player.gameMode.destroyBlock(pos) && level.getBlockState(pos).isAir(), "Mining failed");
+            var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(pos).inflate(1));
+            test.assertTrue(drops.size() == 1 && ItemStack.matches(drops.getFirst().getItem(), expected), "Single drop");
+            known(test, player);
+            test.succeed();
+        });
+    }
+
+    @GameTest
+    public void heatSwitchLearnsOnlyOnCraft(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var observer = actor(test);
+        var key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "gallium_switch"));
+        player.getInventory().setItem(2, new ItemStack(NewOreItems.BRASS_INGOT));
+        player.inventoryMenu.broadcastChanges();
+        test.assertTrue(player.getRecipeBook().contains(key), "Brass unlock");
+        player.getInventory().clearContent();
+        known(test, player);
+        var menu = open(test, player, pos, CraftingMenu.class);
+        put(test, player, 2, Items.GLASS_PANE);
+        put(test, player, 4, NewOreItems.BRASS_INGOT);
+        put(test, player, 6, NewOreItems.BRASS_INGOT);
+        put(test, player, 8, Items.REDSTONE);
+        test.assertTrue(!menu.getSlot(0).hasItem(), "Missing the sample");
+        put(test, player, 5, NewOreItems.GALLIUM_NUGGET);
+        var expected = new ItemStack(WorldgenContent.GALLIUM_SWITCH);
+        test.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(), expected), "Switch preview");
+        known(test, player);
+        blockedShift(test, player, 0);
+        menu.clicked(0, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(ItemStack.matches(menu.getCarried(), expected), "Take one switch");
+        for (int i = 1; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unspent input " + i);
+        known(test, player, "gallium_nugget");
+        observer.getInventory().setItem(2, menu.getCarried());
+        menu.setCarried(ItemStack.EMPTY);
+        observer.inventoryMenu.broadcastChanges();
+        known(test, observer);
+        player.closeContainer();
+        test.succeed();
+    }
+
+    @GameTest(maxTicks = 125)
+    public void heatSwitchFollowsCampfireAndDropsOnce(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        var player = actor(test);
+        // A hot test biome can hold the switch open even in full shade.
+        // Isolate the campfire by keeping the ambient air below the reset threshold.
+        test.setBiome(net.minecraft.world.level.biome.Biomes.PLAINS);
+        test.assertTrue(org.realisticworldgen.fabric.season.SurfaceAir.celsius(level, pos) < 28,
+                "A shaded switch must be able to cool here");
+        var block = WorldgenContent.GALLIUM_SWITCH;
+        var lit = net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT;
+        var power = net.minecraft.world.level.block.state.properties.BlockStateProperties.POWER;
+        for (int x = -2; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            level.setBlockAndUpdate(pos.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.above(2), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.north(), Blocks.REDSTONE_WIRE.defaultBlockState());
+        level.setBlockAndUpdate(pos.south(), Blocks.REDSTONE_LAMP.defaultBlockState());
+        var fire = Blocks.CAMPFIRE.defaultBlockState();
+        level.setBlockAndUpdate(pos.east(), fire.setValue(lit, true));
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(block));
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false);
+        player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        test.assertTrue(player.getMainHandItem().isEmpty() && level.getBlockState(pos).is(block)
+                && level.getBlockState(pos).getValue(GalliumSwitchBlock.MELTED), "Hot placement must start off");
+        java.util.function.IntConsumer check = expected -> {
+            var state = level.getBlockState(pos);
+            test.assertTrue(state.is(block) && state.getValue(GalliumSwitchBlock.MELTED) == (expected == 0), "Wrong face");
+            for (var side : Direction.values()) {
+                test.assertTrue(level.getSignal(pos, side) == expected && level.getDirectSignal(pos, side) == 0,
+                        "Wrong switch output " + side);
+            }
+            test.assertTrue(level.getBlockState(pos.north()).getValue(power) == expected, "Dust did not follow switch");
+            test.assertTrue(level.getBlockState(pos.south()).getValue(lit) == (expected > 0), "Lamp did not follow switch");
+        };
+        test.runAfterDelay(6, () -> {
+            check.accept(0);
+            level.setBlockAndUpdate(pos.east(), fire.setValue(lit, false));
+        });
+        test.runAfterDelay(55, () -> {
+            check.accept(15);
+            level.setBlockAndUpdate(pos.east(), fire.setValue(lit, true));
+        });
+        test.runAfterDelay(105, () -> {
+            check.accept(0);
+            var state = level.getBlockState(pos);
+            var expected = new ItemStack(block);
+            test.assertTrue(ItemStack.matches(expected, state.getCloneItemStack(level, pos, false)), "Wrong pick block");
+            var pick = new ItemStack(Items.IRON_PICKAXE);
+            test.assertTrue(state.requiresCorrectToolForDrops() && pick.isCorrectToolForDrops(state), "Pickaxe required");
+            player.setItemInHand(InteractionHand.MAIN_HAND, pick);
+            test.assertTrue(player.gameMode.destroyBlock(pos) && level.getBlockState(pos).isAir(), "Mining failed");
+            var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(pos).inflate(1));
+            test.assertTrue(drops.size() == 1 && ItemStack.matches(drops.getFirst().getItem(), expected), "Single drop");
+            known(test, player);
+            test.succeed();
+        });
+    }
+
+    @GameTest
     public void bottleInstrumentsLearnOnlyOnTake(GameTestHelper test) {
         var pos = site(test);
         test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());

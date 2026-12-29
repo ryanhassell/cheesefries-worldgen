@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.141
+# Cheesefries’ World Generator 0.15.142
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Craft a Solar Cell with a daylight detector and a gallium nugget. Its redstone signal follows sunlight, shade and clouds. For a Heat Switch, place a gallium nugget between two brass ingots, with a glass pane above and redstone dust below. It supplies power 15 while solid, cuts power at 30 °C and resets at 28 °C. Try a lit campfire beside it in a cool, shaded place.
+
+On new planets, look for a dark recess in greisen next to tin. Brush it for a single find. Mining it destroys the find. Existing saves keep their deposit settings, so these pockets will stay off there even in unexplored chunks.
+
+The Atlas can show a small meadow once you finish surveying it. Spare blank maps and glass panes are safer when you disconnect after moving them around the cartography table.
+
+## Earlier changes in r157
 
 Each worn chromium trim reduces armor wear from hits by 5% on average, up to 20%. At a short quartzite ridge, hold the hand lens with a compass in your other hand and inspect the base. An exposed mineral contact can give a third glint. Picking up a dark nodule unlocks Neighbors in the Deep in your field notes.
 
@@ -396,6 +404,10 @@ With storm warnings enabled, stand still for a second and use the barometer to c
 
 **Wall thermometer.** A comparator against the thermometer or its supporting wall reads the temperature in four-degree steps. The signal crosses from 4 to 5 as the air warms to 0 °C. Both instruments refresh about every five seconds. Use either for an immediate reading.
 
+**Solar Cell.** Combine a daylight detector and one gallium nugget anywhere in the crafting grid. Place it outdoors and connect redstone dust. High sun and a clear sky give the strongest signal. A passing cloud can dim the output even before rain. Shade reduces it and night turns it off. Allow two seconds for a new reading. Use a pickaxe to recover the cell.
+
+**Heat Switch.** Pick up brass to unlock the recipe. Put a glass pane above a gallium nugget, redstone dust below and a brass ingot on each side. The solid switch supplies power 15. It melts at 30 °C and cuts power until it cools to 28 °C. Direct daylight under clear skies adds 8 °C. Touching fire, lava, magma or a lit campfire keeps it off. Try lighting and extinguishing a campfire beside it under a cool roof. Allow two seconds for a reading. Recover the switch with a pickaxe.
+
 **Galvanic cell.** Craft one with three zinc ingots across the top row, salt in the center and three copper ingots across the bottom. Use the cell with both hands empty to read its last sample. Dry gives 0, rain or fresh water gives 7, and salt water or water touching a cell in an ocean biome gives 15. For a rain alarm, keep the top exposed and all six faces away from water. Allow about five seconds for the signal to update.
 
 **Lead shielding.** Craft nine lead ingots into a block and build between yourself and a uranium deposit. Each lead block in the way halves that deposit’s contribution to your dose. Cut, aged and waxed lead work too. Gaps in stairs and slabs let the field through. Only the strongest deposit is checked, up to 24 cells from you. Other deposits, radon and uranium in your pack still count. The Geiger counter still points out the deposit.
@@ -579,7 +591,7 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 Use Core 0.14.141. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.141.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.142.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -593,7 +605,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.141 · World Generator 0.15.141 · Biomes 0.6.141 · Mobs 0.62.141 · Weather & Effects 0.1.141
+Core 0.14.141 · World Generator 0.15.142 · Biomes 0.6.142 · Mobs 0.62.142 · Weather & Effects 0.1.142
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

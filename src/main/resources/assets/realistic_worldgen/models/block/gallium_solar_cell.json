@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/template_daylight_detector",
+  "textures": {
+    "side": "realistic_worldgen:block/gallium_solar_cell_a_side",
+    "top": "realistic_worldgen:block/gallium_solar_cell_a_top"
+  }
+}

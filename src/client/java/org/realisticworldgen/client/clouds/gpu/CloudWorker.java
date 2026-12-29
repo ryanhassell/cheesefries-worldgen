@@ -9,6 +9,7 @@ import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.SceneSnapshot;
 import org.realisticworldgen.client.clouds.SkyTileGrid;
 import org.realisticworldgen.client.clouds.StormVolume;
+import org.realisticworldgen.client.clouds.source.AtmosphereCloudSource;
 import org.realisticworldgen.planet.atmosphere.AtmosCells;
 import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 
@@ -568,6 +569,9 @@ public final class CloudWorker<R> implements AutoCloseable {
         // While the slider grows, travel and edge expansion can each spend just under
         // 96 blocks before the ordinary replan. Together they can cross a whole fade band.
         double reach = SkyTileGrid.RECOMPUTE_BLOCKS * (r > lastFadeEnd ? 2 : 1);
+        // The cloud-space edge can also move into the camera under the steering wind.
+        // Allow a cycle of drift before ruling out a crossing, even at a fixed slider value.
+        reach += CYCLE_TICKS * AtmosphereCloudSource.MAX_WIND_MS / AtmosphereCloudSource.MPS_PER_BLOCK_TICK;
         if (closed || !cycleHasSource || !(r > 0) || r - CloudDistanceFade.fadeStart(r) >= reach
                 || !mesher.mapDriven()) return false;
         for (int g = 0; g < SkyTileGrid.GROUPS; g++) {
@@ -577,7 +581,7 @@ public final class CloudWorker<R> implements AutoCloseable {
             var old = lastView.drift(g);
             double ox = lastView.camX() - old.x(), oz = lastView.camZ() - old.z();
             if (x == ox && z == oz && r <= lastFadeEnd) continue;
-            // Diameter below two tiles while growing: at most nine candidates per group.
+            // Even while growing, diameter below three tiles: at most sixteen candidates per group.
             int x1 = SkyTileGrid.tileIndex(x + r), z1 = SkyTileGrid.tileIndex(z + r);
             for (int tx = SkyTileGrid.tileIndex(x - r); tx <= x1; tx++) {
                 for (int tz = SkyTileGrid.tileIndex(z - r); tz <= z1; tz++) {

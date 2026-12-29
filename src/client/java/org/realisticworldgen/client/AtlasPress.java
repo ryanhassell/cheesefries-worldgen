@@ -340,14 +340,14 @@ final class AtlasPress {
     // arrive can each hide fine anchors. Keep their layouts separate and
     // recheck every position against the live mask.
     private record Layout(int band,int level,boolean local) {}
-    private record Impressions(int surveyed,List<Anchor> marks) {}
-    private static final Impressions EMPTY=new Impressions(0,List.of());
+    private record Impressions(int surveyed,int complete,int level,List<Anchor> marks) {}
+    private static final Impressions EMPTY=new Impressions(0,0,-1,List.of());
     private record Page(MapRaster.Camera view,int size,Impressions incoming,Impressions printed) {}
     private final java.util.Map<Layout,Page> layouts=new java.util.HashMap<>();
     // A short drag or wheel reversal can visit several poses inside one band.
     // Replay their incoming anchors, never pixels or survey data. A changed
     // point count must still take the normal discovery / meadow priority path.
-    private record Pose(MapRaster.Camera camera,int size,Layout layout,int surveyed) {
+    private record Pose(MapRaster.Camera camera,int size,Layout layout,int surveyed,int complete) {
         // Inverse drags and wheel steps can leave rounding noise, even in the
         // derived orientation. Only the history key uses this grid. At 512 px
         // over 64 blocks, one grid step is less than half a millionth of a pixel.
@@ -404,7 +404,7 @@ final class AtlasPress {
         return count==0;
     }
 
-    private ArrayList<Stamp> plan(int n,MapRaster.Camera c,byte[] mask,List<AtlasStore.Cell> points,boolean local) {
+    private ArrayList<Stamp> plan(int n,MapRaster.Camera c,byte[] mask,List<AtlasStore.Cell> points,boolean local,int complete) {
         double width=band(c.span()),scale=c.span()/width;
         double across=Math.min(density(width),n/7.5),pitch=n/across;
         double step=width/across;
@@ -429,8 +429,8 @@ final class AtlasPress {
         var page=layouts.get(layout);
         Impressions returning=null;
         if(page!=null&&(page.size!=n||!c.equals(page.view))) {
-            returning=recent.get(new Pose(c,n,layout,points.size()));
-            recent.put(new Pose(page.view,page.size,layout,page.printed.surveyed),page.incoming);
+            returning=recent.get(new Pose(c,n,layout,points.size(),complete));
+            recent.put(new Pose(page.view,page.size,layout,page.printed.surveyed,page.printed.complete),page.incoming);
         }
         Impressions retained;
         if(returning!=null) retained=returning;
@@ -441,6 +441,9 @@ final class AtlasPress {
         // A new grid on zoom must not demote old peaks. Allow a correction
         // when the survey grows, or if the last correction failed to reproject.
         boolean grew=!retained.marks.isEmpty()&&points.size()>retained.surveyed;
+        // A final visit can expand a coarse cell from one chunk to its whole
+        // footprint without adding a point. Only compare within this detail level.
+        boolean expanded=c.level()==retained.level&&points.size()==retained.surveyed&&complete>retained.complete;
         ArrayList<Stamp> lost=null;
         for(var a:retained.marks) {
             double u=n*.5+WrappedMap.offset(c,a.x-c.centerX())*n/c.span();
@@ -521,7 +524,10 @@ final class AtlasPress {
                 // A partial survey can print a ridge beside an unread meadow.
                 // Honour the same first pick as a fresh page, yielding only the
                 // conflicting ridge ink. Keep all other reservations.
-                if(candidate.rank!=-1||!(grew||restore)||!space(chosen,start,s,gap,true)) continue;
+                if(candidate.rank!=-1||!(grew||restore||expanded)) continue;
+                // An expanded cell may trade one summit for a meadow, never
+                // thin a group of summits to fit a new mark.
+                if(!space(chosen,start,s,gap,grew||restore?Integer.MAX_VALUE:1)) continue;
                 if(!chosen.removeIf(a->ridge(a.kind)&&overlaps(a.u-s.u,a.v-s.v))) continue;
                 // Removing earlier ridges renumbers the surviving stamps.
                 placed.reset(n*scale,waterGap,n);
@@ -565,7 +571,7 @@ final class AtlasPress {
             double z=c.centerZ()+(s.v-n*.5*scale)*width/n;
             anchors.add(new Anchor(x,z,s.key,s.kind,s.restored));
         }
-        previous=new Impressions(points.size(),anchors);
+        previous=new Impressions(points.size(),complete,c.level(),anchors);
         layouts.put(layout,new Page(c,n,retained,previous));
         previousLocal=local;
         return chosen;
@@ -631,16 +637,19 @@ final class AtlasPress {
     }
 
     private boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap) {
-        return space(chosen,start,s,gap,false);
+        return space(chosen,start,s,gap,0);
     }
 
-    private boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap,boolean ignoreRidges) {
+    private boolean space(ArrayList<Stamp> chosen,int start,Stamp s,double gap,int replaceableRidges) {
         var matches=placed.near(s.u,s.v);
         for(int i=matches.nextSetBit(0);i>=0;i=matches.nextSetBit(i+1)) {
             var prior=chosen.get(i);
-            if(ignoreRidges&&ridge(prior.kind)) continue;
             double dx=s.u-prior.u,dy=s.v-prior.v;
-            if(overlaps(dx,dy)) return false;
+            if(overlaps(dx,dy)) {
+                if(replaceableRidges==0||!ridge(prior.kind)) return false;
+                replaceableRidges--;
+                continue;
+            }
             if(i>=start) continue;
             double distance=prior.kind==s.kind?gap:16;
             if(dx*dx+dy*dy<distance*distance) return false;
@@ -970,14 +979,17 @@ final class AtlasPress {
         reserve(n,c,markers);
         // A fall is a location, never a repeatable biome pattern. Give it priority over
         // decorative stamps, while respecting the same explored and reserved pixels.
+        int complete=0;
+        long area=1L<<(2*c.level());
         for(var point:points) {
+            if(area>1&&point.explored()==area) complete++;
             var sample=point.sample();
             if(!sample.has(AtlasSample.WATERFALL)) continue;
             var p=WrappedMap.screen(n,c,16*sample.chunkX()+8,16*sample.chunkZ()+8);
             if(p[3]<=0) continue;
             stamp(n,out,mask,new Stamp((int)p[0],(int)p[1],0,AtlasInk.FALLS,0,0),sprites,special,fields,banks);
         }
-        for(var s:plan(n,c,mask,points,local)) stamp(n,out,mask,s,sprites,special,fields,banks);
+        for(var s:plan(n,c,mask,points,local,complete)) stamp(n,out,mask,s,sprites,special,fields,banks);
         feather(n,mask,out);
     }
 }

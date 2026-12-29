@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "melted=false": {
+      "model": "realistic_worldgen:block/gallium_switch_solid"
+    },
+    "melted=true": {
+      "model": "realistic_worldgen:block/gallium_switch_melted"
+    }
+  }
+}

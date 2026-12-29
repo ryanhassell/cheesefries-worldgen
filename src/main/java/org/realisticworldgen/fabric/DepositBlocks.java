@@ -34,12 +34,13 @@ final class DepositBlocks {
     /** The chunk, as this pass sees it. {@code top} is the original highest solid block of a column. */
     interface Store {
         default boolean kaolinPockets() {return false;}
+        default boolean greisenPockets() {return false;}
         default boolean bauxiteCrusts() {return false;}
         /** A store must certify open sky, build height and clearance from structure chunks before a rib may rise. */
         default boolean openForRib(int x,int y,int z) {return false;}
         BlockState get(int x,int y,int z);
         void set(int x,int y,int z,BlockState state);
-        /** A brushable block (placer sediment or an amber seam) was laid: give it the loot table {@code table}. */
+        /** A brushable block (sediment, seam or pocket) was laid: give it the loot table {@code table}. */
         void brushable(int x,int y,int z,long seed,ResourceKey<LootTable> table);
     }
     @FunctionalInterface interface Top {int at(int x,int z);}
@@ -230,6 +231,7 @@ final class DepositBlocks {
         init();
         if(!list.isEmpty()) {
             AmberSeams amber=null;
+            GreisenPocket pocket=null;
             var stains=new SurfaceProspecting();
             var cliffs=new CliffLodes();
             var traces=new VeinTraces();
@@ -240,6 +242,7 @@ final class DepositBlocks {
             // body would otherwise read an older body's vein rock as host and overwrite it. Positions this call has set are never set again.
             java.util.BitSet claimed=list.size()>1?new java.util.BitSet():null;
             for(var d:list) {
+                boolean pockets=d.type==Deposits.Type.GREISEN_TIN&&store.greisenPockets();
                 int x0=Math.max(minX,d.minX),x1=Math.min(minX+15,d.maxX),z0=Math.max(minZ,d.minZ),z1=Math.min(minZ+15,d.maxZ);
                 for(int z=z0;z<=z1;z++) for(int x=x0;x<=x1;x++) {
                     int i=(z-minZ)*16+(x-minX);
@@ -278,6 +281,9 @@ final class DepositBlocks {
                         if(laid!=over) {
                             store.set(x,y,z,laid);
                             if(claimed!=null) claimed.set(claim);
+                            if(pockets&&part==Deposits.Part.GANGUE&&laid.is(GreisenContent.GREISEN)
+                                    &&y>floor&&tops[i]-y>=3)
+                                pocket=GreisenPocket.consider(pocket,d,x,y,z);
                             if(y==tops[i]-1) cliffs.remember(i,d,x,y,z,part,laid);
                             if(y>=tops[i]-VeinTraces.RISE) traces.remember(i,y,tops[i]-y,d,part,laid);
                             if((part==Deposits.Part.ORE||part==Deposits.Part.SECOND)
@@ -298,6 +304,8 @@ final class DepositBlocks {
             stains.seeps(minX,minZ,floor,tops,top,claimed,store,dry);
             if(amber!=null) amber.finish(store,claimed,AmberContent.SEAM.defaultBlockState(),
                     s->HOST.contains(s.getBlock())||HostOreContent.oreOf(s.getBlock())!=null);
+            if(pocket!=null) pocket.finish(store,GreisenContent.GREISEN,
+                    HostOreContent.of(Deposits.Ore.TIN,GreisenContent.GREISEN),GreisenContent.POCKET.defaultBlockState());
             return ribs;
         }
         return null;

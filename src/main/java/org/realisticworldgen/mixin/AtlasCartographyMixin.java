@@ -6,24 +6,72 @@ import java.util.Objects;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.realisticworldgen.fabric.AtlasProspects;
+import org.realisticworldgen.fabric.FieldTransfers;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(CartographyTableMenu.class)
-abstract class AtlasCartographyMixin {
+abstract class AtlasCartographyMixin extends AbstractContainerMenu implements FieldTransfers.SurveyPickup {
     @Shadow @Final private ContainerLevelAccess access;
     @Shadow @Final private ResultContainer resultContainer;
+
+    @Unique private ItemStack cheesefries$payment;
+    @Unique private ItemStack cheesefries$pickup;
+    @Unique private ItemStack cheesefries$returned;
+
+    protected AtlasCartographyMixin(MenuType<?> type, int id) { super(type, id); }
+
+    // Vanilla splits on pickup and return. Completing a drag also copies the
+    // cursor remainder, even when all destinations are in the player's bag.
+    @Override public void clicked(int index, int button, ContainerInput action, Player player) {
+        boolean spread = action == ContainerInput.QUICK_CRAFT && getQuickcraftHeader(button) == 2
+                && getQuickcraftType(button) < 2;
+        if ((spread || action == ContainerInput.PICKUP && index == CartographyTableMenu.ADDITIONAL_SLOT)
+                && getSlot(CartographyTableMenu.RESULT_SLOT) instanceof FieldTransfers.SurveyChange sale) {
+            var slot = getSlot(CartographyTableMenu.ADDITIONAL_SLOT);
+            var tray = slot.getItem();
+            if (!tray.isEmpty() && tray != cheesefries$payment && sale.cheesefries$hasSurveyChange(tray)) {
+                cheesefries$payment = tray;
+                cheesefries$pickup = null;
+                cheesefries$returned = null;
+            }
+            if (cheesefries$payment != null && sale.cheesefries$hasSurveyChange(cheesefries$payment)) {
+                var cursor = getCarried();
+                boolean paidTray = !tray.isEmpty() && (tray == cheesefries$payment || tray == cheesefries$returned);
+                boolean paidCursor = !cursor.isEmpty() && cursor == cheesefries$pickup;
+                boolean taking = paidTray && cursor.isEmpty();
+                int before = tray.getCount();
+                super.clicked(index, button, action, player);
+                if (taking || spread && paidCursor) cheesefries$pickup = getCarried();
+                if ((paidCursor || spread && paidTray) && slot.getItem() != tray && slot.getItem().getCount() > before)
+                    cheesefries$returned = slot.getItem();
+                return;
+            }
+        }
+        super.clicked(index, button, action, player);
+    }
+
+    @Override public boolean cheesefries$carryingChange(FieldTransfers.SurveyChange sale, ItemStack cursor) {
+        var tray = getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem();
+        return cheesefries$payment != null && sale.cheesefries$hasSurveyChange(cheesefries$payment)
+                && ((!cursor.isEmpty() && cursor == cheesefries$pickup)
+                    || (!tray.isEmpty() && tray == cheesefries$returned));
+    }
 
     // A partial merge still calls onTake and spends both maps. Check each pair
     // before vanilla moves anything, including repeated batches in one shift-click.

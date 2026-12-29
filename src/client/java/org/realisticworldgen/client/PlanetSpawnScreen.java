@@ -168,7 +168,7 @@ public final class PlanetSpawnScreen extends Screen {
         g.fill(0,0,width,height,0xff0d1b24);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
-        if(!offered()) {onClose();return;}
+        if(!offered()||SpawnChoiceService.progress()!=progress) {onClose();return;}
         schedule();
         frames++;
         long now=System.nanoTime();
@@ -337,14 +337,19 @@ public final class PlanetSpawnScreen extends Screen {
         return Math.clamp(value,-half,half);
     }
     /** The player keeps the spawn the game found, and goes back to their world. */
-    private void keep() {SpawnChoiceService.keep();onClose();}
+    private void keep() {
+        SpawnChoiceService.keep(progress);
+        if(SpawnChoiceService.progress()!=progress) onClose();
+    }
     /** The player takes the region they picked. The server searches it and moves them; a refusal comes back as words. */
     private void confirm() {
         var selected=selection;
         if(selected==null) return;
         place=null;placeCard=null;message=null;
-        SpawnChoiceService.choose(selected.x,selected.z,reply->minecraft.execute(()->{
-            if(reply==null) onClose();else message=reply;
+        SpawnChoiceService.choose(progress,selected.x,selected.z,reply->minecraft.execute(()->{
+            if(minecraft.gui.screen()!=this) return;
+            // Progress already carries the refusal. An old reply must not overwrite the next search.
+            if(reply==null) onClose();
         }));
     }
     @Override public void onClose() {minecraft.gui.setScreen(parent);}

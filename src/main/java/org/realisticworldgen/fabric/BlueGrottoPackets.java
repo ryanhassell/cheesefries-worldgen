@@ -115,8 +115,11 @@ public final class BlueGrottoPackets {
         return out;
     }
     private static boolean liveWater(net.minecraft.server.level.ServerLevel level,int x,int y,int z) {
-        if(!level.hasChunk(x>>4,z>>4))return false;var pos=new BlockPos.MutableBlockPos();
-        var feet=level.getFluidState(pos.set(x,y,z));var head=level.getFluidState(pos.set(x,y+1,z));
+        // A FULL ticket can precede its terrain. Skip unfinished cells until the next optical update.
+        var chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
+        if(chunk==null)return false;
+        var pos=new BlockPos.MutableBlockPos();
+        var feet=chunk.getFluidState(pos.set(x,y,z));var head=chunk.getFluidState(pos.set(x,y+1,z));
         return feet.is(FluidTags.WATER)&&feet.isSource()&&head.is(FluidTags.WATER)&&head.isSource();
     }
 }

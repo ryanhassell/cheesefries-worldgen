@@ -118,9 +118,13 @@ public final class LoadingProgress {
             var progress=PlanetProgress.current();
             if(progress!=null&&server.isDedicatedServer()) progress.close();
         });
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register(
+                (oldPlayer,newPlayer,alive)->SpawnChoiceService.ownerChanged(oldPlayer,true));
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler,server)->SpawnChoiceService.ownerChanged(handler.player,false));
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server->{
             // An unanswered spawn choice dies with the world: nothing is left holding a level that is going away.
-            SpawnChoiceService.clear();
+            if(!SpawnChoiceService.clear(server)) return;
             var progress=PlanetProgress.current();
             if(progress!=null) progress.close();
         });

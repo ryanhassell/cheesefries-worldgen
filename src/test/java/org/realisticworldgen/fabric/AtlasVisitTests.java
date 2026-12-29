@@ -164,6 +164,60 @@ class AtlasVisitTests {
         }
     }
 
+    @Test void delayedFailureRetriesExactlyItsLiveCellsAfterTheSweep() {
+        var first = at(null, 8, 8, 100);
+        var batch = first.batch();
+        var receipt = new Visit.Receipt();
+        var unavailable = new BitSet();
+        unavailable.set(Visit.index(1, 0));
+        var captured = minus(batch, unavailable);
+        captured.clear(Visit.index(0, 0)); // Hidden at capture, never eligible for this retry.
+        var accepted = first.recorded(batch, captured, unavailable, 100, receipt);
+        var early = accepted.failed(receipt);
+        assertEquals(accepted.batch(), early.batch());
+        assertFalse(early.batch().intersects(batch));
+        var later = finish(accepted, 120);
+        var failed = later.failed(receipt);
+        assertEquals(133, later.sampled().cardinality());
+        assertEquals(minus(later.sampled(), captured), failed.sampled());
+        assertTrue(failed.pending().isEmpty());
+        assertSame(failed, at(failed, 8, 8, 139));
+        var retry = at(failed, 8, 8, 140);
+        var eligible = (BitSet) captured.clone();
+        eligible.or(unavailable);
+        assertEquals(eligible, retry.batch());
+        assertEquals(retry.batch(), at(finish(early, 120), 8, 8, 140).batch());
+        var done = finish(retry, 140);
+        assertEquals(134, done.sampled().cardinality());
+        assertSame(done, done.failed(receipt));
+        assertSame(done, at(done, 8, 8, 200));
+    }
+
+    @Test void failedBatchFollowsRetainedOffsetsWithoutReopeningANewerVisit() {
+        var start = at(null, 8, 8, 0);
+        var receipt = new Visit.Receipt();
+        var batch = start.batch();
+        var accepted = start.recorded(batch, batch, new BitSet(), 0, receipt);
+        var newer = finish(Visit.at(accepted, OVERWORLD, 8, 8, false, true, 5), 25);
+        assertSame(newer, newer.failed(receipt));
+        var moved = finish(at(accepted, 8 + 6 * 16, 8, 5), 25);
+        var failed = moved.failed(receipt);
+        var inside = at(null, 8 + 6 * 16, 8, 5).pending();
+        var expected = new BitSet();
+        for (int i = batch.nextSetBit(0); i >= 0; i = batch.nextSetBit(i + 1)) {
+            int dx = i % 13 - 12, dz = i / 13 - 6;
+            if (dx < -6) continue;
+            int movedIndex = Visit.index(dx, dz);
+            assertFalse(failed.sampled().get(movedIndex));
+            if (inside.get(movedIndex)) expected.set(movedIndex);
+        }
+        assertFalse(expected.isEmpty());
+        assertEquals(expected, at(failed, 8 + 6 * 16, 8, 45).batch());
+        var away = at(accepted, 512, 8, 15);
+        var returned = finish(at(away, 8, 8, 20), 40);
+        assertSame(returned, returned.failed(receipt));
+    }
+
     @Test void missingCentreCannotStarveOuterChunksEvenOnSlowPassesAcrossTickWrap() {
         int tick = Integer.MAX_VALUE - 10;
         var visit = at(null, 0, 0, tick);

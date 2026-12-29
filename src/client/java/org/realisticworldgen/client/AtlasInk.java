@@ -292,8 +292,12 @@ final class AtlasInk {
     }
 
     int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,AtlasShores.Mask> shores) {
+        return render(n,c,scene,reuse,shores,null);
+    }
+
+    int[] render(int n,MapRaster.Camera c,MapRaster.Scene scene,int[] reuse,Map<Long,AtlasShores.Mask> shores,AtlasPress.Ground ground) {
         int[] out=reuse!=null&&reuse.length==n*n?reuse:new int[n*n];
-        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty(),scene.markers(),scene.points());
+        press.print(n,c,survey(n,c,scene,shores),out,sprites,special,fields,banks,!shores.isEmpty(),scene.markers(),scene.points(),ground);
         return out;
     }
 }

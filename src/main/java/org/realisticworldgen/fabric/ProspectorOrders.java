@@ -29,6 +29,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.realisticworldgen.planet.PlanetModel;
@@ -237,17 +238,26 @@ final class ProspectorOrders {
         var attempts=LIMITS.computeIfAbsent(server,s->new Attempts());
         var error=preflight(player.getInventory(),i,()->attempts.claim(player.getUUID(),server.getTickCount()));
         if(error!=null)return error;
-        accept.accept(search(i,origin,generator::model,resume));
+        accept.accept(search(i,origin,generator::model,resume,bounds(world.getWorldBorder())));
         return null;
     }
 
+    static ProspectingLocator.Bounds bounds(WorldBorder border) {
+        return new ProspectingLocator.Bounds(border.getMinX(),border.getMaxX(),border.getMinZ(),border.getMaxZ());
+    }
+
     static Pending search(int i,BlockPos origin,Supplier<PlanetModel> source,Resume resume) {
+        return search(i,origin,source,resume,null);
+    }
+
+    static Pending search(int i,BlockPos origin,Supplier<PlanetModel> source,Resume resume,
+                          ProspectingLocator.Bounds bounds) {
         var ore=ProspectorGuide.ALL.get(i).ore;
         BlockPos point=origin.immutable();
         return new Pending(i,(cancelled,exhausted)->{
             var model=source.get();
             if(cancelled.getAsBoolean())return null;
-            var target=ProspectingLocator.find(model,point,ore,cancelled,exhausted);
+            var target=ProspectingLocator.find(model,point,ore,cancelled,exhausted,bounds);
             if(target==null||cancelled.getAsBoolean())return null;
             byte[] sketch=SurveySketch.draw(model,target.surface(),cancelled);
             return sketch==null||cancelled.getAsBoolean()?null:new Draft(target,sketch);
@@ -260,7 +270,7 @@ final class ProspectorOrders {
 
     static Result finish(ServerPlayer owner,Pending pending) {
         var world=owner.level();
-        return finish(owner.getInventory(),pending,MineralSurvey.loaded(world),
+        return finish(owner.getInventory(),pending,MineralSurvey.loaded(world),world.getWorldBorder(),
                 ()->owner.connection!=null&&owner.connection.isAcceptingMessages(),data->{
             var id=world.getFreeMapId();
             world.setMapData(id,data);
@@ -270,11 +280,22 @@ final class ProspectorOrders {
 
     static Result finish(Inventory inventory,Pending pending,MineralSurvey.Loaded chunks,
                          BooleanSupplier connected,Function<MapItemSavedData,MapId> save) {
+        return finish(inventory,pending,chunks,null,connected,save);
+    }
+
+    static Result finish(Inventory inventory,Pending pending,MineralSurvey.Loaded chunks,WorldBorder border,
+                         BooleanSupplier connected,Function<MapItemSavedData,MapId> save) {
         if(pending.failed()) {
             RealisticWorldgen.LOGGER.error("Planet survey for {} failed",ProspectorGuide.ALL.get(pending.index).ore.id(),pending.problem());
             return fail("failed");
         }
-        return complete(inventory,pending.index,pending.result(),chunks,connected,save,pending);
+        var draft=pending.result();
+        // The playable area may have changed since the order. An unloaded X has no Ground to ask.
+        if(border!=null&&draft!=null&&draft.target()!=null) {
+            var pos=draft.target().surface();
+            if(!border.isWithinBounds(pos.getX()+.5,pos.getZ()+.5))return fail("failed");
+        }
+        return complete(inventory,pending.index,draft,chunks,connected,save,pending);
     }
 
     private static Result fail(String reason,Object... args) {

@@ -25,6 +25,9 @@ public final class ProspectorWorkshopGameTests {
 
     @GameTest(environment = "realistic_worldgen:prospector_workday", maxTicks = MAX_TICKS)
     public void residentClaimsTheLocalTable(GameTestHelper test) {
+        // The environment sets the clock before the test chunks finish loading. The server
+        // can reach bedtime during that wait. Start the workday when the fixture is ready.
+        test.setTime(3000L);
         var sequence = test.startSequence();
         var trace = new Trace();
         for (String style : ProspectorHouses.STYLES) {
@@ -67,6 +70,8 @@ public final class ProspectorWorkshopGameTests {
         void place() {
             placedAt = test.getTick();
             var level = test.getLevel();
+            long time = Math.floorMod(level.getDefaultClockTime(), 24000L);
+            test.assertTrue(time >= 2000 && time < 9000, path + "expected villager work hours at placement, got " + time);
             var houses = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL)
                     .getValue(Identifier.withDefaultNamespace(path + "houses"));
             var id = ProspectorContent.id(path + (abandoned ? "prospector" : "workshop"));

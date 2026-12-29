@@ -566,7 +566,8 @@
     "sounds": [
       {
         "name": "realistic_worldgen:ambient/water_catchment_rain",
-        "stream": true
+        "stream": true,
+        "attenuation_distance": 190
       }
     ],
     "subtitle": "subtitles.realistic_worldgen.water.catchment.rain"

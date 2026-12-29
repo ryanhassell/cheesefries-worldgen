@@ -139,6 +139,14 @@ final class MapAtlasPages {
                 ground.page(),true,ground.points());
     }
 
+    // Withdraw missing players as soon as the server says so. New positions and
+    // new names still wait for the complete response, as does the terrain.
+    static AtlasPackets.View retainPlayers(AtlasPackets.View shown,AtlasPackets.View packet) {
+        if(shown==null||shown.others().isEmpty()||shown.others().equals(packet.others())) return shown;
+        var keep=shown.others().stream().filter(pin->stillTracked(shown,packet,pin)).toList();
+        return keep.size()==shown.others().size()?shown:shown.withOthers(keep);
+    }
+
     // The worker only paints terrain and fixed markers. Token, player position
     // and global survey count are live UI data. Keep an in-flight source valid
     // when only those fields change. Never compare the cell list on a frame.

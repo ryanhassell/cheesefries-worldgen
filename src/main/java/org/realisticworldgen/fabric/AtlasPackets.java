@@ -111,6 +111,9 @@ public final class AtlasPackets {
             return new View(token,dimension,side,topology,seaLevel,level,debug,shared,explored,playerX,playerZ,spawnX,spawnZ,spawnKnown,others,page,last,points);
         }
         public View withPoints(List<AtlasStore.Cell> points) {return withPage(page,last,points);}
+        public View withOthers(List<PlayerMarker> players) {
+            return new View(token,dimension,side,topology,seaLevel,level,debug,shared,explored,playerX,playerZ,spawnX,spawnZ,spawnKnown,players,page,last,points);
+        }
         public static final Type<View> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_view_v2"));
         public static final StreamCodec<RegistryFriendlyByteBuf,View> CODEC=StreamCodec.of((b,p)->{
             try {

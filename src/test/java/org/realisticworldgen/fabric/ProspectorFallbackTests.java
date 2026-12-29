@@ -9,6 +9,7 @@ import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,41 @@ class ProspectorFallbackTests {
         assertEquals(52,bag.getItem(0).getCount());
         assertEquals(2,bag.getItem(8).getCount());
         return result.retry();
+    }
+
+    @Test void snapshotUsesEffectiveBlockCentresAndIsIndependentOfLaterMovement() {
+        var border=new WorldBorder();
+        border.setCenter(-1,2);
+        border.setSize(9);
+        var limits=ProspectorOrders.bounds(border);
+        for(int x=-7;x<=6;x++)for(int z=-5;z<=8;z++)
+            assertEquals(border.isWithinBounds(x+.5,z+.5),limits.contains(x,z));
+        border.setCenter(0,0);
+        border.setSize(16384);
+        border.setAbsoluteMaxSize(112);
+        var capped=ProspectorOrders.bounds(border);
+        assertTrue(capped.contains(-112,111));
+        assertFalse(capped.contains(-113,111));
+        assertFalse(capped.contains(0,112));
+        assertFalse(limits.contains(-112,111));
+    }
+
+    @Test void closingBorderCannotSellAnUnloadedX() throws InterruptedException {
+        var border=new WorldBorder();
+        border.setAbsoluteMaxSize(112);
+        border.setSize(16384);
+        var job=order();
+        await(job);
+        assertTrue(border.isWithinBounds(-111.5,-103.5));
+        border.setAbsoluteMaxSize(111);
+        var refused=ProspectorOrders.finish(bag,job,(x,z)->fail("outside lookup"),border,()->true,
+                map->fail("allocated an unreachable chart"));
+        assertTrue(refused.chart().isEmpty());
+        assertTrue(refused.debits().isEmpty());
+        assertNull(refused.retry());
+        assertEquals(0,bag.getTimesChanged());
+        assertEquals(52,bag.getItem(0).getCount());
+        assertEquals(2,bag.getItem(8).getCount());
     }
 
     @Test void onlyReplacementGetsAnIdAndPayment() throws InterruptedException {

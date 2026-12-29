@@ -242,7 +242,10 @@ public final class DryWashFlood {
             if(Math.hypot(bx-px,bz-pz)>DryWashSurge.SPLASH_REACH) continue;
             double lv=levelAt.at(bx,bz);
             if(lv<DryWashSurge.SHALLOWEST||!floods(model,desert,bx,bz)||!level.hasChunk(bx>>4,bz>>4)) continue;
-            double top=floorY(level,bx,bz)+lv;
+            // A FULL ticket can precede the terrain. Spray only over a completed column.
+            var chunk=level.getChunkSource().getChunkNow(bx>>4,bz>>4);
+            if(chunk==null) continue;
+            double top=Heights.free(chunk,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,bx,bz)+lv;
             FloodEffects.spray(level,bx,top,bz,5,.3);
         }
         if(!FloodToggles.pushEnabled(level)) return;

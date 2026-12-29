@@ -1,6 +1,10 @@
 package org.realisticworldgen.client;
 
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
+import net.minecraft.client.resources.sounds.SoundEventRegistration;
+import net.minecraft.client.resources.sounds.SoundEventRegistrationSerializer;
+import net.minecraft.util.RandomSource;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.fabric.AtmosphereContent;
 
@@ -45,6 +49,24 @@ class SoundRegistryTests {
             var shipped = paths.filter(p -> p.toString().endsWith(".ogg")).collect(Collectors.toSet());
             assertEquals(referenced, shipped);
         }
+    }
+
+    @Test void catchmentRainReachesItsSurveyedRidgeFromSilentStart() throws Exception {
+        var events = JsonParser.parseString(Files.readString(ASSETS.resolve("sounds.json"))).getAsJsonObject();
+        var event = events.getAsJsonObject("water.catchment.rain");
+        var gson = new GsonBuilder().registerTypeAdapter(SoundEventRegistration.class,
+                new SoundEventRegistrationSerializer()).create();
+        var sounds = gson.fromJson(event, SoundEventRegistration.class).getSounds();
+        assertEquals(1, sounds.size());
+        var clip = sounds.getFirst();
+        assertEquals("realistic_worldgen:ambient/water_catchment_rain", clip.getLocation().toString());
+        assertTrue(clip.shouldStream());
+        var random = RandomSource.create(146);
+        assertEquals(1F, clip.getVolume().sample(random));
+        assertEquals(1F, clip.getPitch().sample(random));
+        // SoundEngine fixes the linear range when this loop starts at zero gain, before WaterVoice ramps.
+        assertEquals((float) Catchment.CATCH_FAR, clip.getAttenuationDistance(0F));
+        assertEquals((float) Catchment.CATCH_FAR, clip.getAttenuationDistance(Catchment.ROAR));
     }
 
     @Test void closeRangeAndQuietEffectsKeepTheirPlaybackSettings() throws Exception {

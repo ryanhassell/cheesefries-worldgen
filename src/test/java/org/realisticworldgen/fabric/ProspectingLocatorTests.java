@@ -77,6 +77,18 @@ class ProspectingLocatorTests {
         assertEquals(first,locate(Ore.IRON));
     }
 
+    @Test void onlyPlayableColumnsCanWinEvenAcrossTheSeam() {
+        var first=locate(Ore.IRON);
+        var next=ProspectingLocator.find(model,EAST,Ore.IRON,()->false,List.of(first.surface()));
+        assertNotNull(next);
+        int x=next.surface().getX(),z=next.surface().getZ();
+        var limits=new ProspectingLocator.Bounds(x,x+1,z,z+1);
+        assertFalse(limits.contains(first.surface().getX(),first.surface().getZ()));
+        assertEquals(next,ProspectingLocator.find(model,EAST,Ore.IRON,()->false,List.of(),limits));
+        assertNull(ProspectingLocator.find(model,EAST,Ore.IRON,()->false,List.of(next.surface()),limits));
+        assertEquals(first,locate(Ore.IRON));
+    }
+
     private MineralSurvey.Find locate(Ore requested) {
         var hit=ProspectingLocator.find(model,EAST,requested,()->false);
         assertNotNull(hit);

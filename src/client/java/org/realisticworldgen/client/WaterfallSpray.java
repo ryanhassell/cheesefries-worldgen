@@ -7,6 +7,8 @@ import net.minecraft.core.particles.GeyserBaseParticleOptions;
 import net.minecraft.core.particles.GeyserParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.realisticworldgen.surf.SprayRules;
 import java.util.ArrayList;
@@ -192,7 +194,7 @@ final class WaterfallSpray {
     private static void emit(ClientLevel level,double px,double py,double pz,long now) {
         if(plunges.isEmpty()) return;
         var random=level.getRandom();
-        var pos=new BlockPos.MutableBlockPos();
+        var spray=new SprayTick();
         var near=new ArrayList<>(plunges);
         near.sort((a,b)->Double.compare(dist(a,px,py,pz),dist(b,px,py,pz)));
         int budget=BUDGET;
@@ -215,14 +217,17 @@ final class WaterfallSpray {
             int splashes=Math.min(budget,1+(int)(6*power+4*breadth));
             for(int i=0;i<splashes;i++) {
                 var f=p.open.get(random.nextInt(p.open.size()));
-                level.addParticle(ParticleTypes.SPLASH,ox(f,random),surface(level,pos,f),oz(f,random),
-                        (random.nextDouble()-.5)*.3,.2+.3*power*random.nextDouble(),(random.nextDouble()-.5)*.3);
+                // Keep the draw and budget slot even when this cached foot has gone stale.
+                double x=ox(f,random),z=oz(f,random),y=spray.height(level,f);
+                double dx=(random.nextDouble()-.5)*.3,dy=.2+.3*power*random.nextDouble(),dz=(random.nextDouble()-.5)*.3;
+                if(Double.isFinite(y))level.addParticle(ParticleTypes.SPLASH,x,y,z,dx,dy,dz);
             }
             budget-=splashes;
             // The geyser's white billows, rolling off the plunge.
             if(budget>0&&random.nextFloat()<.25+.5*power+.25*breadth) {
                 var f=p.open.get(random.nextInt(p.open.size()));
-                level.addParticle(new GeyserBaseParticleOptions(ParticleTypes.GEYSER_BASE,blocks,calm),ox(f,random),surface(level,pos,f)+.05,oz(f,random),0,0,0);
+                double x=ox(f,random),z=oz(f,random),y=spray.height(level,f);
+                if(Double.isFinite(y))level.addParticle(new GeyserBaseParticleOptions(ParticleTypes.GEYSER_BASE,blocks,calm),x,y+.05,z,0,0,0);
                 budget--;
             }
             // A burst of puffs now and then, more from a bigger fall.
@@ -230,14 +235,16 @@ final class WaterfallSpray {
                 int puffs=Math.min(budget,1+(int)(4*power+3*breadth));
                 for(int i=0;i<puffs;i++) {
                     var f=p.open.get(random.nextInt(p.open.size()));
-                    level.addParticle(new GeyserBaseParticleOptions(ParticleTypes.GEYSER_POOF,blocks,calm+.5F),ox(f,random),surface(level,pos,f)+.05,oz(f,random),0,0,0);
+                    double x=ox(f,random),z=oz(f,random),y=spray.height(level,f);
+                    if(Double.isFinite(y))level.addParticle(new GeyserBaseParticleOptions(ParticleTypes.GEYSER_POOF,blocks,calm+.5F),x,y+.05,z,0,0,0);
                 }
                 budget-=puffs;
             }
             // Under a tall fall, spray thrown back up the curtain.
             if(budget>0&&p.drop>=12&&random.nextFloat()<.1+.3*power) {
                 var f=p.open.get(random.nextInt(p.open.size()));
-                level.addParticle(new GeyserParticleOptions(ParticleTypes.GEYSER_PLUME,Math.clamp(p.drop/6,1,4)),ox(f,random),surface(level,pos,f),oz(f,random),0,0,0);
+                double x=ox(f,random),z=oz(f,random),y=spray.height(level,f);
+                if(Double.isFinite(y))level.addParticle(new GeyserParticleOptions(ParticleTypes.GEYSER_PLUME,Math.clamp(p.drop/6,1,4)),x,y,z,0,0,0);
                 budget--;
             }
             }
@@ -289,11 +296,34 @@ final class WaterfallSpray {
         return out;
     }
 
-    /** R399. The top face of the pool a foot stands in: the fluid's own height, not the block's. Spray that leaves at
-     *  {@code y+1} leaves from a tenth of a block above the water it is supposedly coming off. */
-    private static double surface(ClientLevel level,BlockPos.MutableBlockPos pos,Foot f) {
-        var fluid=level.getFluidState(pos.set(f.x,f.y,f.z));
-        return f.y+(fluid.isEmpty()?1:fluid.getHeight(level,pos));
+    // Plunges are shared with audio and outlive the scanned blocks. Recheck the chosen
+    // contact only, without loading either chunk. Memoize consecutive draws for this tick.
+    private static final class SprayTick {
+        private final BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
+        private Foot last;
+        private double height;
+
+        double height(ClientLevel level,Foot f) {
+            if(last!=f) {
+                last=f;
+                int ax=f.x+f.airX,az=f.z+f.airZ;
+                var chunks=level.getChunkSource();
+                var pool=chunks.getChunk(f.x>>4,f.z>>4,ChunkStatus.FULL,false);
+                var side=(ax>>4)==(f.x>>4)&&(az>>4)==(f.z>>4)?pool:chunks.getChunk(ax>>4,az>>4,ChunkStatus.FULL,false);
+                height=surface(pool,side,pos,f.x,f.y,f.z,ax,az);
+            }
+            return height;
+        }
+    }
+
+    // Match footAt at the base of the sheet. A missing chunk must not masquerade as air.
+    static double surface(BlockGetter pool,BlockGetter side,BlockPos.MutableBlockPos pos,int x,int y,int z,int ax,int az) {
+        if(pool==null||side==null||!side.getBlockState(pos.set(ax,y+1,az)).isAir())return Double.NaN;
+        var sheet=pool.getFluidState(pos.set(x,y+1,z));
+        if(!sheet.is(FluidTags.WATER)||sheet.isSource()||!sheet.isFalling())return Double.NaN;
+        var water=pool.getFluidState(pos.set(x,y,z));
+        if(!water.is(FluidTags.WATER)||!water.isSource()&&water.isFalling())return Double.NaN;
+        return y+water.getHeight(pool,pos);
     }
 
     /** A point at the open side of a foot: on the boundary between its water and the air beside it, spread along it. */

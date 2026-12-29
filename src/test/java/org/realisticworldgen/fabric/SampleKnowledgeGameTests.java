@@ -170,6 +170,72 @@ public final class SampleKnowledgeGameTests {
         });
     }
 
+    @GameTest public void bauxiteBlastingFollowsBothPersonalTests(GameTestHelper test) {
+        var pos = table(test);
+        var key = SampleKnowledge.BAUXITE_BLAST;
+        var recipe = test.getLevel().getServer().getRecipeManager().byKey(key).orElseThrow();
+        var records = Set.of("raw_bauxite", "iron");
+        for (boolean ironFirst : new boolean[]{false, true}) {
+            var p = player(test, ironFirst ? pos.east() : pos.west());
+            var first = ironFirst ? "iron" : "raw_bauxite";
+            test.assertTrue(SampleKnowledge.learn(p, first), "First discovery");
+            var bag = p.getInventory();
+            bag.setItem(9, new ItemStack(ironFirst ? NewOreItems.RAW_BAUXITE : Items.IRON_NUGGET));
+            bag.setItem(10, new ItemStack(Items.FLINT));
+            bag.setItem(11, GuideDiscoveries.merge(new ItemStack(Items.BOOK), records));
+            SampleKnowledge.unlockBauxiteBlast(p);
+            test.assertTrue(!p.getRecipeBook().contains(key) && SampleKnowledge.unknown(p, bag.getItem(9)),
+                    "An untested sample or a borrowed guide taught the recipe");
+            open(test, p, pos);
+            shift(test, p, 9, FIND);
+            shift(test, p, 10, REFERENCE);
+            submit(test, p, "assay");
+            p.closeContainer();
+            test.assertTrue(p.getRecipeBook().contains(key), "Missing blast recipe after testing both materials");
+            p.resetRecipes(java.util.List.of(recipe));
+            test.assertTrue(!p.getRecipeBook().contains(key), "Expected an older record without this recipe");
+            SampleKnowledge.unlockBauxiteBlast(p);
+            SampleKnowledge.unlockBauxiteBlast(p);
+            test.assertTrue(p.getRecipeBook().contains(key), "Join did not restore the recipe");
+            saved(test, p, records);
+        }
+        test.succeed();
+    }
+
+    @GameTest public void bronzeRecoveryFollowsPersonalDiscovery(GameTestHelper test) {
+        var pos = table(test);
+        var owner = player(test, pos.west());
+        var reader = player(test, pos.east());
+        var key = SampleKnowledge.BRONZE_RECOVERY;
+        var recipe = test.getLevel().getServer().getRecipeManager().byKey(key).orElseThrow();
+        var bag = owner.getInventory();
+        bag.setItem(9, new ItemStack(NewOreItems.BRONZE_NUGGET, 9));
+        bag.setItem(10, new ItemStack(Items.BOOK));
+        var menu = open(test, owner, pos);
+        shift(test, owner, 9, FIND);
+        shift(test, owner, 10, REFERENCE);
+        test.assertTrue(!owner.getRecipeBook().contains(key) && SampleKnowledge.unknown(owner, bag.getItem(9)),
+                "Holding nine unidentified nuggets taught the recipe");
+        submit(test, owner, "assay");
+        var guide = roundTrip(test, menu.getSlot(REFERENCE).getItem());
+        owner.closeContainer();
+        test.assertTrue(owner.getRecipeBook().contains(key) && bag.countItem(NewOreItems.BRONZE_NUGGET) == 9
+                && ProspectorGuide.read(guide).other().equals(Set.of("bronze_nugget")), "Missing recipe, page or sample");
+        reader.getInventory().setItem(9, guide);
+        SampleKnowledge.unlockBronzeRecovery(reader);
+        test.assertTrue(!reader.getRecipeBook().contains(key)
+                && SampleKnowledge.unknown(reader, new ItemStack(NewOreItems.BRONZE_NUGGET)),
+                "Another player's page taught the recipe");
+        owner.resetRecipes(java.util.List.of(recipe));
+        test.assertTrue(!owner.getRecipeBook().contains(key), "Expected an older discovery without this recipe");
+        SampleKnowledge.unlockBronzeRecovery(owner);
+        SampleKnowledge.unlockBronzeRecovery(owner);
+        test.assertTrue(owner.getRecipeBook().contains(key), "Missing personal recovery recipe on return");
+        saved(test, owner, Set.of("bronze_nugget"));
+        saved(test, reader, Set.of());
+        test.succeed();
+    }
+
     @GameTest public void personalAssayAndLaterBinding(GameTestHelper test) {
         var pos = table(test);
         var a = player(test, pos.west());

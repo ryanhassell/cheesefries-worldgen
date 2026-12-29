@@ -14,6 +14,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import org.realisticworldgen.client.clouds.FunnelGeometry;
 import org.realisticworldgen.client.clouds.FunnelGeometryE;
 import org.realisticworldgen.fabric.AtmosphereContent;
+import org.joml.Vector3fc;
 
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -82,6 +83,20 @@ public final class TornadoParticles {
         return COUNTERS.computeIfAbsent(id, ignored -> new int[1]);
     }
 
+    // The feed belongs to the last render. A same-level respawn or teleport can move the
+    // player before the next frame. Keep both the camera and the current pickup site in range.
+    // Negative rejects the column, zero allows only ordinary debris, positive reserves eye slots.
+    static int eyeSlots(VortexFeed.Item it, double cx, double cz, Vector3fc forward, double factor) {
+        double limit = 200 + 2 * it.rc;
+        if (it.distance > limit) return -1;
+        double dx = it.ax - cx, dz = it.az - cz, current = Math.hypot(dx, dz);
+        if (current > limit) return -1;
+        double distance = Math.max(it.distance, current);
+        if (forward != null && distance > 3 * it.rc + 40
+                && (dx * forward.x() + dz * forward.z()) / Math.max(1, current) < -0.35) return -1;
+        return distance < 4 * it.rc + 30 ? (int) Math.round(3 * factor) : 0;
+    }
+
     static void tick(ClientLevel level) {
         long tick = level.getGameTime();
         boolean changed = counterLevel != null && counterLevel.get() != level;
@@ -113,14 +128,10 @@ public final class TornadoParticles {
         int handled = 0;
         for (var it : items) {
             if (handled++ >= 2) break;
-            if (it.distance > 200 + 2 * it.rc) continue;
             double alpha = TornadoSkirt.pickupAlpha(it, health);
             if (alpha == 0) continue;
-            if (camera.isInitialized()) {
-                var fw = camera.forwardVector();
-                double dx = it.ax - cx, dz = it.az - cz, dl = Math.max(1, Math.hypot(dx, dz));
-                if (it.distance > 3 * it.rc + 40 && (dx * fw.x() + dz * fw.z()) / dl < -0.35) continue;
-            }
+            int slots = eyeSlots(it, cx, cz, camera.isInitialized() ? camera.forwardVector() : null, factor);
+            if (slots < 0) continue;
             int ef = FunnelGeometryE.ef(it.vmax);
             double target = BASE[ef] * factor * Math.min(1, it.windFactor()) * alpha;
             int[] counter = COUNTERS.get(it.id);
@@ -131,7 +142,7 @@ public final class TornadoParticles {
             boolean bulk = axis.bulk() && it.kind != FunnelGeometry.KIND_WATERSPOUT;
             if (counter == null) counter = counterFor(it.id);
             // Replace regular slots, never add to the old 40 + near-eye budget.
-            int near = bulk && it.distance < 4 * it.rc + 30 ? Math.min(room, (int) Math.round(3 * factor)) : 0;
+            int near = bulk ? Math.min(room, slots) : 0;
             int deficit = Math.min(40, room - near);
             int pickups = TornadoSkirt.slots(deficit, status == ParticleStatus.DECREASED);
             double hgt = FunnelGeometryE.visualHeight(it.baseY, it.groundY);

@@ -9,12 +9,15 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
 import org.realisticworldgen.fabric.ageing.GarnetPolish;
 
 /** Tested mineral families belong to the player, independently of any stack, guide or surveyed site. */
@@ -52,9 +55,31 @@ public final class SampleKnowledge {
         return decode(keys);
     });
 
+    static final ResourceKey<Recipe<?>> BAUXITE_BLAST=ResourceKey.create(Registries.RECIPE,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"iron_nugget_from_blasting_raw_bauxite"));
+    static final ResourceKey<Recipe<?>> BRONZE_RECOVERY=ResourceKey.create(Registries.RECIPE,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"bronze_ingot_from_nuggets"));
+
+    // Match the guide's iron yield note, using only this player's own tests, even on an old save.
+    static void unlockBauxiteBlast(ServerPlayer player) {
+        var found=known(player);
+        if(found.contains("raw_bauxite")&&found.contains("iron")&&!player.getRecipeBook().contains(BAUXITE_BLAST))
+            player.awardRecipesByKey(List.of(BAUXITE_BLAST));
+    }
+
+    // The nugget page teaches this recipe. Possessing an alloy or another player's book proves nothing.
+    static void unlockBronzeRecovery(ServerPlayer player) {
+        if(knows(player,"bronze_nugget")&&!player.getRecipeBook().contains(BRONZE_RECOVERY))
+            player.awardRecipesByKey(List.of(BRONZE_RECOVERY));
+    }
+
     public static synchronized void register() {
         if(type!=null) return;
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> FuseCordBlock.unlock(handler.player));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            FuseCordBlock.unlock(handler.player);
+            unlockBauxiteBlast(handler.player);
+            unlockBronzeRecovery(handler.player);
+        });
         type=AttachmentRegistry.create(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"sample_knowledge"),
                 builder->builder.persistent(CODEC).copyOnDeath().syncWith(STREAM,AttachmentSyncPredicate.targetOnly()));
     }
@@ -89,6 +114,8 @@ public final class SampleKnowledge {
         GuideDiscoveries.refresh(player);
         if ("garnet".equals(key)) GarnetPolish.unlock(player);
         if ("zinc".equals(key)) Calamine.unlock(player);
+        if ("raw_bauxite".equals(key)||"iron".equals(key)) unlockBauxiteBlast(player);
+        if ("bronze_nugget".equals(key)) unlockBronzeRecovery(player);
         return true;
     }
 }

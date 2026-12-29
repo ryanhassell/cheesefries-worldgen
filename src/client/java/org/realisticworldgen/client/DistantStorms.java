@@ -36,6 +36,7 @@ final class DistantStorms implements AirEffect {
         // Keep curtain indices intact while skipping hidden cloud geometry and terrain reads.
         boolean hideClouds=air.cloudsOff||CloudStyleRouter.owns();
         var contexts=new HashMap<DistantStormLayout.Cue,Context>();
+        int maxY=air.level.getMaxY();
         var anchorGrounds=new HashMap<DistantStormLayout.Cue,Integer>();
         var profiles=new HashMap<DistantStormLayout.Cue,DistantStormVerticalProfile.Profile>();
         var footprint=DistantStormLayout.footprint(cues,count,air.time);double windSpeed=Math.hypot(air.windX,air.windZ),driftX=drift.x()*windSpeed,driftZ=drift.z()*windSpeed;
@@ -55,11 +56,11 @@ final class DistantStorms implements AirEffect {
             int bx=(int)Math.floor(x),bz=(int)Math.floor(z);if(!loaded(air,bx,bz))continue;
             var context=contexts.computeIfAbsent(cue,c->context(air,c));boolean cloud=point.cloud()||context.cue()==DistantStormAtmosphere.Cue.TERRAIN_CLOUD&&heightFraction>.7;
             if(cloud&&hideClouds)continue;
-            int ground=air.top(bx,bz),initialGround=ground;
-            int anchor=anchorGrounds.computeIfAbsent(cue,c->{int cx=(int)Math.floor(c.x()),cz=(int)Math.floor(c.z());
-                return loaded(air,cx,cz)?air.top(cx,cz):initialGround;});
+            int ground=air.top(bx,bz);
+            int anchor=DistantStormTerrainSight.anchorGround(cue,ground,maxY,horizon,anchorGrounds);
+            if(anchor==DistantStormTerrainSight.UNKNOWN)continue;
             var profile=profiles.computeIfAbsent(cue,c->DistantStormVerticalProfile.profile(new DistantStormVerticalProfile.Inputs(anchor,
-                    air.level.getMaxY(),c.strength(),c.rain(),c.snow(),DistantStormVerticalProfile.seasonalTemperature(context.temperature(),air.season),context.terrainLift(),context.wind(),context.cue())));
+                    maxY,c.strength(),c.rain(),c.snow(),DistantStormVerticalProfile.seasonalTemperature(context.temperature(),air.season),context.terrainLift(),context.wind(),context.cue())));
             double y=profile.height(ground,heightFraction,cloud),fallDrift=profile.fallDrift(y,cloud);
             if(fallDrift>0){x+=drift.x()*fallDrift;z+=drift.z()*fallDrift;bx=(int)Math.floor(x);bz=(int)Math.floor(z);if(!loaded(air,bx,bz))continue;ground=air.top(bx,bz);y=profile.height(ground,heightFraction,false);}
             if(y<=ground+1)continue;

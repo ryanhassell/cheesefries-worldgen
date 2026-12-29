@@ -277,6 +277,10 @@ public final class PlanetMapScreen extends Screen {
         }
         if(packet.page()!=expectedPage||incoming.size()+packet.points().size()>AtlasStore.MAX_POINTS) return;
         expectedPage++;
+        if(pocket&&!packet.last()) {
+            var filtered=MapAtlasPages.retainPlayers(view,packet);
+            if(filtered!=view) showView(filtered,shownKey);
+        }
         // Pocket ink classifies by ID, flags and height. Registry tints only
         // affect the globe, which keeps its own cache keys.
         var biomes=pocket?null:minecraft.level.registryAccess().lookupOrThrow(Registries.BIOME);
@@ -433,12 +437,16 @@ public final class PlanetMapScreen extends Screen {
                 &&(requestMode!=AtlasPackets.VIEW||requestedKey==null||!changed||settled)) {
             // A slow fully revealed view may take longer than the retry interval. Retries keep the same token so they
             // cannot invalidate the work already producing this exact view; moving or changing mode still gets a new one.
+            // A tracking heartbeat may reuse the authorized terrain. An unanswered
+            // check still retries as a plain request, including on an unchanged key.
+            boolean tracking=!changed&&pocket&&view!=null&&!view.others().isEmpty()
+                    &&key.equals(shownKey)&&!pendingKeys.containsKey(token);
             if(changed) {pendingKeys.clear();pendingKeys.put(++token,key);}
             else pendingKeys.putIfAbsent(token,key);
             var request=new AtlasPackets.Request(token,cx,cz,level,true,requestMode);
-            if(changed) checking=pocket&&view==null&&requestMode==AtlasPackets.VIEW
+            if(changed||tracking) checking=pocket&&(view==null||tracking)&&requestMode==AtlasPackets.VIEW
                     &&ClientPlayNetworking.canSend(AtlasPackets.Check.TYPE)?REOPEN.offer(request,VIEWS.get(key)):null;
-            ClientPlayNetworking.send(changed&&checking!=null?checking:request);
+            ClientPlayNetworking.send((changed||tracking)&&checking!=null?checking:request);
             SURVEY_GATE.sent(now);
             requestMode=AtlasPackets.VIEW;requestedKey=key;requestedWindow=window;
         }
@@ -553,7 +561,7 @@ public final class PlanetMapScreen extends Screen {
         var markers=new ArrayList<MapRaster.Marker>();var style=preferences.style;
         if(snapshot!=null) {
             if(preferences.showSpawn&&snapshot.spawnKnown()) markers.add(new MapRaster.Marker(snapshot.spawnX(),snapshot.spawnZ(),style.spawn(),MapRaster.Marker.Shape.SPAWN,0));
-            if(preferences.showOthers) for(var other:snapshot.others()) markers.add(new MapRaster.Marker(other.x(),other.z(),style.others(),MapRaster.Marker.Shape.OTHER,0));
+            if(preferences.showOthers&&snapshot.dimension().equals(dimension())) for(var other:snapshot.others()) markers.add(new MapRaster.Marker(other.x(),other.z(),style.others(),MapRaster.Marker.Shape.OTHER,0));
         }
         if(preferences.showWaypoints) for(var w:waypoints) if(w.dimension().equals(dimension())) markers.add(new MapRaster.Marker(w.x(),w.z(),w.color(),MapRaster.Marker.Shape.WAYPOINT,0));
         return new MapRaster.Scene(snapshot==null?List.of():snapshot.points(),markers);
@@ -613,7 +621,7 @@ public final class PlanetMapScreen extends Screen {
                         // A retired raster never changed the reservation on the displayed page.
                         printedPlayer=finished.player();
                         shorelines.uploaded();
-                        if(ClientPlayNetworking.canSend(AtlasPackets.Check.TYPE)) REOPEN.prepare(view,worker);
+                        if(ClientPlayNetworking.canSend(AtlasPackets.Check.TYPE)) REOPEN.prepare(view,VIEWS.get(shownKey),worker);
                     }
                     uploaded=finished.source();shownCamera=pendingPreview.handoff(uploaded.camera(),cam);
                     lastUpload=now;rendered=true;frames++;
@@ -657,9 +665,10 @@ public final class PlanetMapScreen extends Screen {
         // A retired raster can finish after a dialog returns us to a new worker.
         // Its press owns mutable scratch arrays, so keep it with that job.
         var pageInk=ink;
+        var ground=pocket&&!rendered?REOPEN.ground(view,cam,size):null;
         frame=CompletableFuture.supplyAsync(()->{
             long start=System.nanoTime();
-            var pixels=pocket?pageInk.render(size,cam,scene,transfer,shores)
+            var pixels=pocket?pageInk.render(size,cam,scene,transfer,shores,ground)
                     :WrappedMap.render(size,cam,scene,transfer,reliefChart);
             if(glow) GlobeHalo.paint(pixels,size,cam);
             MapFramePolicy.nativePixels(pixels);
@@ -906,7 +915,7 @@ public final class PlanetMapScreen extends Screen {
         if(view!=null) {
             if(preferences.showSpawn&&view.spawnKnown())
                 request(text,cam,scale,view.spawnX(),view.spawnZ(),"",0,0,9);
-            if(preferences.showOthers) for(var other:view.others())
+            if(preferences.showOthers&&view.dimension().equals(dimension())) for(var other:view.others())
                 request(text,cam,scale,other.x(),other.z(),preferences.atlasLabels?other.name():"",AtlasLettering.WATER,65,9);
         }
         if(preferences.showWaypoints) for(var w:waypoints) if(w.dimension().equals(dimension()))

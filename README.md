@@ -1,10 +1,22 @@
-# Cheesefries’ World Generator 0.15.146
+# Cheesefries’ World Generator 0.15.147
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+The Pocket Atlas can reuse the terrain from your last visit to a page while updating the player markers. The server prepares more of the terrain away from the main game thread and retries missing samples. Player dots refresh after a respawn or disconnect.
+
+The Prospecting Table looks for deposits inside the world border, even from home. If the border moves past your target while the table works, you keep your payment. Identify bronze nuggets to learn the ingot recipe. Identify both bauxite and iron to see the blast furnace recipe. Returning players get credit for previous discoveries.
+
+You can hear rain upstream in a canyon before it reaches you. Frozen waterfalls stop spraying, and distant tornadoes no longer scatter debris around you when you respawn. Exploring Blue Grottoes and dry washes also avoids loading chunks just to show an effect.
+
+On a new single-player planet, confirming your starting point twice no longer queues two moves.
+
+A distant storm over a column at the build limit no longer switches off weather effects for the rest of the session.
+
+## Earlier changes in r162
 
 The Pocket Atlas keeps narrow strips of ice and open channels visible across a lake, even where they run diagonally. Opening the page no longer briefly turns an entire square of the lake to ice or open water. Using Delete, Backspace or Shift-right-click on a prospecting chart line leaves any flag underneath it in place.
 
@@ -621,9 +633,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.145. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.146. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.146.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.147.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -637,7 +649,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.145 · World Generator 0.15.146 · Biomes 0.6.146 · Mobs 0.62.146 · Weather & Effects 0.1.146
+Core 0.14.146 · World Generator 0.15.147 · Biomes 0.6.147 · Mobs 0.62.147 · Weather & Effects 0.1.147
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

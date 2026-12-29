@@ -1,5 +1,6 @@
 package org.realisticworldgen.client;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.client.TornadoSkirt.Surface;
 import org.realisticworldgen.client.clouds.FunnelGeometry;
@@ -142,6 +143,38 @@ class TornadoSkirtTests {
         assertTrue(Surface.MUD.speed < Surface.SOIL.speed && Surface.GRAVEL.lift < Surface.SAND.lift);
         assertEquals(3, Surface.TREE.piece(3));
         assertEquals(4, Surface.GRASS.piece(5));
+    }
+
+    @Test void respawnBetweenRendersCannotBringDebrisToDistantEyes() {
+        var it = new VortexFeed.Item();
+        it.ax = 64;
+        it.az = -32;
+        it.rc = 16;
+        it.distance = 12; // last rendered camera, before the player was replaced
+        var toward = new Vector3f(0, 0, 1);
+        var away = new Vector3f(0, 0, -1);
+        for (double factor : new double[]{1, .4}) {
+            assertEquals(0, TornadoParticles.eyeSlots(it, 64, -192, toward, factor));
+            assertEquals(-1, TornadoParticles.eyeSlots(it, 64, -192, away, factor));
+            assertEquals(-1, TornadoParticles.eyeSlots(it, 320, -32, null, factor));
+        }
+    }
+
+    @Test void debrisRespectsBothRangesWithoutChangingTheExistingEdges() {
+        var it = new VortexFeed.Item();
+        it.rc = 16;
+        it.distance = 12;
+        var away = new Vector3f(0, 0, -1);
+        assertEquals(3, TornadoParticles.eyeSlots(it, 0, -88, away, 1));
+        assertEquals(-1, TornadoParticles.eyeSlots(it, 0, -89, away, 1));
+        assertEquals(1, TornadoParticles.eyeSlots(it, 93, 0, null, .4));
+        assertEquals(0, TornadoParticles.eyeSlots(it, 94, 0, null, 1));
+        assertEquals(0, TornadoParticles.eyeSlots(it, 0, -232, null, 1));
+        it.distance = 160;
+        assertEquals(0, TornadoParticles.eyeSlots(it, 0, -12, null, 1));
+        assertEquals(-1, TornadoParticles.eyeSlots(it, 0, -12, away, 1));
+        it.distance = 233;
+        assertEquals(-1, TornadoParticles.eyeSlots(it, 0, -12, null, 1));
     }
 
     @Test void reservedAttemptsNeverExceedFreeSlotsOrExpandTheBudget() {

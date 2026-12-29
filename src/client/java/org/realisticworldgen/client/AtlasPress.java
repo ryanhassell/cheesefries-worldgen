@@ -991,8 +991,7 @@ final class AtlasPress {
         print(n,c,mask,out,sprites,special,fields,banks,local,markers,List.of());
     }
 
-    synchronized void print(int n,MapRaster.Camera c,byte[] mask,int[] out,
-                            int[] sprites,int[] special,int[] fields,int[] banks,boolean local,List<MapRaster.Marker> markers,List<AtlasStore.Cell> points) {
+    private void paint(int n,MapRaster.Camera c,byte[] mask,int[] out,boolean local) {
         double cell=16.0*(1<<c.level())*n/c.span();
         // Reduce smoothing and decorative meander as real shore detail emerges.
         double weight=local?Math.clamp((c.span()-80)/432.0,0,1):1;
@@ -1034,6 +1033,47 @@ final class AtlasPress {
             if(ice) pools[p]=ICE;
             int fill=scratch[p]==2?WATER_INKS[(out[p]>>>8)&255]:coverage[out[p]];
             out[p]=line!=0?line:coast(scratch,p,n,x,y,fill,ice,east.ink[x],south.ink[y]);
+        }
+    }
+
+    // Alpha is assigned by feather after stamping. Use that byte in the
+    // private copy for the terrain class (0..2) and pool state (0..5).
+    // Publish a complete immutable array so a closing worker cannot share
+    // its mutable buffers with a new screen. At 512 pixels the two arrays
+    // total 1.25 MiB. Even one changed ice pixel must redo the whole wash.
+    static final class Ground {
+        private record Paint(boolean local,byte[] mask,int[] ink) {}
+        private volatile Paint saved;
+    }
+
+    void print(int n,MapRaster.Camera c,byte[] mask,int[] out,
+               int[] sprites,int[] special,int[] fields,int[] banks,boolean local,List<MapRaster.Marker> markers,List<AtlasStore.Cell> points) {
+        print(n,c,mask,out,sprites,special,fields,banks,local,markers,points,null);
+    }
+
+    synchronized void print(int n,MapRaster.Camera c,byte[] mask,int[] out,
+                            int[] sprites,int[] special,int[] fields,int[] banks,boolean local,List<MapRaster.Marker> markers,
+                            List<AtlasStore.Cell> points,Ground ground) {
+        var cached=ground==null?null:ground.saved;
+        if(cached==null||cached.local()!=local||!java.util.Arrays.equals(mask,cached.mask())) {
+            paint(n,c,mask,out,local);
+            if(ground!=null) {
+                int[] copy=new int[out.length];
+                for(int i=0;i<copy.length;i++) copy[i]=(out[i]&0xffffff)|(scratch[i]<<24)|(pools[i]<<28);
+                ground.saved=new Ground.Paint(local,mask.clone(),copy);
+            }
+        } else {
+            var saved=cached.ink();
+            if(coverage==null||coverage.length!=saved.length) {
+                coverage=new int[saved.length];
+                scratch=new int[saved.length];
+                pools=new byte[saved.length];
+            }
+            for(int i=0;i<saved.length;i++) {
+                out[i]=saved[i]&0xffffff;
+                scratch[i]=(saved[i]>>>24)&15;
+                pools[i]=(byte)(saved[i]>>>28);
+            }
         }
         reserve(n,c,markers);
         // A fall is a location, never a repeatable biome pattern. Give it priority over

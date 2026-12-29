@@ -31,10 +31,24 @@ final class ProspectingLocator {
 
     static MineralSurvey.Find find(PlanetModel model,BlockPos origin,Ore ore,BooleanSupplier cancelled,
                                    List<BlockPos> exhausted) {
+        return find(model,origin,ore,cancelled,exhausted,null);
+    }
+
+    // Snapshot only. The worker must never consult the live border or load terrain.
+    // Compare block centres just like MineralSurvey.Ground.inside, including fractional edges.
+    record Bounds(double minX,double maxX,double minZ,double maxZ) {
+        boolean contains(int x,int z) {return overlaps(x,x,z,z);}
+        boolean overlaps(int left,int right,int north,int south) {
+            return right+.5>=minX&&left+.5<maxX&&south+.5>=minZ&&north+.5<maxZ;
+        }
+    }
+
+    static MineralSurvey.Find find(PlanetModel model,BlockPos origin,Ore ore,BooleanSupplier cancelled,
+                                   List<BlockPos> exhausted,Bounds bounds) {
         if(cancelled.getAsBoolean()||ore==null||Deposits.Type.carrying(ore).isEmpty()) return null;
         var deposits=Deposits.of(model);
         if(cancelled.getAsBoolean()) return null;
-        return new ProspectingLocator(model,origin,ore,deposits,cancelled,exhausted).search();
+        return new ProspectingLocator(model,origin,ore,deposits,cancelled,exhausted,bounds).search();
     }
 
     // A null body denotes a rectangle of siting tiles, otherwise an ore body's block columns.
@@ -47,6 +61,7 @@ final class ProspectingLocator {
     private final BitSet hosts;
     private final BooleanSupplier cancelled;
     private final List<BlockPos> exhausted;
+    private final Bounds bounds;
     private final int side;
     private final boolean wrapped,contacts;
     private MineralSurvey.Find best;
@@ -57,7 +72,8 @@ final class ProspectingLocator {
     private double distance=Double.POSITIVE_INFINITY;
 
     private ProspectingLocator(PlanetModel model,BlockPos origin,Ore ore,Deposits deposits,BooleanSupplier cancelled,
-                               List<BlockPos> exhausted) {
+                               List<BlockPos> exhausted,Bounds bounds) {
+        this.bounds=bounds;
         this.exhausted=exhausted;
         this.model=model;
         this.ore=ore;
@@ -142,8 +158,10 @@ final class ProspectingLocator {
     // Minimum possible distance to any block centre, using /locate's nearest image.
     // Deposits.near looks less than one full tile beyond the requested block in each axis.
     private void enqueue(Deposit body,int left,int right,int north,int south) {
-        var centre=query.image((left+right+1)*.5,(north+south+1)*.5);
         int pad=body==null?TILE:0;
+        // A body may extend in from the next siting tile. Wrapped images need canonical checks below.
+        if(bounds!=null&&!wrapped&&!bounds.overlaps(left-pad,right+pad,north-pad,south+pad))return;
+        var centre=query.image((left+right+1)*.5,(north+south+1)*.5);
         double dx=Math.max(0,Math.abs(centre[0]-query.x())-(right-left)*.5-pad);
         double dz=Math.max(0,Math.abs(centre[1]-query.z())-(south-north)*.5-pad);
         double lower=Math.hypot(dx,dz);
@@ -159,6 +177,7 @@ final class ProspectingLocator {
         if(model.config.topology()==PlanetConfig.Topology.CUBE) {
             if(CubeAtlas.faceAt(side,x+.5,z+.5)<0) return;
         } else if(x< -side/2||x>=side/2||z< -side/2||z>=side/2) return;
+        if(bounds!=null&&!bounds.contains(x,z))return;
         // A marker identifies a column. Exclude every image and body at that X.
         for(int i=0;i<exhausted.size();i++) {
             var old=exhausted.get(i);

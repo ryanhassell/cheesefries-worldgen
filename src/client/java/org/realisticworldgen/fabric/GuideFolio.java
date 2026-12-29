@@ -64,6 +64,7 @@ public record GuideFolio(List<Plate> minerals, int total, int compared, int comp
             // only if this volume also records it. Keep the original book data intact.
             String key = "gui.realistic_worldgen.notebook.extra." + id;
             if (id.equals("gallium_nugget") && !contents.other().contains("raw_bauxite")) key += ".unlinked";
+            if (id.equals("uranium") && !contents.samples().contains(ProspectorGuide.Entry.LEAD)) key += ".unlinked";
             if (id.equals("chromium_nugget") && !contents.finds().contains(ProspectorGuide.Supplement.RAW_CHROMITE))
                 key += ".unlinked";
             var note = Component.translatable(key);

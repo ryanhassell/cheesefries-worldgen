@@ -342,7 +342,7 @@ final class AtlasPress {
     private record Layout(int band,int level,boolean local) {}
     private record Impressions(int surveyed,int complete,int level,List<Anchor> marks) {}
     private static final Impressions EMPTY=new Impressions(0,0,-1,List.of());
-    private record Page(MapRaster.Camera view,int size,Impressions incoming,Impressions printed) {}
+    private record Page(MapRaster.Camera view,int size,Impressions incoming,Impressions printed,boolean exchanged) {}
     private final java.util.Map<Layout,Page> layouts=new java.util.HashMap<>();
     // A short drag or wheel reversal can visit several poses inside one band.
     // Replay their incoming anchors, never pixels or survey data. A changed
@@ -404,7 +404,8 @@ final class AtlasPress {
         return count==0;
     }
 
-    private ArrayList<Stamp> plan(int n,MapRaster.Camera c,byte[] mask,List<AtlasStore.Cell> points,boolean local,int complete) {
+    private ArrayList<Stamp> plan(int n,MapRaster.Camera c,byte[] mask,List<AtlasStore.Cell> points,boolean local,int complete,
+                                  java.util.function.Predicate<Stamp> canPrint) {
         double width=band(c.span()),scale=c.span()/width;
         double across=Math.min(density(width),n/7.5),pitch=n/across;
         double step=width/across;
@@ -434,7 +435,11 @@ final class AtlasPress {
         }
         Impressions retained;
         if(returning!=null) retained=returning;
-        else if(local&&page!=null&&page.size==n&&c.equals(page.view)) retained=page.incoming;
+        // Replaying a one-for-one exchange must not pack a second mark into
+        // the vacated space on the next frame. Restart from the same anchors.
+        else if(page!=null&&page.size==n&&c.equals(page.view)
+                &&(local||page.exchanged&&page.printed.surveyed==points.size()&&page.printed.complete==complete))
+            retained=page.incoming;
         else if(page!=null) retained=page.printed;
         // A preview may or may not have printed before the first local reading.
         else retained=local&&!previousLocal?EMPTY:previous;
@@ -508,6 +513,8 @@ final class AtlasPress {
         candidates.sort(Comparator.comparingInt(Candidate::rank)
                 .thenComparingInt(a->ridge(a.stamp.kind)?-coverage[a.stamp.y*n+a.stamp.x]:0)
                 .thenComparingInt(a->a.stamp.key));
+        record Swap(int index,Stamp stamp,double gap) {}
+        ArrayList<Swap> swaps=null;
         boolean indexed=false;
         for(var candidate:candidates) {
             var s=candidate.stamp;
@@ -521,6 +528,19 @@ final class AtlasPress {
             int start=chosen.size();
             boolean restore=candidate.rank==-1&&lost!=null&&lost.stream().anyMatch(a->overlaps(a.u-s.u,a.v-s.v));
             if(!space(chosen,start,s,gap)) {
+                // An isolated patch ranks ahead of relief on a fresh sheet.
+                // Defer any exchange so the rest of this layout packs unchanged.
+                if(expanded&&candidate.rank==0) {
+                    var nearby=placed.near(s.u,s.v);
+                    for(int i=nearby.nextSetBit(0);i>=0;i=nearby.nextSetBit(i+1)) {
+                        var a=chosen.get(i);
+                        if(!ridge(a.kind)||!overlaps(a.u-s.u,a.v-s.v)) continue;
+                        if(swaps==null) swaps=new ArrayList<>();
+                        swaps.add(new Swap(i,s,gap));
+                        break;
+                    }
+                    continue;
+                }
                 // A partial survey can print a ridge beside an unread meadow.
                 // Honour the same first pick as a fresh page, yielding only the
                 // conflicting ridge ink. Keep all other reservations.
@@ -565,6 +585,16 @@ final class AtlasPress {
                 tail=chain?next:s;
             }
         }
+        // Only one retained ridge may yield. Recheck the completed layout,
+        // including earlier exchanges, and the actual ink against the shore.
+        boolean exchanged=false;
+        if(swaps!=null) for(var swap:swaps) {
+            var s=swap.stamp;
+            if(!ridge(chosen.get(swap.index).kind)||!space(chosen,chosen.size(),s,swap.gap,1)||!canPrint.test(s)) continue;
+            chosen.set(swap.index,s);
+            exchanged=true;
+            placed.add(swap.index,s.u,s.v);
+        }
         var anchors=new ArrayList<Anchor>(chosen.size());
         for(var s:chosen) {
             double x=c.centerX()+(s.u-n*.5*scale)*width/n;
@@ -572,7 +602,7 @@ final class AtlasPress {
             anchors.add(new Anchor(x,z,s.key,s.kind,s.restored));
         }
         previous=new Impressions(points.size(),complete,c.level(),anchors);
-        layouts.put(layout,new Page(c,n,retained,previous));
+        layouts.put(layout,new Page(c,n,retained,previous,exchanged));
         previousLocal=local;
         return chosen;
     }
@@ -712,7 +742,7 @@ final class AtlasPress {
         return true;
     }
 
-    private void stamp(int n,int[] out,byte[] mask,Stamp s,
+    private boolean stamp(int n,int[] out,byte[] mask,Stamp s,
                        int[] sprites,int[] special,int[] fields,int[] banks) {
         int k=s.kind,pick=(s.key>>>16)&15;
         int[] sheet=sprites;
@@ -721,9 +751,9 @@ final class AtlasPress {
             if(pick<11&&banks!=null) {sheet=banks;slot=2;}
             // Both ripple sheets can be transparent at the anchor. Check it
             // after spacing so a frozen centre cannot move neighbouring marks.
-            if((mask[s.y*n+s.x]&AtlasInk.FROZEN)!=0) return;
+            if((mask[s.y*n+s.x]&AtlasInk.FROZEN)!=0) return false;
         } else if(k>=AtlasInk.FALLS) {
-            if(k>=18&&k<=24&&scratch[s.y*n+s.x]!=2) return;
+            if(k>=18&&k<=24&&scratch[s.y*n+s.x]!=2) return false;
             int index=k-AtlasInk.FALLS;
             sheet=plates[index/8];
             slot=k==AtlasInk.PLAINS?(s.key>>>21)%3:index%8;
@@ -745,7 +775,7 @@ final class AtlasPress {
                 rowOffset=(edition-1)*8*TILE*TILE;
             }
         }
-        if(sheet==null) return;
+        if(sheet==null) return false;
         int width=sheet==variants?8*TILE:sheet.length/TILE;
         int left=s.x-TILE/2,top=s.y-TILE/2;
         // printable already checked the same bank around new and reused
@@ -753,8 +783,10 @@ final class AtlasPress {
         // radius. A wet block field shares the rock plate with dry stony shore.
         boolean dry=k<=SNOW&&k!=WATER||k>=25&&k<=32||k==AtlasInk.PLAINS
                 ||k==39&&!wet(mask[s.y*n+s.x]);
-        if(left<0||top<0||left+TILE>n||top+TILE>n) return;
+        if(left<0||top<0||left+TILE>n||top+TILE>n) return false;
+        boolean ink=false;
         for(int pass=0;pass<2;pass++) {
+            if(pass==1&&out==null) return ink;
             for(int y=0;y<TILE;y++) {
                 int row=rowOffset+y*width+slot*TILE;
                 for(int x=0;x<TILE;x++) {
@@ -762,11 +794,12 @@ final class AtlasPress {
                     if((rgba>>>24)<128) continue;
                     int p=(top+y)*n+left+x;
                     if(pass==0) {
-                        if(mask[p]==0||pools[p]==OCCUPIED) return;
+                        ink=true;
+                        if(mask[p]==0||pools[p]==OCCUPIED) return false;
                         // The pen can bend a shore away from its surveyed samples.
                         if(k==WATER&&(scratch[p]!=2||pools[p]==ICE
-                                ||!wet(mask[p])||(mask[p]&AtlasInk.FROZEN)!=0)) return;
-                        if(dry&&(scratch[p]!=1||wet(mask[p]))) return;
+                                ||!wet(mask[p])||(mask[p]&AtlasInk.FROZEN)!=0)) return false;
+                        if(dry&&(scratch[p]!=1||wet(mask[p]))) return false;
                     } else {
                         out[p]=rgba;
                         pools[p]=OCCUPIED;
@@ -774,6 +807,7 @@ final class AtlasPress {
                 }
             }
         }
+        return true;
     }
 
     // Expose the actual bound page through the outside of the chart. A soft
@@ -989,7 +1023,8 @@ final class AtlasPress {
             if(p[3]<=0) continue;
             stamp(n,out,mask,new Stamp((int)p[0],(int)p[1],0,AtlasInk.FALLS,0,0),sprites,special,fields,banks);
         }
-        for(var s:plan(n,c,mask,points,local,complete)) stamp(n,out,mask,s,sprites,special,fields,banks);
+        var chosen=plan(n,c,mask,points,local,complete,s->stamp(n,null,mask,s,sprites,special,fields,banks));
+        for(var s:chosen) stamp(n,out,mask,s,sprites,special,fields,banks);
         feather(n,mask,out);
     }
 }

@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.142
+# Cheesefries’ World Generator 0.15.143
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+The Prospector’s Guide shows both gallium circuits after you record a Gallium Nugget. Match Tin with Greisen for brushing instructions. The uranium page waits for the matching discoveries before naming lead or teaching the Fever Thermometer recipe.
+
+The Atlas now keeps small surveyed bogs, inland deltas, swamps and volcanic features visible when a survey finishes among peaks.
+
+On older planets, use `/planet pockets status` to check eligibility for brushable greisen pockets. Back up the world first. The single-player owner or dedicated server console can preview `/planet pockets enable`, then use `/planet pockets enable confirm` and restart. Omit the slash at the console. Only newly generated terrain is eligible. Use `disable` in place of `enable` to turn future generation off. Explicit preset settings stay locked.
+
+## Earlier changes in r158
 
 Craft a Solar Cell with a daylight detector and a gallium nugget. Its redstone signal follows sunlight, shade and clouds. For a Heat Switch, place a gallium nugget between two brass ingots, with a glass pane above and redstone dust below. It supplies power 15 while solid, cuts power at 30 °C and resets at 28 °C. Try a lit campfire beside it in a cool, shaded place.
 
@@ -589,9 +597,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.141. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.143. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.142.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.143.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -605,7 +613,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.141 · World Generator 0.15.142 · Biomes 0.6.142 · Mobs 0.62.142 · Weather & Effects 0.1.142
+Core 0.14.143 · World Generator 0.15.143 · Biomes 0.6.143 · Mobs 0.62.143 · Weather & Effects 0.1.143
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

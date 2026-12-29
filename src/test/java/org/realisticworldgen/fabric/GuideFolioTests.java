@@ -1,10 +1,18 @@
 package org.realisticworldgen.fabric;
 
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -101,6 +109,56 @@ final class GuideFolioTests {
                 assertTrue(ProspectorOrders.price(index) > 0);
             }
         }
+        assertTrue(ItemStack.matches(before, volume));
+    }
+
+    @Test void guideUsesRequireOnlyTheSampleFamiliesInTheirRecipes() throws IOException {
+        var root = Path.of("src/main/resources");
+        var lang = JsonParser.parseString(Files.readString(root.resolve("assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
+        String key = "gui.realistic_worldgen.notebook.";
+        String devices = lang.get(key + "use.devices").getAsString();
+        String dose = lang.get(key + "use.fever_thermometer").getAsString();
+        for (String item : List.of("gallium_switch", "gallium_solar_cell", "fever_thermometer")) {
+            var recipe = JsonParser.parseString(Files.readString(root.resolve(
+                    "data/realistic_worldgen/recipe/" + item + ".json"))).getAsJsonObject();
+            var samples = new HashMap<String, Integer>();
+            java.util.function.Consumer<String> count = id -> {
+                String family = SampleCatalog.family(Identifier.parse(id));
+                if (family != null) samples.merge(family, 1, Integer::sum);
+            };
+            if (recipe.has("pattern")) {
+                var keys = recipe.getAsJsonObject("key");
+                for (var row : recipe.getAsJsonArray("pattern"))
+                    for (char c : row.getAsString().toCharArray())
+                        if (c != ' ') count.accept(keys.get(String.valueOf(c)).getAsString());
+            } else {
+                for (var ingredient : recipe.getAsJsonArray("ingredients")) count.accept(ingredient.getAsString());
+            }
+            assertEquals("realistic_worldgen:" + item, recipe.getAsJsonObject("result").get("id").getAsString());
+            boolean tool = item.equals("fever_thermometer");
+            assertEquals(tool ? Map.of("gallium_nugget", 3, "tin", 1) : Map.of("gallium_nugget", 1), samples);
+            assertTrue((tool ? dose : devices).contains(lang.get((tool ? "item." : "block.")
+                    + "realistic_worldgen." + item).getAsString()));
+        }
+        assertTrue(dose.contains("three gallium nuggets") && dose.contains("one tin nugget"));
+        String unlinked = lang.get(key + "extra.gallium_nugget.unlinked").getAsString() + " " + devices
+                + " " + lang.get(key + "use.gallium_switch").getAsString()
+                + " " + lang.get(key + "use.gallium_solar_cell").getAsString();
+        assertFalse(unlinked.toLowerCase(Locale.ROOT).matches("(?s).*\\b(tin|bauxite|lead|uranium)\\b.*"));
+        assertFalse(lang.get(key + "extra.uranium.unlinked").getAsString().toLowerCase(Locale.ROOT).contains("lead"));
+    }
+
+    @Test void uraniumDoesNotNameTheLiningUntilLeadIsRecorded() {
+        String key = "gui.realistic_worldgen.notebook.extra.uranium";
+        var volume = reload(GuideDiscoveries.merge(plain(), Set.of("uranium")));
+        var before = volume.copy();
+        var first = GuideFolio.open(volume).minerals().getFirst();
+        assertEquals(Component.translatable(key + ".unlinked"), first.field());
+        var expanded = reload(GuideDiscoveries.merge(volume, Set.of("lead")));
+        var linked = GuideFolio.open(expanded).minerals().stream()
+                .filter(p -> p.key().equals("uranium")).findFirst().orElseThrow();
+        assertEquals(Component.translatable(key), linked.field());
+        assertEquals(first, GuideFolio.open(volume).minerals().getFirst());
         assertTrue(ItemStack.matches(before, volume));
     }
 

@@ -37,7 +37,12 @@ import java.util.concurrent.CompletableFuture;
 /** Selectable generator: composes Minecraft's pipeline with the seed-bound planetary density. */
 public final class PlanetChunkGenerator extends ChunkGenerator {
     // Keep the options flat in generator JSON. The outer codec is already at DFU's 16-field limit.
-    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes,boolean lowlandRocks,boolean rootedVentifacts,boolean kaolin,boolean greisenPockets) {
+    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes,boolean lowlandRocks,boolean rootedVentifacts,boolean kaolin,Optional<Boolean> pocketSetting) {
+        // An absent setting can accept a separate world owner opt-in. Preserve explicit false.
+        boolean greisenPockets() {return pocketSetting.orElse(false);}
+        MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes,boolean rocks,boolean rooted,boolean kaolin,boolean pockets) {
+            this(rare,bauxite,onyx,geodes,rocks,rooted,kaolin,pockets?Optional.of(true):Optional.empty());
+        }
         MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes) {
             this(rare,bauxite,onyx,geodes,false,false,false,false);
         }
@@ -52,7 +57,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("rooted_ventifacts",false).forGetter(MineralBeds::rootedVentifacts),
                 // Neither old saves nor their unexplored chunks opt in.
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("kaolin_pockets",false).forGetter(MineralBeds::kaolin),
-                com.mojang.serialization.Codec.BOOL.optionalFieldOf("greisen_pockets",false).forGetter(MineralBeds::greisenPockets)
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("greisen_pockets").forGetter(MineralBeds::pocketSetting)
         ).apply(i,MineralBeds::new));
     }
 
@@ -224,7 +229,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private record Runtime(PlanetModel model,NoiseBasedChunkGenerator delegate,NoiseGeneratorSettings settings,RandomState random,
                            WorldgenMaterials materials,NoiseExtent extent,Aquifer.FluidPicker fluids,SurfaceDetails surface,HypogenePreparation hypogene,
                            java.util.function.Supplier<FlankMarginCaves> flankMargin,
-                           java.util.function.Supplier<RockArches> rockArches) {}
+                           java.util.function.Supplier<RockArches> rockArches,PocketAccess pockets) {}
     public PlanetChunkGenerator(PlanetConfig config,PlanetBiomeSource biomes,Holder<NoiseGeneratorSettings> settings,
                                 HolderGetter<NormalNoise> noises,HolderGetter<DensityFunction> functions) {
         this(config,biomes,settings,false,noises,functions);
@@ -345,7 +350,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 // Core canonicalizes each layout after scanning the planet. Share each first scan
                 // across chunk workers in this runtime. A failed supplier remains retryable.
                 com.google.common.base.Suppliers.memoize(()->FlankMarginCaves.of(model)),
-                com.google.common.base.Suppliers.memoize(()->RockArches.of(model)));
+                com.google.common.base.Suppliers.memoize(()->RockArches.of(model)),
+                PocketAccess.open(manifestPath,existingWorld,mineralBeds.pocketSetting()));
         var structureState=super.createState(structures,state,seed);
         LoadingProgress.strongholds(progress,structureState);
         return structureState;
@@ -362,6 +368,13 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         Runtime result=runtime;if(result==null) throw new IllegalStateException("Planet generator used before world seed initialization");return result;
     }
     public PlanetModel model() { return ready().model; }
+    PocketAccess pocketAccess() {return ready().pockets;}
+
+    public CompletableFuture<ChunkAccess> trackPocketChunk(CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read,
+                                                            CompletableFuture<ChunkAccess> loaded) {
+        var active=runtime;
+        return active==null?loaded:active.pockets.track(read,loaded);
+    }
     public PlanetChunkGenerator withConfig(PlanetConfig replacement) {
         return copyWith(replacement,shoreBeds);
     }
@@ -2273,11 +2286,12 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     private void buildDeposits(ChunkAccess chunk,Runtime r) {
         int minX=chunk.getPos().getMinBlockX(),minZ=chunk.getPos().getMinBlockZ();
         var pos=new BlockPos.MutableBlockPos();
+        boolean pockets=r.pockets.allow(chunk);
         DepositBlocks.lay(r.model,Deposits.of(r.model),minX,minZ,Deposits.FLOOR,
                 (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),new DepositBlocks.Store() {
             @Override public boolean kaolinPockets() {return mineralBeds.kaolin();}
             @Override public boolean greisenPockets() {
-                return mineralBeds.greisenPockets()&&chunk.getAllReferences().isEmpty()&&chunk.getAllStarts().isEmpty();
+                return pockets&&chunk.getAllReferences().isEmpty()&&chunk.getAllStarts().isEmpty();
             }
             @Override public boolean bauxiteCrusts() {return mineralBeds.bauxite();}
             @Override public boolean openForRib(int x,int y,int z) {

@@ -17,6 +17,7 @@
     "RubyTrimLoadMixin",
     "JadeAntidoteMixin",
     "ChromiumWearMixin",
+    "PocketChunkMixin",
     "ShoreSandPlacementMixin"
   ],
   "injectors": {

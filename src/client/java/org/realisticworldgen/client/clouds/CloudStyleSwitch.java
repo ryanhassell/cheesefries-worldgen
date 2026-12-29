@@ -132,6 +132,7 @@ public final class CloudStyleSwitch<B> {
     private CloudStyle activeStyle, pendingStyle;
     private CloudStyle stalled;
     private long pendingSince;
+    private long pausedWarmupMillis = -1;
     private long context;
     private boolean haveContext, tornDown;
     private Status status = Status.unchanged(CloudStyle.VANILLA_EVOLVED);
@@ -192,8 +193,20 @@ public final class CloudStyleSwitch<B> {
         }
     }
 
+    // Vanilla skips prepare while Clouds is Off. Preserve the time already spent
+    // warming this replacement, since it cannot drain uploads until prepare resumes.
+    void pauseWarmup(long lastFrameMillis) {
+        if (pending != null && pausedWarmupMillis < 0) {
+            pausedWarmupMillis = Math.max(0, lastFrameMillis - pendingSince);
+        }
+    }
+
     /** Runs the decisions of one frame (render thread, from the prepare hook, no pass open). */
     public void update(Inputs in) {
+        if (pausedWarmupMillis >= 0) {
+            pendingSince = in.nowMillis() - pausedWarmupMillis;
+            pausedWarmupMillis = -1;
+        }
         closeBroken();
         for (CloudStyle s; (s = retries.poll()) != null; ) {
             if (s == stalled) stalled = null;
@@ -451,6 +464,7 @@ public final class CloudStyleSwitch<B> {
     }
 
     private void teardown() {
+        pausedWarmupMillis = -1;
         stalled = null;
         boolean any = active != null || pending != null;
         closePending();

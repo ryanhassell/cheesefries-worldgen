@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
@@ -165,7 +166,8 @@ public final class ProspectorGuideScreen extends Screen {
     // scroll controls only if a translation or a resource pack needs extra lines.
     private record Leaf(String title, ItemStack first, ItemStack second, ItemStack rock,
                         Component field, Component host, Component detail, boolean matched,
-                        List<FormattedCharSequence> lines, int divider, int after, int visible, Rect chart) {
+                        List<FormattedCharSequence> lines, int divider, int after, int visible, Rect chart,
+                        List<Example> examples) {
         int limit() { return Math.max(0, lines.size() - visible); }
         boolean compact() { return visible == COMPACT_LINES; }
         int step() { return compact() ? 9 : 10; }
@@ -173,6 +175,45 @@ public final class ProspectorGuideScreen extends Screen {
     }
 
     private static int mountY(boolean compact) { return compact ? 49 : 56; }
+
+    // Use only the selected record in this volume. A chart, an untested find or a tray slot
+    // alone must never reveal a use. These are illustrations, not stacks the reader can take.
+    enum Example {
+        SWITCH("realistic_worldgen:gallium_switch", 181),
+        CELL("realistic_worldgen:gallium_solar_cell", 271),
+        THERMOMETER("realistic_worldgen:fever_thermometer", 181),
+        BRUSH("minecraft:brush", 247);
+
+        final Identifier item;
+        final int x;
+        Example(String item, int x) { this.item = Identifier.parse(item); this.x = x; }
+        Rect area(boolean compact) { return new Rect(x, mountY(compact) - 8, 16, 16); }
+        Component tip() {
+            return this == THERMOMETER ? Component.translatable("tooltip.realistic_worldgen.fever_thermometer")
+                    : label("use." + item.getPath());
+        }
+    }
+
+    static List<Example> examples(GuideFolio book, GuideSelection selection) {
+        if (selection.pairs() || selection.selected() >= book.minerals().size()) return List.of();
+        var plate = book.minerals().get(selection.selected());
+        return switch (plate.key()) {
+            case "gallium_nugget" -> List.of(Example.SWITCH, Example.CELL);
+            // The instrument checks dose. Both tested ingredients must also be in this copy.
+            case "uranium" -> book.minerals().stream().anyMatch(p -> p.key().equals("tin"))
+                    && book.minerals().stream().anyMatch(p -> p.key().equals("gallium_nugget"))
+                    ? List.of(Example.THERMOMETER) : List.of();
+            case "tin" -> plate.matched() ? List.of(Example.BRUSH) : List.of();
+            default -> List.of();
+        };
+    }
+
+    static Component useNote(List<Example> examples, Component detail) {
+        if (examples.contains(Example.SWITCH)) return label("use.devices");
+        if (examples.contains(Example.THERMOMETER)) return label("use.fever_thermometer");
+        if (examples.contains(Example.BRUSH)) return detail.copy().append(" ").append(label("use.pocket"));
+        return detail;
+    }
 
     // Use the recorded plate, never its position in the tray. A first find can be any mineral.
     static Rect chartArea(GuideFolio book, GuideSelection selection, boolean compact) {
@@ -242,6 +283,8 @@ public final class ProspectorGuideScreen extends Screen {
                 detail = matched ? plate.notes() : label("match_tip");
             }
         }
+        var examples = examples(book, selection);
+        detail = useNote(examples, detail);
         int visible = first.isEmpty() ? 13 : 12;
         var lines = new ArrayList<FormattedCharSequence>();
         int divider, after;
@@ -265,7 +308,7 @@ public final class ProspectorGuideScreen extends Screen {
             if (lines.size() <= visible || pass > 0) break;
         }
         return new Leaf(title, first, second, rock, field, host, detail, matched,
-                List.copyOf(lines), divider, after, visible, chartArea(book, selection, visible == COMPACT_LINES));
+                List.copyOf(lines), divider, after, visible, chartArea(book, selection, visible == COMPACT_LINES), examples);
     }
 
     private void enlarged(GuiGraphicsExtractor g, ItemStack stack, int cx, int cy, int size) {
@@ -284,14 +327,21 @@ public final class ProspectorGuideScreen extends Screen {
         if (leaf.first().isEmpty()) {
             GuideBinding.outcrop(g, MID - 28, 39);
         } else if (leaf.second().isEmpty()) {
-            enlarged(g, leaf.first(), MID, centre, leaf.compact() ? 2 : 3);
+            // Tin still needs both the Atlas link and the chart, so keep its brush inside the mount.
+            boolean brush = leaf.examples().contains(Example.BRUSH);
+            enlarged(g, leaf.first(), brush ? MID - 10 : MID, centre, brush || leaf.compact() ? 2 : 3);
             if (latestFind() != null) {
                 var link = atlasArea(leaf.compact());
                 heading(g, label("atlas").getString(), link.cx(), centre - 4, over(link) ? OXIDE : VERDIGRIS, link.w());
                 g.fill(link.x(), centre + 5, link.x() + link.w(), centre + 6, over(link) ? OXIDE : BRASS);
-            } else g.fill(EDGE + 5, centre, MID - 31, centre + 1, BRASS);
+            } else if (leaf.examples().isEmpty() || brush) g.fill(EDGE + 5, centre, MID - 31, centre + 1, BRASS);
             if (leaf.chart() != null) g.item(chartIcon, leaf.chart().x(), leaf.chart().y());
-            else g.fill(MID + 31, centre, EDGE + TEXT_WIDTH - 5, centre + 1, BRASS);
+            else if (!leaf.examples().contains(Example.CELL)) g.fill(MID + 31, centre, EDGE + TEXT_WIDTH - 5, centre + 1, BRASS);
+            for (var example : leaf.examples()) {
+                var stack = icons.computeIfAbsent(example.item.toString(),
+                        ignored -> new ItemStack(BuiltInRegistries.ITEM.getValue(example.item)));
+                g.item(stack, example.x, centre - 8);
+            }
         } else {
             enlarged(g, leaf.first(), MID - 27, centre, 2);
             heading(g, "&", MID, centre - 4, OXIDE, 10);
@@ -344,6 +394,8 @@ public final class ProspectorGuideScreen extends Screen {
         if (leaf.limit() > 0 && (over(PREVIOUS_LINE) || over(NEXT_LINE))) return label("more");
         if (leaf.chart() != null && over(leaf.chart())) return label("chart_tip");
         if (over(atlasArea(leaf.compact())) && latestFind() != null) return label("atlas_tip");
+        for (var example : leaf.examples())
+            if (over(example.area(leaf.compact()))) return example.tip();
         int hit = selection.hit(mx, my);
         if (hit == -1) return null;
         if (hit >= found()) return label("empty_tip");
@@ -363,6 +415,7 @@ public final class ProspectorGuideScreen extends Screen {
         if (leaf.host() != null)
             voice.append(" ").append(label(leaf.matched() ? "matched" : "host")).append(" ").append(leaf.host()).append(".");
         if (leaf.detail() != null) voice.append(" ").append(leaf.detail());
+        for (var example : leaf.examples()) voice.append(" ").append(example.tip());
         if (leaf.chart() != null) voice.append(" ").append(label("chart_tip"));
         if (latestFind() != null) voice.append(" ").append(label("atlas_tip"));
         return voice.append(" ").append(label("key_help"));

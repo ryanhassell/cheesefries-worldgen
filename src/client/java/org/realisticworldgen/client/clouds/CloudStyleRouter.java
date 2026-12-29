@@ -411,6 +411,7 @@ public final class CloudStyleRouter {
     // Keep the edge across zero-alpha frames, and leave same-level meshes resident.
     static void finishDistance(CloudStatus status) {
         if (status == CloudStatus.OFF) {
+            SWITCH.pauseWarmup(lastFrameNanos / 1_000_000L);
             lastFrameNanos = 0;
             CloudDistanceFade.set(0);
         }

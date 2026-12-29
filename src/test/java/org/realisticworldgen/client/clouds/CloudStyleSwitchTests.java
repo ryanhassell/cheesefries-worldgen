@@ -128,6 +128,52 @@ class CloudStyleSwitchTests {
         assertEquals(2, checks);
     }
 
+    @Test void offDuringStyleWarmupDoesNotRetireTheRequestedRenderer() {
+        select(VANILLA_EVOLVED, 0);
+        select(PUFFY_VOXEL, 100);
+        router.pauseWarmup(350);
+        select(PUFFY_VOXEL, 12_350);
+        assertSame(PUFFY_VOXEL, router.pending());
+        assertSame(VANILLA_EVOLVED, router.active());
+        assertTrue(closed.isEmpty());
+        ready = true;
+        select(PUFFY_VOXEL, 12_400);
+        assertSame(PUFFY_VOXEL, router.active());
+        assertEquals(300, router.lastSwitchMillis());
+        assertEquals(0, router.timedOut());
+        assertTrue(router.takeNotices().isEmpty());
+        assertEquals(List.of(VANILLA_EVOLVED), closed);
+    }
+
+    @Test void repeatedOffIntervalsCannotResetTheVisibleWarmupLimit() {
+        select(VANILLA_EVOLVED, 0);
+        select(SOFT_VOLUMETRIC, 0);
+        router.pauseWarmup(4_000);
+        select(SOFT_VOLUMETRIC, 24_000);
+        router.pauseWarmup(29_000);
+        select(SOFT_VOLUMETRIC, 49_999);
+        select(SOFT_VOLUMETRIC, 50_998);
+        assertSame(SOFT_VOLUMETRIC, router.pending());
+        select(SOFT_VOLUMETRIC, 50_999);
+        assertNull(router.pending());
+        assertEquals(List.of(SOFT_VOLUMETRIC), closed);
+        assertEquals(1, router.timedOut());
+        assertEquals(1, router.takeNotices().size());
+    }
+
+    @Test void returningInAnotherWorldClosesBothStylesInsteadOfResuming() {
+        select(VANILLA_EVOLVED, 0);
+        select(PUFFY_VOXEL, 10);
+        router.pauseWarmup(20);
+        router.update(new CloudStyleSwitch.Inputs(true, false, SOFT_VOLUMETRIC, 2, 12_000,
+                CloudStyleSwitch.Device.DISCRETE));
+        assertTrue(router.takeTornDown());
+        assertEquals(List.of(PUFFY_VOXEL, VANILLA_EVOLVED), closed);
+        assertSame(SOFT_VOLUMETRIC, router.active());
+        assertNull(router.pending());
+        assertEquals(0, router.timedOut());
+    }
+
     @Test void stalledWorkerIsRetiredWithoutDroppingTheCurrentSkyOrRestartingEveryFrame() {
         select(VANILLA_EVOLVED, 0);
         select(SOFT_VOLUMETRIC, 0);

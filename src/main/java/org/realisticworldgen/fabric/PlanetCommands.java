@@ -107,6 +107,7 @@ public final class PlanetCommands {
                 .then(Commands.literal("weather").executes(context->weather(context.getSource())))
                 .then(Commands.literal("atmosphere").executes(context->atmosphere(context.getSource()))
                         .then(Commands.literal("restart").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(context->atmosphereRestart(context.getSource()))))
+                .then(PocketCommands.tree())
                 .then(hydrology())
                 .then(locate())
                 .then(Commands.literal("stats").executes(context->{

@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.119
+# Cheesefries’ World Generator 0.15.120
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Use a loose **sapphire**, **jade** or **opal** with armor and a trim template at a smithing table. Previewing the trim keeps an unknown sample unidentified. Taking the finished armor teaches you the gemstone.
+
+Use Wood Chips inside an accessible empty Tree Hollow to give nesting birds a bed. Retrieve the lining with an empty hand after removing any eggs. Swapping an unfinished map into a cartography table now clears stale copies of the previous survey chart.
+
+Change Cloud Distance while clouds are off and the new distance applies as soon as you turn them back on. If the client disables local weather after an error, the sky no longer holds on to the last storm’s darkness.
+
+## Earlier changes in r135
 
 At a smithing table, combine a loose ruby with armor and a trim template for a crimson inlay. Taking the finished piece identifies an unknown ruby. Bamboo blocks and stripped bamboo blocks now work as legs in the Woodcutter recipe.
 
@@ -382,9 +390,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.119. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.120. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.119.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.120.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -398,7 +406,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.119 · World Generator 0.15.119 · Biomes 0.6.119 · Mobs 0.62.119 · Weather & Effects 0.1.119
+Core 0.14.120 · World Generator 0.15.120 · Biomes 0.6.120 · Mobs 0.62.120 · Weather & Effects 0.1.120
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

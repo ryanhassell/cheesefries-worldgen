@@ -39,7 +39,7 @@ class FieldMineralTrimTests {
     private static final Path RES = Path.of("src/main/resources");
     private static final String ASSETS = "assets/realistic_worldgen/";
     private static final List<String> NAMES = List.of("nickel", "ilmenite", "apatite", "scheelite",
-            "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby");
+            "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal");
 
     @BeforeAll static void bootstrap() {
         SharedConstants.tryDetectVersion();
@@ -119,7 +119,7 @@ class FieldMineralTrimTests {
     @Test void paletteStepsAreOpaqueDistinctAndOrderedLikeTheVanillaKey() throws IOException {
         var colours = new HashSet<Integer>();
         for (var name : List.of("chromium", "nickel", "ilmenite", "apatite", "scheelite",
-                "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby")) {
+                "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal")) {
             var png = RES.resolve(ASSETS + "textures/palettes/trim/" + name + ".png");
             var image = ImageIO.read(png.toFile());
             assertEquals(8, image.getWidth());

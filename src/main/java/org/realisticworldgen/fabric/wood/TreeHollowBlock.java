@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric.wood;
 
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import org.realisticworldgen.fabric.MaterialSounds;
+import org.realisticworldgen.fabric.WorldgenContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -35,7 +36,9 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.realisticworldgen.fabric.bird.BirdContent;
 import org.realisticworldgen.fabric.bird.BirdEggs;
+import org.realisticworldgen.fabric.bird.BirdHomes;
 import org.realisticworldgen.fabric.bird.LevelClock;
+import org.realisticworldgen.fabric.bird.NestClaims;
 import org.realisticworldgen.fabric.bird.NestEggInteraction;
 
 /** R303. A HOLLOW: a real opening in a trunk, with a real cavity behind it, and whatever is in there.
@@ -403,9 +406,12 @@ public final class TreeHollowBlock extends Block {
                                                     InteractionHand hand,BlockHitResult hit) {
         if(!level.hasChunkAt(pos)||level.getBlockState(pos)!=state) return InteractionResult.PASS;
         var held=state.getValue(HELD);
-        // Do not withdraw an existing store before the offhand gets a chance to offer its nest.
+        // Give the offhand its turn without taking a clutch or a store first.
         if(hand==InteractionHand.MAIN_HAND&&stack.isEmpty()&&player!=null
-                &&player.getOffhandItem().is(BirdContent.BIRD_NEST.asItem())) return InteractionResult.PASS;
+                &&(player.getOffhandItem().is(BirdContent.BIRD_NEST.asItem())
+                ||player.getOffhandItem().is(WorldgenContent.WOOD_CHIPS.asItem()))) return InteractionResult.PASS;
+        boolean chips=stack.is(WorldgenContent.WOOD_CHIPS.asItem());
+        if(chips&&!insideCavity(hit)) return InteractionResult.PASS;
         // R336, asked for from play: "we should be able to right click eggs in and out of nests" -- and IN is the half
         // that had never existed. An egg goes back on to whatever bed is in the hole, a woodpecker's chips or a woven
         // nest, and never into a bare cavity: an egg on bare wood is an egg on the floor. The clutch takes the species
@@ -425,13 +431,18 @@ public final class TreeHollowBlock extends Block {
             }
             return InteractionResult.SUCCESS;
         }
-        var next=deposit(state,stack);
-        if(next==null&&stack.is(BirdContent.BIRD_NEST.asItem())) return InteractionResult.FAIL;
+        var next=chips?chipBed(state,stack):deposit(state,stack);
+        // FAIL still lets ServerPlayerGameMode try the BlockItem on the adjacent ledge.
+        // A refused lining consumes the click only. It never spends a chip or places a pile.
+        InteractionResult denied=chips?InteractionResult.CONSUME:InteractionResult.FAIL;
+        if(next==null&&(chips||stack.is(BirdContent.BIRD_NEST.asItem()))) return denied;
         if(next==null) return NestEggInteraction.fallback(hand,stack,player);
         if(level instanceof ServerLevel server) {
-            if(!NestEggInteraction.canDeposit(server,pos,player,hand,stack)) return InteractionResult.FAIL;
-            if(!placedOne(level.setBlock(pos,next,3),stack,player!=null&&player.getAbilities().instabuild))
-                return InteractionResult.FAIL;
+            if(!NestEggInteraction.canDeposit(server,pos,player,hand,stack)) return denied;
+            if(chips&&(!BirdHomes.accessible(server,pos,state,BirdEggs.Species.WOODPECKER)
+                    ||WoodIndex.tenants(server,pos)>0||NestClaims.claimed(server,pos)
+                    ||!BirdHomes.vacant(server,pos,null,null))) return denied;
+            if(!placedOne(level.setBlock(pos,next,3),stack,player.getAbilities().instabuild)) return denied;
             MaterialSounds.get(level,BlockSoundSets.WOOD).placeSound().ifPresent(sound->
                     level.playSound(null,pos,sound,SoundSource.BLOCKS,.4F,1.4F));
             level.gameEvent(player,GameEvent.BLOCK_CHANGE,pos);
@@ -443,6 +454,18 @@ public final class TreeHollowBlock extends Block {
     static boolean placedOne(boolean changed,ItemStack stack,boolean creative) {
         if(changed&&!creative) stack.shrink(1);
         return changed;
+    }
+
+    /** A hit on the cavity floor, walls or back is inside the cube. Bark and the top
+     * still allow ordinary chip placement. Ignore rounding at the outside faces. */
+    static boolean insideCavity(BlockHitResult hit) {
+        return !hit.isInside()&&new net.minecraft.world.phys.AABB(hit.getBlockPos()).deflate(1.0E-6).contains(hit.getLocation());
+    }
+
+    /** The bed stores a single plain chip item, with no place for a name or custom data. */
+    static BlockState chipBed(BlockState state,ItemStack chips) {
+        if(state.getValue(HELD)!=Held.EMPTY||chips.isEmpty()||!chips.getComponentsPatch().isEmpty()) return null;
+        return state.setValue(HELD,Held.CHIPS).setValue(SPECIES,BirdEggs.HOLE_DEFAULT);
     }
 
     static BlockState deposit(BlockState state,ItemStack stack) {

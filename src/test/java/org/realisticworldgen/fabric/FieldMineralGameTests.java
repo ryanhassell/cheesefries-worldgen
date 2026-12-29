@@ -249,8 +249,14 @@ public final class FieldMineralGameTests {
         }
         test.assertTrue("ruby".equals(SampleCatalog.key(new ItemStack(NewOreItems.RUBY))), "Unknown ruby");
         checkTrim(test, player, pos, NewOreItems.RUBY, "ruby");
+        test.assertTrue("sapphire".equals(SampleCatalog.key(new ItemStack(NewOreItems.SAPPHIRE))), "Unknown sapphire");
+        checkTrim(test, player, pos, NewOreItems.SAPPHIRE, "sapphire");
+        test.assertTrue("jade".equals(SampleCatalog.key(new ItemStack(NewOreItems.JADE))), "Unknown jade");
+        checkTrim(test, player, pos, NewOreItems.JADE, "jade");
+        test.assertTrue("opal".equals(SampleCatalog.key(new ItemStack(NewOreItems.OPAL))), "Unknown opal");
+        checkTrim(test, player, pos, NewOreItems.OPAL, "opal");
         player.getInventory().clearContent();
-        System.out.println("QA_FIELD_SMITHING_PASS nickel ilmenite apatite scheelite chromium kyanite rhodochrosite topaz tourmaline ruby");
+        System.out.println("QA_FIELD_SMITHING_PASS nickel ilmenite apatite scheelite chromium kyanite rhodochrosite topaz tourmaline ruby sapphire jade opal");
         test.succeed();
     }
 }

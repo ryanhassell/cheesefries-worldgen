@@ -2,6 +2,8 @@ package org.realisticworldgen.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import java.util.Objects;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CartographyTableMenu;
@@ -53,6 +55,19 @@ abstract class AtlasCartographyMixin {
             target="Lnet/minecraft/world/item/ItemStack;is(Ljava/lang/Object;)Z"))
     private boolean cheesefries$routeAtlas(ItemStack stack,Object item,Operation<Boolean> test) {
         return test.call(stack,item)||AtlasProspects.isAtlas(stack);
+    }
+
+    // A direct swap can replace the chart without emptying either slot. If the
+    // incoming map has no saved page, vanilla returns without clearing the old
+    // result. Taking it would spend the new input on copies of the old chart.
+    @Inject(method="setupResultSlot",at=@At("RETURN"))
+    private void cheesefries$discardStaleMap(ItemStack map,ItemStack extra,ItemStack previous,CallbackInfo ci) {
+        if(!previous.is(Items.FILLED_MAP)||resultContainer.getItem(CartographyTableMenu.RESULT_SLOT)!=previous
+                ||Objects.equals(previous.get(DataComponents.MAP_ID),map.get(DataComponents.MAP_ID)))return;
+        access.execute((level,pos)->{
+            resultContainer.removeItemNoUpdate(CartographyTableMenu.RESULT_SLOT);
+            ((CartographyTableMenu)(Object)this).broadcastChanges();
+        });
     }
 
     @Inject(method="setupResultSlot",at=@At("HEAD"),cancellable=true)

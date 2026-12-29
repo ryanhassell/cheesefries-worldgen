@@ -33,6 +33,36 @@ class CloudLightingWindowTests {
 
     @AfterEach void clear() { AtmosphereView.forget(); }
 
+    @Test void disabledSessionStopsReportingTheLastStormBeforeReconnect() throws Exception {
+        var field = AtmosphereSky.class.getDeclaredField("SMOOTHER");
+        field.setAccessible(true);
+        var sky = (AtmosphereSkyMapping.Smoother) field.get(null);
+        var running = AtmosphereSky.class.getDeclaredField("running");
+        running.setAccessible(true);
+        try {
+            PlanetClient.clearWeatherSession();
+            running.setBoolean(null, true);
+            var storm = new AtmosphereSkyMapping.Input(true, .95, 1, true, 80, 1, 0, 0, 64, 256);
+            for (int i = 0; i < 60; i++) sky.step(storm);
+            // Briefly missing data still fades with the normal slew.
+            sky.step(AtmosphereSkyMapping.Input.clear(256));
+            assertEquals(1 - AtmosphereSkyMapping.SLEW, AtmosphereSky.rainLevel(), 1e-6);
+            assertTrue(AtmosphereSky.thunderLevel() > 0);
+            assertTrue(AtmosphereSky.cloudShare() > 0);
+
+            var failure = new IllegalStateException("test only");
+            ClientAtmosphereGuard.run("AtmosphereView.tick", () -> { throw failure; });
+            ClientAtmosphereGuard.run("AtmosphereSky.tick", sky::reset);
+            assertSame(failure, ClientAtmosphereGuard.firstFailure());
+            assertTrue(sky.rain() > 0, "the disabled tick never clears the smoother");
+            assertAll(() -> assertEquals(0, AtmosphereSky.rainLevel()),
+                    () -> assertEquals(0, AtmosphereSky.thunderLevel()),
+                    () -> assertEquals(0, AtmosphereSky.cloudShare()));
+        } finally {
+            PlanetClient.clearWeatherSession();
+        }
+    }
+
     @Test void joinAfterSkippedDisconnectRetiresOldSkyAndGuardButKeepsNewWindow() throws Exception {
         var field = AtmosphereSky.class.getDeclaredField("SMOOTHER");
         field.setAccessible(true);

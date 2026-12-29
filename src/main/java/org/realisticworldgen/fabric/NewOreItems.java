@@ -36,7 +36,12 @@ public final class NewOreItems {
     public static final Item TIN_NUGGET=make("tin_nugget"),LEAD_NUGGET=make("lead_nugget"),ZINC_NUGGET=make("zinc_nugget"),SILVER_NUGGET=make("silver_nugget"),
             PLATINUM_NUGGET=make("platinum_nugget"),BRONZE_NUGGET=make("bronze_nugget"),GALLIUM_NUGGET=make("gallium_nugget");
     public static final Item RUBY=make("ruby",FieldMineralTrims.trim(new Item.Properties(),"ruby"));
-    public static final Item SAPPHIRE=make("sapphire"),GARNET=make("garnet"),JADE=make("jade"),FLUORITE=make("fluorite"),OPAL=make("opal"),PERIDOT=make("peridot");
+    public static final Item SAPPHIRE=make("sapphire",FieldMineralTrims.trim(new Item.Properties(),"sapphire"));
+    public static final Item GARNET=make("garnet"),
+            JADE=make("jade",FieldMineralTrims.trim(new Item.Properties(),"jade")),
+            FLUORITE=make("fluorite"),
+            OPAL=make("opal",FieldMineralTrims.trim(new Item.Properties(),"opal")),
+            PERIDOT=make("peridot");
     public static final Item SALTPETER=make("saltpeter"),AMBER=make("amber");
     public static final Item RAW_CHROMITE=make("raw_chromite"),CHROMIUM_NUGGET=make("chromium_nugget"),
             CHROMIUM_INGOT=make("chromium_ingot",new Item.Properties().trimMaterial(CHROMIUM_TRIM));

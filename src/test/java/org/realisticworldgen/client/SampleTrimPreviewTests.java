@@ -52,6 +52,41 @@ class SampleTrimPreviewTests {
     @Test void onlyTheLiveResultForThisViewersUnknownAdditionIsAnonymous() {
         checkPreview("realistic_worldgen:tourmaline");
         checkPreview("realistic_worldgen:ruby");
+        checkPreview("realistic_worldgen:sapphire");
+        checkPreview("realistic_worldgen:jade");
+        checkPreview("realistic_worldgen:opal");
+    }
+
+    @Test void replacingRubyWithUnknownSapphireMasksOnlyTheNewMaterial() {
+        var ruby = additive("realistic_worldgen:ruby");
+        var sapphire = additive("realistic_worldgen:sapphire");
+        var coast = pattern("coast");
+        var base = SmithingTrimRecipe.applyTrim(new ItemStack(Items.DIAMOND_HELMET), ruby, coast);
+        var output = SmithingTrimRecipe.applyTrim(base, sapphire, coast);
+        var trim = output.get(DataComponents.TRIM);
+        assertNotNull(trim);
+        assertTrue(SampleDisplay.hiddenTrimPreview(trim, output.getComponents(), output, base, sapphire,
+                addition -> addition == sapphire));
+        assertFalse(masked(base, output, base, sapphire));
+        assertFalse(masked(output, output, base, ruby));
+        assertFalse(SampleDisplay.hiddenTrimPreview(trim, output.getComponents(), output, base, sapphire,
+                addition -> addition == ruby));
+        assertEquals(ruby.get(DataComponents.PROVIDES_TRIM_MATERIAL), base.get(DataComponents.TRIM).material());
+        assertEquals(sapphire.get(DataComponents.PROVIDES_TRIM_MATERIAL), trim.material());
+    }
+
+    @Test void switchingGemsAtTheTableConsultsOnlyTheCurrentAddition() {
+        var jade = additive("realistic_worldgen:jade");
+        var opal = additive("realistic_worldgen:opal");
+        var coast = pattern("coast");
+        var armor = new ItemStack(Items.DIAMOND_HELMET);
+        var first = SmithingTrimRecipe.applyTrim(armor, jade, coast);
+        var second = SmithingTrimRecipe.applyTrim(armor, opal, coast);
+        assertTrue(masked(first, first, armor, jade));
+        assertFalse(masked(first, second, armor, opal));
+        assertFalse(masked(second, second, armor, jade));
+        assertTrue(masked(second, second, armor, opal));
+        assertFalse(armor.has(DataComponents.TRIM));
     }
 
     private static void checkPreview(String material) {

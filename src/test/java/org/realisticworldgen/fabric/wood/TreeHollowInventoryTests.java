@@ -2,6 +2,18 @@ package org.realisticworldgen.fabric.wood;
 
 import com.google.gson.JsonParser;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,6 +74,56 @@ class TreeHollowInventoryTests {
                 for(var species:TreeHollowBlock.SPECIES.getPossibleValues())
                     assertFalse(held.single(species),held.name());
         }
+    }
+
+    @Test void theRecessTakesChipsButTheOutsideStillAllowsBlockPlacement() {
+        var at=new BlockPos(-16,65,31);
+        var centre=Vec3.atCenterOf(at);
+        for(var face:Direction.Plane.HORIZONTAL) {
+            var cavity=TreeHollowBlock.cut(TreeHollowBlock.OPEN,face);
+            var start=centre.relative(face,2);
+            var back=cavity.clip(start,centre.relative(face.getOpposite(),1),at);
+            var floor=cavity.clip(start,centre.add(0,-.30,0),at);
+            assertNotNull(back);
+            assertNotNull(floor);
+            assertTrue(TreeHollowBlock.insideCavity(back));
+            assertTrue(TreeHollowBlock.insideCavity(floor));
+            for(var side:Direction.values()) {
+                var target=side==face?centre.add(0,.375,0):centre;
+                var bark=cavity.clip(target.relative(side,2),target,at);
+                assertNotNull(bark);
+                assertFalse(TreeHollowBlock.insideCavity(bark),face+" from "+side);
+            }
+        }
+    }
+
+    @Test void onePlainChipBedOnlyFitsAnEmptyHollowAndSurvivesTheClutch() {
+        var empty=new StateDefinition.Builder<Block,BlockState>(Blocks.STONE)
+                .add(TreeHollowBlock.HELD,TreeHollowBlock.SPECIES)
+                .create(Block::defaultBlockState,BlockState::new).any()
+                .setValue(TreeHollowBlock.HELD,Held.EMPTY).setValue(TreeHollowBlock.SPECIES,BirdEggs.Species.ROBIN);
+        var bed=Held.CHIPS;
+        // A vanilla stack stands in for the already matched item in this registry-free check.
+        var stack=new ItemStack(Holder.direct(Items.STICK),2);
+        for(var held:Held.values()) {
+            var result=TreeHollowBlock.chipBed(empty.setValue(TreeHollowBlock.HELD,held),stack);
+            if(held!=Held.EMPTY) {assertNull(result,held.name());continue;}
+            assertSame(bed,result.getValue(TreeHollowBlock.HELD));
+            assertSame(BirdEggs.HOLE_DEFAULT,result.getValue(TreeHollowBlock.SPECIES));
+            for(int count=1;count<=TreeHollowBlock.CLUTCH;count++)
+                for(int stage=0;stage<=2;stage++)
+                    assertSame(bed,bed.withEggs(count).withCrack(stage).withEggs(0));
+            assertEquals(1,bed.takes(RandomSource.create(1),BirdEggs.HOLE_DEFAULT));
+        }
+        stack.set(DataComponents.CUSTOM_NAME,Component.literal("Kept"));
+        assertNull(TreeHollowBlock.chipBed(empty,stack));
+        assertNull(TreeHollowBlock.chipBed(empty,ItemStack.EMPTY));
+        assertEquals(2,stack.getCount());
+        assertFalse(TreeHollowBlock.placedOne(false,stack,false));
+        assertTrue(TreeHollowBlock.placedOne(true,stack,true));
+        assertEquals(2,stack.getCount());
+        assertTrue(TreeHollowBlock.placedOne(true,stack,false));
+        assertEquals(1,stack.getCount());
     }
 
     @Test void breakingAHollowOnlyMultipliesNaturalFoodCaches() throws IOException {

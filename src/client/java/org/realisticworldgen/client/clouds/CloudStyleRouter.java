@@ -407,6 +407,15 @@ public final class CloudStyleRouter {
         return suppressVanilla();
     }
 
+    // Off skips prepare. The next visible frame starts at its own slider value.
+    // Keep the edge across zero-alpha frames, and leave same-level meshes resident.
+    static void finishDistance(CloudStatus status) {
+        if (status == CloudStatus.OFF) {
+            lastFrameNanos = 0;
+            CloudDistanceFade.set(0);
+        }
+    }
+
     /** CloudRenderer.endFrame HEAD (never cancelled): rotate every ring buffer. */
     public static void endFrame() {
         try {
@@ -416,6 +425,9 @@ public final class CloudStyleRouter {
                 closeLevelResources();
                 clearTilesOnPrepare = false;
                 return;
+            }
+            if (lastFrameNanos != 0) {
+                finishDistance(Minecraft.getInstance().gameRenderer.gameRenderState().optionsRenderState.cloudStatus);
             }
             UNIFORMS.rotate();
             if (probe != null) {

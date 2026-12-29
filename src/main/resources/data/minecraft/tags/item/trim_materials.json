@@ -10,6 +10,9 @@
     "realistic_worldgen:rhodochrosite",
     "realistic_worldgen:topaz",
     "realistic_worldgen:tourmaline",
-    "realistic_worldgen:ruby"
+    "realistic_worldgen:ruby",
+    "realistic_worldgen:sapphire",
+    "realistic_worldgen:jade",
+    "realistic_worldgen:opal"
   ]
 }

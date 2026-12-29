@@ -85,14 +85,19 @@ public final class AtmosphereSky {
     private static final ClientRainColumns.Reader READER = (x, z, ground) ->
             AtmosphereView.sampleAt(x, ground + 1, z, ground, 0, SCRATCH);
 
-    /** The displayed vanilla rain level for the sky (0 while no frame is held). */
-    public static float rainLevel() {return (float) AtmosphereSkyMapping.dryLevel(SMOOTHER.rain(), AirSky.eventDust());}
+    // A failed session skips all future sky ticks. Its cached storm must stop lighting the sky immediately.
+    /** The displayed vanilla rain level for the sky, eased during ordinary gaps in coverage. */
+    public static float rainLevel() {
+        return ClientAtmosphereGuard.disabled() ? 0 : (float) AtmosphereSkyMapping.dryLevel(SMOOTHER.rain(), AirSky.eventDust());
+    }
 
     /** Whether the planet client answers {@code Level.isRaining()} true: the shown rain or snow at the camera is above 0 (WX-3), never the overcast. */
     public static boolean raining() {return AtmosphereSkyMapping.raining(AtmosphereFacade.skyRain());}
 
     /** The displayed vanilla thunder level for the sky. */
-    public static float thunderLevel() {return (float) AtmosphereSkyMapping.dryLevel(SMOOTHER.thunder(), AirSky.eventDust());}
+    public static float thunderLevel() {
+        return ClientAtmosphereGuard.disabled() ? 0 : (float) AtmosphereSkyMapping.dryLevel(SMOOTHER.thunder(), AirSky.eventDust());
+    }
 
     /** Once per client level tick, after {@link AtmosphereView#tick}. */
     public static void tick(ClientLevel level) {
@@ -138,7 +143,7 @@ public final class AtmosphereSky {
     }
 
     /** How deep in a cloud deck the camera is (0 clear, 1 inside), for {@link FogDensity}'s nearest-end floor. */
-    static double cloudShare() {return running ? SMOOTHER.cloudShare() : 0;}
+    static double cloudShare() {return running && !ClientAtmosphereGuard.disabled() ? SMOOTHER.cloudShare() : 0;}
 
     /** The same eased weight as terrain fog, with the player's fog setting applied once. */
     public static double underDeckHaze() {

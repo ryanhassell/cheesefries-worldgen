@@ -37,11 +37,11 @@ class FieldTrimIconTests {
         var selector = assertInstanceOf(SelectItemModel.Unbaked.class, result.model());
         assertSame(base, selector.fallback().orElseThrow());
         var cases = selector.unbakedSwitch().cases();
-        assertEquals(11, cases.size());
+        assertEquals(14, cases.size());
         assertSame(vanilla, cases.getFirst());
         assertSame(special, cases.get(1));
         for (var name : List.of("nickel", "ilmenite", "apatite", "scheelite",
-                "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby")) {
+                "kyanite", "rhodochrosite", "topaz", "tourmaline", "ruby", "sapphire", "jade", "opal")) {
             var key = ResourceKey.create(Registries.TRIM_MATERIAL, Identifier.parse("realistic_worldgen:" + name));
             var entry = cases.stream().filter(c -> c.values().contains(key)).findFirst().orElseThrow();
             var icon = assertInstanceOf(CuboidItemModelWrapper.Unbaked.class, entry.model());
@@ -62,7 +62,7 @@ class FieldTrimIconTests {
                 assertSame(item, result);
             } else {
                 var selector = assertInstanceOf(SelectItemModel.Unbaked.class, result.model());
-                assertEquals(10, selector.unbakedSwitch().cases().size());
+                assertEquals(13, selector.unbakedSwitch().cases().size());
                 assertSame(base, selector.fallback().orElseThrow());
             }
             assertSame(item, ChromiumTrimModels.extend(Identifier.parse("diamond_helmet"), item));

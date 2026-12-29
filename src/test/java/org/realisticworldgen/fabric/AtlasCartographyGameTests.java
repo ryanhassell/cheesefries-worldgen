@@ -12,6 +12,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -154,6 +155,40 @@ public class AtlasCartographyGameTests {
         var copies=menu.quickMoveStack(player,2);
         h.assertTrue(copies.is(Items.FILLED_MAP)&&copies.getCount()==2&&menu.getSlot(0).getItem().isEmpty()
                 &&menu.getSlot(1).getItem().isEmpty(),"vanilla map cloning unchanged");
+        h.succeed();
+    }
+
+    @GameTest public void swappingInAChartWithoutSavedPaperCannotSpendItOnThePreviousCopies(GameTestHelper h) {
+        var level=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        var menu=table(h,player);
+        var inv=player.getInventory();
+        var original=chart(level,256,-256,Ore.COPPER);
+        var imported=chart(level,-256,256,Ore.DIAMOND);
+        // A transferred stack still has its X and ID but no corresponding map in this level.
+        imported.set(DataComponents.MAP_ID,level.getFreeMapId());
+        h.assertTrue(SurveyTable.lead(imported)!=null&&MapItem.getSavedData(imported,level)==null,"missing saved map");
+        inv.setItem(0,imported.copy());
+        inv.setItem(1,atlas());
+        menu.getSlot(0).set(original.copy());
+        menu.getSlot(1).set(new ItemStack(Items.MAP));
+        h.assertTrue(ItemStack.matches(original.copyWithCount(2),menu.getSlot(2).getItem()),"two copper copies");
+
+        menu.clicked(0,0,ContainerInput.SWAP,player);
+        h.assertTrue(!menu.getSlot(2).hasItem(),"old copies cleared on hotbar swap");
+        menu.clicked(2,0,ContainerInput.PICKUP,player);
+        menu.clicked(2,0,ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(menu.getCarried().isEmpty()&&ItemStack.matches(original,inv.getItem(0))
+                &&ItemStack.matches(imported,menu.getSlot(0).getItem())
+                &&ItemStack.matches(new ItemStack(Items.MAP),menu.getSlot(1).getItem()),"both inputs retained");
+
+        menu.clicked(1,1,ContainerInput.SWAP,player);
+        h.assertTrue(!menu.getSlot(2).hasItem()&&AtlasProspects.isAtlas(menu.getSlot(1).getItem()),"no stale import");
+        menu.clicked(0,0,ContainerInput.SWAP,player);
+        menu.clicked(2,0,ContainerInput.PICKUP,player);
+        h.assertTrue(AtlasProspects.marks(menu.getCarried()).equals(List.of(new AtlasProspects.Mark("copper",256,-256)))
+                &&ItemStack.matches(original,menu.getSlot(0).getItem())&&!menu.getSlot(1).hasItem()
+                &&ItemStack.matches(imported,inv.getItem(0))&&inv.getItem(1).is(Items.MAP),"one import keeps both charts");
         h.succeed();
     }
 

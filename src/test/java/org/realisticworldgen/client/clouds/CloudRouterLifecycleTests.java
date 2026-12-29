@@ -1,5 +1,6 @@
 package org.realisticworldgen.client.clouds;
 
+import net.minecraft.client.CloudStatus;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.client.StyleACloudEnvironment;
 import org.realisticworldgen.client.clouds.gpu.CloudFrameValues;
@@ -57,6 +58,29 @@ class CloudRouterLifecycleTests {
                 }
             }
             assertEquals(java.util.List.of("drain", "guardedBackend", "guardedBackend", "evictUnseen"), calls);
+        }
+    }
+
+    @Test void firstFrameAfterOffUsesTheCurrentDistanceEvenWhenGameTimeIsFrozen() {
+        double saved = CloudDistanceFade.fadeEnd();
+        try {
+            for (int from : new int[]{2, 128}) {
+                int target = 130 - from;
+                CloudDistanceFade.set(CloudDistanceFade.cloudEnd(from));
+                CloudStyleRouter.finishDistance(CloudStatus.FAST);
+                CloudStyleRouter.finishDistance(CloudStatus.FANCY);
+                CloudDistanceFade.advanceCloudDistance(target, 16_666_667);
+                double moving = CloudDistanceFade.fadeEnd();
+                assertTrue(moving > 32 && moving < 2048);
+
+                CloudStyleRouter.finishDistance(CloudStatus.OFF);
+                assertEquals(target, CloudDistanceFade.advanceCloudDistance(target, 12_000_000_000L));
+                assertEquals(CloudDistanceFade.cloudEnd(target), CloudDistanceFade.fadeEnd());
+                assertTrue(CloudDistanceFade.needsReplan(moving));
+                assertFalse(CloudDistanceFade.needsReplan(CloudDistanceFade.fadeEnd()));
+            }
+        } finally {
+            CloudDistanceFade.set(saved);
         }
     }
 

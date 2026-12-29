@@ -167,4 +167,63 @@ public final class NestCraftingGameTests {
         h.assertTrue(level.getBlockState(at)==empty&&stack.getCount()==1,"Keep named cup intact");
         h.succeed();
     }
+
+    @GameTest public void chipsLineAnOpenUnclaimedHollowAndReturnAfterTheEgg(GameTestHelper h) {
+        var level=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        var at=h.absolutePos(new BlockPos(3,3,3));
+        var empty=TreeHollowBlock.of(Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState(),Direction.SOUTH,Held.EMPTY);
+        level.setBlockAndUpdate(at,empty);
+        player.snapTo(Vec3.atBottomCenterOf(at.south(2).below()));
+        player.setGameMode(GameType.SURVIVAL);
+        player.setItemInHand(MAIN,ItemStack.EMPTY);
+        var chips=new ItemStack(WorldgenContent.WOOD_CHIPS,2);
+        player.setItemInHand(InteractionHand.OFF_HAND,chips);
+        var hit=empty.getShape(level,at).clip(player.getEyePosition(),Vec3.atCenterOf(at.north()),at);
+        h.assertTrue(hit!=null,"Sightline into cavity");
+        var off=InteractionHand.OFF_HAND;
+        level.setBlockAndUpdate(at.south(),Blocks.GLASS.defaultBlockState());
+        h.assertTrue(empty.useItemOn(chips,level,player,off,hit)==InteractionResult.CONSUME,"Blocked mouth");
+        level.setBlockAndUpdate(at.south(),Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(at.south().below(),Blocks.STONE.defaultBlockState());
+        var id=player.getUUID();
+        h.assertTrue(org.realisticworldgen.fabric.bird.NestClaims.claim(level,at,id,null),"Reserve hollow");
+        try {
+            h.assertTrue(empty.useItemOn(chips,level,player,off,hit)==InteractionResult.CONSUME,"Claimed");
+        } finally {
+            org.realisticworldgen.fabric.bird.NestClaims.release(level,at,id,null);
+        }
+        chips.set(DataComponents.CUSTOM_NAME,Component.literal("Keepsake"));
+        h.assertTrue(empty.useItemOn(chips,level,player,off,hit)==InteractionResult.CONSUME,"Named chips");
+        chips.remove(DataComponents.CUSTOM_NAME);
+        h.assertTrue(empty.useItemOn(chips.copy(),level,player,off,hit)==InteractionResult.CONSUME,"Stale hand");
+        h.assertTrue(chips.getCount()==2&&level.getBlockState(at)==empty,"Refusal has no cost");
+        var lined=empty.setValue(TreeHollowBlock.HELD,Held.CHIPS);
+        player.gameMode.useItemOn(player,level,chips,off,hit);
+        h.assertTrue(level.getBlockState(at)==lined&&chips.getCount()==1,"One lining on stripped spruce");
+        h.assertTrue(BirdHomes.available(lined,BirdEggs.Species.WOODPECKER)&&Nests.finished(lined),"Ready for birds");
+        h.assertTrue(player.gameMode.useItemOn(player,level,player.getMainHandItem(),MAIN,hit)==InteractionResult.PASS,
+                "Offhand offer must not withdraw the existing bed");
+        player.gameMode.useItemOn(player,level,chips,off,hit);
+        h.assertTrue(level.getBlockState(at)==lined&&chips.getCount()==1&&level.getBlockState(at.south()).isAir(),
+                "No stacking or accidental placement on the ledge");
+        player.setItemInHand(off,ItemStack.EMPTY);
+        player.setItemInHand(MAIN,BirdEggs.egg(BirdEggs.Species.WOODPECKER));
+        player.gameMode.useItemOn(player,level,player.getMainHandItem(),MAIN,hit);
+        h.assertTrue(player.getMainHandItem().isEmpty()&&Nests.eggs(level.getBlockState(at))==1,"Egg accepted");
+        player.gameMode.useItemOn(player,level,ItemStack.EMPTY,MAIN,hit);
+        h.assertTrue(level.getBlockState(at)==lined,"First reach leaves chips");
+        player.gameMode.useItemOn(player,level,ItemStack.EMPTY,MAIN,hit);
+        h.assertTrue(level.getBlockState(at)==empty,"Second reach removes chips");
+        var drops=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(at).inflate(1));
+        h.assertTrue(drops.size()==2&&drops.stream().allMatch(e->e.getItem().getCount()==1)
+                &&drops.stream().anyMatch(e->e.getItem().is(WorldgenContent.WOOD_CHIPS.asItem()))
+                &&drops.stream().anyMatch(e->e.getItem().is(BirdContent.BIRD_EGG)),"Exactly one egg and one lining");
+        player.setGameMode(GameType.CREATIVE);
+        player.setItemInHand(MAIN,chips);
+        player.gameMode.useItemOn(player,level,chips,MAIN,hit);
+        h.assertTrue(level.getBlockState(at)==lined&&chips.getCount()==1,"Creative keeps the chip");
+        h.succeed();
+    }
 }

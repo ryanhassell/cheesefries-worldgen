@@ -50,6 +50,11 @@ final class GlacialLakeBlocks {
                 ||state.is(SETTLES_ON)
                 ||state.is(WorldgenContent.GLACIAL_FLOUR);
     }
+    // The wet surface pass lays raw basalt and tuff side by side as volcanic sediment.
+    // Bury both under the lake's flour without widening the dry bank rule.
+    static boolean settlesOnBed(BlockState state) {
+        return state.is(Blocks.BASALT)||settles(state);
+    }
     static void build(PlanetModel model,GlacialLakes lakes,int minX,int minZ,int minY,int maxY,
                       java.util.function.IntBinaryOperator ground,Store store) {
         if(lakes.count()==0) return;
@@ -70,7 +75,7 @@ final class GlacialLakeBlocks {
             if(water) {
                 for(int y=top;y>top-GlacialLakes.BED_DEPTH&&y>minY+2;y--) {
                     var old=store.get(bx,y,bz);
-                    if(settles(old)&&!old.is(WorldgenContent.GLACIAL_FLOUR)) {store.set(bx,y,bz,flour);if(y==top) BED.incrementAndGet();}
+                    if(settlesOnBed(old)&&!old.is(WorldgenContent.GLACIAL_FLOUR)) {store.set(bx,y,bz,flour);if(y==top) BED.incrementAndGet();}
                 }
                 continue;
             }

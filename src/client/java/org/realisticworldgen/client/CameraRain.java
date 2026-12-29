@@ -66,7 +66,7 @@ final class CameraRain {
         // Allow confirmed local rain throughout the active moisture band.
         // Keep the separate light latch so traces, dry country and lost coverage still clear it.
         boolean light = !wet && p.rain() > LEAVE && now.feet().rain() > LEAVE
-                && p.snow() <= AtmosphereWeatherAdapter.PHASE_MIN && now.feet().snow() <= AtmosphereWeatherAdapter.PHASE_MIN
+                && belowFlakeThreshold(p.snow()) && belowFlakeThreshold(now.feet().snow())
                 && moisture > (float) AtmosColumn.BAND_MOISTURE_ON && moisture <= 1
                 && !now.holding() && now.jumpBlend() == 0 && now.introRamp() == 1 && now.staleFactor() == 1
                 && now.extrapolateTicks() <= AtmosState.STEP_TICKS;
@@ -83,6 +83,12 @@ final class CameraRain {
         y = cy;
         z = cz;
         initialized = true;
+    }
+
+    // Light rain already requires liquid above LEAVE at both sites. A smaller solid
+    // share must not hide it before LocalSnow can spend a flake or sleet slot.
+    private static boolean belowFlakeThreshold(float snow) {
+        return Float.isFinite(snow) && AtmosphereWeatherAdapter.shown(snow) < AtmosphereWeatherAdapter.FLAKE_MIN;
     }
 
     // Air runs before the next camera publication. A teleport can still be inside

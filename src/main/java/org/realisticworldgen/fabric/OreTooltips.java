@@ -55,6 +55,10 @@ public final class OreTooltips {
         if(stack.isEmpty()||lines.isEmpty()) return;
         if(stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY,TooltipDisplay.DEFAULT).hideTooltip()) return;
         var item=stack.getItem();
+        if(item==NewOreItems.PLATINUM_INGOT)
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.platinum_plating").withStyle(ChatFormatting.GRAY));
+        if(PlatinumPlating.plated(stack))
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.platinum_plated").withStyle(ChatFormatting.GRAY));
         if(StainlessRecipe.stainless(stack)) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.stainless").withStyle(ChatFormatting.GRAY));
             return;
@@ -101,6 +105,11 @@ public final class OreTooltips {
         if(item==NewOreItems.RAW_URANIUM) key="tooltip.realistic_worldgen.prospect.raw_uranium";
         if(item==GoldPanContent.GOLD_FLAKE) key="tooltip.realistic_worldgen.gold_flake";
         if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";
+        if(item==SilverContent.SWORD||item==SilverContent.ARROW) {
+            lines.add(1,Component.translatable("tooltip.realistic_worldgen.silver_mark").withStyle(ChatFormatting.GRAY));
+            lines.add(2,Component.translatable("tooltip.realistic_worldgen.silver_followup").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         if(item==NewOreItems.OPAL) key="tooltip.realistic_worldgen.opal.brew";
         if(item==NewOreItems.FLUORITE) key="tooltip.realistic_worldgen.fluorite.brew";
         if(item==NewOreItems.RUBY) key="tooltip.realistic_worldgen.ruby.brew";

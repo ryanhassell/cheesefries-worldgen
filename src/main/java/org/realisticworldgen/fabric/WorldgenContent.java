@@ -598,6 +598,7 @@ public final class WorldgenContent {
         NewOreItems.register();
         PeridotContent.register();
         Chromite.register();
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER,id("platinum_plating"),PlatinumPlating.SERIALIZER);
         FieldMinerals.register();
         AdditionalMinerals.register();
         BronzeContent.register();

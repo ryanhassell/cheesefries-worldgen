@@ -9,6 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -118,7 +119,8 @@ public final class TelescopeStand extends BaseEntityBlock {
             level.setBlock(pos, state.setValue(MOUNTED, false), UPDATE_ALL);
             if (!scope.isEmpty()) {
                 if (player.getMainHandItem().isEmpty()) player.setItemInHand(InteractionHand.MAIN_HAND, scope);
-                else if (!player.getInventory().add(scope)) popResource(level, pos, scope);
+                // A manual return is inventory overflow, independent of the block loot rule.
+                else player.getInventory().placeItemBackInInventory(scope, Prediction.SERVER_ONLY);
             }
         }
         return InteractionResult.SUCCESS;

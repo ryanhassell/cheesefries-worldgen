@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.realisticworldgen.fabric.LocalWeatherPackets;
 import org.realisticworldgen.fabric.RainPuddlePolicy;
 import org.realisticworldgen.planet.PlanetConfig;
+import org.realisticworldgen.planet.atmosphere.AtmosColumn;
 import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
 import org.realisticworldgen.planet.atmosphere.AtmosGrid;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
@@ -20,6 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LightShowerTests {
     @Test void steadyLiquidBelowStormEntryMakesItThroughThePacketWindow() {
+        lightWindow(18, 2, .0022f, false);
+    }
+
+    @Test void traceSnowCannotBlackOutLiquidDuringAnAboveFreezingMix() {
+        lightWindow(.4f, -16, .0034f, true);
+    }
+
+    private void lightWindow(float surface, float upper, float rate, boolean mixed) {
         var grid = new AtmosGrid(1, 32, 512, 4, 16384, PlanetConfig.Topology.BOUNDED);
         var timeline = new AtmosphereTimeline();
         var eye = new AtmosphereTimeline.Probe(8, 65, 8, 63);
@@ -31,11 +40,11 @@ class LightShowerTests {
                 for (int i = tick == 0 ? 0 : tick / 100 + 2; i <= tick / 100 + 2; i++) {
                     var state = new AtmosState(i, 100, grid.count());
                     var d = new AtmosDiagnostics(grid.count());
-                    Arrays.fill(state.ts, 18);
-                    Arrays.fill(state.ta, 2);
-                    Arrays.fill(d.tDay, 18);
-                    Arrays.fill(d.rainFrac, 1);
-                    Arrays.fill(d.precip, i < 5 ? .0022f : 0);
+                    Arrays.fill(state.ts, surface);
+                    Arrays.fill(state.ta, upper);
+                    Arrays.fill(d.tDay, surface);
+                    Arrays.fill(d.rainFrac, (float) AtmosColumn.liquidFraction(upper, surface));
+                    Arrays.fill(d.precip, i < 5 ? rate : 0);
                     Arrays.fill(d.cloudLow, .7f);
                     Arrays.fill(d.hMeanY, 63);
                     var frame = FrameQuantizer.build(state, d, grid, 847, .25f, .5f, 0);
@@ -54,6 +63,8 @@ class LightShowerTests {
             if (tick >= 200 && tick <= 400) {
                 assertTrue(n.camera().rain() > .10 && n.camera().rain() < .15);
                 assertTrue(AtmosphereFacade.rain(n) > .04);
+                assertFalse(LocalSnow.visible(true, AtmosphereFacade.snow(n), false));
+                assertEquals(mixed, n.camera().snow() > .05f);
                 assertEquals(tick >= 200 + LocalWeatherPackets.SEND_TICKS - 1, gate.visible(this));
             }
         }
@@ -65,6 +76,27 @@ class LightShowerTests {
         v[1] = snow;
         var p = AtmosphereNow.Player.of(v);
         return new AtmosphereNow(true, 1, 1, tick, tick, 0, 1, 1, false, null, null, 0, 0, p, p, List.of(), List.of());
+    }
+
+    @Test void firstVisibleFlakeAtEitherSiteStillVetoesLightRainConfirmation() {
+        float edge = .088f;
+        var gate = new CameraRain();
+        int ticks = LocalWeatherPackets.SEND_TICKS;
+        for (int i = 0; i < ticks; i++) {
+            gate.update(sample(i, .12f, Math.nextDown(edge)), this, this, 0, 64, 0, true, .66f);
+            assertEquals(i == ticks - 1, gate.visible(this));
+        }
+        for (boolean atEye : new boolean[]{true, false}) {
+            var liquid = sample(0, .12f, 0).camera();
+            var mix = sample(0, .12f, edge).camera();
+            for (int i = ticks; i < 3 * ticks; i++) {
+                var now = new AtmosphereNow(true, 1, 1, i, i, 0, 1, 1, false, null, null, 0, 0,
+                        atEye ? mix : liquid, atEye ? liquid : mix, List.of(), List.of());
+                gate.update(now, this, this, 0, 64, 0, true, .66f);
+                assertFalse(gate.visible(this));
+            }
+            gate.clear();
+        }
     }
 
     @Test void requireContinuousLocalLiquidAndNeverConvertTheLightStartIntoStormHistory() {

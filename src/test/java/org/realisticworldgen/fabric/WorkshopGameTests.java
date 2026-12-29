@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
@@ -31,6 +32,7 @@ import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.realisticworldgen.planet.FluxSlots;
 
 public final class WorkshopGameTests {
     @GameTest public void recipesAndCuts(GameTestHelper h) {
@@ -240,6 +242,59 @@ public final class WorkshopGameTests {
                 "cursor and bag follow the same death rule exactly once");
         h.assertTrue(menu.getSlot(1).container.countItem(Items.DIAMOND)==8
                 &&ItemStack.matches(chestLot(8),menu.getSlot(1).getItem()),"deposited half stays in chest");
+        h.succeed();
+    }
+
+    @GameTest public void fluxCursorSurvivesDeathAndFurnaceRemoval(GameTestHelper h) {
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        var level=h.getLevel();
+        var player=openWorkshop(h,pos,Blocks.BLAST_FURNACE);
+        var menu=(FluxBlastFurnaceMenu)player.containerMenu;
+        var bag=player.getInventory();
+        var stock=new ItemStack(NewOreItems.FLUORITE,13);
+        stock.set(DataComponents.CUSTOM_NAME,Component.literal("Blue vein"));
+        bag.setItem(9,stock.copy());
+        menu.clicked(menu.findSlot(bag,9).orElseThrow(),0,ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(bag.getItem(9).isEmpty()&&ItemStack.matches(menu.getSlot(FluxSlots.MENU_FLUX).getItem(),stock),
+                "shift-click into flux slot");
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)bag.setItem(i,new ItemStack(Items.STONE));
+        bag.setItem(9,stock.copyWithCount(62));
+        menu.clicked(FluxSlots.MENU_FLUX,1,ContainerInput.PICKUP,player);
+        h.assertTrue(ItemStack.matches(menu.getCarried(),stock.copyWithCount(7)),"seven named fluorite on cursor");
+
+        boolean keep=level.getGameRules().get(GameRules.KEEP_INVENTORY);
+        player.setHealth(0);
+        player.die(player.damageSources().generic());
+        h.assertTrue(player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty()
+                &&ItemStack.matches(menu.getSlot(FluxSlots.MENU_FLUX).getItem(),stock.copyWithCount(6)),
+                "return cursor before death loot, leave furnace stock alone");
+        h.assertTrue(level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState()),"remove the open furnace");
+        int loose=level.getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(3)).stream()
+                .map(ItemEntity::getItem).filter(s->ItemStack.isSameItemSameComponents(s,stock))
+                .mapToInt(ItemStack::getCount).sum();
+        h.assertTrue(loose==(keep?11:75)&&bag.countItem(NewOreItems.FLUORITE)==(keep?64:0),
+                "account for both the two-item merge and five-item overflow, plus six from the block");
+        h.succeed();
+    }
+
+    @GameTest public void blastByproductMergesBeforeDisconnect(GameTestHelper h) {
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        var player=openWorkshop(h,pos,Blocks.BLAST_FURNACE);
+        var menu=(FluxBlastFurnaceMenu)player.containerMenu;
+        var furnace=(AbstractFurnaceBlockEntity)h.getLevel().getBlockEntity(pos);
+        var bag=player.getInventory();
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)bag.setItem(i,new ItemStack(Items.STONE));
+        var product=new ItemStack(NewOreItems.CHROMIUM_NUGGET,13);
+        bag.setItem(9,product.copyWithCount(57));
+        furnace.setItem(FluxSlots.BYPRODUCT,product.copy());
+        menu.clicked(FluxSlots.MENU_BYPRODUCT,1,ContainerInput.PICKUP,player);
+        h.assertTrue(ItemStack.matches(menu.getCarried(),product.copyWithCount(7)),"split the byproduct");
+        player.disconnect();
+        h.assertTrue(player.hasDisconnected()&&player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty()
+                &&ItemStack.matches(bag.getItem(9),product.copyWithCount(64)),"merge before the player save");
+        menu.removed(player);
+        h.assertTrue(ItemStack.matches(furnace.getItem(FluxSlots.BYPRODUCT),product.copyWithCount(6))
+                &&bag.countItem(NewOreItems.CHROMIUM_NUGGET)==64,"second close cannot repeat the transfer");
         h.succeed();
     }
 

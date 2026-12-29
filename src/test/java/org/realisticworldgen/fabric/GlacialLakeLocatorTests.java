@@ -12,12 +12,15 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.realisticworldgen.planet.GlacialLakes;
 import org.realisticworldgen.planet.Glaciers;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.Sediment;
+import org.realisticworldgen.planet.Shores;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +45,20 @@ class GlacialLakeLocatorTests {
         assertEquals(-4864,site.x());
         assertEquals(3648,site.z());
         assertFalse(site.note().contains("silt"));
+    }
+
+    @Test void volcanicSedimentReceivesFlourAcrossTheWholeLakeBed() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        int x=-5578,z=3568;
+        var s=model.column(x,z);
+        assertTrue(GlacialLakes.of(model).water(s,x,z));
+        assertEquals(68,s.top(63));
+        assertEquals(76,s.water());
+        assertEquals(Sediment.VOLCANIC,Shores.sediment(model,x,z,s));
+        // Both entries of sediment/volcanic are natural bed material at this lake.
+        assertTrue(GlacialLakeBlocks.settlesOnBed(Blocks.TUFF.defaultBlockState()));
+        assertTrue(GlacialLakeBlocks.settlesOnBed(Blocks.BASALT.defaultBlockState()));
     }
 
     @Test void nearAtTheBankDoesNotRequireTheLakeCentreInRange() {

@@ -83,8 +83,8 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
     private final Lighting lighting;
     /** The cloud map the decks are meshed from (CM-3). */
     private final CloudMap map;
-    /** The level a tile's deck was last meshed at and the vertical distance it was chosen with (for {@link #levelStale}). */
-    private record DeckLevel(int lod, double dv, long bankBorder) {}
+    /** Remember the height interval used for the LOD decision. Horizontal-only callers keep the original distance. */
+    private record DeckLevel(int lod, double dv, long bankBorder, double bottom, double top) {}
     private final java.util.Map<Long, DeckLevel> deckLods = new ConcurrentHashMap<>();
     /** Tiles whose map region changed since their last mesh job started, and tiles a MAP job has evaluated. */
     private final Set<Long> dirtyTiles = ConcurrentHashMap.newKeySet();
@@ -331,11 +331,18 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
      */
     @Override
     public boolean levelStale(SkyTileGrid.TileKey key, double cloudCamX, double cloudCamZ) {
+        return levelStale(key, cloudCamX, Double.NaN, cloudCamZ);
+    }
+
+    @Override
+    public boolean levelStale(SkyTileGrid.TileKey key, double cloudCamX, double camY, double cloudCamZ) {
         DeckLevel r = deckLods.get(SkyTileGrid.id(key));
         if (r == null) {
             return false;
         }
-        double d = Math.hypot(SkyTileGrid.horizontalDistance(key, cloudCamX, cloudCamZ), r.dv()) / detailScale;
+        double dv = Double.isFinite(camY) && Double.isFinite(r.bottom())
+                ? Math.max(0, Math.max(r.bottom() - camY, camY - r.top())) : r.dv();
+        double d = Math.hypot(SkyTileGrid.horizontalDistance(key, cloudCamX, cloudCamZ), dv) / detailScale;
         return hysteresis(r.lod(), d) != r.lod();
     }
 
@@ -527,7 +534,7 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
 
     /** Records that another mesher built a tile's deck from map level {@code level}, so only changes there mark it dirty. */
     public void noteDeckRead(long tileId, int level, double dv) {
-        deckLods.put(tileId, new DeckLevel(Math.max(0, Math.min(CloudMap.LEVELS - 1, level)), dv, 0));
+        deckLods.put(tileId, new DeckLevel(Math.max(0, Math.min(CloudMap.LEVELS - 1, level)), dv, 0, Double.NaN, Double.NaN));
     }
 
     /** Takes the tile's dirty mark before another mesher copies its map region (counted as a dirty rebuild when it was set). */
@@ -557,7 +564,8 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
             deckLods.remove(tileId);
             return -1;
         }
-        double dv = Math.max(0, Math.max(extent[0] - DeckField.MAX_DEPTH - camY, camY - extent[1]));
+        double bottom = extent[0] - DeckField.MAX_DEPTH;
+        double dv = Math.max(0, Math.max(bottom - camY, camY - extent[1]));
         int lod = level(partId(tileId, StyleAPart.DECK), Math.hypot(dh, dv));
         int lodRead = Math.min(CloudMap.LEVELS - 1, lod);
         if (lodRead != read) {
@@ -574,7 +582,8 @@ public final class StyleATileMesher implements CloudWorker.Mesher<StyleABuild> {
         StyleAEnvelope env = MapEnvelope.of(words, cells, lod, x0, z0, rainBank);
         // Even a wholly deferred tile can reappear solely because a neighbouring
         // tile filled in. Keep its halo dependency until the next map pass.
-        deckLods.put(tileId, new DeckLevel(lod, dv, rainBank ? RainBank.border(map, lod, key.tx(), key.tz()) : 0));
+        deckLods.put(tileId, new DeckLevel(lod, dv, rainBank ? RainBank.border(map, lod, key.tx(), key.tz()) : 0,
+                bottom, extent[1]));
         if (env == null) return -1;
         out.add(env);
         return lod;

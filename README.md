@@ -1,10 +1,20 @@
-# Cheesefries’ World Generator 0.15.125
+# Cheesefries’ World Generator 0.15.126
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Craft one platinum ingot with an eligible tool or piece of armor. The plated item can survive a drop in lava. Ordinary fire and the despawn timer still apply, and wearing it gives no lava protection.
+
+Hit an undead creature with a silver sword or silver arrow. Pale sparks signal a six-second opening. The next hit that takes health deals 50% more damage, even if a friend lands it.
+
+Taking a telescope off its stand with a full inventory now returns it safely. The blast furnace also accounts for the stack on your cursor when you die or disconnect.
+
+Cloud detail updates during vertical flight, and a trace of snow no longer hides light rain in mixed showers.
+
+## Earlier changes in r141
 
 Add one loose ruby to a fueled brewing stand holding up to three Awkward Potions. A Potion of Health Boost makes room for two extra hearts for three minutes. You’ll need to heal to fill them. Add gunpowder to make a splash potion and dragon’s breath to make a lingering potion. To record the discovery, add the ruby by hand last and leave it in place until brewing finishes.
 
@@ -428,9 +438,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.125. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.126. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.125.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.126.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -444,7 +454,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.125 · World Generator 0.15.125 · Biomes 0.6.125 · Mobs 0.62.125 · Weather & Effects 0.1.125
+Core 0.14.126 · World Generator 0.15.126 · Biomes 0.6.126 · Mobs 0.62.126 · Weather & Effects 0.1.126
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

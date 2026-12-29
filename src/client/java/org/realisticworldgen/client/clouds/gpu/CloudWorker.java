@@ -191,6 +191,11 @@ public final class CloudWorker<R> implements AutoCloseable {
             return false;
         }
 
+        /** Deck meshers also need the camera's current altitude, even at a fixed horizontal position. */
+        default boolean levelStale(SkyTileGrid.TileKey key, double cloudCamX, double camY, double cloudCamZ) {
+            return levelStale(key, cloudCamX, cloudCamZ);
+        }
+
         /** Map-driven: marks a tile dirty (its last rebuild was dropped before it reached the screen). */
         default void markDirty(long tileId) {}
 
@@ -660,7 +665,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         }
         boolean fresh = s.lastBuilt == NEVER;
         if (fresh || tick < s.lastBuilt || (tick - s.lastBuilt >= DIRTY_FLOOR_TICKS
-                && (mesher.tileDirty(key) || mesher.levelStale(tile, cloudCamX, cloudCamZ)))) {
+                && (mesher.tileDirty(key) || mesher.levelStale(tile, cloudCamX, lastView.camY(), cloudCamZ)))) {
             candidates.add(candidate(new Job(Kind.TILE, key, tile, null, distance, fresh, tick, gen, null), s.lastBuilt,
                     DIRTY_FLOOR_TICKS));
         }

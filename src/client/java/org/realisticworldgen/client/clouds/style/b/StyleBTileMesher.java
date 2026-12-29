@@ -92,8 +92,8 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
     /** Style A's mesher on the same cloud map: runs the MAP jobs, owns the dirty marks and meshes the far parts. */
     private final StyleATileMesher far;
     private final Object lock = new Object();
-    /** What a tile's deck was last built with: the shown level, the hysteresis level, and the vertical distance. */
-    private record DeckRecord(int shown, int base, double dv) {}
+    /** What a tile's deck was last built with: the shown level, the hysteresis level, and its original height interval. */
+    private record DeckRecord(int shown, int base, double dv, double bottom, double top) {}
     private final Map<Long, DeckRecord> deckRecords = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, Integer> levels = new HashMap<>();
     private CumulusField field;
@@ -257,11 +257,18 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
      */
     @Override
     public boolean levelStale(SkyTileGrid.TileKey key, double cloudCamX, double cloudCamZ) {
+        return levelStale(key, cloudCamX, Double.NaN, cloudCamZ);
+    }
+
+    @Override
+    public boolean levelStale(SkyTileGrid.TileKey key, double cloudCamX, double camY, double cloudCamZ) {
         DeckRecord r = deckRecords.get(SkyTileGrid.id(key));
         if (r == null) {
             return false;
         }
-        double d = Math.hypot(SkyTileGrid.horizontalDistance(key, cloudCamX, cloudCamZ), r.dv()) / detailScale;
+        double dv = Double.isFinite(camY)
+                ? Math.max(0, Math.max(r.bottom() - camY, camY - r.top())) : r.dv();
+        double d = Math.hypot(SkyTileGrid.horizontalDistance(key, cloudCamX, cloudCamZ), dv) / detailScale;
         return levelFor(d, r.base()) != r.base();
     }
 
@@ -455,14 +462,23 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
             deckRecords.remove(tileId);
             return;
         }
-        double dv = Math.max(0, Math.max(cells.lowest() - DeckField.MAX_DEPTH - camY, camY - cells.highest()));
+        // Capture the bounds used to choose the level before a different map level is read.
+        double bottom = cells.lowest() - DeckField.MAX_DEPTH, top = cells.highest();
+        double dv = Math.max(0, Math.max(bottom - camY, camY - top));
         int wanted = level(partId(tileId, StyleAPart.DECK), Math.hypot(dh, dv), 0);
+        int base;
+        synchronized (lock) {
+            base = levels.getOrDefault(partId(tileId, StyleAPart.DECK), 0);
+        }
         if (Math.min(CloudMap.LEVELS - 1, wanted) != cells.level()) {
-            cells = far.deckCells(key, wanted);
-            if (cells == null) {
-                deckRecords.remove(tileId);
+            var selected = far.deckCells(key, wanted);
+            if (selected == null) {
+                // A small bank can disappear at the coarser level. Keep the nonempty
+                // lookup and the switch point so an approach can bring it back.
+                deckRecords.put(tileId, new DeckRecord(cells.level(), base, dv, bottom, top));
                 return;
             }
+            cells = selected;
         }
         List<PuffyShapes.Shape> shapes = deckShapes(cells, x0, z0, snapshot.wind(group, 0), snapshot.wind(group, 1));
         if (shapes.isEmpty()) {
@@ -473,11 +489,7 @@ public final class StyleBTileMesher implements CloudWorker.Mesher<StyleABuild> {
         // Under memory pressure the outer voxel rings of decks go to style A first (design 1.4's order).
         int deckFar = deckFarLevel();
         int level = fit(shapes, wanted, camX, camZ, deckFar);
-        Integer hysteresis;
-        synchronized (lock) {
-            hysteresis = levels.get(partId(tileId, StyleAPart.DECK));
-        }
-        deckRecords.put(tileId, new DeckRecord(level, hysteresis == null ? 0 : hysteresis, dv));
+        deckRecords.put(tileId, new DeckRecord(level, base, dv, bottom, top));
         if (level >= deckFar) {
             a.add(parts, StyleAPart.DECK);
         } else {

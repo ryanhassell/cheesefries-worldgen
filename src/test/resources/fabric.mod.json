@@ -16,6 +16,7 @@
       "org.realisticworldgen.fabric.AtlasCartographyGameTests",
       "org.realisticworldgen.fabric.NestCraftingGameTests",
       "org.realisticworldgen.fabric.NuggetDiscoveryGameTests",
+      "org.realisticworldgen.fabric.SilverMarkGameTests",
       "org.realisticworldgen.fabric.ProspectorWorkshopGameTests",
       "org.realisticworldgen.fabric.QuicksandGameTests",
       "org.realisticworldgen.fabric.QuicksandExitGameTests",

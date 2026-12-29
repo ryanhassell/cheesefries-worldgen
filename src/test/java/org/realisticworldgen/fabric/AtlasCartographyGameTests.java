@@ -1,8 +1,10 @@
 package org.realisticworldgen.fabric;
 
 import java.util.List;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -11,6 +13,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -18,8 +23,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.planet.Deposits.Ore;
 
@@ -41,6 +49,56 @@ public class AtlasCartographyGameTests {
         h.getLevel().setBlockAndUpdate(pos,Blocks.CARTOGRAPHY_TABLE.defaultBlockState());
         owner.snapTo(Vec3.atCenterOf(pos));
         return new CartographyTableMenu(1,owner.getInventory(),ContainerLevelAccess.create(h.getLevel(),pos));
+    }
+
+    @GameTest public void telescopePickupWithFullPackDoesNotDependOnBlockDrops(GameTestHelper h) {
+        telescopePickup(h, GameType.SURVIVAL, false);
+    }
+
+    @GameTest public void telescopePickupWithFullCreativePackKeepsTheSurvivalDeposit(GameTestHelper h) {
+        telescopePickup(h, GameType.CREATIVE, true);
+    }
+
+    private static void telescopePickup(GameTestHelper h, GameType pickupMode, boolean blockDrops) {
+        var level = h.getLevel();
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        player.snapTo(Vec3.atBottomCenterOf(pos.north()));
+        var stand = BuiltInRegistries.BLOCK.getOptional(Identifier.parse("realistic_worldgen:telescope_stand")).orElseThrow();
+        var scope = new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse("realistic_worldgen:telescope")).orElseThrow());
+        scope.set(DataComponents.CUSTOM_NAME, Component.literal("Orbit"));
+        level.setBlockAndUpdate(pos, stand.defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false);
+        var hand = InteractionHand.MAIN_HAND;
+        player.setItemInHand(hand, scope.copy());
+        level.getBlockState(pos).useItemOn(player.getMainHandItem(), level, player, hand, hit);
+        h.assertTrue(level.getBlockState(pos).getValue(TelescopeStand.MOUNTED) && player.getMainHandItem().isEmpty(),
+                "Stand took one named telescope in Survival");
+
+        player.setGameMode(pickupMode);
+        var bag = player.getInventory();
+        for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) bag.setItem(i, new ItemStack(Items.STONE, 64));
+        player.setShiftKeyDown(true);
+        var rules = level.getGameRules();
+        boolean previous = rules.get(GameRules.BLOCK_DROPS);
+        try {
+            rules.set(GameRules.BLOCK_DROPS, blockDrops, level.getServer());
+            var use = UseBlockCallback.EVENT.invoker();
+            h.assertTrue(use.interact(player, level, hand, hit).consumesAction(), "Sneak-use retrieves the scope");
+            use.interact(player, level, hand, hit);
+        } finally {
+            rules.set(GameRules.BLOCK_DROPS, previous, level.getServer());
+        }
+
+        var returned = level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(3),
+                e -> e.getItem().is(scope.getItem()));
+        h.assertTrue(!level.getBlockState(pos).getValue(TelescopeStand.MOUNTED)
+                && bag.countItem(Items.STONE) == Inventory.INVENTORY_SIZE * 64 && bag.countItem(scope.getItem()) == 0,
+                "Stand empty and all player slots preserved");
+        h.assertTrue(returned.size() == 1 && ItemStack.matches(scope, returned.getFirst().getItem()),
+                "Exactly one original telescope returned after repeat use");
+        h.succeed();
     }
 
     @GameTest public void disconnectDuringAtlasImportReturnsOnlyOwnedItems(GameTestHelper h) {

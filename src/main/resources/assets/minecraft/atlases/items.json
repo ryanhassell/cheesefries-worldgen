@@ -12,7 +12,8 @@
         "realistic_worldgen_kyanite": "realistic_worldgen:trim/kyanite",
         "realistic_worldgen_rhodochrosite": "realistic_worldgen:trim/rhodochrosite",
         "realistic_worldgen_topaz": "realistic_worldgen:trim/topaz",
-        "realistic_worldgen_tourmaline": "realistic_worldgen:trim/tourmaline"
+        "realistic_worldgen_tourmaline": "realistic_worldgen:trim/tourmaline",
+        "realistic_worldgen_ruby": "realistic_worldgen:trim/ruby"
       },
       "textures": [
         "minecraft:trims/items/helmet_trim",

@@ -157,6 +157,14 @@ final class AtlasMinerals {
         draw(g,font,cam,book,dimension,new ArrayList<>(),null,book.size(),List.of());
     }
 
+    // Cull by the projected find, then fit the 24px seal and its one-pixel hover lift.
+    static AtlasBook.Stamp seat(AtlasBook book,double[] point) {
+        if(point[3]<=0) return null;
+        int x=book.x()+Math.clamp((int)point[0],12,book.size()-12);
+        int y=book.y()+Math.max(13,(int)point[1]-11);
+        return book.underCompass(x,y)?null:new AtlasBook.Stamp(x,y);
+    }
+
     private void draw(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension,
                       List<MapLabels.Request> labels,double[] player,int resolution,List<Site> found) {
         hover=null;
@@ -169,12 +177,9 @@ final class AtlasMinerals {
             var site=i<0?charts.get(focus):chart?charts.get(i-found.size()):found.get(i);
             if(!site.dimension().equals(dimension)) continue;
             var p=WrappedMap.screen(book.size(),cam,site.x()+.5,site.z()+.5);
-            if(p[3]<=0) continue;
-            int x=book.x()+(int)p[0],y=book.y()+(int)p[1];
-            // Seat the tip on the find. A pin too close to the head of the
-            // page stays inside it. Keep the tip clear of the player arrow.
-            y=Math.max(book.y()+12,y-11);
-            if(book.underCompass(x,y)||x<book.x()+12||x>book.x()+book.size()-12) continue;
+            var seat=seat(book,p);
+            if(seat==null) continue;
+            int x=seat.x(),y=seat.y();
             // Test the actual seal centre, including room for the one-pixel hover lift.
             var moved=book.clearHeading(x,y,13,p,player,resolution);
             if(moved!=null) {x=moved.x();y=moved.y();}
@@ -184,7 +189,7 @@ final class AtlasMinerals {
                 if(Math.abs(x-old.x())<24&&Math.abs(y-old.y())<24) {occupied=true;break;}
             }
             if(occupied) continue;
-            boolean hot=Math.abs(g.mouseX()-x)<=11&&Math.abs(g.mouseY()-y)<=12;
+            boolean hot=g.mouseX()>=x-12&&g.mouseX()<x+12&&g.mouseY()>=y-12&&g.mouseY()<y+12;
             if(hot) {hover=site;hoveringChart=chart;}
             String text=mark(mode,site.ore());
             int finish=seal(site.ore());
@@ -193,6 +198,13 @@ final class AtlasMinerals {
                 case 1 -> 0xff175146;
                 default -> 0xff643118;
             };
+            // Keep the true column visible when the seal slides in from the margin.
+            // Never draw a line back across the player arrow.
+            int anchor=book.x()+(int)p[0];
+            if(moved==null&&anchor!=x) {
+                int row=book.y()+(int)p[1];
+                g.fill(Math.min(anchor,x),row,Math.max(anchor,x)+1,row+1,edge);
+            }
             int top=y-12-(hot?1:0);
             g.blit(GuiPipeline.TEXTURED,ORE_SEALS,x-12,top,24*finish,0,24,24,72,24);
             if(text.isEmpty()) {

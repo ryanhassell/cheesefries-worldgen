@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.118
+# Cheesefries’ World Generator 0.15.119
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+At a smithing table, combine a loose ruby with armor and a trim template for a crimson inlay. Taking the finished piece identifies an unknown ruby. Bamboo blocks and stripped bamboo blocks now work as legs in the Woodcutter recipe.
+
+The Atlas keeps prospecting markers visible near the page edges. The Globe’s 2D map now targets the visible flag when deleting overlapping waypoints, including during a pan or zoom. When the target is loaded, new prospecting charts measure depth from the current surface after digging or building.
+
+Moving from rain to a dry area no longer starts fresh rain drips under leaves while the client waits for local weather. Residual drops from wet leaves can still fall. Puffy Voxel clouds skip rendering storm sections entirely outside the camera’s view.
+
+## Earlier changes in r134
 
 Locking a surveyed map with a glass pane now keeps the notes you recorded at the Prospecting Table. This protects new locks. It cannot restore notes lost on older maps.
 
@@ -374,9 +382,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.118. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.119. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.118.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.119.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -390,7 +398,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.118 · World Generator 0.15.118 · Biomes 0.6.118 · Mobs 0.62.118 · Weather & Effects 0.1.118
+Core 0.14.119 · World Generator 0.15.119 · Biomes 0.6.119 · Mobs 0.62.119 · Weather & Effects 0.1.119
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

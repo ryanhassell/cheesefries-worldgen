@@ -1,6 +1,7 @@
 {
   "values": [
     "#minecraft:logs",
+    "#minecraft:bamboo_blocks",
     "realistic_worldgen:date_palm_log"
   ]
 }

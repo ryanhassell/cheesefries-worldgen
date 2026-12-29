@@ -50,8 +50,13 @@ class SampleTrimPreviewTests {
     }
 
     @Test void onlyTheLiveResultForThisViewersUnknownAdditionIsAnonymous() {
+        checkPreview("realistic_worldgen:tourmaline");
+        checkPreview("realistic_worldgen:ruby");
+    }
+
+    private static void checkPreview(String material) {
         var armor = new ItemStack(Items.DIAMOND_HELMET);
-        var gem = additive("realistic_worldgen:tourmaline");
+        var gem = additive(material);
         var output = SmithingTrimRecipe.applyTrim(armor, gem, pattern("coast"));
         var copy = output.copy();
         var before = gem.copy();
@@ -82,7 +87,7 @@ class SampleTrimPreviewTests {
         assertTrue(ItemStack.matches(output, copy));
         assertTrue(ItemStack.matches(gem, before));
         assertFalse(armor.has(DataComponents.TRIM));
-        assertEquals(Component.literal("realistic_worldgen:tourmaline"), trim.material().value().description());
+        assertEquals(Component.literal(material), trim.material().value().description());
     }
 
     @Test void untouchedLegacyTrimStaysVisibleAndOnlyTheReplacementCanBeMasked() {

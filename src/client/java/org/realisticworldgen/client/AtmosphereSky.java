@@ -38,7 +38,8 @@ public final class AtmosphereSky {
     /** Exposure belongs to the individual block, even for two neighbours in the same weather column. */
     public static Biome.Precipitation precipitationAt(ClientLevel level, BlockPos pos) {
         AtmosphereNow now = AtmosphereView.player();
-        if (!now.ready() || !exposed(level, pos)) {
+        // A loaded leaf may precede its weather window. Do not borrow the previous window's edge.
+        if (!CameraRain.covered(now, pos.getX() + .5, pos.getZ() + .5) || !exposed(level, pos)) {
             return Biome.Precipitation.NONE;
         }
         if (!Minecraft.getInstance().isSameThread()) {

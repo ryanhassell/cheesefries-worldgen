@@ -247,8 +247,10 @@ public final class FieldMineralGameTests {
             test.assertTrue(name.equals(SampleCatalog.key(new ItemStack(AdditionalMinerals.sample(name)))), "Unknown " + name);
             checkTrim(test, player, pos, AdditionalMinerals.sample(name), name);
         }
+        test.assertTrue("ruby".equals(SampleCatalog.key(new ItemStack(NewOreItems.RUBY))), "Unknown ruby");
+        checkTrim(test, player, pos, NewOreItems.RUBY, "ruby");
         player.getInventory().clearContent();
-        System.out.println("QA_FIELD_SMITHING_PASS nickel ilmenite apatite scheelite chromium kyanite rhodochrosite topaz tourmaline");
+        System.out.println("QA_FIELD_SMITHING_PASS nickel ilmenite apatite scheelite chromium kyanite rhodochrosite topaz tourmaline ruby");
         test.succeed();
     }
 }

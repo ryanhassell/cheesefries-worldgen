@@ -95,13 +95,24 @@ final class WrappedMap {
 
     static int nearestAt(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c,
                          int size, double px, double py, GlobeChart chart) {
-        // At full flat span, two nearby world positions can be at opposite
-        // screen edges. Only the displayed copy is a possible delete target.
-        if (!(px>=0 && py>=0 && px<size && py<size)) return -1;
+        return paintedAt(points,dimension,c,c,size,px,py,chart);
+    }
+
+    // A regional preview moves and scales the whole bitmap, including its flags.
+    // Test the frame actually drawn, even if the next upload has already arrived.
+    static int paintedAt(List<Waypoints.Waypoint> points, String dimension, MapRaster.Camera c,
+                         MapRaster.Camera shown, int size, double px, double py, GlobeChart chart) {
+        if (c==null || !(px>=0 && py>=0 && px<size && py<size)) return -1;
+        var preview=c.equals(shown)?null:MapFramePolicy.preview(c,shown);
+        if (preview!=null) {
+            px=(px-preview.x()*size)/preview.scale();
+            py=(py-preview.y()*size)/preview.scale();
+            if (!(px>=0 && py>=0 && px<size && py<size)) return -1;
+        }
         int best=-1, banner=-1, last=-1;
         boolean atFoot=false;
-        int scale=c.regional()?0:markerScale(size,c);
-        double[][] anchors=scale>0 && points.size()>1?new double[points.size()][]:null;
+        int scale=markerScale(size,c);
+        double[][] anchors=preview==null && points.size()>1?new double[points.size()][]:null;
         double radius=size*.04, limit=radius*radius;
         for (int i=0;i<points.size();i++) {
             var point=points.get(i);
@@ -110,9 +121,10 @@ final class WrappedMap {
             if (anchor[3]<=0) continue;
             if (anchors!=null) anchors[i]=anchor;
             last=i;
-            // The globe paints flags in list order. An opaque cloth pixel belongs
-            // to the last flag painted there, even over sky or nearer another foot.
-            if (scale>0 && bannerAt(anchor,scale,(int)px,(int)py)) banner=i;
+            // Both projections paint flags in list order. The last opaque pixel wins.
+            if (bannerAt(anchor,scale,(int)px,(int)py)) banner=i;
+            // During a cropped preview a nearby pole can be entirely off screen.
+            if (preview!=null) continue;
             double dx=anchor[0]-px, dy=anchor[1]-py;
             double distance=dx*dx+dy*dy;
             if (distance<=limit) {
@@ -121,7 +133,7 @@ final class WrappedMap {
                 // Exact integers belong to their painted row. A reprojected pole
                 // can instead land a few ulps past a flag's planted foot.
                 long cy=Math.round(anchor[1]);
-                atFoot=scale>0 && py>cy && py-cy<=8*Math.ulp(py)
+                atFoot=!c.regional() && py>cy && py-cy<=8*Math.ulp(py)
                         && Math.abs(px-Math.round(anchor[0]))<=scale;
             }
         }
@@ -130,7 +142,7 @@ final class WrappedMap {
         if (anchors==null || best<0 || best==last) return best;
         // A nearby foot can be completely covered by several later banners.
         // On a proximity click, visit them front to back and ignore any flag
-        // without a single exposed pixel. Only globe deletion needs this mask.
+        // without a single exposed pixel.
         var covered=new java.util.BitSet(size*size);
         limit=radius*radius;
         int visible=-1;

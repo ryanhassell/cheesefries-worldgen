@@ -86,6 +86,27 @@ public final class WorkshopGameTests {
         h.succeed();
     }
 
+    @GameTest public void bambooCanBuildTheWoodcutterBeforeItIsSawn(GameTestHelper h) {
+        var empty=ItemStack.EMPTY;
+        var iron=new ItemStack(Items.IRON_INGOT);
+        var plank=new ItemStack(Items.BAMBOO_PLANKS);
+        var whole=new ItemStack(Items.BAMBOO_BLOCK);
+        var stripped=new ItemStack(Items.STRIPPED_BAMBOO_BLOCK);
+        var legs=List.of(whole,stripped,new ItemStack(Items.OAK_LOG));
+        for(var left:legs)for(var right:legs) {
+            var input=CraftingInput.of(3,3,List.of(empty,iron,empty,plank,plank,plank,left,empty,right));
+            h.assertTrue(ItemStack.matches(craft(h.getLevel(),input),new ItemStack(Workshop.CUTTER)),
+                    "One woodcutter with legs "+left+" and "+right);
+        }
+        for(var invalid:List.of(new ItemStack(Items.BAMBOO),plank,empty)) {
+            var input=CraftingInput.of(3,3,List.of(empty,iron,empty,plank,plank,plank,whole,empty,invalid));
+            h.assertTrue(h.getLevel().getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING,input,h.getLevel())
+                    .filter(r->r.value().assemble(input).is(Workshop.CUTTER.asItem())).isEmpty(),"Invalid leg "+invalid);
+        }
+        h.assertTrue(Workshop.cuts(whole).size()==6&&Workshop.cuts(stripped).isEmpty(),"Only whole bamboo keeps its bark");
+        h.succeed();
+    }
+
     @GameTest public void woodcutterChargesOneLogAndKeepsUncutStock(GameTestHelper h) {
         var player=h.makeMockServerPlayerInLevel();
         var level=h.getLevel();

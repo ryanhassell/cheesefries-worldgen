@@ -11,6 +11,34 @@ import static net.minecraft.world.level.biome.Biome.Precipitation.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BackgroundPrecipitationTests {
+    @Test void aLeafBeyondTheOlderWindowCannotBorrowRainDuringHandover() {
+        var grid = new AtmosGrid(1, 32, 512, 4, 16384, PlanetConfig.Topology.BOUNDED);
+        var d = new AtmosDiagnostics(grid.count());
+        var first = new AtmosState(1, 100, grid.count());
+        var next = new AtmosState(2, 100, grid.count());
+        java.util.Arrays.fill(first.ts, 20);
+        java.util.Arrays.fill(next.ts, 20);
+        java.util.Arrays.fill(d.precip, .033f);
+        java.util.Arrays.fill(d.rainFrac, 1);
+        var a = WeatherFrame.packetWindow(FrameQuantizer.build(first, d, grid, 847, 0, .5f, 0), 16, 16);
+        var b = WeatherFrame.packetWindow(FrameQuantizer.build(next, d, grid, 847, 0, .5f, 0), 17, 16);
+        var eye = AtmosphereNow.EMPTY.camera();
+        var now = new AtmosphereNow(true, 847, 1, 150, 150, 0, 1, 1, false, a, b, .5, 0,
+                eye, eye, java.util.List.of(), java.util.List.of());
+        int edge = (int) (a.blockX(a.originX()) + (a.cellsX() - .5) * a.cellWidth());
+        var leaf = new BlockPos(edge, 70, 8);
+        assertTrue(CameraRain.covered(now, edge - .5, 8.5));
+        assertEquals(RAIN, AtmosphereSky.backgroundPhase(now, edge - 8, 8, 71, 63));
+        assertFalse(CameraRain.covered(now, edge + .5, 8.5));
+        try {
+            AtmosphereView.publishForTest(now, edge - .5, 70, 8.5);
+            // Null level enforces rejection before any terrain read, on either thread.
+            assertEquals(NONE, AtmosphereSky.precipitationAt(null, leaf.above()));
+        } finally {
+            AtmosphereView.forget();
+        }
+    }
+
     @Test void aSummitCanSeeSnowInARegionalRainField() {
         check(-8184, 8, 263, true);
     }

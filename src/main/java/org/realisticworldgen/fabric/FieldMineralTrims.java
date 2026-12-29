@@ -17,7 +17,7 @@ public final class FieldMineralTrims {
 
     public static final List<ResourceKey<TrimMaterial>> MATERIALS = List.of(
             key("nickel"), key("ilmenite"), key("apatite"), key("scheelite"),
-            key("kyanite"), key("rhodochrosite"), key("topaz"), key("tourmaline"));
+            key("kyanite"), key("rhodochrosite"), key("topaz"), key("tourmaline"), key("ruby"));
 
     /** Only the four additional loose gems can be used directly as trim additives. */
     public static Item.Properties sample(Item.Properties properties, String mineral) {

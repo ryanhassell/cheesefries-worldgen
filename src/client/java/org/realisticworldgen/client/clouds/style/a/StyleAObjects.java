@@ -1051,7 +1051,7 @@ public final class StyleAObjects<B> {
                     for (int i = out.size() - 1; i >= first; i--) {
                         Draw<B> d = out.get(i);
                         Slot slot = d.handle() == obj.current.handle ? obj.current : obj.old;
-                        if (d.band() && outsideStormBand(planes, view.camY(), slot.placedBox, d)) {
+                        if (d.band() && outsideStormBand(planes, view.camY(), slot.placedBox, d.model(), d.edgeEnd())) {
                             out.remove(i);
                             culled++;
                         }
@@ -1090,11 +1090,10 @@ public final class StyleAObjects<B> {
     // Test the vertical slab inside that radius against each eye plane. A fragment
     // inside the fade has all three vertices within one more cell diagonal, even
     // with radial depth compression. Keep offset planes and grazing cells.
-    private static boolean outsideStormBand(double[] planes, double eye, double[] box, Draw<?> draw) {
+    private static boolean outsideStormBand(double[] planes, double eye, double[] box, Matrix4f m, float edgeEnd) {
         double low = box[1] - eye, high = box[4] - eye;
-        if (low <= 0 && high >= 0 || !(draw.edgeEnd() > 1)) return false;
-        Matrix4f m = draw.model();
-        double radius = draw.edgeEnd() + Math.sqrt((double) m.m00() * m.m00() + (double) m.m22() * m.m22()) + 1;
+        if (low <= 0 && high >= 0 || !(edgeEnd > 1)) return false;
+        double radius = edgeEnd + Math.sqrt((double) m.m00() * m.m00() + (double) m.m22() * m.m22()) + 1;
         for (int i = 0; i < planes.length; i += 4) {
             if (planes[i + 3] != 0) continue;
             double a = planes[i], b = planes[i + 1], c = planes[i + 2];
@@ -1201,9 +1200,16 @@ public final class StyleAObjects<B> {
             culled++;
             return;
         }
+        // Puffy Voxel has no paired resolve. One placed box bounds the body and its
+        // translucent shell, and both shaders discard outside the same horizontal edge.
+        boolean storm = part.kind() == StyleAPart.STORM || part.kind() == StyleAPart.STORM_FOOT;
+        if (rims != null && storm && planes != null && p.band
+                && outsideStormBand(planes, view.camY(), p.box, p.model, (float) p.edgeEnd)) {
+            culled++;
+            return;
+        }
         int mask = TileTransform.visibleDirections(minX, minY, minZ, maxX, maxY, maxZ);
         // The mottle texture follows the same moving grid as the storm faces.
-        boolean storm = part.kind() == StyleAPart.STORM || part.kind() == StyleAPart.STORM_FOOT;
         int cx = CloudMeshHash.originCell(storm ? tile.originX() - part.pivotX() : tile.originX(), tile.cellX());
         int cy = CloudMeshHash.originCell(tile.originY(), tile.cellY());
         int cz = CloudMeshHash.originCell(storm ? tile.originZ() - part.pivotZ() : tile.originZ(), tile.cellZ());

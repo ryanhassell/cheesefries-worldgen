@@ -86,7 +86,7 @@ public final class PlanetMapScreen extends Screen {
     private int[] sparePixels;
     private MapRaster.Camera shownCamera;
     // An upload can advance shownCamera between draws. Pick and pin against the last visible view.
-    private MapRaster.Camera drawnCamera;
+    private MapRaster.Camera drawnCamera,drawnBitmap;
     private int drawnRevision;
     // Keep the geometry paired with each camera. The next relief may be queued
     // or uploaded while clicks still belong to the previous visible texture.
@@ -250,7 +250,7 @@ public final class PlanetMapScreen extends Screen {
         revision++;
         drawnChart=uploadedChart=null;
         pickedCamera=null;
-        rendered=false;shownCamera=null;drawnCamera=null;uploaded=null;dirty=true;
+        rendered=false;shownCamera=null;drawnCamera=drawnBitmap=null;uploaded=null;dirty=true;
         // No mineral overlay runs while the replacement page is in flight.
         minerals.hover=null;
         place=null;placeCard=null;
@@ -402,7 +402,7 @@ public final class PlanetMapScreen extends Screen {
         if(!waypointFile.writable()||!preferences.showWaypoints||drawnCamera==null||drawnRevision!=revision) return;
         double scale=textureSize/(double)mapSize;
         int index=pocket?atlasPinAt(drawnCamera,screenX,screenY)
-                :WrappedMap.nearestAt(waypoints,dimension(),drawnCamera,textureSize,
+                :WrappedMap.paintedAt(waypoints,dimension(),drawnBitmap,drawnCamera,textureSize,
                 (screenX-mapX)*scale,(screenY-mapY)*scale,drawnChart);
         if(index>=0) {waypoints.remove(index);if(waypointFile.save()) invalidateRaster();}
     }
@@ -687,6 +687,7 @@ public final class PlanetMapScreen extends Screen {
         if(drawnChart!=uploadedChart) pickedCamera=null;
         drawnChart=uploadedChart;
         var bitmap=uploaded.camera();
+        drawnBitmap=bitmap;
         var goal=rasterCamera();
         if(frame!=null) pendingPreview.observe(goal);
         if(bitmap.equals(goal)||pocket&&bitmap.span()!=goal.span()) {

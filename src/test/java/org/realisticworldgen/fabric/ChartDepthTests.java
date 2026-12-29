@@ -85,6 +85,31 @@ class ChartDepthTests {
         assertTrue(english(buy(surface,below,bed).getFirst()).contains("up to 12"));
     }
 
+    @Test void loadedChartMeasuresTheSameOreBelowTodaysSurface() {
+        var bed=new ProspectorTests.Bed();
+        var draft=bed.find();
+        var ore=draft.surface().below(draft.depth());
+        for(int depth:new int[]{0,12,13,64,65}) {
+            bed.top=ore.getY()+depth;
+            var lines=buy(draft.surface(),draft.depth(),bed);
+            String band=depth<=12?"up to 12":depth<=64?"13–64":"over 64";
+            assertTrue(english(lines.getFirst()).contains(band),"current depth "+depth);
+            assertEquals(depth>64,english(lines.getLast()).contains("Check X stops"));
+        }
+    }
+
+    @Test void aLoweredSurfaceCanBringTheNextBlockWithinCheckXRange() {
+        var bed=new ProspectorTests.Bed();
+        var original=bed.find();
+        var ore=original.surface().below(original.depth());
+        bed.top=ore.getY()+12;
+        // The old target above this cut is gone. The remaining ore was 65 below the old surface.
+        var oldTop=ore.above(65);
+        var lead=new SurveyTable.Lead(DIAMOND,ore.getX(),ore.getZ());
+        assertEquals(12,SurveyTable.sample(lead,bed,()->List.of(ProspectorTests.PIPE)).depth());
+        assertTrue(english(buy(oldTop,1,bed).getFirst()).contains("up to 12"));
+    }
+
     @Test void legacyMapsPromiseNoUpperBound() {
         assertTrue(lang.get(KEY+"deep").getAsString().contains("deeper than 12"));
         assertFalse(lang.get(KEY+"deep").getAsString().contains("64"));

@@ -276,12 +276,16 @@ final class ProspectorOrders {
     private static MineralSurvey.Find recheck(MineralSurvey.Find find,MineralSurvey.Ground ground) {
         var pos=find.surface();
         int x=pos.getX(),z=pos.getZ(),y=pos.getY()-find.depth();
-        if(ground.naturalOre(x,y,z,ground.state(x,y,z))==find.ore())return find;
+        // Test the predicted block at its original Y. Measure both its depth and
+        // the fallback search from today's surface, just like Check X.
+        int top=ground.height(x,z);
+        if(y<=top&&ground.naturalOre(x,y,z,ground.state(x,y,z))==find.ore())
+            return new MineralSurvey.Find(find.ore(),pos.atY(top),top-y);
         for(int depth=0;depth<=MineralSurvey.DEPTH;depth++) {
-            if(depth==find.depth())continue;
-            int at=pos.getY()-depth;
+            int at=top-depth;
+            if(at==y)continue;
             if(ground.naturalOre(x,at,z,ground.state(x,at,z))==find.ore())
-                return new MineralSurvey.Find(find.ore(),pos,depth);
+                return new MineralSurvey.Find(find.ore(),pos.atY(top),depth);
         }
         return null;
     }

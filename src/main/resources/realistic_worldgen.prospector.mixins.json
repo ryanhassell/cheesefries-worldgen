@@ -7,10 +7,13 @@
     "AtlasIngredientMixin",
     "AtlasChartReturnMixin",
     "SurveyNoteLockMixin",
+    "SurveyMapExtendingMixin",
     "ProspectorPoolAccessor",
     "ProspectorRestockMixin",
     "ProspectorDisconnectMixin",
     "SilverMarkMixin",
+    "QueuedEffectAccessor",
+    "JadeTrimMixin",
     "ShoreSandPlacementMixin"
   ],
   "injectors": {

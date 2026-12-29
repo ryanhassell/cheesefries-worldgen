@@ -77,6 +77,12 @@ public final class PlanetSites {
                     ||kind.id().equals("mud_volcanoes"))
                     ?sabkhaClaim(planet.createResolver(null),biome)
                     :(qx,qy,qz)->planet.getNoiseBiome(qx,qy,qz,null).is(biome);
+            if(kind.id().equals("salt_flats")) {
+                // A pan's dry lattice point can still zoom into the neighboring basin biome.
+                // Preserve the physical search on older sources without the optional holder.
+                if(!planet.hasSaltFlats()) return this;
+                check=deepLakeClaim(model.seed,planet.createResolver(null),biome);
+            }
             if(kind.id().equals("deep_cave_lake")) {
                 // A generator without the optional holder still has the physical chamber.
                 if(planet.named(PlanetBiomeSource.Named.DEEP_CAVE_LAKE).isEmpty()) return this;
@@ -203,7 +209,7 @@ public final class PlanetSites {
                 PlanetSites::frozenFallSite,0,m->"none of its waterfalls stands where the winter freezes moving water")));
         register(new Kind("wonder","great landforms",null,Ground.SURFACE,sites(m->m.wonders,(m,w)->cellCentre(m,w.cell()),
                 (m,w)->List.of(surface(m,cellCentre(m,w.cell()),w.kind().label)),0,m->"its terrain offered no site for a great landform")));
-        register(new Kind("salt_flats","salt flats","realistic_worldgen:salt_flats",Ground.SURFACE,cells(PlanetSites::saltGate,PlanetSites::saltProbe,
+        register(new Kind("salt_flats","salt flats","realistic_worldgen:salt_flats",Ground.SURFACE,checkedCells(PlanetSites::saltGate,PlanetSites::saltProbe,
                 m->"it has no arid, unfrozen evaporite basin above the sea")));
         register(new Kind("soda_lakes","soda lakes","realistic_worldgen:soda_lakes",Ground.SURFACE,cells((m,c)->sodaGate(m,c,false),(m,c)->sodaProbe(m,c,false),
                 m->sodaAbsence(m,false))));
@@ -893,11 +899,15 @@ public final class PlanetSites {
         return m.sediment(c)==Sediment.EVAPORITE.ordinal()&&m.temperature(c)>SubBiomes.SALT_FROST-CLIMATE_SLACK
                 &&m.moisture(c)<SubBiomes.ARID+CLIMATE_SLACK&&m.height(c)>m.config.seaLevel()-4;
     }
-    private static List<Site> saltProbe(PlanetModel m,int cell) {
+    private static List<Site> saltProbe(Query q,int cell) {
+        var m=q.model();
         for(int[] p:lattice(m,cell)) {
+            if(q.expired()) break;
             var s=m.column(p[0],p[1]);
-            if(SubBiomes.saltFlat(m,s,p[0],p[1]))
-                return List.of(new Site(p[0],(int)Math.floor(s.height())+1,p[1],"evaporite floor at Y "+(int)Math.floor(s.height())));
+            if(!SubBiomes.saltFlat(m,s,p[0],p[1])) continue;
+            int floor=s.top(m.config.seaLevel());
+            if(q.matches(p[0],floor+1,p[1]))
+                return List.of(new Site(p[0],floor+1,p[1],"evaporite floor at Y "+floor));
         }
         return List.of();
     }

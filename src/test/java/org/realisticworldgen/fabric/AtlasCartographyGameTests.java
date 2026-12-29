@@ -164,6 +164,59 @@ public class AtlasCartographyGameTests {
         h.succeed();
     }
 
+    @GameTest public void paperCannotSpendACheckedChartOrLeaveCopiesOnTheTray(GameTestHelper h) {
+        var level=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        var menu=table(h,player);
+        player.containerMenu=menu;
+        var map=chart(level,256,-256,Ore.DIAMOND);
+        var lead=SurveyTable.lead(map);
+        SurveyNotes.save(map,lead,new SurveyTable.Sample(Blocks.DIAMOND_ORE,23,119),Component.literal("Diamond ore"));
+        var note=SurveyNotes.read(map,lead);
+        menu.getSlot(0).set(map.copy());
+        menu.getSlot(1).set(new ItemStack(Items.MAP));
+        h.assertTrue(note!=null&&ItemStack.matches(menu.getSlot(2).getItem(),map.copyWithCount(2)),"pair before swap");
+        player.getInventory().setItem(0,new ItemStack(Items.PAPER));
+        menu.clicked(1,0,ContainerInput.SWAP,player);
+        h.assertTrue(!menu.getSlot(2).hasItem(),"paper clears the pair without offering an unusable map");
+        menu.clicked(2,0,ContainerInput.PICKUP,player);
+        menu.clicked(2,0,ContainerInput.QUICK_MOVE,player);
+        h.assertTrue(menu.getCarried().isEmpty()&&player.getInventory().countItem(Items.FILLED_MAP)==0
+                &&player.getInventory().getItem(0).is(Items.MAP)&&menu.getSlot(1).getItem().is(Items.PAPER)
+                &&ItemStack.matches(menu.getSlot(0).getItem(),map),"refused zoom preserves all inputs");
+        menu.clicked(1,0,ContainerInput.SWAP,player);
+        menu.clicked(2,0,ContainerInput.PICKUP,player);
+        var copies=menu.getCarried();
+        h.assertTrue(ItemStack.matches(copies,map.copyWithCount(2))&&note.equals(SurveyNotes.read(copies,lead))
+                &&!menu.getSlot(0).hasItem()&&!menu.getSlot(1).hasItem()&&player.getInventory().getItem(0).is(Items.PAPER)
+                &&AtlasProspects.marks(AtlasProspects.transcribe(copies,atlas(),level)).size()==1,
+                "blank map still makes two usable copies and returns the paper");
+        h.succeed();
+    }
+
+    @GameTest public void onlySurveyChartsRefusePaperInBothWorkshops(GameTestHelper h) {
+        var level=h.getLevel();
+        var menu=table(h,h.makeMockServerPlayerInLevel());
+        var map=chart(level,256,-256,Ore.COPPER);
+        var ordinary=map.copy();
+        ordinary.remove(DataComponents.MAP_DECORATIONS);
+        menu.getSlot(1).set(new ItemStack(Items.PAPER));
+        for(var input:List.of(ordinary,map,ordinary)) {
+            boolean allowed=input==ordinary;
+            menu.getSlot(0).set(input.copy());
+            h.assertTrue(menu.getSlot(2).hasItem()==allowed,"same ID and title, only the survey X prevents scaling");
+            var grid=new java.util.ArrayList<ItemStack>();
+            for(int i=0;i<9;i++)grid.add(i==4?input.copy():new ItemStack(Items.PAPER));
+            var recipe=level.getServer().getRecipeManager().getRecipeFor(
+                    net.minecraft.world.item.crafting.RecipeType.CRAFTING,
+                    net.minecraft.world.item.crafting.CraftingInput.of(3,3,grid),level);
+            h.assertTrue(recipe.isPresent()==allowed,"eight-paper crafting agrees with the cartography table");
+        }
+        h.succeed();
+    }
+
     @GameTest public void glassPaneKeepsTheCheckedBandAndOneAtlasTarget(GameTestHelper h) {
         var level=h.getLevel();
         var player=h.makeMockServerPlayerInLevel();

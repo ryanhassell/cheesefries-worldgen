@@ -81,6 +81,7 @@ public final class RealisticWorldgen implements ModInitializer {
         ProspectorContent.register();
         MineralDiscoveries.register();
         SampleKnowledge.register();
+        TrimBonuses.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> GarnetPolish.unlock(handler.player));
         SeasonalCanopyAttachment.register();
         WeatherLoggedCoverAccess.register();

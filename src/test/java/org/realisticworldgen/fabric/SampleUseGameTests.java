@@ -8,6 +8,10 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -345,6 +349,115 @@ public final class SampleUseGameTests {
             known(test, player, "ilmenite");
             player.closeContainer();
         }
+        test.succeed();
+    }
+
+    @GameTest
+    public void sapphireOnlyHelpsWhileWorn(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var water = player.getAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY);
+        double start = water.getValue();
+        var menu = open(test, player, pos, SmithingMenu.class);
+        put(test, player, SmithingMenu.TEMPLATE_SLOT, Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+        put(test, player, SmithingMenu.BASE_SLOT, Items.IRON_HELMET);
+        put(test, player, SmithingMenu.ADDITIONAL_SLOT, NewOreItems.SAPPHIRE);
+        var preview = menu.getSlot(SmithingMenu.RESULT_SLOT).getItem().copy();
+        test.assertTrue(preview.has(DataComponents.TRIM) && water.getValue() == start, "Preview grants no bonus");
+        known(test, player);
+        menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(ItemStack.matches(preview, menu.getCarried()) && !menu.getSlot(SmithingMenu.BASE_SLOT).hasItem()
+                && !menu.getSlot(SmithingMenu.TEMPLATE_SLOT).hasItem() && !menu.getSlot(SmithingMenu.ADDITIONAL_SLOT).hasItem(),
+                "Smithing must consume all three inputs");
+        known(test, player, "sapphire");
+        var helmet = menu.getCarried();
+        menu.setCarried(ItemStack.EMPTY);
+        player.closeContainer();
+
+        player.setItemSlot(EquipmentSlot.MAINHAND, helmet);
+        player.doTick();
+        test.assertTrue(water.getValue() == start, "Carrying a helmet grants no bonus");
+        player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        player.doTick();
+        test.assertTrue(Math.abs(water.getValue() - start - 0.05) < 1e-9, "Missing worn sapphire bonus");
+        player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        player.doTick();
+        test.assertTrue(water.getValue() == start, "Unequipping left a bonus behind");
+        known(test, player, "sapphire");
+        test.succeed();
+    }
+
+    @GameTest
+    public void opalTrimChangesFishingLuckOnlyWhenWorn(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var player = actor(test);
+        float start = player.getLuck();
+        var menu = open(test, player, pos, SmithingMenu.class);
+        put(test, player, SmithingMenu.TEMPLATE_SLOT, Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+        put(test, player, SmithingMenu.BASE_SLOT, Items.IRON_BOOTS);
+        put(test, player, SmithingMenu.ADDITIONAL_SLOT, NewOreItems.OPAL);
+        var preview = menu.getSlot(SmithingMenu.RESULT_SLOT).getItem().copy();
+        test.assertTrue(preview.has(DataComponents.TRIM) && player.getLuck() == start, "Preview changed Luck");
+        known(test, player);
+        menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+        var boots = menu.getCarried();
+        test.assertTrue(ItemStack.matches(preview, boots) && !menu.getSlot(SmithingMenu.BASE_SLOT).hasItem()
+                && !menu.getSlot(SmithingMenu.TEMPLATE_SLOT).hasItem() && !menu.getSlot(SmithingMenu.ADDITIONAL_SLOT).hasItem(),
+                "Smithing must spend the template, boots and loose opal");
+        known(test, player, "opal");
+        menu.setCarried(ItemStack.EMPTY);
+        player.closeContainer();
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        player.doTick();
+        test.assertTrue(player.getLuck() == start + 0.25F, "Worn boots must raise player Luck");
+        player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+        player.setItemSlot(EquipmentSlot.MAINHAND, boots);
+        player.doTick();
+        test.assertTrue(player.getLuck() == start, "Held boots must lose the bonus");
+        test.succeed();
+    }
+
+    @GameTest
+    public void jadeTrimOnlyShortensNewPoison(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var menu = open(test, player, pos, SmithingMenu.class);
+        put(test, player, SmithingMenu.TEMPLATE_SLOT, Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+        put(test, player, SmithingMenu.BASE_SLOT, Items.IRON_HELMET);
+        put(test, player, SmithingMenu.ADDITIONAL_SLOT, NewOreItems.JADE);
+        test.assertTrue(menu.getSlot(SmithingMenu.RESULT_SLOT).getItem().has(DataComponents.TRIM), "No jade trim");
+        known(test, player);
+        menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+        known(test, player, "jade");
+        var helmet = menu.getCarried();
+        menu.setCarried(ItemStack.EMPTY);
+        player.closeContainer();
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        var dose = MercuryFluid.poisonEffect();
+        player.addEffect(dose);
+        player.addEffect(dose, player);
+        var active = player.getEffect(MobEffects.POISON);
+        test.assertTrue(active != null && active.getDuration() == 540 && active.getAmplifier() == 1
+                && dose.getDuration() == 600, "Expected one reduction on each dose of Poison II");
+        player.addEffect(new MobEffectInstance(MobEffects.HUNGER, 60));
+        test.assertTrue(player.getEffect(MobEffects.HUNGER).getDuration() == 60, "Hunger changed");
+        player.removeEffect(MobEffects.POISON);
+        var layered = new MobEffectInstance(MobEffects.POISON, 80, 1, false, true, true,
+                new MobEffectInstance(MobEffects.POISON, 120));
+        player.addEffect(layered);
+        test.assertTrue(player.getEffect(MobEffects.POISON) == layered, "Pre-layered poison must remain intact");
+        player.removeEffect(MobEffects.POISON);
+        player.addEffect(dose);
+        player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        test.assertTrue(player.getEffect(MobEffects.POISON).getDuration() == 540, "Existing poison changed");
+        player.addEffect(dose);
+        test.assertTrue(player.getEffect(MobEffects.POISON).getDuration() == 600, "Unequipped protection lingered");
+        player.removeEffect(MobEffects.POISON);
+        player.removeEffect(MobEffects.HUNGER);
         test.succeed();
     }
 

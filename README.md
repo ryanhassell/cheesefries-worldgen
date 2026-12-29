@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.127
+# Cheesefries’ World Generator 0.15.128
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Smith a loose gem into a piece of armor with a trim template. Each sapphire trim adds 0.05 water movement efficiency up to the normal cap. Each opal adds 0.25 Luck. Each jade trim shortens a fresh Poison dose by 10%, up to 40%. Equipping jade after a bite leaves the current timer alone.
+
+A working prospector’s survey keeps its original scale. Paper can no longer consume the chart and lose its recorded reading. You can still copy it with a blank map, lock it with glass or add the site to your Atlas.
+
+The salt flats locator checks that the destination is above the pan and inside the biome when available. After a jump in world time, seasonal ice waits for the weather simulation to catch up before it freezes or thaws further.
+
+## Earlier changes in r143
 
 Hover over a prospector’s chart before you buy it. An aqua note appears if your own records show the same mineral at the X or within 64 blocks. It also works on charts in your inventory. The note describes a previous find and says nothing about how much ore remains.
 
@@ -60,7 +68,11 @@ The Prospecting Table shows how many plain emeralds and compasses you have when 
 
 ## Earlier changes in r136
 
-Use a loose **sapphire**, **jade** or **opal** with armor and a trim template at a smithing table. Previewing the trim keeps an unknown sample unidentified. Taking the finished armor teaches you the gemstone.
+Use a loose **sapphire**, **jade** or **opal** with armor and a trim template at a smithing table. Previewing the trim keeps an unknown sample unidentified. Taking the finished armor teaches you the gemstone. Each piece of sapphire-trimmed armor you wear adds 0.05 to water movement efficiency, up to 0.20 for a full set. The usual limit of 1 still applies with Depth Strider.
+
+Each piece of opal-trimmed armor you wear adds 0.25 Luck, up to 1 for a full set. Try fishing in open water for a better chance of treasure. You can mix opal and sapphire pieces to benefit from both.
+
+Wear jade-trimmed armor before exposure. Each piece cuts the duration of a new Poison dose by 10%, up to 40% for a full set. Poison keeps its strength. Putting on armor leaves an active dose unchanged, and staying in mercury can refresh it.
 
 Use Wood Chips inside an accessible empty Tree Hollow to give nesting birds a bed. Retrieve the lining with an empty hand after removing any eggs. Swapping an unfinished map into a cartography table now clears stale copies of the previous survey chart.
 
@@ -446,9 +458,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.127. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.128. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.127.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.128.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -462,7 +474,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.127 · World Generator 0.15.127 · Biomes 0.6.127 · Mobs 0.62.127 · Weather & Effects 0.1.127
+Core 0.14.128 · World Generator 0.15.128 · Biomes 0.6.128 · Mobs 0.62.128 · Weather & Effects 0.1.128
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -46,12 +46,21 @@ public final class AtlasProspects {
         return data.copyTag().read(KEY,MARKS).orElse(List.of());
     }
 
+    private static SurveyTable.Lead supportedLead(ItemStack chart,Level level) {
+        var lead=SurveyTable.lead(chart);
+        return lead!=null&&SurveyTable.supported(lead,MapItem.getSavedData(chart,level))?lead:null;
+    }
+
+    /** Scaling would spend the chart on a different map ID and an unsupported survey scale. */
+    public static boolean isSurveyChart(ItemStack chart,Level level) {
+        return supportedLead(chart,level)!=null;
+    }
+
     /** Only derive a preview from a real saved chart, using the survey desk's own marker validation. */
     public static ItemStack transcribe(ItemStack chart,ItemStack atlas,Level level) {
         if(!isAtlas(atlas))return ItemStack.EMPTY;
-        var lead=SurveyTable.lead(chart);
-        if(lead==null||!SurveyTable.supported(lead,MapItem.getSavedData(chart,level)))return ItemStack.EMPTY;
-        return append(atlas,lead);
+        var lead=supportedLead(chart,level);
+        return lead==null?ItemStack.EMPTY:append(atlas,lead);
     }
 
     // CompoundTag.read may return a partial list. Never rebuild a book from that

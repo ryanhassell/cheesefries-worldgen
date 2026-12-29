@@ -146,11 +146,17 @@ public final class SeasonalIceService {
         return true;
     }
 
+    // Two visits during catch-up can spend an entire thaw on the skipped afternoon.
+    // Leave the stage and its timestamp intact for the next settled visit.
+    static boolean reviewDue(List<WinterIce> records,WeatherClockService.Advance clock) {
+        return !records.isEmpty()&&clock.pendingTicks()==0;
+    }
+
     /** Share the loaded-chunk weather sweep. Never schedule block ticks on brittle ice:
      * vanilla uses a pending tick as its footstep cracking cooldown. */
     static boolean review(ServerLevel level,PlanetModel model,LevelChunk chunk,WeatherClockService.Advance clock) {
         var records=entries(chunk);
-        if(records.isEmpty())return false;
+        if(!reviewDue(records,clock))return false;
         long now=clock.canonicalProcessedTick();
         int writes=0;
         for(var entry:records) {

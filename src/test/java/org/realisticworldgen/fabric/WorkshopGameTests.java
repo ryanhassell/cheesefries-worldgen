@@ -18,8 +18,10 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
@@ -164,6 +166,78 @@ public final class WorkshopGameTests {
         player.gameMode.useItemOn(player,level,player.getMainHandItem(),InteractionHand.MAIN_HAND,hit);
         h.assertTrue(!player.hasInfiniteMaterials()&&player.containerMenu.stillValid(player),"working Survival menu");
         return player;
+    }
+
+    private static ItemStack stoneBundle(int room) {
+        var contents=new BundleContents.Mutable();
+        contents.tryInsert(new ItemStack(Items.STONE,64-room));
+        var bundle=new ItemStack(Items.BUNDLE);
+        bundle.set(DataComponents.BUNDLE_CONTENTS,contents.toImmutable());
+        return bundle;
+    }
+
+    private static int packed(ItemStack bundle,Item item) {
+        return bundle.get(DataComponents.BUNDLE_CONTENTS).itemCopies()
+                .filter(stack->stack.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    // Bundle clicks use Slot.safeTake rather than either menu's quickMoveStack.
+    private static void takeWithBundle(GameTestHelper h,ServerPlayer player,int result,ItemStack batch) {
+        var menu=player.containerMenu;
+        var bag=player.getInventory();
+        int size=batch.getCount();
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)if(i!=9)bag.setItem(i,new ItemStack(Items.STONE,64));
+        var shortBundle=stoneBundle(size-1);
+        bag.setItem(10,shortBundle.copy());
+        bag.setItem(11,stoneBundle(size));
+        int first=menu.findSlot(bag,10).orElseThrow();
+        menu.clicked(first,0,ContainerInput.PICKUP,player);
+        menu.clicked(result,0,ContainerInput.PICKUP,player);
+        h.assertTrue(ItemStack.matches(shortBundle,menu.getCarried())&&ItemStack.matches(batch,menu.getSlot(result).getItem()),
+                "one space short must leave the bundle and whole output unchanged");
+        menu.clicked(first,0,ContainerInput.PICKUP,player);
+        menu.clicked(menu.findSlot(bag,11).orElseThrow(),0,ContainerInput.PICKUP,player);
+        menu.clicked(result,0,ContainerInput.PICKUP,player);
+        menu.clicked(result,0,ContainerInput.PICKUP,player);
+        h.assertTrue(packed(menu.getCarried(),batch.getItem())==size&&packed(menu.getCarried(),Items.STONE)==64-size,
+                "an exact fit takes one batch even after another click");
+        player.closeContainer();
+        menu.removed(player);
+        h.assertTrue(menu.getCarried().isEmpty()&&ItemStack.matches(shortBundle,bag.getItem(10))
+                &&bag.countItem(Items.BUNDLE)==2&&bag.countItem(batch.getItem())==0
+                &&bag.getNonEquipmentItems().stream().filter(s->s.is(Items.BUNDLE))
+                        .mapToInt(s->packed(s,batch.getItem())).sum()==size,"close returns both bundles and no loose output");
+    }
+
+    @GameTest public void woodcutterBundlePaysForOnlyOneCompleteCut(GameTestHelper h) {
+        var player=openWorkshop(h,h.absolutePos(new BlockPos(2,2,2)),Workshop.CUTTER);
+        var menu=(WoodcutterMenu)player.containerMenu;
+        var logs=new ItemStack(Items.OAK_WOOD,2);
+        logs.set(DataComponents.CUSTOM_NAME,Component.literal("Marked stock"));
+        menu.getSlot(0).set(logs.copy());
+        h.assertTrue(menu.clickMenuButton(player,3),"choose slabs");
+        takeWithBundle(h,player,1,Workshop.cuts(logs).get(3).stack());
+        h.assertTrue(!menu.getSlot(0).hasItem()&&!menu.getSlot(1).hasItem()
+                &&player.getInventory().countItem(Items.OAK_WOOD)==1
+                &&player.getInventory().getNonEquipmentItems().stream().anyMatch(s->ItemStack.matches(s,logs.copyWithCount(1))),
+                "return the uncut named block without the next preview");
+        h.succeed();
+    }
+
+    @GameTest public void kilnBundleKeepsUnfiredStockInTheBlock(GameTestHelper h) {
+        var pos=h.absolutePos(new BlockPos(2,2,2));
+        var level=h.getLevel();
+        var player=openWorkshop(h,pos,Workshop.KILN);
+        var kiln=(Kiln)level.getBlockEntity(pos);
+        kiln.setItem(0,new ItemStack(Items.SAND,4));
+        kiln.setItem(1,new ItemStack(Items.COAL,2));
+        for(int i=0;i<200;i++)AbstractFurnaceBlockEntity.serverTick(level,pos,level.getBlockState(pos),kiln);
+        takeWithBundle(h,player,2,new ItemStack(Items.GLASS,2));
+        h.assertTrue(kiln.getItem(2).isEmpty()&&ItemStack.matches(kiln.getItem(0),new ItemStack(Items.SAND,2))
+                &&ItemStack.matches(kiln.getItem(1),new ItemStack(Items.COAL))
+                &&player.getInventory().countItem(Items.SAND)==0&&player.getInventory().countItem(Items.COAL)==0,
+                "only the finished glass leaves the kiln");
+        h.succeed();
     }
 
     @GameTest public void woodcutterReturnsUncutLogsAndOnlyTheTakenBatchBeforeDisconnect(GameTestHelper h) {

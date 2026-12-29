@@ -72,11 +72,14 @@ abstract class AtlasCartographyMixin {
 
     @Inject(method="setupResultSlot",at=@At("HEAD"),cancellable=true)
     private void cheesefries$copyProspect(ItemStack map,ItemStack extra,ItemStack previous,CallbackInfo ci) {
-        if(!AtlasProspects.isAtlas(extra))return;
+        boolean book=AtlasProspects.isAtlas(extra);
+        // Also clear an existing copy preview when a blank map is swapped directly for paper.
+        if(!book&&(!extra.is(Items.PAPER)
+                ||!access.evaluate((level,pos)->AtlasProspects.isSurveyChart(map,level),false)))return;
         ci.cancel();
         // The client has NULL access. Let the server supply the result just as for a normal map.
         access.execute((level,pos)->{
-            var result=AtlasProspects.transcribe(map,extra,level);
+            var result=book?AtlasProspects.transcribe(map,extra,level):ItemStack.EMPTY;
             if(!ItemStack.matches(previous,result)) {
                 resultContainer.setItem(CartographyTableMenu.RESULT_SLOT,result);
                 ((CartographyTableMenu)(Object)this).broadcastChanges();

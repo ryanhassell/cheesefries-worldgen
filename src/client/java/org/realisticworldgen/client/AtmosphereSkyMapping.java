@@ -1,6 +1,8 @@
 package org.realisticworldgen.client;
 
+import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.atmosphere.CellView;
+import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 
 import java.util.List;
 
@@ -65,8 +67,24 @@ public final class AtmosphereSkyMapping {
 
     /** Whether any cell with a positive flash rate is within 10 km of the point (cells are absolute x, z). */
     public static boolean flashNearby(List<CellView> cells, double x, double z) {
+        return flashNearby(cells, x, z, null);
+    }
+
+    // FlashGenerator folds strikes back onto the planet. As for thunder, use the
+    // nearest image to the listener, with the full map span, never the packet width.
+    static double nearest(double position, double eye, WeatherFrame frame, boolean xAxis) {
+        if (frame == null || frame.topology() != PlanetConfig.Topology.WRAPPED) return position;
+        double span = (xAxis ? frame.globalCellsX() : frame.globalCellsZ()) * frame.cellWidth();
+        return span > 0 && Double.isFinite(span) ? position - span * Math.rint((position - eye) / span) : position;
+    }
+
+    static double flashDistance(double x, double z, double eyeX, double eyeZ, WeatherFrame frame) {
+        return Math.hypot(nearest(x, eyeX, frame, true) - eyeX, nearest(z, eyeZ, frame, false) - eyeZ);
+    }
+
+    static boolean flashNearby(List<CellView> cells, double x, double z, WeatherFrame frame) {
         for (var c : cells) {
-            if (c.flashPerMin > 0 && Math.hypot(c.x - x, c.z - z) <= FLASH_RADIUS) return true;
+            if (c.flashPerMin > 0 && flashDistance(c.x, c.z, x, z, frame) <= FLASH_RADIUS) return true;
         }
         return false;
     }

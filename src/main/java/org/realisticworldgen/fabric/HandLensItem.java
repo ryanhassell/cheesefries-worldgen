@@ -63,6 +63,8 @@ final class HandLensItem extends Item {
                 var tier=observe(state,ItemStack.EMPTY,page->note(server,page));
                 return tier==null?InteractionResult.PASS:respond(server,context,hit,tier);
             }
+            if(PeridotStudy.equipped(context.getHand(),server.isShiftKeyDown(),map,state))
+                return respond(server,context,hit,PeridotStudy.inspect(server,hit));
             // A metal comparison is read-only, including a mismatch or a placed decoy.
             if(OutcropCheck.equipped(context.getHand(),server.isShiftKeyDown(),server.isSpectator(),map,state)) {
                 if(OutcropCheck.silent(server.isCreative(),server.level().dimension())) return InteractionResult.PASS;
@@ -123,6 +125,7 @@ final class HandLensItem extends Item {
         }
         var state=context.getLevel().getBlockState(pos);
         if(plain) return observe(state,ItemStack.EMPTY,page->{})==null?InteractionResult.PASS:InteractionResult.SUCCESS;
+        if(PeridotStudy.equipped(context.getHand(),player.isShiftKeyDown(),map,state)) return InteractionResult.SUCCESS;
         if(OutcropCheck.equipped(context.getHand(),player.isShiftKeyDown(),false,map,state))
             return OutcropCheck.silent(player.isCreative(),context.getLevel().dimension())
                     ?InteractionResult.PASS:InteractionResult.SUCCESS;

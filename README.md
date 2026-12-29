@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.134
+# Cheesefries’ World Generator 0.15.135
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Compare a **tested peridot** with an exposed flow. Hold the gem in your off hand and use the Hand Lens on the basalt next to the nodule. Look for one glint for a neutral reading, two beside exposed peridotite and three beside visible crystals. Covered edges stay hidden.
+
+Craft four **Fuse Cord** pieces with saltpeter, redstone dust and two string. Lay a path on level ground and light the first piece with flint and steel. Each piece sends a short redstone pulse as it burns away.
+
+Kilns now account for fractional fuel time across reloads. Lightning near a wrapped world boundary uses the closest copy of the strike for sky flashes and fallback bolts.
+
+## Earlier changes in r150
 
 Craft a **Lead Block** from nine lead ingots. Bright lead dulls over time. Water or rain can give dull lead a white bloom. Salt advances the finish one stage, honeycomb preserves it and an axe removes wax or scrapes back one stage. Use a stonecutter for cut blocks, stairs and slabs. Only bright, unwaxed, uncut blocks convert back to ingots.
 
@@ -502,9 +510,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.134. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.135. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.134.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.135.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -518,7 +526,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.134 · World Generator 0.15.134 · Biomes 0.6.134 · Mobs 0.62.134 · Weather & Effects 0.1.134
+Core 0.14.135 · World Generator 0.15.135 · Biomes 0.6.135 · Mobs 0.62.135 · Weather & Effects 0.1.135
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

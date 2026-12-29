@@ -11,6 +11,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -31,6 +32,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -462,6 +464,36 @@ public final class WorkshopGameTests {
         kiln.setItem(1,new ItemStack(Items.COAL));
         for(int i=0;i<100;i++)AbstractFurnaceBlockEntity.serverTick(level,pos,level.getBlockState(pos),kiln);
         h.assertTrue(kiln.getItem(2).is(Items.STONE),"shale fires into stone");
+        h.succeed();
+    }
+
+    @GameTest public void kilnCountsOddFuelAcrossReload(GameTestHelper h) {
+        var level=h.getLevel();
+        var pos=h.absolutePos(new BlockPos(3,2,3));
+        level.setBlockAndUpdate(pos,Workshop.KILN.defaultBlockState());
+        var kiln=(Kiln)level.getBlockEntity(pos);
+        var carpet=BuiltInRegistries.ITEM.getOptional(Identifier.withDefaultNamespace("white_carpet")).orElseThrow();
+        var rock=BuiltInRegistries.ITEM.getOptional(Workshop.id("granitic_pegmatite")).orElseThrow();
+        kiln.setItem(0,new ItemStack(rock,18));
+        kiln.setItem(1,new ItemStack(carpet,50));
+        for(int tick=1;tick<=1701;tick++) {
+            AbstractFurnaceBlockEntity.serverTick(level,pos,level.getBlockState(pos),kiln);
+            if(tick==20) {
+                var saved=kiln.saveWithFullMetadata(level.registryAccess());
+                var loaded=BlockEntity.loadStatic(pos,level.getBlockState(pos),saved,level.registryAccess());
+                h.assertTrue(loaded instanceof Kiln,"Restore the burning kiln");
+                kiln=(Kiln)loaded;
+                level.setBlockEntity(kiln);
+            }
+            if(tick==67||tick==100) {
+                h.assertTrue(kiln.getItem(1).getCount()==(tick==67?48:47),"Odd fuels keep their shared half tick");
+                h.assertTrue(kiln.getItem(2).getCount()==(tick==67?0:1),"Three carpets still fire one stone");
+            }
+            if(tick==1675||tick==1676)h.assertTrue(level.getBlockState(pos).getValue(AbstractFurnaceBlock.LIT)==(tick==1675),
+                    "Fifty carpets have 1675 kiln ticks");
+        }
+        h.assertTrue(kiln.getItem(1).isEmpty()&&ItemStack.matches(kiln.getItem(0),new ItemStack(rock,2))
+                &&ItemStack.matches(kiln.getItem(2),new ItemStack(Items.STONE,16)),"The seventeenth stone needs more fuel");
         h.succeed();
     }
 

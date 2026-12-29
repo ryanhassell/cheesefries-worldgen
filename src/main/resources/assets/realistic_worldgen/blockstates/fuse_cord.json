@@ -1,0 +1,98 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "lit": "false"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord"
+      }
+    },
+    {
+      "when": {
+        "lit": "false",
+        "north": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_arm"
+      }
+    },
+    {
+      "when": {
+        "lit": "false",
+        "east": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "lit": "false",
+        "south": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "lit": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "lit": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_lit"
+      }
+    },
+    {
+      "when": {
+        "lit": "true",
+        "north": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_lit_arm"
+      }
+    },
+    {
+      "when": {
+        "lit": "true",
+        "east": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_lit_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "lit": "true",
+        "south": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_lit_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "lit": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "realistic_worldgen:block/fuse_cord_lit_arm",
+        "y": 270
+      }
+    }
+  ]
+}

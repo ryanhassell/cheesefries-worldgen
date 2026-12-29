@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
@@ -52,7 +53,9 @@ public final class SampleKnowledge {
     });
 
     public static synchronized void register() {
-        if(type==null) type=AttachmentRegistry.create(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"sample_knowledge"),
+        if(type!=null) return;
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> FuseCordBlock.unlock(handler.player));
+        type=AttachmentRegistry.create(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"sample_knowledge"),
                 builder->builder.persistent(CODEC).copyOnDeath().syncWith(STREAM,AttachmentSyncPredicate.targetOnly()));
     }
 
@@ -82,6 +85,7 @@ public final class SampleKnowledge {
         var next=new HashSet<>(previous);
         next.add(key);
         ((AttachmentTarget)player).setAttached(current,Set.copyOf(next));
+        if ("saltpeter".equals(key)) FuseCordBlock.unlock(player);
         GuideDiscoveries.refresh(player);
         if ("garnet".equals(key)) GarnetPolish.unlock(player);
         if ("zinc".equals(key)) Calamine.unlock(player);

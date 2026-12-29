@@ -1,0 +1,76 @@
+{
+  "textures": {
+    "particle": "realistic_worldgen:block/fuse_cord_lit",
+    "cord": "realistic_worldgen:block/fuse_cord_lit"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        0,
+        4
+      ],
+      "to": [
+        12,
+        1,
+        12
+      ],
+      "faces": {
+        "up": {
+          "texture": "#cord",
+          "uv": [
+            4,
+            4,
+            12,
+            12
+          ]
+        },
+        "down": {
+          "texture": "#cord",
+          "uv": [
+            4,
+            4,
+            12,
+            12
+          ]
+        },
+        "east": {
+          "texture": "#cord",
+          "uv": [
+            11,
+            4,
+            12,
+            12
+          ]
+        },
+        "west": {
+          "texture": "#cord",
+          "uv": [
+            4,
+            4,
+            5,
+            12
+          ]
+        },
+        "north": {
+          "texture": "#cord",
+          "uv": [
+            4,
+            4,
+            12,
+            5
+          ]
+        },
+        "south": {
+          "texture": "#cord",
+          "uv": [
+            4,
+            11,
+            12,
+            12
+          ]
+        }
+      }
+    }
+  ]
+}

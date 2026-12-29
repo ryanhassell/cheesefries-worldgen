@@ -12,6 +12,7 @@ import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.Heights;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.FlashEvent;
+import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,8 +67,12 @@ public final class AtmosphereFlashes {
      * within {@link #SKY_FLASH_RANGE} lights the sky when the viewer is under open sky.
      */
     public static Action classify(FlashEvent f, double camX, double camZ, boolean openSky) {
+        return classify(f, camX, camZ, openSky, null);
+    }
+
+    static Action classify(FlashEvent f, double camX, double camZ, boolean openSky, WeatherFrame frame) {
         if (f.cloudToGround()) return Action.BOLT;
-        double d = Math.hypot(f.x() - camX, f.z() - camZ);
+        double d = AtmosphereSkyMapping.flashDistance(f.x(), f.z(), camX, camZ, frame);
         return openSky && d <= SKY_FLASH_RANGE ? Action.SKY_FLASH : Action.NONE;
     }
 
@@ -117,6 +122,17 @@ public final class AtmosphereFlashes {
 
         /** Draws every flash due at {@code now} unless a vanilla bolt stands within {@link #DROP_RADIUS} of it. */
         public void drain(long now, BoltNear vanilla, Sink sink) {
+            drain(now, null, 0, 0, vanilla, (flash, x, z) -> sink.drawBolt(flash));
+        }
+
+        @FunctionalInterface
+        interface LocalSink {
+            void drawBolt(FlashEvent flash, double x, double z);
+        }
+
+        // A viewer can cross the seam during the delay. Check for a real bolt and draw
+        // at the same current image, keeping the canonical flash for the path seed.
+        void drain(long now, WeatherFrame frame, double eyeX, double eyeZ, BoltNear vanilla, LocalSink sink) {
             for (int i = 0; i < pending.size(); ) {
                 Pending p = pending.get(i);
                 if (p.due() > now) {
@@ -124,11 +140,13 @@ public final class AtmosphereFlashes {
                     continue;
                 }
                 pending.remove(i);
-                if (vanilla.near(p.flash().x(), p.flash().z(), DROP_RADIUS)) {
+                double x = AtmosphereSkyMapping.nearest(p.flash().x(), eyeX, frame, true);
+                double z = AtmosphereSkyMapping.nearest(p.flash().z(), eyeZ, frame, false);
+                if (vanilla.near(x, z, DROP_RADIUS)) {
                     dropped++;
                 } else {
                     drawn++;
-                    sink.drawBolt(p.flash());
+                    sink.drawBolt(p.flash(), x, z);
                 }
             }
         }
@@ -195,11 +213,12 @@ public final class AtmosphereFlashes {
         }
         long game = level.getGameTime();
         Vec3 eye = player.getEyePosition();
+        WeatherFrame frame = now.frameB() != null ? now.frameB() : now.frameA();
         if (now.gameTime() != lastGameTime) {
             lastGameTime = now.gameTime();
             boolean open = level.canSeeSky(BlockPos.containing(eye));
             for (FlashEvent f : now.flashes()) {
-                switch (classify(f, eye.x, eye.z, open)) {
+                switch (classify(f, eye.x, eye.z, open, frame)) {
                     case SKY_FLASH -> level.setSkyFlashTime(SKY_FLASH_TICKS);
                     case BOLT -> QUEUE.offer(f, game);
                     case NONE -> { }
@@ -207,7 +226,8 @@ public final class AtmosphereFlashes {
             }
         }
         if (QUEUE.size() == 0) return;
-        QUEUE.drain(game, (x, z, radius) -> vanillaBoltNear(level, x, z, radius), flash -> draw(level, flash, eye));
+        QUEUE.drain(game, frame, eye.x, eye.z, (x, z, radius) -> vanillaBoltNear(level, x, z, radius),
+                (flash, x, z) -> draw(level, flash, eye, x, z));
     }
 
     private static boolean vanillaBoltNear(ClientLevel level, double x, double z, double radius) {
@@ -218,17 +238,18 @@ public final class AtmosphereFlashes {
         return false;
     }
 
-    private static void draw(ClientLevel level, FlashEvent flash, Vec3 eye) {
+    private static void draw(ClientLevel level, FlashEvent flash, Vec3 eye, double x, double z) {
         if (Minecraft.getInstance().options.particles().get() == ParticleStatus.MINIMAL) return;
-        int bx = (int) Math.floor(flash.x()), bz = (int) Math.floor(flash.z());
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
         double ground = level.getChunkSource().hasChunk(bx >> 4, bz >> 4)
                 ? Heights.free(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz)
                 : Math.min(eye.y, flash.y() - 100);
-        Path p = path(flash, ground, Math.hypot(flash.x() - eye.x, flash.z() - eye.z));
+        Path p = path(flash, ground, Math.hypot(x - eye.x, z - eye.z));
         if (p == null) return;
+        double dx = x - flash.x(), dz = z - flash.z();
         for (int i = 0; i < p.points(); i++) {
             // dx is the quad size and dy the force (BoltParticle's far form); always visible, whatever the distance.
-            level.addParticle(AtmosphereContent.BOLT, true, false, p.x()[i], p.y()[i], p.z()[i], p.size(), 1, 0);
+            level.addParticle(AtmosphereContent.BOLT, true, false, p.x()[i] + dx, p.y()[i], p.z()[i] + dz, p.size(), 1, 0);
         }
     }
 

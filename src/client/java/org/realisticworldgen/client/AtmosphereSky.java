@@ -120,7 +120,8 @@ public final class AtmosphereSky {
         double ground = AtmosphereView.groundAt(level, eye.x, eye.z);
         AtmosphereView.sampleAt(eye.x, eye.y, eye.z, ground, 0, SCRATCH);
         var c = now.camera();
-        boolean flash = AtmosphereSkyMapping.flashNearby(now.cells(), eye.x, eye.z);
+        boolean flash = AtmosphereSkyMapping.flashNearby(now.cells(), eye.x, eye.z,
+                now.frameB() != null ? now.frameB() : now.frameA());
         var deck = CloudStyleRouter.lowDeck(LowDeck.merged(SCRATCH.cloudMid, SCRATCH.midBaseY, SCRATCH.lowBaseY));
         var frame = CloudStyleRouter.frameValues();
         int tint = 0;

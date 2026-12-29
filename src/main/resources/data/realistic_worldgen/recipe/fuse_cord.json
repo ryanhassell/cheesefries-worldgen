@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "show_notification": false,
+  "ingredients": [
+    "realistic_worldgen:saltpeter",
+    "minecraft:redstone",
+    "minecraft:string",
+    "minecraft:string"
+  ],
+  "result": {
+    "id": "realistic_worldgen:fuse_cord",
+    "count": 4
+  }
+}

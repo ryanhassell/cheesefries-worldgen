@@ -12,6 +12,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /** Keep furnace recipes, XP, buckets, sided automation and saved progress in vanilla's tick path. */
 public final class Kiln extends AbstractFurnaceBlockEntity {
@@ -27,8 +29,26 @@ public final class Kiln extends AbstractFurnaceBlockEntity {
     @Override protected float getSpeedMultiplier(ServerLevel level,ItemStack fuel) {
         return 2*super.getSpeedMultiplier(level,fuel);
     }
+    // Each pair of 67-tick carpets buys 67 kiln ticks. Rounding both up
+    // would give 50 carpets enough heat to fire a seventeenth item.
+    private static final String HALF_TICK="realistic_worldgen:kiln_half_tick";
+    private boolean halfTick;
+
     @Override protected int getBurnDuration(ServerLevel level,ItemStack fuel) {
-        return (super.getBurnDuration(level,fuel)+1)/2;
+        int ticks=super.getBurnDuration(level,fuel);
+        // serverTick calls this once on ignition. Zero would stall a one-tick custom fuel.
+        if(ticks<=1)return ticks;
+        if((ticks&1)==0)return ticks/2;
+        halfTick=!halfTick;
+        return ticks/2+(halfTick?0:1);
+    }
+    @Override protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if(halfTick)output.putBoolean(HALF_TICK,true);
+    }
+    @Override protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        halfTick=input.getBooleanOr(HALF_TICK,false);
     }
     @Override protected Component getDefaultName() {return Workshop.KILN.getName();}
     @Override protected AbstractContainerMenu createMenu(int id,Inventory inventory) {

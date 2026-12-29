@@ -812,6 +812,12 @@ public final class WorldgenContent {
                 registerBlockItem("quartz_sand",QUARTZ_SAND),registerBlockItem("quartz_pebble_sand",QUARTZ_PEBBLE_SAND),
                 registerBlockItem("gypsum_sand",GYPSUM_SAND));
         var nodule=registerBlockItem("manganese_nodule",MANGANESE_NODULE);
+
+        // MU-26. Platinum stays bright without wax.
+        var platinum=registerBlockItem("platinum_block",new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)
+                .setId(ResourceKey.create(Registries.BLOCK,id("platinum_block")))));
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(entries->entries.accept(platinum));
+
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(PEAT_BRICK));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->{
             entries.accept(SALT);entries.accept(worms);entries.accept(tufa);entries.accept(duckweed);entries.accept(tufaVent);entries.accept(sandTufa);entries.accept(halite);entries.accept(gypsum);entries.accept(travertine);entries.accept(ignimbrite);entries.accept(frozenPeat);entries.accept(selenite);entries.accept(seleniteCluster);entries.accept(gypsumFlower);entries.accept(lavacicle);entries.accept(pointedHalite);entries.accept(haliteCluster);entries.accept(oysters);

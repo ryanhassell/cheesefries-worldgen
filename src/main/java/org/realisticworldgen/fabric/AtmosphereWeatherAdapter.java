@@ -61,6 +61,7 @@ public final class AtmosphereWeatherAdapter {
         if(!Float.isFinite(intensity)||intensity<=PHASE_MIN) return 0;
         return (float)((Math.min(1,intensity)-PHASE_MIN)/(1-PHASE_MIN));
     }
+    private static final double BLIZZARD_WIND = 15.6;
     /** A class is left at this share of its entry threshold. */
     public static final double LEAVE = 0.8;
     /** Game ticks a class is held against a decay to a less severe class. */
@@ -279,7 +280,7 @@ public final class AtmosphereWeatherAdapter {
         if (n.rain() > n.snow() && n.hailMm() >= 5 * m(stay, WeatherEventState.Kind.HAIL))
             return WeatherEventState.Kind.HAIL;
         double blizzardK = m(stay, WeatherEventState.Kind.BLIZZARD);
-        if (n.snow() >= 0.40 * blizzardK && wind >= 15.6 * blizzardK) return WeatherEventState.Kind.BLIZZARD;
+        if (n.snow() >= 0.40 * blizzardK && wind >= BLIZZARD_WIND * blizzardK) return WeatherEventState.Kind.BLIZZARD;
         double sandK = m(stay, WeatherEventState.Kind.SANDSTORM);
         if (dust > 0 && wind >= 12 * sandK && precipitation < 0.15) return WeatherEventState.Kind.SANDSTORM;
         if (n.rain() > 0.01 && n.freezingRain() >= 0.5 * m(stay, WeatherEventState.Kind.FREEZING_RAIN))
@@ -320,6 +321,8 @@ public final class AtmosphereWeatherAdapter {
         WeatherEventState.Kind kind = candidate(n, unit(dust), stay);
         if (stay != null && kind != stay && now - memory.enteredTick() < MIN_DWELL_TICKS && stay != WeatherEventState.Kind.CLEAR
                 && severity(kind) < severity(stay)
+                // A snow lull can keep the warning, but calm snow cannot inherit freezing damage.
+                && (stay != WeatherEventState.Kind.BLIZZARD || n.windSpeed() >= BLIZZARD_WIND * LEAVE)
                 && (stay != WeatherEventState.Kind.HAIL || n.rain() > n.snow() && n.hailMm() >= 2)) kind = stay;
         long entered = kind == stay ? memory.enteredTick() : now;
         return new Classified(build(kind, n, unit(dust), stay), new Memory(kind, entered, now));

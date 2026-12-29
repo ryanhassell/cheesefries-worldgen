@@ -110,6 +110,13 @@ public final class AtmosphereView {
     static void levelChanged(Object level) {
         if (owner == level) return;
         forget();
+        // A portal can skip the non-planet tick that normally clears the sky.
+        // Drop level references here too, without rearming the connection guard.
+        AtmosphereSky.forget();
+        AtmosphereFacade.forget();
+        DistantStormView.forget();
+        LocalWeatherView.retainLevel(level);
+        AeolianDustView.retainLevel(level);
         owner = level;
     }
 

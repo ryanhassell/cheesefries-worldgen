@@ -22,6 +22,7 @@
       "org.realisticworldgen.fabric.SaltPatinaGameTests",
       "org.realisticworldgen.fabric.WinterSurfaceGameTests",
       "org.realisticworldgen.fabric.WinterIceMiningGameTests",
+      "org.realisticworldgen.fabric.PlatinumStorageGameTests",
       "org.realisticworldgen.fabric.SampleKnowledgeGameTests",
       "org.realisticworldgen.fabric.SampleUseGameTests"
     ]

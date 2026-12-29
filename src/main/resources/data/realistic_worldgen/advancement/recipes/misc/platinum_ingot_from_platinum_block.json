@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_platinum_block": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [{ "items": "realistic_worldgen:platinum_block" }] }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipes": "realistic_worldgen:platinum_ingot_from_platinum_block" }
+    }
+  },
+  "requirements": [["has_platinum_block", "has_the_recipe"]],
+  "rewards": { "recipes": ["realistic_worldgen:platinum_ingot_from_platinum_block"] }
+}

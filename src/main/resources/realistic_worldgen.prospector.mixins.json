@@ -6,6 +6,7 @@
     "AtlasCartographyMixin",
     "AtlasIngredientMixin",
     "AtlasChartReturnMixin",
+    "SurveyNoteLockMixin",
     "ProspectorPoolAccessor",
     "ProspectorRestockMixin",
     "ProspectorDisconnectMixin",

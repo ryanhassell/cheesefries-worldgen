@@ -8,11 +8,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -22,7 +24,7 @@ import org.realisticworldgen.planet.HostOres;
 import org.realisticworldgen.planet.PlanetConfig;
 
 /** A section through the purchased X at the time the table checked it. No field queries for ore. */
-final class SurveyNotes {
+public final class SurveyNotes {
     private SurveyNotes() {}
     static final String TAG=RealisticWorldgen.ID+":survey_note";
     static final String KEY="message."+RealisticWorldgen.ID+".survey_note.";
@@ -61,6 +63,19 @@ final class SurveyNotes {
                 ||first!=0&&first%4!=1||HostOres.oreOf(rock)!=lead.ore()) return null;
         var note=new Note(lead,id.id(),rock,top,first,t.getBooleanOr("uncertain",false));
         return t.equals(note.tag())?note:null;
+    }
+
+    /** Locking creates a new map ID for the same paper. Never accept an ID mismatch on read. */
+    public static void lock(ItemStack chart,ServerLevel level,Runnable vanilla) {
+        var lead=SurveyTable.lead(chart);
+        var note=read(chart,lead);
+        vanilla.run();
+        if(note==null||!lead.equals(SurveyTable.lead(chart))) return;
+        int id=chart.get(DataComponents.MAP_ID).id();
+        if(id==note.id) return;
+        var paper=MapItem.getSavedData(chart,level);
+        if(paper==null||!paper.locked||!SurveyTable.supported(lead,paper)) return;
+        new Note(lead,id,note.rock,note.top,note.first,note.uncertain).write(chart);
     }
 
     /** Only a fresh, local, loaded recheck may flag an old result. Keep the historical label. */

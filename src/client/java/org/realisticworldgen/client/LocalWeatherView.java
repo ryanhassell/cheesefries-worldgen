@@ -168,5 +168,14 @@ public final class LocalWeatherView {
     }
     /** Bounded model regional-moisture proxy; this is neither measured humidity nor shallow stored water. */
     public static float regionalMoisture(ClientLevel level){return fieldsFresh(level)?state.regionalMoisture():-1;}
-    static void forget(){state=null;receivedAt=0;seenAt=0;sourceLevel=null;sourceDimension=null;eventState=null;eventReceivedAt=0;eventSeenAt=0;eventLevel=null;}
+    // Either packet may have reached the new level before its first atmosphere window.
+    static void retainLevel(Object level) {
+        if(sourceLevel!=level) {
+            state=null;receivedAt=0;seenAt=0;sourceLevel=null;sourceDimension=null;
+        }
+        if(eventLevel!=level) {
+            eventState=null;eventReceivedAt=0;eventSeenAt=0;eventLevel=null;
+        }
+    }
+    static void forget(){retainLevel(null);}
 }

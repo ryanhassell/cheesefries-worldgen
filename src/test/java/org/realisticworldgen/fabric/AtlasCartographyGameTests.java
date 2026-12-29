@@ -78,6 +78,33 @@ public class AtlasCartographyGameTests {
         h.succeed();
     }
 
+    @GameTest public void glassPaneKeepsTheCheckedBandAndOneAtlasTarget(GameTestHelper h) {
+        var level=h.getLevel();
+        var player=h.makeMockServerPlayerInLevel();
+        var menu=table(h,player);
+        var map=chart(level,256,-256,Ore.DIAMOND);
+        var lead=SurveyTable.lead(map);
+        SurveyNotes.save(map,lead,new SurveyTable.Sample(Blocks.DIAMOND_ORE,23,119),Component.literal("Diamond ore"));
+        SurveyNotes.unconfirmed(map,lead);
+        var before=SurveyNotes.read(map,lead);
+        menu.getSlot(0).set(map.copy());
+        menu.getSlot(1).set(new ItemStack(Items.GLASS_PANE));
+        h.assertTrue(!menu.quickMoveStack(player,2).isEmpty(),"take the locked map");
+        var result=player.getInventory().getNonEquipmentItems().stream().filter(s->s.is(Items.FILLED_MAP))
+                .findFirst().orElseThrow();
+        var ops=level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        var copy=ItemStack.CODEC.parse(ops,ItemStack.CODEC.encodeStart(ops,result).getOrThrow()).getOrThrow();
+        var id=copy.get(DataComponents.MAP_ID).id();
+        h.assertTrue(id!=before.id()&&MapItem.getSavedData(copy,level).locked,"vanilla made a locked copy");
+        h.assertTrue(before.equals(SurveyNotes.read(map,lead))&&lead.equals(SurveyTable.lead(copy)),"keep original and X");
+        var expected=new SurveyNotes.Note(lead,id,before.rock(),119,21,true);
+        h.assertTrue(expected.equals(SurveyNotes.read(copy,lead)),"retain the historical band and uncertainty");
+        var book=AtlasProspects.transcribe(copy,atlas(),level);
+        h.assertTrue(AtlasProspects.marks(book).equals(List.of(new AtlasProspects.Mark("diamond",256,-256)))
+                &&AtlasProspects.transcribe(map,book,level).isEmpty(),"one target for both IDs");
+        h.succeed();
+    }
+
     @GameTest public void unsupportedEarlierRowBlocksImportWithoutTakingEitherInput(GameTestHelper h) {
         var level=h.getLevel();
         var player=h.makeMockServerPlayerInLevel();

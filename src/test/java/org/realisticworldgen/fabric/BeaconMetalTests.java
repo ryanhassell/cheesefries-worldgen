@@ -37,7 +37,7 @@ class BeaconMetalTests {
 
     @Test void everySilverStorageAgeCountsButStonecutShapesDoNot() throws IOException {
         // One silver block yields four cut cubes at the stonecutter.
-        assertEquals(Set.of("silver_block", "film_silver_block", "black_silver_block",
+        assertEquals(Set.of("platinum_block", "silver_block", "film_silver_block", "black_silver_block",
                 "waxed_silver_block", "waxed_film_silver_block", "waxed_black_silver_block"),
                 additions("block/beacon_base_blocks"));
     }
@@ -95,6 +95,20 @@ class BeaconMetalTests {
                 ["realistic_worldgen:silver_block"]
                 """), unpack.get("ingredients"));
         assertEquals(ID + "silver_ingot", unpack.getAsJsonObject("result").get("id").getAsString());
+        assertEquals(9, unpack.getAsJsonObject("result").get("count").getAsInt());
+    }
+
+    @Test void platinumPackingAndReturnUnlockFromTheMatchingMaterials() throws IOException {
+        var pack = storageRecipe("building_blocks", "platinum_block", "platinum_ingot");
+        assertEquals("minecraft:crafting_shaped", pack.get("type").getAsString());
+        assertEquals(JsonParser.parseString("[\"###\",\"###\",\"###\"]"), pack.get("pattern"));
+        assertEquals(ID + "platinum_ingot", pack.getAsJsonObject("key").get("#").getAsString());
+        assertEquals(JsonParser.parseString("{\"id\":\"realistic_worldgen:platinum_block\"}"), pack.get("result"));
+
+        var unpack = storageRecipe("misc", "platinum_ingot_from_platinum_block", "platinum_block");
+        assertEquals("minecraft:crafting_shapeless", unpack.get("type").getAsString());
+        assertEquals(JsonParser.parseString("[\"realistic_worldgen:platinum_block\"]"), unpack.get("ingredients"));
+        assertEquals(ID + "platinum_ingot", unpack.getAsJsonObject("result").get("id").getAsString());
         assertEquals(9, unpack.getAsJsonObject("result").get("count").getAsInt());
     }
 }

@@ -62,6 +62,34 @@ class CloudLightingWindowTests {
         }
     }
 
+    @Test void ticklessPortalClearsDisplayedStormEvenWithoutWeatherCompanion() throws Exception {
+        var field = AtmosphereSky.class.getDeclaredField("SMOOTHER");
+        field.setAccessible(true);
+        var sky = (AtmosphereSkyMapping.Smoother) field.get(null);
+        Object home = new Object(), nether = new Object(), back = new Object();
+        try {
+            AtmosphereView.levelChanged(home);
+            var storm = new AtmosphereSkyMapping.Input(true, .95, 1, true, 80, 1, 0, 0, 64, 256);
+            for (int i = 0; i < 60; i++) sky.step(storm);
+            AtmosphereView.levelChanged(home);
+            assertEquals(1, AtmosphereSky.rainLevel());
+            assertEquals(1, AtmosphereSky.thunderLevel());
+
+            AtmosphereView.levelChanged(nether);
+            AtmosphereView.levelChanged(back);
+            assertFalse(AtmosphereView.ready());
+            assertFalse(AtmosphereSky.raining());
+            assertEquals(0, AtmosphereSky.rainLevel());
+            assertEquals(0, AtmosphereSky.thunderLevel());
+
+            sky.step(storm);
+            AtmosphereView.levelChanged(back);
+            assertEquals(AtmosphereSkyMapping.SLEW, AtmosphereSky.rainLevel(), 1e-6);
+        } finally {
+            AtmosphereSky.forget();
+        }
+    }
+
     @Test void portalRoundTripWithoutATickRetiresBothLightingAndHeldWindows() throws Exception {
         var field = AtmosphereView.class.getDeclaredField("TIMELINE");
         field.setAccessible(true);

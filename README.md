@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.117
+# Cheesefries’ World Generator 0.15.118
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Locking a surveyed map with a glass pane now keeps the notes you recorded at the Prospecting Table. This protects new locks. It cannot restore notes lost on older maps.
+
+Nine platinum ingots make one **Platinum Block**. Mine it with an iron pickaxe or better, craft it back into nine ingots or build a beacon base with it. In a stonecutter, local rock such as limestone or mica schist now yields two stone slabs, one stone stair, one stone brick block or one cobblestone wall.
+
+Crossing dimensions clears the old storm’s sky shading and distant weather cues. When you leave a blizzard for calm snowfall, the old warning can no longer keep freezing you for up to ten extra seconds.
+
+## Earlier changes in r133
 
 Master prospectors can now chart deposits near the edge of a map. When a survey finds a suitable deposit there, the map shifts to keep the marker on the page. Merchants still need suitable ore in their local survey area.
 
@@ -366,9 +374,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.117. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.118. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.117.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.118.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -382,7 +390,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.117 · World Generator 0.15.117 · Biomes 0.6.117 · Mobs 0.62.117 · Weather & Effects 0.1.117
+Core 0.14.118 · World Generator 0.15.118 · Biomes 0.6.118 · Mobs 0.62.118 · Weather & Effects 0.1.118
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

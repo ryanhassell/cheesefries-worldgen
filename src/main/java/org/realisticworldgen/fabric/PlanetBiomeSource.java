@@ -80,7 +80,9 @@ public final class PlanetBiomeSource extends BiomeSource {
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("bubble_lake_claims",false)
                     .forGetter(s->s.bubbleLakeClaims),
             com.mojang.serialization.Codec.BOOL.optionalFieldOf("delta_shallows",false)
-                    .forGetter(s->s.deltaShallows)
+                    .forGetter(s->s.deltaShallows),
+            com.mojang.serialization.Codec.BOOL.optionalFieldOf("steep_bank_rivers",false)
+                    .forGetter(s->s.steepBankRivers)
     ).apply(i,PlanetBiomeSource::new));
     public static final MapCodec<PlanetBiomeSource> CODEC=LegacyBiomeReferences.reading(FIELDS);
     final MultiNoiseBiomeSource delegate;
@@ -263,6 +265,8 @@ public final class PlanetBiomeSource extends BiomeSource {
     private final boolean bubbleLakeClaims;
     // Saved moor/delta presets previously claimed only dry banks.
     private final boolean deltaShallows;
+    // Older generators keep their original river biome boundaries on unexplored banks.
+    private final boolean steepBankRivers;
     private volatile PlanetModel model;
     public PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules) {
         this(delegate,rules,Map.of());
@@ -272,10 +276,12 @@ public final class PlanetBiomeSource extends BiomeSource {
         this(delegate,rules,named,false);
     }
     PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,boolean moorDeltaClaims) {
-        this(delegate,rules,named,moorDeltaClaims,false,false,false);
+        this(delegate,rules,named,moorDeltaClaims,false,false,false,false);
     }
     private PlanetBiomeSource(MultiNoiseBiomeSource delegate,List<BiomeRule> rules,Map<Named,Holder<Biome>> named,
-                              boolean moorDeltaClaims,boolean malpaisClaims,boolean bubbleLakeClaims,boolean deltaShallows) {
+                              boolean moorDeltaClaims,boolean malpaisClaims,boolean bubbleLakeClaims,boolean deltaShallows,
+                              boolean steepBankRivers) {
+        this.steepBankRivers=steepBankRivers;
         this.deltaShallows=deltaShallows;
         this.bubbleLakeClaims=bubbleLakeClaims;
         this.malpaisClaims=malpaisClaims;
@@ -370,7 +376,7 @@ public final class PlanetBiomeSource extends BiomeSource {
         this.model=model;
     }
     public MultiNoiseBiomeSource baseClimateBiomes() { return delegate; }
-    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims,bubbleLakeClaims,deltaShallows);}
+    public PlanetBiomeSource unboundCopy() {return new PlanetBiomeSource(delegate,rules,named,moorDeltaClaims,malpaisClaims,bubbleLakeClaims,deltaShallows,steepBankRivers);}
     public boolean hasGlowCaves() {return glowCaves.isPresent()||named(Named.GLOWWORM_LAKE).isPresent();}
     public boolean hasSaltFlats() {return saltFlats.isPresent();}
     public boolean hasSubterraneanRiver() {return subterraneanRiver.isPresent();}
@@ -1022,6 +1028,13 @@ public final class PlanetBiomeSource extends BiomeSource {
                         &&BubbleLakes.of(p).claims(p,middle,x*4+2,z*4+2)) return bubbleLakes.get();
                 if(open!=null) return open;
             }
+            // The NW bank can put the entire early river vote out of vertical range.
+            // Only restore the centre's vote in a quart intersecting actual channel water.
+            if(steepBankRivers&&steepBankWater(y*4,s.height(),middle,sea)
+                    &&wet(p,x*4+2,z*4+2,middle)&&!RiverTypes.standingWater(p,x*4+2,z*4+2,middle)) {
+                var open=riverBiome(p,x,z,middle,false,0);
+                if(open!=null) return open;
+            }
         }
 
         if(DesertDunes.of(p).claims(x*4+2,y*4+2,z*4+2)) {
@@ -1425,6 +1438,12 @@ public final class PlanetBiomeSource extends BiomeSource {
     static boolean volcanicDepthsClaim(int y,double height,java.util.function.BooleanSupplier mayTouch,java.util.function.BooleanSupplier claims) {
         return y+2<=height-VolcanicDepths.CLAIM_DEPTH&&mayTouch.getAsBoolean()&&claims.getAsBoolean();
     }
+    static boolean steepBankWater(int bottom,double corner,PlanetModel.Sample centre,int sea) {
+        return bottom<corner-8&&centre.water()>sea&&centre.water()==centre.riverWater()
+                &&!Double.isFinite(centre.fallingWater())&&centre.channelDistance()<1
+                &&bottom<=centre.water()&&bottom+3>centre.top(sea);
+    }
+
     /** The river biome if this quart is mostly a carved channel with water in it, or a lake's water, else null.
      *
      *  A quart is four blocks across and many carved streams are narrower, so its centre alone misses a narrow
@@ -1446,6 +1465,10 @@ public final class PlanetBiomeSource extends BiomeSource {
             return wet(p,bx,bz,i==1?origin:p.column(bx,bz));
         });
         if(!lake&&first<0) return null;
+        return riverBiome(p,x,z,origin,lake,first);
+    }
+
+    private Holder<Biome> riverBiome(PlanetModel p,int x,int z,PlanetModel.Sample origin,boolean lake,int first) {
         resolveRivers();
         // RT-22. The water-colour class of the reach this quart lies in. A lake keeps the plain river biome. Asked only where it can
         // matter: a source that names a class biome, or a quart at the frozen line (a GEOTHERMAL reach is never frozen).

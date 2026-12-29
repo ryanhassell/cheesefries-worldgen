@@ -120,11 +120,11 @@ final class AtlasInk {
         };
     }
 
-    static byte kind(AtlasSample s,int sea) {
-        String b=s.biome();
-        boolean wet=s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE);
+    // These features keep their glyph over water. A land biome can share the
+    // same artwork (e.g. stony shore and block field) without sharing this rule.
+    private static int feature(String b) {
         if(b.startsWith("realistic_worldgen:")) {
-            int symbol=switch(b.substring(b.indexOf(':')+1)) {
+            return switch(b.substring(b.indexOf(':')+1)) {
                 case "volcano","caldera","mud_volcanoes","malpais","obsidian_flow" -> 10;
                 case "geyser_basins","hot_springs","travertine_terraces","hydrothermal_vents" -> 11;
                 case "oasis","lomas" -> 12;
@@ -149,9 +149,19 @@ final class AtlasInk {
                 case "inland_delta" -> 40;
                 default -> 0;
             };
-            if(symbol!=0) return (byte)(symbol|(wet?64:0));
         }
+        return 0;
+    }
+
+    static byte kind(AtlasSample s,int sea) {
+        return kind(s,sea,feature(s.biome()));
+    }
+
+    private static byte kind(AtlasSample s,int sea,int symbol) {
+        boolean wet=s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE);
+        if(symbol!=0) return (byte)(symbol|(wet?64:0));
         if(wet) return WATER;
+        String b=s.biome();
         if(b.startsWith("minecraft:")) {
             byte icon=switch(b.substring(10)) {
                 case "badlands","wooded_badlands","eroded_badlands" -> 25;
@@ -254,7 +264,8 @@ final class AtlasInk {
                 int l=first(columns,left+west),r=first(columns,left+east);
                 int t=first(rows,top+north),b=first(rows,top+south);
                 if(l>=r||t>=b) continue;
-                byte k=kind(s,c.sea());
+                int symbol=feature(s.biome());
+                byte k=kind(s,c.sea(),symbol);
                 AtlasShores.Mask bits=c.level()==0&&!shores.isEmpty()?shores.get(AtlasShores.key(s)):null;
                 if(bits==null) {
                     byte fill=k==WATER?water:k;
@@ -262,7 +273,7 @@ final class AtlasInk {
                     for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,fill);
                 } else {
                     byte dry=k==WATER?grassland(s):(byte)(k&63);
-                    byte wet=dry>=10&&dry!=PLAINS?(byte)(dry|64):water;
+                    byte wet=symbol==0?water:(byte)(symbol|64);
                     for(int row=t;row<b;row++) {
                         int sampleRow=(rows[row]-top)>>1;
                         for(int col=l;col<r;col++) {

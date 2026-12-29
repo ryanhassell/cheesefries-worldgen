@@ -42,11 +42,6 @@ final class LocalSnow implements AirEffect {
         var forms=AtmospherePrecipitation.live(s.level);
         return forms!=null&&Double.isFinite(forms.ceilingY())&&s.y>=forms.ceilingY();
     }
-    /** Flakes never start above the cloud base in atmosphere authority. */
-    private static boolean belowCloudBase(Air.State s,double y) {
-        var forms=AtmospherePrecipitation.live(s.level);
-        return forms==null||!Double.isFinite(forms.ceilingY())||y<forms.ceilingY();
-    }
     @Override public void voice(Air.State s) {
         if(trackedLevel!=s.level) {tracked.clear();trackedLevel=s.level;}
         if(tracked.isEmpty()||frozen(s))return;
@@ -64,12 +59,16 @@ final class LocalSnow implements AirEffect {
     @Override public void emit(Air.State s,double share) {
         int count=Air.count(s,share);
         boolean blizzard=blizzard(s);
+        if(count==0)return;
+        var forms=AtmospherePrecipitation.live(s.level);
+        double ceiling=forms==null?Double.NaN:forms.ceilingY();
         for(int i=0;i<count;i++) {
-            Spawn flake=sample(s.time,i,s.x,s.y,s.z,s.windX,s.windZ,blizzard);
+            Spawn flake=sample(s.time,i,s.x,s.y,s.z,s.windX,s.windZ,blizzard,ceiling);
+            if(Double.isFinite(ceiling)&&flake.y>=ceiling)continue;
             int blockX=Mth.floor(flake.x),blockZ=Mth.floor(flake.z);
             boolean loaded=PrecipitationPass.loadedColumn(s.level,blockX,blockZ);
             int openY=loaded?org.realisticworldgen.fabric.Heights.free(s.level,Heightmap.Types.MOTION_BLOCKING,blockX,blockZ):Integer.MAX_VALUE;
-            if(!candidateVisible(loaded,openY,flake.y)||!belowCloudBase(s,flake.y))continue;
+            if(!candidateVisible(loaded,openY,flake.y))continue;
             // Upwind flakes can start behind the camera and cross its view a moment later. Keep those incoming
             // trajectories when facing downwind; native particle collision still stops them at roofs and walls.
             if(!Air.inSight(s,flake.x,flake.y,flake.z)&&(!blizzard||!Air.inSight(s,
@@ -112,10 +111,16 @@ final class LocalSnow implements AirEffect {
     }
     /** Blizzard flakes start mostly upwind, so their much faster motion sweeps through the visible volume. */
     static Spawn sample(long tick,int index,double x,double y,double z,double windX,double windZ,boolean blizzard) {
+        return sample(tick,index,x,y,z,windX,windZ,blizzard,Double.NaN);
+    }
+    static Spawn sample(long tick,int index,double x,double y,double z,double windX,double windZ,boolean blizzard,double ceiling) {
         long key=seed(tick,index,x,z);
         double first=unit(key),second=unit(mix(key+1));
         if(!blizzard) {
-            double oy=4+unit(mix(key+2))*14;
+            // On a ridge the lowered cell base can exclude the entire normal 4..18 block band.
+            // Lower its start to at most half the headroom. Keep the spread and clip at the base.
+            double lift=Double.isFinite(ceiling)?Math.clamp((ceiling-y)*.5,0,4):4;
+            double oy=lift+unit(mix(key+2))*14;
             double sway=(unit(mix(key+3))-.5)*.018;
             var drift=LocalPrecipitationWind.snow(windX,windZ,sway);
             return new Spawn(x+(first-.5)*28,y+oy,z+(second-.5)*28,

@@ -323,6 +323,40 @@ public final class SampleUseGameTests {
     }
 
     @GameTest(maxTicks = 460)
+    public void oneFluoriteMarksOnlyItsBrewerAfterAllThreeBottlesChange(GameTestHelper test) {
+        var stand = prepared(test);
+        var bottles = new Item[]{Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION};
+        for (int slot = 1; slot < bottles.length; slot++)
+            stand.setItem(slot, PotionContents.createItemStack(bottles[slot], Potions.AWKWARD));
+        var supplier = actor(test);
+        open(test, supplier, site(test), BrewingStandMenu.class);
+        put(test, supplier, 3, NewOreItems.FLUORITE);
+        known(test, supplier);
+        supplier.closeContainer();
+        var collector = actor(test);
+        var menu = open(test, collector, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(((BrewingStandMenu) menu).getBrewingTicks() > 0, "Expected an active brew");
+            known(test, supplier);
+            known(test, collector);
+        });
+        test.runAfterDelay(420, () -> {
+            var glow = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(OpalExperiment.GLOWING);
+            test.assertTrue(stand.getItem(3).isEmpty(), "Expected one spent fluorite");
+            for (int slot = 0; slot < bottles.length; slot++)
+                test.assertTrue(ItemStack.matches(stand.getItem(slot), PotionContents.createItemStack(bottles[slot], glow)),
+                        "Wrong Glowing bottle in slot " + slot);
+            known(test, supplier, "fluorite");
+            menu.clicked(1, 0, ContainerInput.QUICK_MOVE, collector);
+            test.assertTrue(stand.getItem(1).isEmpty() && collector.getInventory().countItem(Items.SPLASH_POTION) == 1,
+                    "Visitor did not collect the splash potion");
+            known(test, collector);
+            collector.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
     public void opalCreditBelongsToSupplierEvenAfterClosing(GameTestHelper test) {
         var stand = prepared(test);
         var supplier = actor(test);

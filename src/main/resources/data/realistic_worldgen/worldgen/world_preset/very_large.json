@@ -39,6 +39,7 @@
           "plates": 96
         },
         "biome_source": {
+          "steep_bank_rivers": true,
           "preset": "minecraft:overworld"
         }
       }

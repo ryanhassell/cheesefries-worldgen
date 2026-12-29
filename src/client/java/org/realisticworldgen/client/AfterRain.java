@@ -174,20 +174,33 @@ final class AfterRain implements AirEffect {
                     var overhead=s.level.getBlockState(pos.set(x,y,z));
                     if(overhead.isAir()) continue;
                     if(!s.level.getBlockState(pos.set(x,y-1,z)).isAir()) break;
-                    boolean wood=overhead.is(BlockTags.LEAVES)||overhead.is(BlockTags.LOGS)||overhead.is(BlockTags.PLANKS);
-                    boolean rock=overhead.is(BlockTags.BASE_STONE_OVERWORLD)||overhead.is(RockContent.GRAVELS_TAG);
-                    // Which of the two it is decides what it SOUNDS like, and nothing else: the particle is the same
-                    // drop either way, because a drop is a drop.
-                    if(overhead.is(BlockTags.LEAVES)) {
+                    byte kind=dripKind(overhead);
+                    if(kind==THROUGHFALL) {
                         leaves++;
-                        if(throughfall>0) spots.add(new Spot(x+.5,y-.05,z+.5,THROUGHFALL));
-                    } else if(wood||rock) spots.add(new Spot(x+.5,y-.05,z+.5,rock?DRIP_STONE:DRIP));
+                        if(throughfall>0) spots.add(new Spot(x+.5,y-.05,z+.5,kind));
+                    } else if(kind>=0) spots.add(new Spot(x+.5,y-.05,z+.5,kind));
                     break;
                 }
             }
         }
         canopyCover=sampled==0?0:leaves/(double)sampled;
         if(canopyCover==0) canopyWater=0;
+    }
+
+    private static byte dripKind(BlockState overhead) {
+        if(overhead.is(BlockTags.LEAVES)) return THROUGHFALL;
+        if(overhead.is(BlockTags.BASE_STONE_OVERWORLD)||overhead.is(RockContent.GRAVELS_TAG)) return DRIP_STONE;
+        if(overhead.is(BlockTags.LOGS)||overhead.is(BlockTags.PLANKS)) return DRIP;
+        return -1;
+    }
+
+    // The survey lasts ten ticks. Water can outlast the rain, but a new drop needs
+    // its support and an air gap. The cached point sits .05 below the support.
+    private static boolean attached(Air.State s,Spot spot) {
+        var gap=s.scratch.set(spot.x,spot.y,spot.z);
+        return PrecipitationPass.loadedColumn(s.level,gap.getX(),gap.getZ())
+                &&s.level.getBlockState(gap).isAir()
+                &&dripKind(s.level.getBlockState(gap.setY(gap.getY()+1)))==spot.kind;
     }
 
     /** R374. Whether this column is a hollow: every one of its four neighbours stands higher than it does.
@@ -227,6 +240,7 @@ final class AfterRain implements AirEffect {
         for(int i=0;i<4;i++) {
             var spot=spots.get(s.random.nextInt(spots.size()));
             if(spot.kind!=DRIP&&spot.kind!=DRIP_STONE&&spot.kind!=THROUGHFALL) continue;
+            if(!attached(s,spot)) return;
             if(Air.speakWeather(s,spot.kind==DRIP_STONE?"weather.drip.stone":"weather.drip.canopy",
                     spot.x,spot.y,spot.z,(float)(.20+.28*audible),.92F+s.random.nextFloat()*.18F)) said=s.time;
             return;
@@ -242,6 +256,7 @@ final class AfterRain implements AirEffect {
         for(var spot:spots) {
             if(spot.kind==POOL&&!pooling) continue;
             int count=Air.count(s,share*weight(s,spot)/total);
+            if(count>0&&(spot.kind==DRIP||spot.kind==DRIP_STONE||spot.kind==THROUGHFALL)&&!attached(s,spot)) continue;
             // The spot can outlive a weather bucket, an opening in the roof or even a chunk.
             // The jitter stays within this block. Stored drips and fish rises have their own clocks.
             if(count>0&&(spot.kind==LAND||spot.kind==POOL)) {

@@ -539,6 +539,67 @@ public final class SampleUseGameTests {
     }
 
     @GameTest
+    public void removingRubyBeforeFirstEquipmentComparisonClearsCapacity(GameTestHelper test) {
+        var player = actor(test);
+        player.getFoodData().setFoodLevel(12);
+        float start = player.getMaxHealth();
+        var pattern = player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.TRIM_PATTERN)
+                .getOrThrow(net.minecraft.world.item.equipment.trim.TrimPatterns.COAST);
+        var helmet = net.minecraft.world.item.crafting.SmithingTrimRecipe.applyTrim(
+                new ItemStack(Items.IRON_HELMET), new ItemStack(NewOreItems.RUBY), pattern);
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        // Simulate the load callback before vanilla has collected any worn slots.
+        TrimBonuses.refresh(player, player.getHealth());
+        test.assertTrue(player.getMaxHealth() == start + 0.5F, "Expected loaded ruby capacity");
+        player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        player.getInventory().setItem(10, helmet);
+        player.doTick();
+        test.assertTrue(player.getMaxHealth() == start && player.getInventory().getItem(10) == helmet,
+                "Moving the helmet into storage before the first tick left stale capacity");
+        known(test, player);
+        test.succeed();
+    }
+
+    @GameTest
+    public void rubyTrimAddsCapacityWithoutHealingOrTeachingTheWearer(GameTestHelper test) {
+        var pos = site(test);
+        test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var smith = actor(test);
+        var wearer = actor(test);
+        var menu = open(test, smith, pos, SmithingMenu.class);
+        put(test, smith, SmithingMenu.TEMPLATE_SLOT, Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+        put(test, smith, SmithingMenu.BASE_SLOT, Items.IRON_HELMET);
+        put(test, smith, SmithingMenu.ADDITIONAL_SLOT, NewOreItems.RUBY);
+        var preview = menu.getSlot(SmithingMenu.RESULT_SLOT).getItem().copy();
+        test.assertTrue(preview.has(DataComponents.TRIM), "Missing ruby trim preview");
+        known(test, smith);
+        menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, smith);
+        var helmet = menu.getCarried();
+        test.assertTrue(ItemStack.matches(preview, helmet) && !menu.getSlot(SmithingMenu.BASE_SLOT).hasItem()
+                && !menu.getSlot(SmithingMenu.TEMPLATE_SLOT).hasItem() && !menu.getSlot(SmithingMenu.ADDITIONAL_SLOT).hasItem(),
+                "Spend the helmet, template and ruby once");
+        known(test, smith, "ruby");
+        menu.setCarried(ItemStack.EMPTY);
+        smith.closeContainer();
+
+        float start = wearer.getMaxHealth();
+        wearer.getFoodData().setFoodLevel(12);
+        wearer.setHealth(start - 2);
+        wearer.setItemSlot(EquipmentSlot.HEAD, helmet);
+        wearer.doTick();
+        test.assertTrue(wearer.getMaxHealth() == start + 0.5F && wearer.getHealth() == start - 2,
+                "Wearing ruby should give capacity only");
+        wearer.heal(3);
+        test.assertTrue(wearer.getHealth() == start + 0.5F, "Healing can fill the bonus");
+        wearer.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        wearer.doTick();
+        test.assertTrue(wearer.getMaxHealth() == start && wearer.getHealth() == start, "Remove excess health");
+        known(test, wearer);
+        test.succeed();
+    }
+
+
+    @GameTest
     public void sapphireOnlyHelpsWhileWorn(GameTestHelper test) {
         var pos = site(test);
         test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());

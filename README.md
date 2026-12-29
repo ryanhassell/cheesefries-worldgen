@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.139
+# Cheesefries’ World Generator 0.15.140
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Place a fresh salt pile beside your path to thin snow and thaw exposed ice within two blocks over time. Natural salt flats stay as they were. A waterlogged pile pauses until it dries. Blue ice can refreeze meltwater. Pick up and place an old pile again to activate it.
+
+Each ruby-trimmed armor piece adds half a health point to your maximum. Wearing four pieces gives room for one more heart. Heal to fill it.
+
+The Atlas preserves narrow openings in lake ice and strips of ice in open water. Resizing the window no longer leaves an old flag position active. After dragging the Globe over a pole, double-clicking a place keeps it in view. Underwater meander bars now stop when a channel enters a lake.
+
+## Earlier changes in r155
 
 A personal Atlas flag hidden under an ore seal or a wildlife mark is protected from Delete. You can still select exposed flag pixels. River labels favor surveyed channels over nearby banks.
 
@@ -164,7 +172,7 @@ Change Cloud Distance while clouds are off and the new distance applies as soon 
 
 ## Earlier changes in r135
 
-At a smithing table, combine a loose ruby with armor and a trim template for a crimson inlay. Taking the finished piece identifies an unknown ruby. Bamboo blocks and stripped bamboo blocks now work as legs in the Woodcutter recipe.
+At a smithing table, combine a loose ruby with armor and a trim template for a crimson inlay. Taking the finished piece identifies an unknown ruby. Each piece you wear adds half a health point to your maximum. Four pieces make room for one extra heart. Heal to fill it. Taking a piece off removes its extra capacity. Bamboo blocks and stripped bamboo blocks now work as legs in the Woodcutter recipe.
 
 The Atlas keeps prospecting markers visible near the page edges. The Globe’s 2D map now targets the visible flag when deleting overlapping waypoints, including during a pan or zoom. When the target is loaded, new prospecting charts measure depth from the current surface after digging or building.
 
@@ -279,6 +287,8 @@ Cut one laterite into one soft laterite brick block at a stonecutter. A shovel l
 Look for bauxite in laterite and bands of cave onyx in flowstone on new planets. Existing worlds keep their saved geology, even in unexplored chunks. At a crafting table, surround a garnet with eight blocks of jaspilite or eight blocks of mica schist. The result is eight polished jaspilite blocks or eight schist flagstones. Both have stairs, walls and slabs.
 
 The Prospector’s Guide now waits for you to discover a related mineral before naming it in another entry. Use salt on eligible copper and bronze blocks to advance the patina one stage.
+
+Place a fresh pile of salt beside a winter path. On random ticks a dry pile thins nearby snow one layer at a time and thaws exposed ice within two blocks. Keep the pile on solid ground beside the ice. Packed ice, blue ice and snow blocks stay intact. Natural, pre-existing and waterlogged piles stay quiet. Snow can fall again and water can refreeze.
 
 The Atlas reuses an unchanged page when a player travels outside the map area. Map printing takes fewer calculations along rivers and ice. River particles follow surface drops. Ice samples the two most recent weather days. After an interruption, tornado debris waits for the funnel to return.
 
@@ -557,9 +567,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.139. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.140. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.139.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.140.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -573,7 +583,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.139 · World Generator 0.15.139 · Biomes 0.6.139 · Mobs 0.62.139 · Weather & Effects 0.1.139
+Core 0.14.140 · World Generator 0.15.140 · Biomes 0.6.140 · Mobs 0.62.140 · Weather & Effects 0.1.140
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>
@@ -717,7 +727,7 @@ This build uses Core 0.2.1 so that a slow oasis calculation no longer blocks oth
 
 World Generator supplies the food web shared with Mobs. Lions can take wildebeest, ostriches and giraffe calves. Adult giraffes are too large. Add Mobs to see lion prides. World Generator still works with Core alone.
 
-## Snow and chunk loading in 0.1.2
+## Snow and chunk loading in 0.1.3
 
 Snow updates prioritize areas waiting to appear on screen. Empty, dry periods can advance together. Existing snow still advances one weather step at a time. Chunks waiting for snow data have a bounded retry period.
 

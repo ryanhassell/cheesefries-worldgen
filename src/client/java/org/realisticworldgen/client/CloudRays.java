@@ -45,6 +45,7 @@ final class CloudRays implements AirEffect {
 
     private record Beam(double x,double y,double z,double length,double strength,double sourceRange) {}
     private final List<Beam> beams=new ArrayList<>();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int gate;
     private long dampUntil;
 
@@ -52,7 +53,11 @@ final class CloudRays implements AirEffect {
     @Override public double cap() {return 3;}
 
     @Override public double want(Air.State s) {
-        if(dampUntil>s.time+AirStorm.WET) dampUntil=0;
+        // A different level can have the same tick and sun angle. Discard its
+        // predecessor's gaps and dampness before recording any new rain.
+        if(clock.changed(s)) {
+            beams.clear();gate=0;dampUntil=s.time;
+        }
         if(s.rain>.35F) dampUntil=s.time+AirStorm.WET;
         if(s.skipCloudParticles()) {
             beams.clear();gate=0;return 0;

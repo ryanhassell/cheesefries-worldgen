@@ -36,6 +36,103 @@ import org.realisticworldgen.fabric.ageing.AgeingRegistry;
 
 /** The registered ladders and the actual salt pile item, in the isolated Fabric test level. */
 public final class SaltPatinaGameTests {
+    @GameTest public void freshSaltThinsAPath(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        var salt = new ItemStack(WorldgenContent.SALT, 2);
+        player.setItemInHand(InteractionHand.OFF_HAND, salt);
+        for (int i = -2; i <= 3; i++) level.setBlockAndUpdate(pos.east(i).below(), Blocks.STONE.defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false);
+        test.assertTrue(player.gameMode.useItemOn(player, level, salt, InteractionHand.OFF_HAND, hit).consumesAction()
+                && salt.getCount() == 1, "Place one salt from the off hand");
+        var pile = level.getBlockState(pos);
+        test.assertTrue(pile.is(WorldgenContent.SALT_PILE) && pile.isRandomlyTicking(), "New dry player pile");
+        var snow = Blocks.SNOW.defaultBlockState();
+        level.setBlockAndUpdate(pos.east(), snow.setValue(SaltPileBlock.LAYERS, 2));
+        level.setBlockAndUpdate(pos.east(2), snow);
+        level.setBlockAndUpdate(pos.east(3), snow);
+        level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.north(2).below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.north(2), snow);
+        pile.randomTick(level, pos, level.getRandom());
+        test.assertTrue(level.getBlockState(pos.east()) == snow && level.getBlockState(pos.east(2)).isAir(),
+                "Thin one layer per random tick up to two blocks away");
+        test.assertTrue(level.getBlockState(pos.east(3)) == snow && level.getBlockState(pos.north(2)) == snow,
+                "Stop at two and respect the wall");
+        test.assertTrue(level.getBlockState(pos) == pile && salt.getCount() == 1, "No extra salt cost");
+        test.succeed();
+    }
+
+    @GameTest public void saltFlatAndDrownedPilesStayQuiet(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west().below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west(), Blocks.SNOW.defaultBlockState());
+        var natural = WorldgenContent.SALT_PILE.defaultBlockState();
+        for (var pile : List.of(natural, natural.setValue(SaltPileBlock.LAYERS, 8),
+                natural.setValue(SaltPileBlock.WATERLOGGED, true),
+                natural.setValue(SaltPileBlock.PLACED, true).setValue(SaltPileBlock.WATERLOGGED, true))) {
+            level.setBlockAndUpdate(pos, pile);
+            test.assertTrue(!pile.isRandomlyTicking(), "Inactive pile scheduled");
+            pile.randomTick(level, pos, level.getRandom());
+            test.assertTrue(level.getBlockState(pos.west()).is(Blocks.SNOW), "Inactive pile melted snow");
+        }
+        test.succeed();
+    }
+
+    @GameTest public void saltedPathRespectsFrozenSources(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var pile = WorldgenContent.SALT_PILE.defaultBlockState().setValue(SaltPileBlock.PLACED, true);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, pile);
+        var owned = pos.east().below();
+        var dry = pos.west().below();
+        level.setBlockAndUpdate(owned, Blocks.WATER.defaultBlockState());
+        test.assertTrue(SeasonalIceService.freeze(level, owned, 0)
+                && SeasonalIceService.frozenSource(level, owned), "Freeze one known water source");
+        level.setBlockAndUpdate(dry, Blocks.BRITTLE_ICE.defaultBlockState());
+        level.setBlockAndUpdate(pos.south().below(), Blocks.ICE.defaultBlockState());
+        level.setBlockAndUpdate(pos.north().below(), WorldgenContent.SEASONAL_ICE.defaultBlockState());
+        level.setBlockAndUpdate(pos.east().north().below(), Blocks.PACKED_ICE.defaultBlockState());
+        // Keep blue ice in reach of the pile but clear of the water we expect to keep.
+        level.setBlockAndUpdate(pos.west(2), Blocks.BLUE_ICE.defaultBlockState());
+        pile.randomTick(level, pos, level.getRandom());
+        test.assertTrue(level.getBlockState(owned).is(Blocks.WATER) && !SeasonalIceService.frozenSource(level, owned)
+                && SeasonalIceService.entries(level.getChunkAt(owned)).stream().noneMatch(e -> e.at(owned)),
+                "Return owned water and retire its seasonal entry");
+        test.assertTrue(level.getBlockState(pos.south().below()).is(Blocks.WATER)
+                && level.getBlockState(pos.north().below()).is(Blocks.WATER), "Thaw normal and legacy ice");
+        test.assertTrue(level.getBlockState(dry).is(Blocks.BRITTLE_ICE)
+                && level.getBlockState(pos.east().north().below()).is(Blocks.PACKED_ICE)
+                && level.getBlockState(pos.west(2)).is(Blocks.BLUE_ICE), "Preserve other ice");
+        test.succeed();
+    }
+
+    @GameTest public void saltRespectsBlueIceContact(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var pile = WorldgenContent.SALT_PILE.defaultBlockState().setValue(SaltPileBlock.PLACED, true);
+        var frozen = pos.north().below();
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, pile);
+        level.setBlockAndUpdate(frozen.west(), Blocks.BLUE_ICE.defaultBlockState());
+        level.setBlockAndUpdate(frozen, WorldgenContent.SEASONAL_ICE.defaultBlockState());
+        test.assertTrue(level.getBlockState(frozen).is(WorldgenContent.SEASONAL_ICE), "Start with legacy ice");
+        pile.randomTick(level, pos, level.getRandom());
+        test.assertTrue(level.getBlockState(frozen).is(Blocks.BRITTLE_ICE)
+                && !SeasonalIceService.frozenSource(level, frozen), "Vanilla blue ice refreezes the meltwater");
+        pile.randomTick(level, pos, level.getRandom());
+        test.assertTrue(level.getBlockState(frozen).is(Blocks.BRITTLE_ICE)
+                && level.getBlockState(frozen.west()).is(Blocks.BLUE_ICE), "Salt respects the new nonseasonal ice");
+        test.succeed();
+    }
+
+
     @GameTest public void leadBloomAndRecovery(GameTestHelper test) {
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(3, 2, 3));

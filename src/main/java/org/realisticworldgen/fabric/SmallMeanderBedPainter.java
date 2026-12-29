@@ -6,6 +6,7 @@ import org.realisticworldgen.planet.CutoffPonds;
 import org.realisticworldgen.planet.Noise;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverMargins;
+import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.riverform.RiverMath;
 import org.realisticworldgen.planet.riverform.RiverType;
 
@@ -51,13 +52,16 @@ final class SmallMeanderBedPainter {
 
     /** The wet bed of a meandering reach: sand and gravel against the inner bank where the point bar builds, else the legacy bed. */
     static BlockState paintBed(RiverBedPainters.Column c) {
-        if (c.depth == 0 && c.sample.channelDistance() > .5) {
-            var reach = RiverMargins.reach(c.model, c.x, c.z);
-            if (reach != null && -reach.bend() >= BEND_MIN && barPatch(c.model.seed, c.x, c.z) < Math.min(.9, -reach.bend() * 1.6)) {
-                return bar(c.model.seed, c.x, c.z);
-            }
-        }
-        return RiverBedPainters.legacy(c);
+        return pointBarBed(c) ? bar(c.model.seed, c.x, c.z) : RiverBedPainters.legacy(c);
+    }
+
+    static boolean pointBarBed(RiverBedPainters.Column c) {
+        if (c.depth != 0 || !(c.sample.channelDistance() > .5)) return false;
+        var reach = RiverMargins.reach(c.model, c.x, c.z);
+        // A mapped bend can cross a lake at the same water level. Keep the lake's sediment there.
+        return reach != null && -reach.bend() >= BEND_MIN
+                && barPatch(c.model.seed, c.x, c.z) < Math.min(.9, -reach.bend() * 1.6)
+                && !RiverTypes.standingWater(c.model, c.x, c.z, c.sample);
     }
 
     private static double barPatch(long seed, int x, int z) {

@@ -83,4 +83,53 @@ class CloudRayDistanceTests {
             CloudDistanceFade.set(saved);
         }
     }
+
+    @Test void aClearArrivalCannotBidForThePreviousWorldsGaps() {
+        var s=eye(152);
+        var origin=new Object();
+        s.time=1000;
+        s.beginLevel(null,origin);
+        var rays=new CloudRays();
+        var mask=new ShadowMask();
+        mask.clear(4,4);
+        mask.addDeck(16,0,32,8,160,224,1);
+        rays.survey(s,mask,(x,z)->63);
+        assertTrue(rays.want(s)>0);
+        s.beginLevel(origin,origin);
+        assertTrue(rays.want(s)>0);
+        // Same clock and coordinates. The new level has no shadow mask yet.
+        s.beginLevel(origin,new Object());
+        assertEquals(0,rays.want(s));
+    }
+
+    @Test void aNewBankOnlyScattersItsOwnWorldsRecentRain() {
+        var s=eye(144);
+        s.sunY=.77;
+        s.sunX=Math.sqrt(1-s.sunY*s.sunY);
+        var mask=new ShadowMask();
+        mask.clear(4,4);
+        mask.addDeck(8,0,32,8,160,224,1);
+        var rays=new CloudRays();
+        Object origin=new Object(),arrival=new Object();
+        s.time=1000;
+        s.beginLevel(null,origin);
+        s.rain=1;
+        assertEquals(0,rays.want(s));
+        s.rain=0;
+        s.time++;
+        rays.survey(s,mask,(x,z)->63);
+        // At this sun angle the dry beam is below the visible strength cutoff.
+        assertTrue(rays.want(s)>0);
+        s.time++;
+        s.beginLevel(origin,arrival);
+        rays.want(s);
+        rays.survey(s,mask,(x,z)->63);
+        assertEquals(0,rays.want(s));
+        s.rain=1;
+        rays.want(s);
+        s.rain=0;
+        s.time++;
+        rays.survey(s,mask,(x,z)->63);
+        assertTrue(rays.want(s)>0);
+    }
 }

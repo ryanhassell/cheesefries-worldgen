@@ -2,6 +2,7 @@ package org.realisticworldgen.fabric;
 
 import java.util.List;
 import java.util.function.Function;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.component.DataComponents;
@@ -29,6 +30,9 @@ public final class TrimBonuses {
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "opal"));
     private static final ResourceKey<TrimMaterial> JADE = ResourceKey.create(Registries.TRIM_MATERIAL,
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "jade"));
+    private static final ResourceKey<TrimMaterial> RUBY = ResourceKey.create(Registries.TRIM_MATERIAL,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "ruby"));
+    private static final Identifier HEALTH = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "ruby_trim");
     private static final Identifier WATER = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "sapphire_trim");
     private static final Identifier LUCK = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "opal_trim");
 
@@ -36,29 +40,51 @@ public final class TrimBonuses {
 
     static void register() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> refresh(handler.player));
+        ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) ->
+                refresh(player, alive ? old.getHealth() : player.getHealth()));
         ServerEntityEvents.EQUIPMENT_CHANGE.register((entity, slot, before, after) -> {
             if (entity instanceof ServerPlayer player && ARMOUR.contains(slot)) refresh(player);
         });
     }
 
     private static void refresh(ServerPlayer player) {
-        update(player.getAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY), player.getAttribute(Attributes.LUCK),
-                player::getItemBySlot);
+        refresh(player, player.getHealth());
     }
 
-    static void update(AttributeInstance water, AttributeInstance luck, Function<EquipmentSlot, ItemStack> equipment) {
+    /** Vanilla loads health before equipment. Only a live transfer or load can recover a clipped amount. */
+    public static void refresh(ServerPlayer player, float savedHealth) {
+        float before = player.getMaxHealth();
+        update(player.getAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY), player.getAttribute(Attributes.LUCK),
+                player.getAttribute(Attributes.MAX_HEALTH), player::getItemBySlot);
+        float current = player.getHealth();
+        float next = boundedHealth(current, before, player.getMaxHealth(), savedHealth);
+        if (next != current) player.setHealth(next);
+    }
+
+    static float boundedHealth(float current, float before, float after, float saved) {
+        if (after < before) return Math.min(current, after);
+        if (after > before && current == before && current > 0 && Float.isFinite(saved) && saved > current)
+            return Math.min(saved, after);
+        return current;
+    }
+
+    static void update(AttributeInstance water, AttributeInstance luck, AttributeInstance health,
+                       Function<EquipmentSlot, ItemStack> equipment) {
         // A swap can change both totals. Read the same four slots once per notification.
         int sapphires = 0;
         int opals = 0;
+        int rubies = 0;
         for (var slot : ARMOUR) {
             var trim = wornTrim(slot, equipment.apply(slot));
             if (trim == null) continue;
             if (trim.material().is(SAPPHIRE)) sapphires++;
             else if (trim.material().is(OPAL)) opals++;
+            else if (trim.material().is(RUBY)) rubies++;
         }
 
         apply(water, WATER, sapphires / 20.0);
         apply(luck, LUCK, opals * 0.25);
+        apply(health, HEALTH, rubies * 0.5);
     }
 
     private static ArmorTrim wornTrim(EquipmentSlot slot, ItemStack stack) {

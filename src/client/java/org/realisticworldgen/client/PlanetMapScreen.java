@@ -160,6 +160,9 @@ public final class PlanetMapScreen extends Screen {
     @Override protected void init() {
         cancelGlobeGesture();
         pickedCamera=null;
+        // A resize can move the map without replacing its texture. Wait for
+        // the first draw in this layout before allowing a waypoint removal.
+        drawnRevision=-1;
         if(lettering!=null) {lettering.cancel();lettering.clear();}
         if(waypoints==null) {
             if(minecraft.level!=null) {

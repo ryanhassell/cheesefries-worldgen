@@ -259,11 +259,24 @@ public final class PlanetClient implements ClientModInitializer {
         });
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.RiverCurrentPackets.State.TYPE,(packet,context)->
                 RiverCurrentView.receive(packet));
+        // A same-dimension respawn adds a new local player without changing levels.
+        // Bind on receive too so an early packet for that player survives the callback.
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_LOAD.register((entity,level)->{
+            if(entity instanceof net.minecraft.client.player.LocalPlayer)LocalWeatherView.observePlayer(entity);
+        });
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.LocalWeatherPackets.State.TYPE,(packet,context)->{
-            var level=context.client().level;if(level!=null)LocalWeatherView.receive(packet,level);
+            var level=context.client().level;
+            if(level!=null) {
+                LocalWeatherView.observePlayer(context.client().player);
+                LocalWeatherView.receive(packet,level);
+            }
         });
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.WeatherEventPackets.State.TYPE,(packet,context)->{
-            var level=context.client().level;if(level!=null)LocalWeatherView.receiveEvent(packet,level);
+            var level=context.client().level;
+            if(level!=null) {
+                LocalWeatherView.observePlayer(context.client().player);
+                LocalWeatherView.receiveEvent(packet,level);
+            }
         });
         ClientPlayNetworking.registerGlobalReceiver(org.realisticworldgen.fabric.WeatherWindPackets.State.TYPE,
                 (packet,context)->LocalWeatherWind.receive(packet,context.client()));

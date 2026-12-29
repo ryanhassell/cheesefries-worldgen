@@ -2074,7 +2074,7 @@
   "guide.realistic_worldgen.match.diamond": "Inspect serpentinite for a pipe. Follow the gravel upstream.",
   "guide.realistic_worldgen.match.diamond.linked": "Inspect serpentinite for a pipe. Study garnet too for a second trail.",
   "guide.realistic_worldgen.hint.ruby": "marble",
-  "guide.realistic_worldgen.field.ruby": "Log red crystals in gravel. Sneak-use the pan on marble with lens offhand.",
+  "guide.realistic_worldgen.field.ruby": "Log red crystals in gravel. Sneak-use the pan on marble with lens offhand. Each ruby trim adds half a health point. Heal to fill it.",
   "guide.realistic_worldgen.match.ruby": "Search marble for red crystals. Check gravel below the outcrop.",
   "guide.realistic_worldgen.match.ruby.linked": "Search marble for red crystals. Study sapphire too for a river comparison.",
   "guide.realistic_worldgen.hint.sapphire": "basalt",

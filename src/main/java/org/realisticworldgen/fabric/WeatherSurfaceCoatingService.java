@@ -77,15 +77,27 @@ public final class WeatherSurfaceCoatingService {
         }
     }
 
+    private static final RegionalWeatherService.Sample NO_DEPOSITION=new RegionalWeatherService.Sample(
+            0,0,0,0,0,org.realisticworldgen.planet.WeatherEventState.clear(0),false);
+
+    // Held frames can describe the sky, but cannot add frost or glaze to a newly
+    // surveyed face or the history another chunk will replay. Match ice sheets.
+    static RegionalWeatherService.Sample forDeposition(RainPuddleService.RainFrame frame,RegionalWeatherService.Sample sample) {
+        return frame.coversTarget()?sample:NO_DEPOSITION;
+    }
+
     private static void process(ServerLevel level,PlanetChunkGenerator generator,WeatherClockService.Advance clock,
                                 SeasonCalendar calendar,LevelChunk chunk,Cursor cursor) {
         int centerX=chunk.getPos().getMiddleBlockX(),centerZ=chunk.getPos().getMiddleBlockZ();long now=clock.processedWeatherTick();
-        var sample=RegionalWeatherService.at(level,generator.model(),clock,null,centerX+.5,centerZ+.5);
+        var frame=RainPuddleService.rainFrame(level,clock);
+        var weather=frame.at(level,generator,centerX+.5,centerZ+.5);
         int cell=generator.model().grid.cellAt(centerX+.5,centerZ+.5);
         // LW-31: the climate plus the atmosphere's surface anomaly at the chunk (0 where the atmosphere does not serve).
         double surfaceC=siteCelsius(SurfaceMicroclimate.sampleAtSeason(generator.model(),centerX+.5,centerZ+.5,now,
-                clock.sunOffsetTicks(),calendar.seasonTick(now),sample.rain(),sample.convective()).surfaceCelsius(),
+                clock.sunOffsetTicks(),calendar.seasonTick(now),weather.rain(),weather.convective()).surfaceCelsius(),
                 SurfaceAir.frame(level,generator.model(),cell,clock).anomalyC());
+        // Keep thermal maintenance and previously verified exposure on their existing clocks.
+        var sample=forDeposition(frame,weather);
         var source=clock.source();
         var history=level.getDataStorage().computeIfAbsent(WeatherSurfaceCoatingHistorySavedData.TYPE);
         recordKnownInterval(level,history,source,cell,now,sample,surfaceC);

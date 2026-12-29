@@ -92,7 +92,7 @@ final class AtlasPress {
     // shoreline, but carry them through the same displaced coordinates as the wet outline.
     private static final int[] WATER_INKS={0xff68a29b,0xff67a49e,0xff66a7a1,0xff65a9a4,0xff64aca7,
             0xff63aeaa,0xff62b0ac,0xff61b3af,0xff60b5b2};
-    private void waterInk(byte[] mask,int[] out,int n,int r,boolean ice) {
+    private void waterInk(byte[] mask,int[] out,int n,int r,boolean ice,boolean local) {
         for(int p=0;p<mask.length;p++) {
             boolean marked=ice?(mask[p]&AtlasInk.FROZEN)!=0:(mask[p]&127)==AtlasInk.CLEAR_RIVER;
             out[p]=!wet(mask[p])?0:marked?0xff00ff:0xff0000;
@@ -105,7 +105,12 @@ final class AtlasPress {
             int marked=out[p]&255,total=out[p]>>>16;
             if(marked==0) continue;
             if(ice) {
-                if(water(out[p])) coverage[p]|=Integer.MIN_VALUE;
+                boolean frozen=water(out[p]);
+                // The wash may close a narrow thaw or erase a strip of ice. Keep
+                // continuous local readings inside water, before the bank warp.
+                if(local&&total==255&&frozen!=iced(mask[p])&&band(mask,n,p,2*r))
+                    frozen=iced(mask[p]);
+                if(frozen) coverage[p]|=Integer.MIN_VALUE;
             } else {
                 // A single clear chunk among ordinary water should never draw a turquoise
                 // square. Let only a clear majority colour the reach, in soft pixel steps.
@@ -113,6 +118,27 @@ final class AtlasPress {
                 coverage[p]|=shade<<8;
             }
         }
+    }
+
+    private static boolean iced(byte sample) {return (sample&AtlasInk.FROZEN)!=0;}
+
+    // Opposite cover on both flanks within the filter support, with matching
+    // water all along the other axis. An isolated square never qualifies.
+    private static boolean band(byte[] mask,int n,int p,int d) {
+        int x=p%n,y=p/n;
+        if(x<d||x>=n-d||y<d||y>=n-d||!wet(mask[p])) return false;
+        return band(mask,p,1,n,d)||band(mask,p,n,1,d);
+    }
+
+    private static boolean band(byte[] mask,int p,int across,int along,int d) {
+        boolean ice=iced(mask[p]);
+        byte a=mask[p-d*across],b=mask[p+d*across];
+        if(!wet(a)||!wet(b)||iced(a)==ice||iced(b)==ice) return false;
+        for(int i=1;i<=d;i++) {
+            byte u=mask[p-i*along],v=mask[p+i*along];
+            if(!wet(u)||!wet(v)||iced(u)!=ice||iced(v)!=ice) return false;
+        }
+        return true;
     }
 
     static void sweep(int[] in,int[] out,int n,int r,int step,int line) {
@@ -912,11 +938,11 @@ final class AtlasPress {
                 if(stream(mask,n,p,d)) pools[p]=3;
             }
         }
-        if((kinds&AtlasInk.FROZEN)!=0) waterInk(mask,out,n,radius,true);
+        if((kinds&AtlasInk.FROZEN)!=0) waterInk(mask,out,n,radius,true,local&&c.level()==0);
         if((kinds&HAS_CLEAR)!=0) {
             // At most 255 samples per line fit the two unsigned 16-bit running sums.
             int reach=Math.clamp(Math.round(cell*.70),2,Math.min(127,n-1));
-            waterInk(mask,out,n,reach,false);
+            waterInk(mask,out,n,reach,false,false);
         }
         var east=guide(n,c,c.centerX(),41,weight);
         var south=guide(n,c,c.centerZ(),129,weight);

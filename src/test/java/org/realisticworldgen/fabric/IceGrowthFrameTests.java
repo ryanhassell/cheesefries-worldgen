@@ -76,12 +76,35 @@ class IceGrowthFrameTests {
         }
     }
 
+    @Test void aHeldStormCannotLeaveFaceCoatingsForANewChunkToReplay() {
+        for(boolean liquid:new boolean[]{true,false}) {
+            var kind=liquid?WeatherSurfaceCoatingData.Kind.GLAZE:WeatherSurfaceCoatingData.Kind.FROST;
+            var snapshot=published(liquid,Health.RUNNING);
+            for(int target:new int[]{199,200,250,300,350,400,401,24251}) {
+                var frame=new RainFrame(snapshot,target);
+                var raw=sample(frame);
+                boolean live=target>=200&&target<=400;
+                var reading=WeatherSurfaceCoatingService.forDeposition(frame,raw);
+                if(live)assertSame(raw,reading);
+                var conditions=new WeatherSurfaceCoatingPolicy.Conditions(reading.event().kind(),
+                        reading.event().intensity(),-5,reading.windXMps(),reading.windZMps(),0x3f);
+                assertEquals(live?kind:null,WeatherSurfaceCoatingPolicy.classify(conditions));
+                var history=new WeatherSurfaceCoatingHistorySavedData();
+                var source=new org.realisticworldgen.planet.WeatherClock.Source(1,2,847,1);
+                history.recordNatural(source,7,target-10,target,conditions);
+                var later=history.retained(source,7,264.5,264.5,target+20,0x3f,kind,-5);
+                assertEquals(live,WeatherSurfaceCoatingService.firstDepositionWindow(later,0)!=null);
+            }
+        }
+    }
+
     @Test void theFadingReadingIsNotNewWater() {
         for(var health:new Health[]{Health.CATCHING_UP,Health.PAUSED,Health.FAILED}) {
             var frame=new RainFrame(published(false,health),250);
             var sample=sample(frame);
             assertEquals(WeatherEventState.Kind.BLIZZARD,sample.event().kind());
             assertFalse(frame.icingEvent(sample));
+            assertEquals(WeatherEventState.Kind.CLEAR,WeatherSurfaceCoatingService.forDeposition(frame,sample).event().kind());
         }
     }
 }

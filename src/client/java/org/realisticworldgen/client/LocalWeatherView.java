@@ -32,6 +32,15 @@ public final class LocalWeatherView {
     static boolean withinWindow(long anchor,long now,long window) {
         return now>=anchor?now-anchor<=window:anchor-now<=CLOCK_SLACK_TICKS;
     }
+    // The two point samples describe one player site, even when a respawn reuses
+    // the level and entity id. Regional atmosphere windows have their own lifetime.
+    private static java.lang.ref.WeakReference<Object> observer;
+    static void observePlayer(Object player) {
+        if(observer!=null&&observer.refersTo(player))return;
+        forget();
+        observer=new java.lang.ref.WeakReference<>(player);
+    }
+
     private static LocalWeatherPackets.State state;
     private static long receivedAt;
     /** The game time last observed on the held sample's clock, so a backward step can be measured. */
@@ -170,12 +179,12 @@ public final class LocalWeatherView {
     public static float regionalMoisture(ClientLevel level){return fieldsFresh(level)?state.regionalMoisture():-1;}
     // Either packet may have reached the new level before its first atmosphere window.
     static void retainLevel(Object level) {
-        if(sourceLevel!=level) {
+        if(level==null||sourceLevel!=level) {
             state=null;receivedAt=0;seenAt=0;sourceLevel=null;sourceDimension=null;
         }
-        if(eventLevel!=level) {
+        if(level==null||eventLevel!=level) {
             eventState=null;eventReceivedAt=0;eventSeenAt=0;eventLevel=null;
         }
     }
-    static void forget(){retainLevel(null);}
+    static void forget(){observer=null;retainLevel(null);}
 }

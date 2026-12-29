@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TrimBonusesTests {
     private static MappedRegistry<TrimMaterial> materials;
     private final EnumMap<EquipmentSlot, ItemStack> gear = new EnumMap<>(EquipmentSlot.class);
+    private final AttributeInstance health = new AttributeInstance(Attributes.MAX_HEALTH, a -> {});
     private final AttributeInstance luck = new AttributeInstance(Attributes.LUCK, a -> {});
     private final AttributeInstance water = new AttributeInstance(Attributes.WATER_MOVEMENT_EFFICIENCY, a -> {});
 
@@ -41,7 +42,7 @@ class TrimBonusesTests {
         Bootstrap.bootStrap();
         materials = new MappedRegistry<>(Registries.TRIM_MATERIAL, Lifecycle.stable());
         for (String name : List.of("realistic_worldgen:sapphire", "realistic_worldgen:jade", "other:sapphire",
-                "realistic_worldgen:opal", "other:opal", "other:jade")) {
+                "realistic_worldgen:opal", "other:opal", "other:jade", "realistic_worldgen:ruby", "other:ruby")) {
             var id = Identifier.parse(name);
             Registry.register(materials, id, new TrimMaterial(id.withPrefix("trim/"), Component.literal(name)));
         }
@@ -64,7 +65,7 @@ class TrimBonusesTests {
 
     private void check(double value, int modifiers, double luckValue, int luckModifiers) {
         for (int repeat = 0; repeat < 2; repeat++) {
-            TrimBonuses.update(water, luck, slot -> gear.getOrDefault(slot, ItemStack.EMPTY));
+            TrimBonuses.update(water, luck, health, slot -> gear.getOrDefault(slot, ItemStack.EMPTY));
             assertEquals(value, water.getValue(), 1e-9);
             assertEquals(modifiers, water.getModifiers().size());
             assertTrue(water.getPermanentModifiers().isEmpty());
@@ -182,6 +183,60 @@ class TrimBonusesTests {
         helmet.set(DataComponents.DAMAGE, 10);
         assertSame(dose, receive(dose));
     }
+
+    @Test void rubyAddsAtMostOneHeartAndPreservesOtherCapacity() {
+        health.setBaseValue(20);
+        var boost = new AttributeModifier(Identifier.parse("test:boost"), 4, AttributeModifier.Operation.ADD_VALUE);
+        health.addTransientModifier(boost);
+        for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
+            gear.put(slot, trimmed(slot, "realistic_worldgen:ruby"));
+            check(0, 0);
+            assertEquals(24 + 0.5 * gear.size(), health.getValue());
+            assertEquals(2, health.getModifiers().size());
+            assertTrue(health.getPermanentModifiers().isEmpty());
+        }
+        gear.put(EquipmentSlot.HEAD, trimmed(EquipmentSlot.HEAD, "realistic_worldgen:sapphire"));
+        gear.put(EquipmentSlot.CHEST, trimmed(EquipmentSlot.CHEST, "realistic_worldgen:opal"));
+        check(0.05, 1, 0.25, 1);
+        assertEquals(25, health.getValue());
+        gear.clear();
+        check(0, 0);
+        assertEquals(24, health.getValue());
+        assertEquals(1, health.getModifiers().size());
+        assertEquals(boost, health.getModifier(boost.id()));
+    }
+
+    @Test void rubyRequiresIntactArmourInItsOwnSlotAndNamespace() {
+        health.setBaseValue(20);
+        var boots = trimmed(EquipmentSlot.FEET, "realistic_worldgen:ruby");
+        gear.put(EquipmentSlot.OFFHAND, boots.copy());
+        gear.put(EquipmentSlot.HEAD, boots.copy());
+        gear.put(EquipmentSlot.FEET, trimmed(EquipmentSlot.FEET, "other:ruby"));
+        check(0, 0);
+        assertEquals(20, health.getValue());
+        gear.put(EquipmentSlot.FEET, boots);
+        check(0, 0);
+        assertEquals(20.5, health.getValue());
+        boots.set(DataComponents.MAX_DAMAGE, 10);
+        boots.set(DataComponents.DAMAGE, 10);
+        check(0, 0);
+        assertEquals(20, health.getValue());
+        assertTrue(health.getModifiers().isEmpty());
+    }
+
+    @Test void rubyNeverHealsOnEquipAndRestoresOnlySavedHealthLostToTheOldCap() {
+        assertEquals(20, TrimBonuses.boundedHealth(20, 20, 22, 20));
+        assertEquals(9, TrimBonuses.boundedHealth(9, 20, 22, 9));
+        assertEquals(21.5f, TrimBonuses.boundedHealth(22, 22, 21.5f, 22));
+        assertEquals(9, TrimBonuses.boundedHealth(9, 22, 20, 9));
+        assertEquals(21.5f, TrimBonuses.boundedHealth(20, 20, 22, 21.5f));
+        assertEquals(22, TrimBonuses.boundedHealth(20, 20, 22, 30));
+        assertEquals(20, TrimBonuses.boundedHealth(20, 20, 22, Float.NaN));
+        assertEquals(0, TrimBonuses.boundedHealth(0, 20, 22, 22));
+        assertEquals(18, TrimBonuses.boundedHealth(18, 20, 22, 22));
+        assertEquals(20, TrimBonuses.boundedHealth(20, 20, 20, 22));
+    }
+
 
     @Test void vanillaCapAndOtherModifiersSurviveEquipmentChanges() {
         var other = new AttributeModifier(Identifier.parse("test:water"), 0.98, AttributeModifier.Operation.ADD_VALUE);

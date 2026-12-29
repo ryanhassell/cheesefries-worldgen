@@ -72,6 +72,37 @@ class AtlasSealPinTests {
         assertEquals(0,BOOK.pinAt(saved,DIM,cam,mx,my,flags,minerals.cover(seals)));
     }
 
+    @Test void chartLineAtEitherMarginProtectsTheFlagBelowTheLiftedSeal() throws IOException {
+        var flags=sheet("wayfinders");
+        var seals=sheet("oreseals");
+        var minerals=new AtlasMinerals();
+        minerals.bind(List.of(new AtlasProspects.Mark("copper",256,-256)));
+        var chart=minerals.nextChart(DIM,false);
+        for(boolean right:new boolean[]{false,true}) {
+            var cam=page(false,right?131:382,-256,256);
+            var point=WrappedMap.screen(BOOK.size(),cam,chart.x()+.5,chart.z()+.5);
+            var seat=AtlasMinerals.seat(BOOK,point);
+            int anchor=BOOK.x()+(int)point[0],row=BOOK.y()+(int)point[1];
+            var pins=List.of(new Waypoint("Camp",DIM,right?246:257,-246,-1));
+            int click=BOOK.x()+(right?247:7);
+            minerals.clearFrame();
+            var stamp=minerals.stamp(seat.x(),seat.y(),AtlasMinerals.seal(chart.ore()),true,true,anchor,row);
+            assertEquals(stamp.top()+24,row);
+            var cover=minerals.cover(seals);
+            assertEquals(0,BOOK.pinAt(pins,DIM,cam,click,row,flags));
+            assertEquals(-1,BOOK.pinAt(pins,DIM,cam,click,row,flags,cover));
+            for(int x=BOOK.x();x<BOOK.x()+BOOK.size();x++)
+                assertEquals(x>=Math.min(anchor,seat.x())&&x<=Math.max(anchor,seat.x()),cover.covers(x,row));
+            assertEquals(0,BOOK.pinAt(pins,DIM,cam,click,row+1,flags,cover));
+            minerals.clearFrame();
+            // Heading avoidance moves a seal without drawing a line back to the player.
+            minerals.stamp(seat.x(),seat.y(),AtlasMinerals.seal(chart.ore()),true,true,seat.x(),row);
+            assertEquals(0,BOOK.pinAt(pins,DIM,cam,click,row,flags,minerals.cover(seals)));
+        }
+        minerals.bind(List.of());
+        assertNull(minerals.cover(seals));
+    }
+
     @Test void raisedSealLeavesExposedClothClickableAndOnlyChartsOwnTheX() throws IOException {
         var cam=page(false,0,0,256);
         var flags=sheet("wayfinders");

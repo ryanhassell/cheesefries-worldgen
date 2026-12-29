@@ -5,6 +5,7 @@ import org.realisticworldgen.planet.atmosphere.FlashEvent;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
 import org.realisticworldgen.planet.atmosphere.WindowSchedule;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,6 +32,7 @@ final class Thunder implements AirEffect {
     private final List<StormAudioLaws.Pending> played=new ArrayList<>();
     private final double[] sides=new double[2];
     private long epoch=Long.MIN_VALUE,source;
+    private WeakReference<Object> listener;
     // Each advance publishes an immutable batch for its weather interval. Game time can repeat.
     // Keep just the flash records so an inactive voice cannot pin a level or its weather frames.
     private List<FlashEvent> seen=List.of();
@@ -55,11 +57,19 @@ final class Thunder implements AirEffect {
 
     /** Returns this tick's peals in a reused list. Air reads the new position before the next view is published. */
     List<StormAudioLaws.Pending> advance(Air.State s,AtmosphereNow now) {
-        boolean newLevel=epoch!=s.levelEpoch;
-        if(newLevel||now.ready()&&source!=now.sourceId()) {
-            // Air runs before AtmosphereView.tick. On a transfer or rewind this is still the
-            // outgoing view. First startup and a source-only change can take their first batch.
-            seen=newLevel&&epoch!=Long.MIN_VALUE?now.flashes():List.of();
+        return advance(s,now,s.player);
+    }
+
+    List<StormAudioLaws.Pending> advance(Air.State s,AtmosphereNow now,Object player) {
+        // A same-level respawn can reuse the entity id and stay inside the jump threshold.
+        // Pending bearings and delays were measured at the previous listener.
+        boolean replaced=listener!=null&&!listener.refersTo(player);
+        if(listener==null||replaced)listener=new WeakReference<>(player);
+        boolean reset=replaced||epoch!=s.levelEpoch;
+        if(reset||now.ready()&&source!=now.sourceId()) {
+            // Air runs before AtmosphereView.tick. On a transfer, respawn or rewind this is still
+            // the outgoing view. Startup and a source-only change can take their first batch.
+            seen=reset&&epoch!=Long.MIN_VALUE?now.flashes():List.of();
             epoch=s.levelEpoch;
             source=now.sourceId();
             queue.clear();
@@ -69,7 +79,7 @@ final class Thunder implements AirEffect {
             sides[0]=sides[1]=0;
         // Match the timeline's horizontal jump boundary, including short trips across a wrap.
         double dx=VortexAudioLaws.offset(s.x-lastX,sides[0]),dz=VortexAudioLaws.offset(s.z-lastZ,sides[1]);
-        if(!newLevel&&dx*dx+dz*dz>WindowSchedule.TELEPORT_BLOCKS*WindowSchedule.TELEPORT_BLOCKS) {
+        if(!reset&&dx*dx+dz*dz>WindowSchedule.TELEPORT_BLOCKS*WindowSchedule.TELEPORT_BLOCKS) {
             queue.clear();
             // The previous camera's last batch is stale even if the clock stood still.
             seen=now.flashes();

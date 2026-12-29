@@ -6,7 +6,10 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.fish.AbstractFish;
 import net.minecraft.world.entity.animal.fish.Salmon;
+import net.minecraft.world.level.LevelReader;
+import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.fabric.SalmonRun;
+import org.realisticworldgen.planet.RiverFlowSample;
 
 import java.util.EnumSet;
 
@@ -125,24 +128,41 @@ public final class FryGoal extends Goal {
         return best;
     }
 
-    /** Down the river: the block in front whose river water stands LOWEST, which is the same reading
-     *  {@link SalmonRunGoal#upstream} takes and the opposite answer. */
+    /** A lower reach still leads. On a level tread the river decides which way is down. */
     private BlockPos downstream(ServerLevel level) {
         var planet=MobSpawns.planet(level);
         if(planet==null) return null;
         var from=fish.blockPosition();
-        double best=Double.POSITIVE_INFINITY;BlockPos found=null;
+        if(!level.hasChunkAt(from)) return null;
+        var flow=RiverFlow.sample(level,from.getX(),from.getY(),from.getZ());
+        return downstream(level,from,flow,(x,z)->{
+            var column=planet.column(x,z);
+            return column.channelDistance()<SalmonRun.CHANNEL?column.riverWater():Double.NaN;
+        });
+    }
+
+    @FunctionalInterface interface Surface {double at(int x,int z);}
+
+    static BlockPos downstream(LevelReader level,BlockPos from,RiverFlowSample flow,Surface river) {
+        double best=river.at(from.getX(),from.getZ());
+        // At a nursery beyond the mapped edge a fall below the fish is still a safe direction.
+        if(!Double.isFinite(best)) best=from.getY();
+        boolean directed=flow!=null&&flow.speed()>.002F&&from.getY()>=flow.minY()&&from.getY()<=flow.maxY();
+        double alignment=0;
+        BlockPos found=null;
         for(int i=0;i<8;i++) {
             double a=i*Math.PI/4;
-            int x=from.getX()+(int)Math.round(Math.cos(a)*LOOK),z=from.getZ()+(int)Math.round(Math.sin(a)*LOOK);
+            int dx=(int)Math.round(Math.cos(a)*LOOK),dz=(int)Math.round(Math.sin(a)*LOOK);
+            int x=from.getX()+dx,z=from.getZ()+dz;
             if(!level.hasChunkAt(x,z)) continue;
-            var column=planet.column(x,z);
-            if(column.channelDistance()>=SalmonRun.CHANNEL||!Double.isFinite(column.riverWater())) continue;
-            if(column.riverWater()>=best) continue;
-            int y=(int)Math.floor(Math.min(column.riverWater(),from.getY()+1));
+            double water=river.at(x,z);
+            if(!Double.isFinite(water)||water>best) continue;
+            double along=directed?(dx*flow.dirX()+dz*flow.dirZ())/Math.hypot(dx,dz):0;
+            if(water==best&&along<=alignment) continue;
+            int y=(int)Math.floor(Math.min(water,from.getY()+1));
             var candidate=new BlockPos(x,y,z);
-            if(!level.getFluidState(candidate).is(FluidTags.WATER)) continue;
-            best=column.riverWater();found=candidate;
+            if(!SalmonRun.swimWater(level.getBlockState(candidate))) continue;
+            best=water;alignment=along;found=candidate;
         }
         return found;
     }

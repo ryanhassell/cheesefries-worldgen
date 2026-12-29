@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Exposed source water freezes from the shore. Vanilla blocks retain their normal physics.
  * A private chunk attachment distinguishes weather ice from player and worldgen ice. */
@@ -73,10 +74,27 @@ public final class SeasonalIceService {
     /** One query at the selected block or underfoot. Never infer a block's strength from regional ice depth. */
     public static String surfaceReport(ServerLevel level,BlockPos pos,boolean lake) {
         var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
-        return chunk==null?null:surfaceReport(entries(chunk),pos,lake,chunk::getBlockState);
+        if(chunk==null)return null;
+        return surfaceReport(entries(chunk),pos,water->lake
+                ||(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator
+                &&lakeSurface(generator.model(),water)),chunk::getBlockState);
+    }
+
+    // The contained water plane can extend beyond its last basin cell. Only test an
+    // exposed source at the resolved height, never a higher channel or a pool underneath.
+    static boolean lakeSurface(PlanetModel model,BlockPos water) {
+        int x=water.getX(),z=water.getZ(),y=water.getY();
+        int id=model.lakeAt(x,z,y-1); // cheap footprint check before sampling the full column
+        if(id<0||model.lakes.lakes().get(id).level()!=y)return false;
+        var column=model.column(x,z);
+        return column.height()<y&&column.water()==y;
     }
 
     static String surfaceReport(List<WinterIce> records,BlockPos pos,boolean lake,Function<BlockPos,BlockState> read) {
+        return surfaceReport(records,pos,ignored->lake,read);
+    }
+
+    static String surfaceReport(List<WinterIce> records,BlockPos pos,Predicate<BlockPos> lake,Function<BlockPos,BlockState> read) {
         var state=read.apply(pos);
         var above=state.isAir()||state.is(Blocks.SNOW)||state.getBlock() instanceof SurfaceSnowBlock?state:null;
         if(above!=null) {
@@ -94,8 +112,8 @@ public final class SeasonalIceService {
                 state=read.apply(pos);
             }
         }
-        if(lake&&state.is(Blocks.WATER)&&state.getFluidState().isSource()
-                &&(above!=null?above:read.apply(pos.above())).isAir())
+        if(state.is(Blocks.WATER)&&state.getFluidState().isSource()
+                &&(above!=null?above:read.apply(pos.above())).isAir()&&lake.test(pos))
             return "Open water here. Lake ice thickness is a regional estimate.";
         if(!state.is(Blocks.ICE)&&!state.is(Blocks.BRITTLE_ICE))return null;
         for(var entry:records) {

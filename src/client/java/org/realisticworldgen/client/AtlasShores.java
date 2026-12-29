@@ -29,9 +29,9 @@ final class AtlasShores {
     private Object level;
     private MapRaster.Camera camera;
     private List<AtlasStore.Cell> points;
-    private long tick,nextSweep,nextPrint;
+    private long tick,nextSweep,nextPrint,previewUntil;
     private int left;
-    private boolean changed,submitted,confirmedWater;
+    private boolean changed,submitted,confirmedWater,coldSweep;
 
     static long key(AtlasSample s) {
         return ((long)s.chunkX()<<32)^(s.chunkZ()&0xffffffffL);
@@ -46,8 +46,8 @@ final class AtlasShores {
         published=null;
         surveyedWet.clear();
         left=0;
-        changed=submitted=confirmedWater=false;
-        nextPrint=nextSweep=0;
+        changed=submitted=confirmedWater=coldSweep=false;
+        nextPrint=nextSweep=previewUntil=0;
     }
 
     // The inclusive centre +/- (half span + 8) test below changes only when a
@@ -110,6 +110,7 @@ final class AtlasShores {
             queue.addAll(visible);
             left=0;
             nextSweep=tick;
+            if(water.isEmpty()||queue.size()>BUDGET*BATCH) previewUntil=0;
         }
     }
 
@@ -121,6 +122,7 @@ final class AtlasShores {
             if(tick<nextSweep) return;
             nextSweep=tick+RECHECK;
             left=queue.size();
+            coldSweep=water.isEmpty()&&left<=BUDGET*BATCH;
         }
         // Revisit missing, replaced and edited chunks alike. Misses cost a slot too.
         int count=Math.min(left,BUDGET);
@@ -134,16 +136,24 @@ final class AtlasShores {
             // Always publish the latest measurements on the next print. Entering or
             // leaving local mode changes smoothing even if the mask matches the survey.
             published=null;
-            if(wasEmpty!=water.isEmpty()||old!=null&&bits!=null) changed=true;
+            if(old!=null&&bits!=null) changed=true;
             else {
                 // Without a local mask AtlasInk.survey fills the whole chunk. A matching
                 // arrival or unload changes no pixels while other local masks remain.
                 Mask measured=bits!=null?bits:old;
-                if(!measured.equals(surveyedWet.getOrDefault(id.longValue(),DRY))) changed=true;
+                Mask survey=surveyedWet.getOrDefault(id.longValue(),DRY);
+                // Publishing the start of a freeze or thaw mid-row can show a
+                // lone square. A short first sweep fits in one print batch.
+                if(coldSweep&&survey!=DRY&&measured.ice()!=(survey.ice()&measured.wet())) {
+                    previewUntil=tick+BATCH;
+                    coldSweep=false;
+                }
+                if(wasEmpty!=water.isEmpty()||!measured.equals(survey)) changed=true;
                 else if(measured.wet()!=0) confirmedWater=true;
             }
         }
         left-=count;
+        if(left==0) previewUntil=0;
     }
 
     // A remote survey can stay on the page while the player travels elsewhere.
@@ -162,7 +172,7 @@ final class AtlasShores {
     // The screen only asks with no print in flight. An unacknowledged
     // snapshot may have been discarded after a quick return to the prior pose.
     boolean takeRefresh() {
-        if(tick<nextPrint) return false;
+        if(tick<nextPrint||tick<previewUntil) return false;
         if(!changed&&!submitted) {
             // Close a confirmation-only batch on the original cadence. A real bank
             // arriving next tick must still join the same neighbours for layout.
@@ -182,6 +192,10 @@ final class AtlasShores {
 
     Map<Long,Mask> snapshot(Object world,MapRaster.Camera c,List<AtlasStore.Cell> cells) {
         select(world,c,cells);
+        // A survey-only frame cannot acknowledge pending local readings
+        // or push back the next real refresh.
+        if(tick<previewUntil) return Map.of();
+        if(!water.isEmpty()) coldSweep=false;
         submitted|=changed;
         changed=confirmedWater=false;
         nextPrint=tick+BATCH;

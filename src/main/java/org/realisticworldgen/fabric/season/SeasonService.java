@@ -17,6 +17,8 @@ import org.realisticworldgen.planet.season.FrameSeasonForcing;
 import org.realisticworldgen.planet.season.SeasonCalendar;
 import org.realisticworldgen.planet.season.SeasonField;
 import org.realisticworldgen.planet.season.SeasonFieldCodec;
+import org.realisticworldgen.planet.season.SeasonForcing;
+import org.realisticworldgen.planet.season.SeasonLaws;
 import org.realisticworldgen.planet.season.SeasonLedgerCursor;
 import org.realisticworldgen.planet.season.SeasonStepper;
 
@@ -216,14 +218,13 @@ public final class SeasonService {
         if (!run.initSubmitted) {
             run.initSubmitted = true;
             run.busy.set(true);
-            submit(run, () -> initialise(run, snapshot.processedWeatherTick(), snapshot.calendar()));
+            submit(run, () -> initialise(run, snapshot));
             return;
         }
         if (!run.ready) return;
         SeasonStepper.Plan plan = SeasonStepper.plan(run.cursor, snapshot.processedWeatherTick());
         if (plan.empty() || !run.busy.compareAndSet(false, true)) return;
-        SeasonCalendar calendar = snapshot.calendar();
-        submit(run, () -> runPlan(run, plan, calendar));
+        submit(run, () -> runPlan(run, plan, snapshot));
     }
 
     private static void submit(Run run, Runnable job) {
@@ -303,24 +304,36 @@ public final class SeasonService {
 
     // ---------------------------------------------------------------- the worker
 
-    private static void initialise(Run run, long processedTick, SeasonCalendar calendar) {
+    // The field uses slice endpoints for daylight and diurnal ripple. Put those on the
+    // observed sun clock, translating back before every seasonal lookup (including the
+    // cold hour). The outer stepper and FrameSeasonForcing still request weather ticks.
+    static SeasonForcing climatology(SeasonField.Climate climate, Seasons.Snapshot snapshot) {
+        var calendar = snapshot.calendar();
+        if (snapshot.sunOffsetTicks() == 0) return new ClimatologySeasonForcing(climate, calendar::seasonTick);
+        // Use the equivalent earlier solar day so a large positive cursor cannot overflow.
+        long lag = SeasonLaws.DAY_TICKS - snapshot.sunOffsetTicks();
+        var solar = new ClimatologySeasonForcing(climate, sun -> calendar.seasonTick(sun + lag));
+        return (from, to) -> solar.slice(from - lag, to - lag);
+    }
+
+    private static void initialise(Run run, Seasons.Snapshot snapshot) {
         long t0 = System.nanoTime();
         run.climate = new ClimatologySeasonForcing.ModelClimate(run.model, run.landCells);
         run.work = new SeasonField(run.climate);
         run.backup = run.work.twin();
         run.buffers = new SeasonField[] {run.work.twin(), run.work.twin()};
-        var climatology = new ClimatologySeasonForcing(run.climate, calendar::seasonTick);
+        var climatology = climatology(run.climate, snapshot);
         var blob = run.data.blob();
         long fingerprint = run.model.fingerprint();
         long spin0 = System.nanoTime();
-        var init = SeasonStepper.initialise(run.work, blob == null ? null : blob.bytes(), fingerprint, climatology, processedTick);
+        var init = SeasonStepper.initialise(run.work, blob == null ? null : blob.bytes(), fingerprint, climatology, snapshot.processedWeatherTick());
         long spinMs = init.origin() == SeasonStepper.Origin.LOADED ? 0 : (System.nanoTime() - spin0) / 1_000_000L;
         if (!init.warning().isEmpty()) {
             RealisticWorldgen.LOGGER.warn("[season] the saved season field of {} is unusable ({}); spinning up from the climatology",
                     run.level.dimension().identifier(), init.warning());
         }
         run.cursor = init.cursor();
-        publish(run, calendar);
+        publish(run, snapshot.calendar());
         encode(run);
         run.ready = true;
         run.ledgerCursor.markAlive();
@@ -329,16 +342,16 @@ public final class SeasonService {
                 init.origin(), (System.nanoTime() - t0) / 1_000_000L);
     }
 
-    private static void runPlan(Run run, SeasonStepper.Plan plan, SeasonCalendar calendar) {
+    private static void runPlan(Run run, SeasonStepper.Plan plan, Seasons.Snapshot snapshot) {
         long t0 = System.nanoTime();
-        var climatology = new ClimatologySeasonForcing(run.climate, calendar::seasonTick);
+        var climatology = climatology(run.climate, snapshot);
         FrameSeasonForcing frame = frameAvailable(run)
                 ? new FrameSeasonForcing(climatology, run.landCells.length, frameSource(run)) : null;
         var stepper = new SeasonStepper(run.work, run.backup, frame, climatology, (kind, cause) -> failed(run, kind, cause),
                 plan.cursor(), STEP_BUDGET_MS, System::nanoTime);
         int fallbacks = stepper.run(plan);
         run.cursor = stepper.cursor();
-        publish(run, calendar);
+        publish(run, snapshot.calendar());
         if (System.nanoTime() - run.lastEncodeNanos >= ENCODE_INTERVAL_SECONDS * 1_000_000_000L) encode(run);
         long ms = (System.nanoTime() - t0) / 1_000_000L;
         if (plan.respin() || plan.steps().size() > 2) {

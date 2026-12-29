@@ -210,6 +210,14 @@ public final class CloudStyleRouter {
         return CloudStyleSwitch.effectiveDetail(fast, CloudOptions.DETAIL.get());
     }
 
+    /** Keep the outgoing mesh at its previous detail while the other mesh warms up.
+     *  Only the replacement needs a full rebuild for Fast. Both still track the current view. */
+    public static CloudDetail meshDetail(CloudBackend backend, CloudDetail previous, CloudDetail requested) {
+        CloudStyle next = SWITCH.pendingStyle();
+        return previous != null && SWITCH.active() == backend
+                && (next == CloudStyle.VANILLA_EVOLVED || next == CloudStyle.PUFFY_VOXEL) ? previous : requested;
+    }
+
     /** A pending warm-up, a fallback chosen by Fast, and a probe must not issue an optional pass. */
     public static boolean coverageActive(CloudBackend backend) {
         return CloudOptions.SMOOTH_TRANSITIONS.get() && frame != null && frame.status() == CloudStatus.FANCY && !probeActive()

@@ -307,6 +307,9 @@ public final class SurfaceSnowProjectionService {
                     MAX_PROJECTION_COLUMNS_PER_TICK-MAX_SEND_COLUMNS_PER_TICK-normalUsed);
             int granted=Math.clamp(requested,0,Math.max(0,available));normalUsed+=granted;return granted;
         }
+        boolean sweeps(LoadedSnowChunkScheduler scheduler,long key,long now) {
+            return tick==now&&normalUsed>0&&scheduler!=null&&scheduler.hasLiveSweep(key);
+        }
         int used(){return normalUsed+sendUsed;}
     }
     private record ChunkCells(long modelFingerprint,int[] cells,int[] neighbours) {}
@@ -670,8 +673,7 @@ public final class SurfaceSnowProjectionService {
         maintainPowder(level,model,modelFingerprint,snow,live,powder,activeChunks,powderBudget);
         int ownedBudget=Math.max(1,budget/OWNED_MAINTENANCE_DIVISOR);
         maintainOwned(level,model,snow,live,storm,markers,batch,activeChunks,ownedBudget,scheduler,
-                pos->powder.column(modelFingerprint,pos.asLong())==null
-                        &&pos.equals(surfaceCandidate(level,powder,modelFingerprint,pos.getX(),pos.getZ())));
+                sweptSurface(level,powder,modelFingerprint));
 
         // Maintenance has its own small bounded allowance. It must never steal the discovery columns that make the
         // advertised full-view sweep deadline true.
@@ -757,6 +759,19 @@ public final class SurfaceSnowProjectionService {
             offsets.put(chunk,offset+count);
         }
         return work;
+    }
+
+    // Reuse the marker pass's definition of an exposed column. A prepared packet or
+    // a cursor left from last tick alone does not guarantee a live projection.
+    static Predicate<BlockPos> thawSurface(ServerLevel level,long key,PowderSnowLayerSavedData powder,long fingerprint) {
+        var pass=PROJECTION_BUDGETS.get(level);
+        return pass!=null&&pass.sweeps(SCHEDULERS.get(level),key,level.getGameTime())
+                ?sweptSurface(level,powder,fingerprint):null;
+    }
+
+    private static Predicate<BlockPos> sweptSurface(ServerLevel level,PowderSnowLayerSavedData powder,long fingerprint) {
+        return pos->powder.column(fingerprint,pos.asLong())==null
+                &&pos.equals(surfaceCandidate(level,powder,fingerprint,pos.getX(),pos.getZ()));
     }
 
     private static int maintainOwned(ServerLevel level,PlanetModel model,PhysicalSnow snow,LiveSnow live,

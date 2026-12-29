@@ -69,10 +69,7 @@ final class StormAudio implements AirEffect {
                 coreBearing=sample.nearestCoreBearingDeg;
                 coreIntensity=coreIntensity(now.cells(),sample.nearestCellId);
             }
-            for(CellView c:now.cells()) {
-                ring=Math.max(ring,StormAudioLaws.ringStrengthAt(Math.hypot(s.x-c.ringX,s.z-c.ringZ),
-                        c.ringRadius,c.ringStrength,GustRing.FRONT_WIDTH));
-            }
+            ring=gustRingAt(now,s.x,s.z);
         }
         boolean wet=s.underwater,under=s.underground&&!wet;
         boolean open=live&&s.skyOpen&&!under&&!wet;
@@ -98,6 +95,20 @@ final class StormAudio implements AirEffect {
             s.level.playLocalSound(s.x,s.y,s.z,AtmosphereContent.sound("weather.wind.gust").value(),SoundSource.WEATHER,
                     volume,.9F+.2F*s.random.nextFloat(),false);
         }
+    }
+
+    /** WeatherSampler folds ring centres back onto the planet. Use the image nearest the listener. */
+    static double gustRingAt(AtmosphereNow now,double x,double z) {
+        var frame=now.frameB()!=null?now.frameB():now.frameA();
+        double ring=0;
+        for(CellView c:now.cells()) {
+            if(!(c.ringStrength>0))continue;
+            double rx=AtmosphereSkyMapping.nearest(c.ringX,x,frame,true);
+            double rz=AtmosphereSkyMapping.nearest(c.ringZ,z,frame,false);
+            ring=Math.max(ring,StormAudioLaws.ringStrengthAt(Math.hypot(x-rx,z-rz),
+                    c.ringRadius,c.ringStrength,GustRing.FRONT_WIDTH));
+        }
+        return ring;
     }
 
     // Wind and the distant roar have their own sources. A local rain or hail loop

@@ -63,6 +63,37 @@ class AtlasLakeBandTests {
         }
     }
 
+    @Test void diagonalIceAndThawSurviveWithoutBridgingAMissingReading() {
+        diagonal(true,192,false);
+        diagonal(false,304,false); // fractional pixels per reading
+        diagonal(true,192,true);
+    }
+
+    private static void diagonal(boolean frozen,int n,boolean gap) {
+        var c=new MapRaster.Camera(true,0,0,1,0,0,384,16384,63,MapRaster.Layer.RELIEF,
+                MapStyle.defaults(),0,MapProjection.bounded(16384));
+        var cells=new ArrayList<AtlasStore.Cell>();
+        var shores=new HashMap<Long,AtlasShores.Mask>();
+        for(int z=-4;z<4;z++) for(int x=-4;x<4;x++) {
+            int flags=AtlasSample.LAKE|(frozen?0:AtlasSample.SNOW);
+            var s=new AtlasSample(x,z,80,74,0,0,"minecraft:river",0,0,0,0,0,0,0,0,0,0,flags);
+            long strip=frozen?(x==z?0x8040201008040201L:0):(x+z==-1?0x0102040810204080L:0);
+            if(gap&&x==0&&z==0) strip&=~1L;
+            cells.add(new AtlasStore.Cell(s,1));
+            shores.put(AtlasShores.key(s),new AtlasShores.Mask(-1L,frozen?strip:~strip));
+        }
+        var mask=AtlasInk.survey(n,c,new MapRaster.Scene(cells,List.of()),shores);
+        int[] pixels=new int[n*n];
+        new AtlasPress().print(n,c,mask,pixels,null,null,null,null,true,List.of(),cells);
+        for(int y=n/2-20;y<n/2+20;y++) {
+            int x=frozen?y:n-1-y;
+            boolean visible=false;
+            for(int i=x-2;i<=x+2;i++) visible|=ice(pixels[y*n+i])==frozen;
+            if(gap&&y==n/2) assertFalse(visible,"filled a missing reading");
+            else if(!gap||Math.abs(y-n/2)>3) assertTrue(visible,"lost diagonal at row "+y);
+        }
+    }
+
     @Test void thawAcrossFrozenLake() {lake(false,false,false);}
     @Test void iceAcrossOpenLake() {lake(true,true,false);}
     @Test void isolatedReadingsStillBlend() {

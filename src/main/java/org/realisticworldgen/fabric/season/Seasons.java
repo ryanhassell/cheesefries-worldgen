@@ -32,8 +32,12 @@ import java.util.concurrent.ConcurrentHashMap;
  *  day clock, which is what every reader saw before this class existed.</p> */
 public final class Seasons {
     /** What one level publishes: the processed weather tick (canonical, a multiple of 20), the ticks still pending in the
-     *  weather clock, and the calendar. Immutable; the map holds one per level and replaces it whole. */
-    public record Snapshot(long processedWeatherTick, long pendingTicks, SeasonCalendar calendar) {
+     *  weather clock, the calendar and the sun offset from the same observation. */
+    public record Snapshot(long processedWeatherTick, long pendingTicks, SeasonCalendar calendar, long sunOffsetTicks) {
+        public Snapshot(long processedWeatherTick, long pendingTicks, SeasonCalendar calendar) {
+            this(processedWeatherTick, pendingTicks, calendar, 0);
+        }
+
         public Snapshot {
             if (calendar == null) throw new IllegalArgumentException("calendar required");
         }
@@ -212,7 +216,7 @@ public final class Seasons {
         long processed = advance.canonicalProcessedTick();
         long prior = advance.beforeProcessedTick();
         data.set(data.calendar().forPlay(prior - prior % 20L).prune(processed));
-        var snapshot = new Snapshot(processed, advance.pendingTicks(), data.calendar());
+        var snapshot = new Snapshot(processed, advance.pendingTicks(), data.calendar(), advance.sunOffsetTicks());
         SNAPSHOTS.put(level.dimension(), snapshot);
         SeasonClockPackets.tick(level, snapshot, advance.observation());
     }
@@ -221,6 +225,6 @@ public final class Seasons {
     static void setCalendar(ServerLevel level, SeasonCalendar calendar) {
         level.getDataStorage().computeIfAbsent(SeasonCalendarSavedData.TYPE).set(calendar);
         var old = snapshotOf(level);
-        if (old != null) SNAPSHOTS.put(level.dimension(), new Snapshot(old.processedWeatherTick(), old.pendingTicks(), calendar));
+        if (old != null) SNAPSHOTS.put(level.dimension(), new Snapshot(old.processedWeatherTick(), old.pendingTicks(), calendar, old.sunOffsetTicks()));
     }
 }

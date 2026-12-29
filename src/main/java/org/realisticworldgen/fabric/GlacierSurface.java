@@ -80,14 +80,14 @@ final class GlacierSurface {
         var config=shelves.model().config;
         int sx=shelfCoordinate(config,x,a.shelf().x()),sz=shelfCoordinate(config,z,a.shelf().z());
         var rim=shelfRim(shelves,a,x,z,sea);
-        if(rim.flat&&rim.interior&&pit(a.shelf().seed(),x,top,z,base,sea,store,sx,sz)) return;
+        if(rim.flat&&rim.interior&&pit(a.shelf().seed(),x,top,z,base,sea,store,sx,sz,rim.crest)) return;
         dress(a.shelf().seed(),x,top,z,base,new Rim(rim.flat,true,rim.water==DRY?0:top-rim.water,rim.water,false),store,sx,sz);
     }
 
-    private record ShelfRim(boolean flat,boolean interior,int water) {}
+    private record ShelfRim(boolean flat,boolean interior,int water,boolean crest) {}
     private static ShelfRim shelfRim(IceShelves shelves,IceShelves.At a,int x,int z,int sea) {
         int top=a.top();
-        boolean flat=!a.melt()&&a.ridge()<1;
+        boolean flat=!a.melt()&&a.ridge()<1,crest=true;
         boolean interior=a.part()==IceShelves.Part.SHELF&&a.front()>6&&a.hinge()>4;
         int water=DRY;
         for(var d:SIDES) {
@@ -96,9 +96,11 @@ final class GlacierSurface {
             if(n.part()!=IceShelves.Part.SHELF||n.melt()||n.shelf()!=a.shelf()) interior=false;
             int edge=n.crack()?sea:n.water();
             if(edge!=DRY) water=Math.max(water,edge);
-            if(edge!=DRY||Math.abs(n.top()-top)>1) flat=false;
+            int side=n.top();
+            if(side>=top) crest=false;
+            if(edge!=DRY||Math.abs(side-top)>1) flat=false;
         }
-        return new ShelfRim(flat,interior,water);
+        return new ShelfRim(flat,interior,water,crest);
     }
 
     private static final double FIRN_BLUE=.70;
@@ -163,24 +165,28 @@ final class GlacierSurface {
     }
 
     static boolean pit(long seed,int x,int top,int z,int base,int sea,Store store) {
-        return pit(seed,x,top,z,base,sea,store,x,z);
+        return pit(seed,x,top,z,base,sea,store,x,z,false);
     }
 
-    private static boolean pit(long seed,int x,int top,int z,int base,int sea,Store store,int sx,int sz) {
+    private static boolean pit(long seed,int x,int top,int z,int base,int sea,Store store,int sx,int sz,boolean crest) {
         double r2=pitRadiusSquared(seed,sx,sz);
         if(r2>=1) return false;
         // Half an ellipsoid gives steep sides and a broad, rounded bottom. Leave
         // two solid layers above the keel or bed and keep the entire void dry.
         int depth=Math.min(top-Math.max(sea+1,base+2),18+(int)Math.round(4*field(seed^0xC04DL,sx,sz,37)));
         if(depth<9||!store.get(x,top+1,z).isAir()) return false;
-        int floor=top-4-(int)Math.round((depth-4)*Math.sqrt(1-r2));
+        // A flat rim permits a one-block step. If all four sides step down, a lid at the crest
+        // would touch only air. Seat it at their common height, keeping at least four blocks of drop.
+        int roof=crest?top-1:top;
+        int floor=Math.min(roof-4,top-4-(int)Math.round((depth-4)*Math.sqrt(1-r2)));
         for(int y=top;y>=floor-1;y--) if(!ice(store.get(x,y,z))) return false;
         store.set(x,floor,z,Blocks.BLUE_ICE.defaultBlockState());
-        for(int y=floor+1;y<top;y++) store.set(x,y,z,Blocks.AIR.defaultBlockState());
+        for(int y=floor+1;y<roof;y++) store.set(x,y,z,Blocks.AIR.defaultBlockState());
+        if(crest) store.set(x,top,z,Blocks.AIR.defaultBlockState());
         // The strained centre shatters on the next step. Vanilla handles the
         // cracking, propagation and break, just as for naturally occurring ice.
         int age=r2<.30?CrackingIceBlock.MAX_AGE:r2<.65?2:1;
-        store.set(x,top,z,Blocks.BRITTLE_ICE.defaultBlockState().setValue(CrackingIceBlock.AGE,age));
+        store.set(x,roof,z,Blocks.BRITTLE_ICE.defaultBlockState().setValue(CrackingIceBlock.AGE,age));
         return true;
     }
 

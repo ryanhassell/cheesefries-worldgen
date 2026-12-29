@@ -168,7 +168,8 @@ final class AtlasMinerals {
 
     // Only stamps painted on this page can obscure a flag. Keep the final position
     // after heading avoidance, crowding and hover lift, not the deposit coordinates.
-    record Seal(int left,int top,int finish,boolean chart) {}
+    record Leader(int left,int end,int row) {}
+    record Seal(int left,int top,int finish,boolean chart,Leader line) {}
     private final List<Seal> painted=new ArrayList<>();
 
     void clearFrame() {
@@ -177,7 +178,13 @@ final class AtlasMinerals {
     }
 
     Seal stamp(int x,int y,int finish,boolean chart,boolean hot) {
-        var seal=new Seal(x-12,y-12-(hot?1:0),finish,chart);
+        return stamp(x,y,finish,chart,hot,x,0);
+    }
+
+    Seal stamp(int x,int y,int finish,boolean chart,boolean hot,int anchor,int row) {
+        // The margin line stays at the true column when hover lifts the seal above it.
+        var line=anchor==x?null:new Leader(Math.min(anchor,x),Math.max(anchor,x)+1,row);
+        var seal=new Seal(x-12,y-12-(hot?1:0),finish,chart,line);
         painted.add(seal);
         return seal;
     }
@@ -186,6 +193,8 @@ final class AtlasMinerals {
         if(painted.isEmpty()) return null;
         return (x,y)->{
             for(var seal:painted) {
+                var line=seal.line();
+                if(line!=null&&y==line.row()&&x>=line.left()&&x<line.end()) return true;
                 int u=x-seal.left(),v=y-seal.top();
                 if(u<0||u>=24||v<0||v>=24) continue;
                 // The chart X and its offset highlight extend beyond the seal's ink.
@@ -231,12 +240,10 @@ final class AtlasMinerals {
             };
             // Keep the true column visible when the seal slides in from the margin.
             // Never draw a line back across the player arrow.
-            int anchor=book.x()+(int)p[0];
-            if(moved==null&&anchor!=x) {
-                int row=book.y()+(int)p[1];
-                g.fill(Math.min(anchor,x),row,Math.max(anchor,x)+1,row+1,edge);
-            }
-            var stamp=stamp(x,y,finish,chart,hot);
+            int anchor=moved==null?book.x()+(int)p[0]:x;
+            var stamp=stamp(x,y,finish,chart,hot,anchor,book.y()+(int)p[1]);
+            var line=stamp.line();
+            if(line!=null) g.fill(line.left(),line.row(),line.end(),line.row()+1,edge);
             int top=stamp.top();
             g.blit(GuiPipeline.TEXTURED,ORE_SEALS,stamp.left(),top,24*finish,0,24,24,72,24);
             if(text.isEmpty()) {

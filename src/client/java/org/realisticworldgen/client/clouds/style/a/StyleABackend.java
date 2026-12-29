@@ -139,7 +139,7 @@ public final class StyleABackend implements CloudBackend {
         }
         haveSource = true;
         sourceId = id;
-        CloudDetail d = environment.detail();
+        CloudDetail d = CloudStyleRouter.meshDetail(this, detail, environment.detail());
         if (d != detail) {
             mesher.detail(detailScale(d), d == CloudDetail.HIGH);
             if (detail != null) {

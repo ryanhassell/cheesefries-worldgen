@@ -76,6 +76,75 @@ class MarkedSnowRetreatTests {
         assertFalse(scheduler.hasLiveSweep(west));
     }
 
+    @Test void warmChunkCleanupDoesNotOvertakeTheLiveRetreatAtTheSeam() {
+        long west=ChunkPos.pack(99,-60),east=ChunkPos.pack(100,-60);
+        var keys=java.util.List.of(west,east);
+        var sweep=new LoadedSnowChunkScheduler();
+        sweep.sync(keys);
+        keys.forEach(sweep::markCatchupComplete);
+        var visits=new SurfaceWeatherThawService.Visits();
+        var budget=new ProjectionBudget();
+        // Two sent chunks in one model cell. A partial thaw leaves a patchy last layer.
+        var surface=new BlockPos[512];
+        int[] depth=new int[512],target=new int[512];
+        long fingerprint=-7389926334755230598L;
+        for(int i=0;i<512;i++) {
+            surface[i]=new BlockPos(1584+i%32,80,-960+i/32);
+            long key=surface[i].asLong();
+            depth[i]=SurfaceStormSnowVisualPolicy.weatherLayers(.35,key,fingerprint);
+            target[i]=SurfaceStormSnowVisualPolicy.weatherLayers(.055,key,fingerprint);
+        }
+        assertTrue(Arrays.stream(depth).min().orElseThrow()>=2);
+        assertTrue(Arrays.stream(target).sum()>0&&Arrays.stream(target).sum()<512);
+        for(int tick=0;tick<40;tick++) {
+            budget.reset(tick);
+            int work=budget.claimNormal(64);
+            sweep.visit(work,null,()->true,column->{
+                int j=column.localIndex();
+                int i=(j>>>4)*32+(j&15)+(column.chunkKey()==east?16:0);
+                depth[i]=accumulationTarget(depth[i],target[i],false);
+            });
+            int[] afterProjection=depth.clone();
+            long now=tick;
+            visits.tick(keys,(cx,cz,generated)->{
+                Predicate<BlockPos> live=budget.sweeps(sweep,ChunkPos.pack(cx,cz),now)?p->p.getY()==80:null;
+                for(int i=0;i<surface.length;i++) {
+                    var pos=surface[i];
+                    if((pos.getX()>>4)==cx&&depth[i]>0
+                            &&SurfaceWeatherThawService.retireMarked(false,target[i]==0,pos,live))depth[i]=0;
+                }
+                return false;
+            });
+            assertArrayEquals(afterProjection,depth,"a chunk visit cleared cover ahead of the live sweep");
+        }
+        assertArrayEquals(target,depth);
+    }
+
+    @Test void onlyAnActiveSweepProtectsItsExactCurrentMarkers() {
+        long key=ChunkPos.pack(-1,0);
+        var scheduler=new LoadedSnowChunkScheduler();
+        scheduler.sync(java.util.List.of(key));
+        var budget=new ProjectionBudget();
+        budget.reset(10);
+        assertTrue(budget.claimSend(256));
+        scheduler.markCatchupComplete(key);
+        assertFalse(budget.sweeps(scheduler,key,10),"pre-send alone");
+        assertTrue(budget.claimNormal(128)>0);
+        assertTrue(budget.sweeps(scheduler,key,10));
+        assertFalse(budget.sweeps(scheduler,key,11),"last tick");
+        scheduler.forget(key);
+        assertFalse(budget.sweeps(scheduler,key,10),"unloaded");
+        scheduler.sync(java.util.List.of(key));
+        assertFalse(budget.sweeps(scheduler,key,10),"catch-up");
+        var p=new BlockPos(-1,80,0);
+        assertFalse(SurfaceWeatherThawService.retireMarked(false,true,p,p::equals));
+        assertTrue(SurfaceWeatherThawService.retireMarked(false,true,p,p.above()::equals),"buried");
+        assertTrue(SurfaceWeatherThawService.retireMarked(false,true,p,null),"outside the sweep");
+        Predicate<BlockPos> unexpected=pos->fail("unnecessary column lookup");
+        assertFalse(SurfaceWeatherThawService.retireMarked(false,false,p,unexpected));
+        assertTrue(SurfaceWeatherThawService.retireMarked(true,false,p,unexpected));
+    }
+
     @Test void onlyMeltOfTheExactLiveSurfaceWaitsForItsSweep() {
         var pos=new BlockPos(-1,80,16);
         assertTrue(deferSurfaceMelt(pos::equals,pos,true,4,3));

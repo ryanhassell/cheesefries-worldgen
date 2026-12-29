@@ -1,10 +1,22 @@
-# Cheesefries’ World Generator 0.15.145
+# Cheesefries’ World Generator 0.15.146
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+The Pocket Atlas keeps narrow strips of ice and open channels visible across a lake, even where they run diagonally. Opening the page no longer briefly turns an entire square of the lake to ice or open water. Using Delete, Backspace or Shift-right-click on a prospecting chart line leaves any flag underneath it in place.
+
+The ice report now warns you about open water at the edge of a lake even when the regional ice estimate is several centimeters thick. Setting the clock back keeps frost and ice estimates in step with the sun. Snow thaws one layer at a time at chunk edges. Brittle lids on newly generated ice shelf pits stay level with the rim.
+
+Young salmon follow the current on level river stretches. If the downstream chunk has unloaded, they wait instead of swimming uphill.
+
+When a pan wash leaves a trace of color in shallow gravel that’s catching sediment, a few grains drift downstream and settle back onto the bed. Only the person panning sees them. Decreased particles show one grain and Minimal hides the effect.
+
+Changing between Fast and Fancy keeps the current cloud shapes visible while the replacement loads. The game skips rebuilding the layer that’s about to disappear. Gusts crossing the seam of a wrapped planet now sound at the same distance on both sides. Respawning clears thunder queued at your previous position.
+
+## Earlier changes in r161
 
 At a smithing table, use fluorite for a new armor trim color. After recording amber, compare it with shale at the Prospecting Table. Collect a lead ingot to learn the lead boots recipe.
 
@@ -611,7 +623,7 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 Use Core 0.14.145. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.145.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.146.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -625,7 +637,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.145 · World Generator 0.15.145 · Biomes 0.6.145 · Mobs 0.62.145 · Weather & Effects 0.1.145
+Core 0.14.145 · World Generator 0.15.146 · Biomes 0.6.146 · Mobs 0.62.146 · Weather & Effects 0.1.146
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

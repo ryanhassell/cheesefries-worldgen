@@ -18,6 +18,89 @@ class AtlasShoresTests {
                 MapStyle.defaults(),lod,wrap?MapProjection.wrapped(4096):MapProjection.bounded(4096));
     }
 
+    private static List<AtlasStore.Cell> lake(int radius,boolean frozen) {
+        var cells=new ArrayList<AtlasStore.Cell>();
+        int flags=AtlasSample.LAKE|AtlasSample.WATER|(frozen?AtlasSample.SNOW:0);
+        for(int z=-radius;z<radius;z++) for(int x=-radius;x<radius;x++)
+            cells.add(new AtlasStore.Cell(new AtlasSample(x,z,80,74,0,0,"minecraft:river",
+                    0,0,0,0,0,0,0,0,0,0,flags),1));
+        return cells;
+    }
+
+    @Test void shortColdLakeSweepDoesNotPrintOneChunkOfAnIceFront() {
+        // The first 16 readings stop at (0,-1), one chunk into a wider freeze or thaw.
+        for(boolean thaw:new boolean[]{false,true}) {
+            var scene=new MapRaster.Scene(lake(3,thaw),List.of());
+            var page=camera(0,80,0,false);
+            var work=new AtlasShores();
+            var seen=new HashSet<Long>();
+            AtlasShores.Read read=(x,z)->{
+                assertTrue(seen.add(((long)x<<32)^(z&0xffffffffL)));
+                return new AtlasShores.Mask(-1L,thaw^(x>=0&&z>=-1)?-1L:0);
+            };
+            var survey=AtlasInk.survey(160,page,scene);
+            for(int i=1;i<=2;i++) {
+                work.tick(this,page,scene.points(),read);
+                assertEquals(16*i,seen.size());
+                var preview=work.snapshot(this,page,scene.points()); // pan requests a frame
+                assertArrayEquals(survey,AtlasInk.survey(160,page,scene,preview),"partial lake front");
+                work.uploaded();
+            }
+            work.tick(this,page,scene.points(),read);
+            assertTrue(work.takeRefresh(),"the preview must not acknowledge local detail");
+            var full=work.snapshot(this,page,scene.points());
+            assertEquals(36,full.size());
+            assertEquals(36,seen.size());
+            assertEquals(12,full.values().stream().filter(m->(m.ice()!=0)!=thaw).count());
+            assertFalse(Arrays.equals(survey,AtlasInk.survey(160,page,scene,full)));
+            work.uploaded();
+            assertFalse(work.takeRefresh());
+        }
+    }
+
+    @Test void secondSliceOfIncompleteLakeCannotDelayOrAcknowledgeTheFinalPrint() {
+        var work=new AtlasShores();
+        var page=camera(0,384,0,false);
+        var cells=lake(4,false);
+        assertTrue(work.snapshot(this,page,cells).isEmpty());
+        work.uploaded();
+        for(int i=1;i<=4;i++) {
+            work.tick(this,page,cells,(x,z)->z==3?null:new AtlasShores.Mask(-1L,z>=-1&&x==3?-1L:0));
+            if(i==2) {
+                assertTrue(work.snapshot(this,page,cells).isEmpty());
+                work.uploaded();
+            }
+            assertEquals(i==4,work.takeRefresh());
+        }
+        assertEquals(56,work.snapshot(this,page,cells).size(),"missing chunks must not stall publication");
+    }
+
+    @Test void firstLakeBatchKeepsRetainedDetailAndLongSweepsProgressive() {
+        var page=camera(0,384,0,false);
+        var cells=lake(3,false);
+        var work=new AtlasShores();
+        AtlasShores.Read read=(x,z)->new AtlasShores.Mask(-1L,7);
+        var prior=List.of(cells.getFirst());
+        work.tick(this,page,prior,read);
+        var bank=work.snapshot(this,page,prior);
+        work.uploaded();
+        work.tick(this,page,cells,read);
+        assertTrue(work.snapshot(this,page,cells).entrySet().containsAll(bank.entrySet()));
+        work.clear();
+        work.tick(this,page,cells,(x,z)->water(-1L));
+        assertTrue(work.takeRefresh(),"matching water needs no delay");
+        assertEquals(16,work.snapshot(this,page,cells).size());
+        work.uploaded();
+        for(int i=0;i<5;i++) {
+            work.tick(this,page,cells,(x,z)->water(-1L));
+            assertFalse(work.takeRefresh());
+        }
+        work.clear();
+        var large=lake(5,true);
+        work.tick(this,page,large,read);
+        assertEquals(16,work.snapshot(this,page,large).size());
+    }
+
     @Test void skipTravelPrintOnlyWhenBothMarkersMissASurveyOnlyPage() {
         var work=new AtlasShores();
         var page=camera(0,384,0,false);

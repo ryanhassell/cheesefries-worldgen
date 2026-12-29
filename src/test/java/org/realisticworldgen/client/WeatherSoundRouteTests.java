@@ -12,6 +12,7 @@ import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
 import org.realisticworldgen.planet.atmosphere.AtmosGrid;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.CellView;
 import org.realisticworldgen.planet.atmosphere.FlashEvent;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
@@ -58,6 +59,29 @@ class WeatherSoundRouteTests {
         assertEquals(0, trigger.update(100, 0, 8));
         assertTrue(trigger.update(101, .8, 8) > 0);
         assertEquals(0, trigger.update(102, .8, 8));
+    }
+
+    @Test void gustOnsetUsesTheNearestRingOnlyOnWrappedPlanets() {
+        for (var topology : List.of(PlanetConfig.Topology.WRAPPED, PlanetConfig.Topology.BOUNDED)) {
+            var grid = AtmosGrid.of(new PlanetConfig(16384, 128, 32, .70, 1, .45, 63, topology, true));
+            var frame = FrameQuantizer.build(new AtmosState(0, 1, grid.count()), new AtmosDiagnostics(grid.count()),
+                    grid, 1, .25f, .5f, 0);
+            for (boolean alongX : List.of(true, false)) {
+                var cell = new CellView();
+                cell.ringX = alongX ? -7892 : 0;
+                cell.ringZ = alongX ? 0 : -7892;
+                cell.ringRadius = 600;
+                cell.ringStrength = 11;
+                var now = new AtmosphereNow(true, frame.sourceId(), 1, 100, 100, 0, 1, 1, false, frame, frame, 0, 0,
+                        AtmosphereNow.Player.CALM, AtmosphereNow.Player.CALM, List.of(cell), List.of());
+                // Move one block, from 803 to 802 blocks from the near image. No wind-speed trigger.
+                var gusts = new StormAudioLaws.GustTrigger();
+                assertEquals(0, gusts.update(100, StormAudio.gustRingAt(now, alongX ? 7689 : 0, alongX ? 0 : 7689), 4));
+                double ring = StormAudio.gustRingAt(now, alongX ? 7690 : 0, alongX ? 0 : 7690);
+                assertEquals(topology == PlanetConfig.Topology.WRAPPED, gusts.update(101, ring, 4) > 0);
+                assertEquals(0, gusts.update(102, ring, 4));
+            }
+        }
     }
 
     @Test void flashQueueDeliversEachDistanceBandAndRollsUnderCover() {

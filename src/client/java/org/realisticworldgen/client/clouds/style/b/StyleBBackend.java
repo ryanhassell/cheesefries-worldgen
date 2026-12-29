@@ -75,7 +75,7 @@ public final class StyleBBackend implements CloudBackend {
     private int holes;
     private List<StyleAObjects.Draw<GpuBuffer>> draws = List.of(), rims = List.of();
     private GroundSnapshot ground = GroundSnapshot.EMPTY;
-    private CloudDetail detail;
+    private CloudDetail requestedDetail, detail;
     private long sourceId, heldBytes;
     private boolean haveSource, closed, warned, warnedFallback;
     private long frames, faces, rimFaces;
@@ -132,7 +132,9 @@ public final class StyleBBackend implements CloudBackend {
         }
         haveSource = true;
         sourceId = id;
-        CloudDetail d = budget.effective(environment.detail());
+        // Retain the input to the budget, so its own pressure and step-down still apply.
+        requestedDetail = CloudStyleRouter.meshDetail(this, requestedDetail, environment.detail());
+        CloudDetail d = budget.effective(requestedDetail);
         if (d != detail) {
             mesher.detail(d);
             if (detail != null) {

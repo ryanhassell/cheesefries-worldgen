@@ -263,6 +263,7 @@ public final class GoldPanning {
         var cue=PlatinumCheck.quiet(tool,player.getOffhandItem(),comparing,pos,bed,host,isGravel,
                 platinum,gravel.seen(),pan,residue(pan,reading));
         report(player,pos,find,FieldSurvey.pan(player,FieldSurvey.gold(pos,pan,reading,find,silver),line),cue);
+        if(isGravel&&!silver&&find.isEmpty()) GravelWash.show(level,player,model,pos,at,pan,reading);
         return new Result(Kind.PLAIN,find,pan);
     }
 

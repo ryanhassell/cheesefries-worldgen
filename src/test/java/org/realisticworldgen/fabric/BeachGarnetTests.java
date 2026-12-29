@@ -12,8 +12,10 @@ import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.Deposits;
+import org.realisticworldgen.planet.PlacerHost;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
+import org.realisticworldgen.planet.Sands;
 import org.realisticworldgen.planet.Sediment;
 import org.realisticworldgen.planet.Shores;
 
@@ -40,11 +42,43 @@ class BeachGarnetTests {
         assertEquals(-1,BeachGarnet.pocket(m,-5745,62,4637),"a raised floor under the same waves");
         assertEquals(-1,BeachGarnet.pocket(m,-5760,61,4762),"volcanic sediment");
         assertEquals(-1,BeachGarnet.pocket(m,-4900,79,4374),"inland tin bed");
+        matchedShallows(m);
         var other=m.column(-5872,4064);
         assertTrue(Shores.sea(other,63));
         assertEquals(Sediment.SAND,Shores.sediment(m,-5872,4064,other));
         assertFalse(BeachGarnet.feeds(m,body,m.grid.cellAt(-5872,4064)));
         assertEquals(-1,BeachGarnet.pocket(m,-5872,62,4064),"unfed sand in one block of sea water");
+    }
+
+    // Equal depth and identical sand. Restrict the private effect to a fresh, tested wash.
+    static void matchedShallows(PlanetModel m) {
+        assertEquals(-1,quietSand(m,-5872,4064));
+        int first=quietSand(m,-5728,4620);
+        int adjacent=quietSand(m,-5730,4628);
+        assertEquals(51238,first);
+        assertEquals(first,adjacent);
+        var stock=new GoldPanSavedData();
+        var wash=BeachGarnet.claim(stock,m.seed,first,false);
+        assertTrue(GoldPanning.showGarnetWash(wash,false,false));
+        assertFalse(GoldPanning.showGarnetWash(wash,true,false));
+        assertFalse(GoldPanning.showGarnetWash(wash,false,true));
+        var loaded=GoldPanSavedData.CODEC.parse(NbtOps.INSTANCE,save(stock)).getOrThrow();
+        var repeat=BeachGarnet.claim(loaded,m.seed,adjacent,false);
+        assertEquals(BeachGarnet.Wash.WORKED,repeat);
+        assertFalse(GoldPanning.showGarnetWash(repeat,false,false));
+        assertTrue(loaded.rows().isEmpty());
+    }
+
+    private static int quietSand(PlanetModel m,int x,int z) {
+        var s=m.column(x,z);
+        assertEquals(62,s.top(63));
+        assertEquals(63,s.water());
+        assertEquals(Sediment.SAND,Shores.sediment(m,x,z,s));
+        assertEquals(Sands.Kind.TAN,GroundCover.sand(Sands.of(m),63,x,z,s));
+        var bed=StreamGarnet.bed(RiverGold.of(m),x,62,z,PlacerHost.SAND);
+        assertNull(bed.gold());
+        assertNull(bed.site());
+        return BeachGarnet.pocket(m,x,62,z);
     }
 
     private static CompoundTag save(GoldPanSavedData data) {

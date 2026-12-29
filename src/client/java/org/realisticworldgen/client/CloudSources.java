@@ -25,6 +25,8 @@ public final class CloudSources {
 
     /** The selector and its live feed both cache the level. There may be no next cloud prepare to replace them. */
     static void forget() {
+        // A debug deck is anchored to the old level and masks both live clouds and wind wisps.
+        DebugSky.off();
         source = null;
         level = null;
         DRIFT.reset();

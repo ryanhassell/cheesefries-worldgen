@@ -54,6 +54,11 @@ class IceShelfPitTests {
                 if(a.part()==IceShelves.Part.SHELF) area++;
                 int top=a.top();
                 var cap=plot.get(x,top,z);
+                // Include a lid seated one block below a solitary crest in all pit checks.
+                if(cap.isAir()&&plot.get(x,top-1,z).is(Blocks.BRITTLE_ICE)) {
+                    top--;
+                    cap=plot.get(x,top,z);
+                }
                 if(!cap.is(Blocks.BRITTLE_ICE)) continue;
                 caps++;
                 assertEquals(IceShelves.Part.SHELF,a.part());
@@ -92,6 +97,30 @@ class IceShelfPitTests {
             if(i-start>=5&&deepest>=14&&deepest>=Math.max(row[start],row[i-1])+3) bowls++;
         }
         assertTrue(bowls>30&&seams>5,"rounded sections "+bowls+", seam crossings "+seams);
+    }
+
+    @Test void aOneBlockCrestCannotLeaveAPitLidHangingInAir() {
+        var model=new PlanetModel(-8017371772679740918L,new PlanetConfig(
+                4096,64,8,.70,1,.45,SEA,PlanetConfig.Topology.BOUNDED,true));
+        var shelves=IceShelves.of(model);
+        int x=-694,z=1430;
+        var plot=new Plot(-704,1424);
+        IceShelfBlocks.build(shelves,-704,1424,MIN,MAX,SEA,(bx,bz)->model.column(bx,bz).top(SEA),plot);
+        var crest=shelves.at(x,z);
+        assertEquals(90,crest.top());
+        for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
+            int nx=x+d[0],nz=z+d[1];
+            assertEquals(89,shelves.at(nx,nz).top());
+            assertTrue(plot.get(nx,90,nz).isAir());
+            assertFalse(plot.get(nx,89,nz).isAir());
+        }
+        assertTrue(plot.get(x,90,z).isAir(),"A suspended brittle cube had air on all six faces");
+        var lid=plot.get(x,89,z);
+        assertTrue(lid.is(Blocks.BRITTLE_ICE));
+        assertEquals(1,lid.getValue(CrackingIceBlock.AGE));
+        for(int y=88;y>80;y--) assertTrue(plot.get(x,y,z).isAir());
+        assertTrue(plot.get(x,80,z).is(Blocks.BLUE_ICE));
+        assertTrue(GlacierSurface.shelfHazard(shelves,crest,x,z,SEA));
     }
 
     @Test void wrappedShelfKeepsFirmSnowAndPitFloorsAcrossThePole() {

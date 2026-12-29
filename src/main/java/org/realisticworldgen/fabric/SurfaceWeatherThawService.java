@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 /** Bounded chunk-load catch-up for weather-owned snow, frost, and ice; never examines vanilla/player snow or ice. */
 final class SurfaceWeatherThawService {
@@ -278,6 +279,7 @@ final class SurfaceWeatherThawService {
         var advance=replay(snow,source,now,cells,router,dry,SurfaceSnowService.routedSource(level,model,router,dry));
         if(advance==null)return true;
         var removed=new HashMap<Integer,Set<Long>>();
+        var swept=SurfaceSnowProjectionService.thawSurface(level,chunk.getPos().pack(),powder,clock.source().modelFingerprint());
         for(var cover:marked) {
             if(!cells.contains(cover.cell()))continue;
             var owned=markers.state().cells().get(cover.cell());var physical=snow.cells().get(cover.cell());
@@ -285,13 +287,20 @@ final class SurfaceWeatherThawService {
             boolean empty=!stale&&physical.nextWeatherTick()>=boundary
                     &&thawLayers(model.grid,snow.cells()::get,cover.cell(),physical,cover.pos(),clock.source().modelFingerprint())==0
                     &&storm.floor(clock.source().modelFingerprint(),cover.cell(),cover.pos().asLong())==0;
-            if((stale||empty&&settledWarmth(model,cover,warmth))&&removeOwned(level,cover.pos())) {
+            if(retireMarked(stale,empty&&settledWarmth(model,cover,warmth),cover.pos(),swept)
+                    &&removeOwned(level,cover.pos())) {
                 storm.retire(cover.pos().asLong());
                 removed.computeIfAbsent(cover.cell(),ignored->new HashSet<>()).add(cover.pos().asLong());
             }
         }
         if(!removed.isEmpty())retire(markers,removed,clock.source().modelFingerprint());
         return pending||moreCells||advance.remainingDays()>0;
+    }
+
+    // A warm chunk visit must not strip an entire drift ahead of the one-layer live sweep.
+    // Keep catch-up outside that sweep and always retire stale source identities.
+    static boolean retireMarked(boolean stale,boolean warmAndEmpty,BlockPos pos,Predicate<BlockPos> swept) {
+        return stale||warmAndEmpty&&(swept==null||!swept.test(pos));
     }
 
     /**

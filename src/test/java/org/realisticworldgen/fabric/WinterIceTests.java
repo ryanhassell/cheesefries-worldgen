@@ -104,6 +104,16 @@ class WinterIceTests {
         assertNotNull(margin);
         assertEquals(10347,margin.cell());
         assertNull(SeasonalIceService.lakeMargin(model,edge.above(),column));
+        var water=Blocks.WATER.defaultBlockState();
+        var air=Blocks.AIR.defaultBlockState();
+        for(var at:List.of(edge,edge.above())) {
+            String report=SeasonalIceService.surfaceReport(List.of(),at,
+                    p->SeasonalIceService.lakeSurface(model,p),p->p.equals(edge)?water:air);
+            assertNotNull(report);
+            assertTrue(report.contains("Open water here"));
+        }
+        assertFalse(SeasonalIceService.lakeSurface(model,edge.above()));
+        assertFalse(SeasonalIceService.lakeSurface(model,edge.below()));
 
         // A different channel crosses a lower basin. The footprint by itself is insufficient.
         var crossing=new BlockPos(-396,81,-5331);
@@ -114,6 +124,8 @@ class WinterIceTests {
         assertEquals(81,higher.water());
         assertFalse(RiverCurrents.of(model).at(crossing.getX(),crossing.getY(),crossing.getZ()).present());
         assertNull(SeasonalIceService.lakeMargin(model,crossing,higher));
+        assertFalse(SeasonalIceService.lakeSurface(model,crossing));
+        assertFalse(SeasonalIceService.lakeSurface(model,crossing.below(2)));
     }
 
     @Test void coldAndThawAlwaysPassThroughBrittleIce() {

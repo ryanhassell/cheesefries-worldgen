@@ -33,7 +33,7 @@ final class AtlasPress {
     private int[] scratch,coverage;
     // Pool classification is finished before printing, so reuse its buffer
     // for the footprint of each accepted sprite.
-    private static final byte OCCUPIED=4,ICE=5;
+    private static final byte CROSSING=3,OCCUPIED=4,ICE=5;
     private byte[] pools;
     // x/y are the printed centre. u/v are unrounded coordinates at the
     // widest view of this detail band, used for all spacing decisions.
@@ -106,10 +106,12 @@ final class AtlasPress {
             if(marked==0) continue;
             if(ice) {
                 boolean frozen=water(out[p]);
-                // The wash may close a narrow thaw or erase a strip of ice. Keep
-                // continuous local readings inside water, before the bank warp.
-                if(local&&total==255&&frozen!=iced(mask[p])&&band(mask,n,p,2*r))
+                // A narrow crossing can survive the wash and still break when the
+                // bank warp samples its neighbour. Anchor it like a measured stream.
+                if(local&&total==255&&marked<total&&band(mask,n,p,2*r)) {
                     frozen=iced(mask[p]);
+                    pools[p]=CROSSING;
+                }
                 if(frozen) coverage[p]|=Integer.MIN_VALUE;
             } else {
                 // A single clear chunk among ordinary water should never draw a turquoise
@@ -122,8 +124,8 @@ final class AtlasPress {
 
     private static boolean iced(byte sample) {return (sample&AtlasInk.FROZEN)!=0;}
 
-    // Opposite cover on both flanks within the filter support, with matching
-    // water all along the other axis. An isolated square never qualifies.
+    // Opposite cover on both flanks and a continuous crossing within the
+    // filter support. An isolated square never qualifies.
     private static boolean band(byte[] mask,int n,int p,int d) {
         int x=p%n,y=p/n;
         if(x<d||x>=n-d||y<d||y>=n-d||!wet(mask[p])) return false;
@@ -136,7 +138,30 @@ final class AtlasPress {
         if(!wet(a)||!wet(b)||iced(a)==ice||iced(b)==ice) return false;
         for(int i=1;i<=d;i++) {
             byte u=mask[p-i*along],v=mask[p+i*along];
-            if(!wet(u)||!wet(v)||iced(u)!=ice||iced(v)!=ice) return false;
+            if(!sameCover(u,ice)||!sameCover(v,ice))
+                return diagonal(mask,p,along,across,d,ice)&&diagonal(mask,p,-along,-across,d,ice)
+                        ||diagonal(mask,p,along,-across,d,ice)&&diagonal(mask,p,-along,across,d,ice);
+        }
+        return true;
+    }
+
+    private static boolean sameCover(byte sample,boolean ice) {
+        return wet(sample)&&iced(sample)==ice;
+    }
+
+    // At fractional zoom a diagonal can step around a pixel corner. Follow
+    // the corner and its two inside neighbours. Without a matching corner,
+    // only the same side can reach the next step without jumping a gap.
+    private static boolean diagonal(byte[] mask,int p,int dx,int dy,int d,boolean ice) {
+        boolean corner=true,left=false,right=false;
+        for(int i=0;i<d;i++) {
+            p+=dx+dy;
+            boolean a=sameCover(mask[p-dx],ice),b=sameCover(mask[p-dy],ice);
+            if(!corner&&!(left&&a||right&&b)) return false;
+            corner=sameCover(mask[p],ice);
+            if(!corner&&!a&&!b) return false;
+            left=a;
+            right=b;
         }
         return true;
     }
@@ -980,7 +1005,7 @@ final class AtlasPress {
             int d=2*radius; // support of the two box passes
             for(int y=d;y<n-d;y++) for(int x=d;x<n-d;x++) {
                 int p=y*n+x;
-                if(stream(mask,n,p,d)) pools[p]=3;
+                if(stream(mask,n,p,d)) pools[p]=CROSSING;
             }
         }
         if((kinds&AtlasInk.FROZEN)!=0) waterInk(mask,out,n,radius,true,local&&c.level()==0);
@@ -995,7 +1020,7 @@ final class AtlasPress {
             int u=Math.clamp(x+south.bend[y]+east.bank[x],0,n-1);
             int v=Math.clamp(y+east.bend[x]+south.bank[y],0,n-1);
             int sample=v*n+u;
-            if(pools[p]==3||pools[sample]==3) sample=p;
+            if(pools[p]==CROSSING||pools[sample]==CROSSING) sample=p;
             scratch[p]=(coverage[sample]>>>16)==0?0:pools[sample]!=0?2:1;
             // Retain the filtered water flags or the location of the gently warped land
             // pigment before the wash reuses the coverage buffer.

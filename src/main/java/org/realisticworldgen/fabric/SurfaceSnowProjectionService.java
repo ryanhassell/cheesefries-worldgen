@@ -77,8 +77,8 @@ public final class SurfaceSnowProjectionService {
             router=PrecipitationRouterService.router(level);
             ledgerWorld=ledgerWorld(router,now);
             atmosphereEvents=ledgerWorld&&AtmosphereWeatherAdapter.active(level);
-            // Pin one current bracket per live pass. A held storm cannot authorize new deposits.
-            falling=firstPacket?null:AtmosphereWeatherAdapter.liveStorms(AtmosphereService.snapshot(level),clock.targetWeatherTick());
+            // First-send powder growth also needs the receiving column's current flakes.
+            falling=firstPacket&&!atmosphereEvents?null:AtmosphereWeatherAdapter.liveStorms(AtmosphereService.snapshot(level),clock.targetWeatherTick());
         }
         int natural(SurfaceSnowBudget.State physical,int cell,long packed) {
             return blendedLayers(model.grid,fingerprint,packed,cell,physical,field,(c,state)->pack(c,state).metres());
@@ -106,9 +106,8 @@ public final class SurfaceSnowProjectionService {
             int natural=naturalCandidate&&(existing||temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C)
                     ?PowderSnowStormPolicy.naturalLayers((Double.isNaN(blended)?live.depthMetres():blended)
                     *SurfaceStormSnowVisualPolicy.FRESH_SNOW_DENSITY_KG_M3,pos.asLong(),SnowDepthField.salt(fingerprint)):0;
-            natural=retainedPowderTarget(existingLayers,natural,
-                    naturalStorm&&temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C
-                            &&(natural<=existingLayers||firstPacket||fallingSnow(at(pos),true)));
+            natural=localPowderTarget(existingLayers,natural,
+                    naturalStorm&&temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C,()->at(pos));
             // The formation threshold is not a melt threshold: existing powder survives at -5 C after a -6 C storm.
             // The commanded-snow layer left with the legacy override: a powder target is natural only (commanded stays 0).
             return new PowderTarget(natural,0);
@@ -263,6 +262,11 @@ public final class SurfaceSnowProjectionService {
     static SurfaceSnowBudget.State projectedNaturalState(SurfaceSnowBudget.State physical,long now,
             org.realisticworldgen.planet.CellPrecipitation precipitation,double meanSurfaceCelsius) {
         return SurfaceSnowBudget.advance(SurfaceSnowBudget.Policy.temperate(),physical,now,precipitation,meanSurfaceCelsius).state();
+    }
+
+    // A blizzard at the model-cell centre can miss a whole chunk. Only sample proposed increases.
+    static int localPowderTarget(int existing,int target,boolean forming,Supplier<WeatherSample> local) {
+        return retainedPowderTarget(existing,target,forming&&target>existing&&fallingSnow(local.get(),true));
     }
     /** Ordinary snow can preserve existing powder, but only a qualifying powder storm can deepen it. */
     static int retainedPowderTarget(int existingLayers,int physicalTarget,boolean formingPowder) {

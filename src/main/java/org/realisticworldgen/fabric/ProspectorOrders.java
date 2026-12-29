@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -43,7 +44,9 @@ final class ProspectorOrders {
         List<BlockPos> forMineral(int i) {return index==i?skipped:List.of();}
     }
 
-    record Result(ItemStack chart,Component line,Pending retry,Resume resume) {
+    record Result(ItemStack chart,Component line,Pending retry,Resume resume,
+                  List<ClientboundSetPlayerInventoryPacket> debits) {
+        Result(ItemStack chart,Component line,Pending retry,Resume resume) {this(chart,line,retry,resume,List.of());}
         Result(ItemStack chart,Component line) {this(chart,line,null,null);}
     }
 
@@ -99,12 +102,13 @@ final class ProspectorOrders {
     }
 
     static ProspectorMenu.Payment quote(Inventory inventory,int i) {
-        return payment(inventory,price(i),false);
+        return payment(inventory,price(i),null);
     }
 
     // Same walk for quoting and committing. Only commit after a successful check and issue
     // in the same server action. Equipment, offhand, cursor and table slots never participate.
-    private static ProspectorMenu.Payment payment(Inventory inventory,int cost,boolean commit) {
+    private static ProspectorMenu.Payment payment(Inventory inventory,int cost,
+                                                  List<ClientboundSetPlayerInventoryPacket> debits) {
         int emeralds=cost,compass=1;
         var items=inventory.getNonEquipmentItems();
         for(int slot=0;slot<items.size();slot++) {
@@ -118,7 +122,10 @@ final class ProspectorOrders {
                 take=1;
                 compass=0;
             } else continue;
-            if(commit) inventory.removeItem(slot,take);
+            if(debits!=null) {
+                inventory.removeItem(slot,take);
+                debits.add(inventory.createInventoryUpdatePacket(slot));
+            }
             if(emeralds==0&&compass==0) break;
         }
         return new ProspectorMenu.Payment(cost-emeralds,cost,compass==0);
@@ -216,7 +223,7 @@ final class ProspectorOrders {
     static Component preflight(Inventory inventory,int i,BooleanSupplier claim) {
         int cost=price(i);
         if(cost==0)return Component.translatable(KEY+"invalid");
-        if(!payment(inventory,cost,false).ready())return Component.translatable(KEY+"payment",cost);
+        if(!payment(inventory,cost,null).ready())return Component.translatable(KEY+"payment",cost);
         if(!claim.getAsBoolean())return Component.translatable(KEY+"wait");
         return null;
     }
@@ -313,7 +320,7 @@ final class ProspectorOrders {
         if(find.ore()!=ProspectorGuide.ALL.get(i).ore||!SurveyTable.validCoordinate(pos.getX())
                 ||!SurveyTable.validCoordinate(pos.getZ())||draft.sketch()==null||draft.sketch().length!=128*128)
             return fail("failed");
-        if(!payment(inventory,cost,false).ready())return fail("payment",cost);
+        if(!payment(inventory,cost,null).ready())return fail("payment",cost);
         // A closed channel can precede ServerPlayer.disconnect() by a menu tick.
         if(!connected.getAsBoolean())return fail("failed");
         int cx=pos.getX()>>4,cz=pos.getZ()>>4;
@@ -328,12 +335,13 @@ final class ProspectorOrders {
         var chart=new ItemStack(Items.FILLED_MAP);
         // Overprint known terrain, but never load a missing chunk for the preview.
         ProspectingMap.chart(chart,data,find,(x,z)->x==cx&&z==cz?target:chunks.chunk(x,z));
-        if(!payment(inventory,cost,false).ready())return fail("payment",cost);
+        if(!payment(inventory,cost,null).ready())return fail("payment",cost);
         // The channel may also close during the loaded-terrain preview.
         if(!connected.getAsBoolean())return fail("failed");
         chart.set(DataComponents.MAP_ID,save.apply(data));
-        payment(inventory,cost,true);
+        var debits=new ArrayList<ClientboundSetPlayerInventoryPacket>();
+        payment(inventory,cost,debits);
         inventory.setChanged();
-        return new Result(chart,Component.translatable(KEY+"ready",name(i)));
+        return new Result(chart,Component.translatable(KEY+"ready",name(i)),null,null,List.copyOf(debits));
     }
 }

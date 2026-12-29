@@ -1239,7 +1239,10 @@ public final class MobSpawns {
     public static boolean pondColumn(PlanetModel planet,int blockX,int blockZ) {
         var column=planet.column(blockX,blockZ);
         if(column.temperature()<=Freezing.MOVING_WATER) return false;
-        return lakeEdgeClause(column,planet.config.seaLevel())||potholeColumn(planet,blockX,blockZ);
+        if(!lakeEdgeClause(column,planet.config.seaLevel())&&!potholeColumn(planet,blockX,blockZ)) return false;
+        // Shallow soda and natron water meet the same depth test. Check the water itself so a
+        // freshwater inlet sharing the lake's biome remains eligible.
+        return !org.realisticworldgen.planet.SodaLakes.of(planet).water(column,blockX,blockZ);
     }
     /** {@link #pondColumn} within one animal's thermal band. */
     public static boolean pondColumn(PlanetModel planet,int blockX,int blockZ,Pond pond) {

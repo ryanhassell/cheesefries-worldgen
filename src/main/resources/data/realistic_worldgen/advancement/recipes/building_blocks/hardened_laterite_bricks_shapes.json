@@ -1,0 +1,25 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_block": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:hardened_laterite_bricks"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:hardened_laterite_bricks_slab",
+      "realistic_worldgen:hardened_laterite_bricks_slab_from_hardened_laterite_bricks_stonecutting",
+      "realistic_worldgen:hardened_laterite_bricks_stairs",
+      "realistic_worldgen:hardened_laterite_bricks_stairs_from_hardened_laterite_bricks_stonecutting",
+      "realistic_worldgen:hardened_laterite_bricks_wall",
+      "realistic_worldgen:hardened_laterite_bricks_wall_from_hardened_laterite_bricks_stonecutting"
+    ]
+  }
+}

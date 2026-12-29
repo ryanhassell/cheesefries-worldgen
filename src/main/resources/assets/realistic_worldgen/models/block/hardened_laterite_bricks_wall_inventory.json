@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/wall_inventory",
+  "textures": {
+    "wall": "realistic_worldgen:block/hardened_laterite_bricks"
+  }
+}

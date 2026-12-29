@@ -5,6 +5,7 @@
     "realistic_worldgen:polished_kaolin_wall",
     "realistic_worldgen:kaolin_bricks_wall",
     "realistic_worldgen:polished_jaspilite_wall",
-    "realistic_worldgen:schist_flagstone_wall"
+    "realistic_worldgen:schist_flagstone_wall",
+    "realistic_worldgen:hardened_laterite_bricks_wall"
   ]
 }

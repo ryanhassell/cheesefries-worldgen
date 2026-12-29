@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.137
+# Cheesefries’ World Generator 0.15.138
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Cut a block of laterite at a stonecutter to make **soft laterite bricks**. Use a shovel while they are soft. Leave open sky above or beside the block to let it harden permanently. Mine the hardened bricks with a pickaxe and use them for stairs, walls and slabs. Natural laterite stays as it was.
+
+Closing a Prospecting Table as a paid map finishes now updates your remaining emeralds and compass correctly. When you disconnect while carrying unused blank maps or glass panes from a survey at the cartography table, they return to available inventory space.
+
+Salmon and pond wildlife avoid alkaline lake water while freshwater inlets stay available. Newly loaded ground needs local snowfall to gain powder. Shoreline ice waits for the weather clock to finish catching up before it melts.
+
+## Earlier changes in r153
 
 On new planets, look for pale **kaolin** pockets in granite six to nine blocks below warm, rainy ground. Dig the clay with a shovel, fire it in a furnace and craft four polished blocks into four bricks. Each finish comes in slabs, stairs and walls.
 
@@ -257,6 +265,8 @@ The Prospecting Table checks a loaded deposit again before spending your emerald
 Clouds release references to the last world on disconnect. The renderer rejects partially uploaded cloud tiles and aligns overlapping edges as shallow storm clouds change shape. Tornado debris can return after a resource reload. Freezing game time stops repeated hail impacts and volcanic launch sounds. The optional extra salmon spawns now check which river owns the bend.
 
 ## Earlier changes in r123
+
+Cut one laterite into one soft laterite brick block at a stonecutter. A shovel lifts soft bricks quickly. Place them with open sky above or beside them and they gradually harden. Use a pickaxe to collect hardened bricks, then craft or cut them into slabs, stairs or walls. Two slabs make a full block again. Salt and wax have no effect on drying.
 
 Look for bauxite in laterite and bands of cave onyx in flowstone on new planets. Existing worlds keep their saved geology, even in unexplored chunks. At a crafting table, surround a garnet with eight blocks of jaspilite or eight blocks of mica schist. The result is eight polished jaspilite blocks or eight schist flagstones. Both have stairs, walls and slabs.
 
@@ -530,9 +540,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.137. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.138. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.137.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.138.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -546,7 +556,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.137 · World Generator 0.15.137 · Biomes 0.6.137 · Mobs 0.62.137 · Weather & Effects 0.1.137
+Core 0.14.138 · World Generator 0.15.138 · Biomes 0.6.138 · Mobs 0.62.138 · Weather & Effects 0.1.138
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

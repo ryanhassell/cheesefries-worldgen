@@ -93,4 +93,21 @@ class LocalSnowProjectionTests {
         assertEquals(4,retainedPowderTarget(4,12,fallingSnow(weather(0,0),true)));
         assertEquals(2,retainedPowderTarget(4,2,fallingSnow(weather(0,0),true)));
     }
+
+    @Test void firstSendUsesTheSamePowderGateAtBothEndsOfOneBlizzardCell() {
+        var flakes=weather(0,.96f);
+        var dry=weather(0,0);
+        var pellets=weather(0,.96f);
+        pellets.sleet=pellets.snowIntensity;
+        // A stored pack supplies three possible layers, even with no recent local snowfall.
+        for(boolean first:new boolean[]{true,false})for(int old:new int[]{0,1}) {
+            assertEquals(old,powderAccumulationTarget(old,localPowderTarget(old,3,true,()->dry),first));
+            assertEquals(old,powderAccumulationTarget(old,localPowderTarget(old,3,true,()->pellets),first));
+            assertEquals(old,powderAccumulationTarget(old,localPowderTarget(old,3,true,()->null),first));
+            assertEquals(old+1,powderAccumulationTarget(old,localPowderTarget(old,3,true,()->flakes),first));
+        }
+        assertEquals(0,localPowderTarget(0,3,false,()->fail("no powder storm")));
+        assertEquals(2,localPowderTarget(2,2,true,()->fail("unchanged")));
+        assertEquals(1,localPowderTarget(3,1,true,()->fail("thaw")));
+    }
 }

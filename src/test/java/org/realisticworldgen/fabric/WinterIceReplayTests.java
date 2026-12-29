@@ -41,11 +41,18 @@ class WinterIceReplayTests {
                     state.pendingTicks(),policy.id(),source,result.observation(),List.of(),WeatherClock.sunOffsetTicks(state));
             long now=clock.canonicalProcessedTick();
             double temperature=climate.sample(model,cell,now,clock.sunOffsetTicks(),dates,()->0).current()-lapse;
+            // A saved seasonal_ice block has no WinterIce record. Its load sweep samples
+            // the exact tick and its random tick uses the same slice as attached ice.
+            double sweep=SurfaceWeatherThawService.thermalHistory(model,cell,now,clock.sunOffsetTicks(),0,dates)
+                    .current()-lapse;
             if(SeasonalIceService.reviewDue(List.of(early),clock))early=early.advance(now,temperature,false);
             if(state.pendingTicks()!=0) {
-                assertTrue(temperature>0);
+                assertTrue(temperature>0&&sweep>0);
+                assertFalse(SeasonalIceService.iceClockReady(clock));
                 assertSame(saved,early);
             } else {
+                assertTrue(SeasonalIceService.iceClockReady(clock));
+                assertTrue(WinterIce.starts(sweep));
                 assertTrue(WinterIce.starts(temperature));
                 assertEquals(SOLID,early.stage());
                 assertEquals(saved.advance(now,temperature,false),early);

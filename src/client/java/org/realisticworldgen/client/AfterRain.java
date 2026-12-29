@@ -251,6 +251,7 @@ final class AfterRain implements AirEffect {
                 if(spot.y<top||spot.y>top+1.02) continue;
                 var at=s.scratch.set(x,top+1,z);
                 if(!AtmosphereSky.rainImpact(s,at,spot.kind==POOL)) continue;
+                if(spot.kind==LAND&&s.localWeather&&!AtmosphereSky.liquidLanding(at)) continue;
             }
             for(int i=0;i<count;i++) {
                 double x=spot.x+(random.nextDouble()-.5)*.8,z=spot.z+(random.nextDouble()-.5)*.8;

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:laterite",
+  "result": {
+    "count": 1,
+    "id": "realistic_worldgen:soft_laterite_bricks"
+  }
+}

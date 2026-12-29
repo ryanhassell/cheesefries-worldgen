@@ -354,7 +354,12 @@ public final class ProspectorMenu extends AbstractContainerMenu {
                 }
                 resume=result.resume();
                 ordering.set(0);
-                if(!result.chart().isEmpty())tray.setItem(RESULT,result.chart());
+                if(!result.chart().isEmpty()) {
+                    tray.setItem(RESULT,result.chart());
+                    // Escape can close the client before the server sees the close packet.
+                    // Menu deltas are then ignored, but these absolute inventory updates still apply.
+                    result.debits().forEach(owner.connection::send);
+                }
                 report(owner,result.line(),ORDER+work.index);
                 return;
             }

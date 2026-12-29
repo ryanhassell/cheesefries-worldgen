@@ -501,6 +501,62 @@ public class AtlasCartographyGameTests {
         h.succeed();
     }
 
+    @GameTest public void cursorSurveyChangeSurvivesDisconnectAfterAtlasImport(GameTestHelper h) {
+        for (boolean lock : new boolean[]{false, true}) {
+            var player = h.makeMockServerPlayerInLevel();
+            player.setGameMode(GameType.SURVIVAL);
+            var menu = table(h, player);
+            player.containerMenu = menu;
+            var bag = player.getInventory();
+            var map = chart(h.getLevel(), 256, -256, Ore.COPPER);
+            var supplies = new ItemStack(lock ? Items.GLASS_PANE : Items.MAP, 3);
+            supplies.set(DataComponents.CUSTOM_NAME, Component.literal("Spare supplies"));
+            menu.getSlot(0).set(map.copy());
+            menu.getSlot(1).set(atlas());
+            var book = menu.getSlot(2).getItem().copy();
+            menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            h.assertTrue(ItemStack.matches(map, menu.getSlot(0).getItem()) && !menu.getSlot(1).hasItem()
+                    && AtlasProspects.marks(book).equals(List.of(new AtlasProspects.Mark("copper", 256, -256))),
+                    "Import leaves the survey available to copy or lock");
+            menu.getSlot(1).set(supplies.copy());
+            for (int i = 0; i < 2; i++) menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            menu.clicked(1, 0, ContainerInput.PICKUP, player);
+            var change = supplies.copyWithCount(2);
+            h.assertTrue(ItemStack.matches(change, menu.getCarried()) && !menu.getSlot(0).hasItem()
+                    && !menu.getSlot(1).hasItem() && !menu.getSlot(2).hasItem(), "Only the cursor holds change");
+            player.disconnect();
+            h.assertTrue(player.containerMenu == player.inventoryMenu && menu.getCarried().isEmpty()
+                    && bag.getNonEquipmentItems().stream().anyMatch(s -> ItemStack.matches(change, s)),
+                    "Bank the named leftovers before the disconnect save");
+            menu.removed(player);
+            h.assertTrue(bag.countItem(supplies.getItem()) == 2 && bag.countItem(Items.FILLED_MAP) == (lock ? 1 : 2)
+                    && bag.countItem(book.getItem()) == 1 && bag.getNonEquipmentItems().stream().anyMatch(s -> ItemStack.matches(book, s)),
+                    "Exactly one Atlas, the checked-out maps and two spares");
+        }
+        h.succeed();
+    }
+
+    @GameTest public void surveyPickupDoesNotProtectAnIdenticalCursorReplacement(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        var menu = table(h, player);
+        player.containerMenu = menu;
+        menu.getSlot(0).set(chart(h.getLevel(), 256, -256, Ore.GOLD));
+        menu.getSlot(1).set(new ItemStack(Items.MAP, 3));
+        menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+        menu.clicked(1, 0, ContainerInput.PICKUP, player);
+        var paid = menu.getCarried().copy();
+        h.assertTrue(paid.getCount() == 2 && FieldTransfers.active(menu), "Paid change on cursor");
+        player.getInventory().setItem(3, paid.copy());
+        menu.clicked(32, 0, ContainerInput.PICKUP, player);
+        menu.clicked(33, 0, ContainerInput.PICKUP, player);
+        h.assertTrue(ItemStack.matches(paid, player.getInventory().getItem(2))
+                && ItemStack.matches(paid, menu.getCarried()) && !FieldTransfers.active(menu),
+                "Ordinary blanks on the cursor keep vanilla handling");
+        player.closeContainer();
+        h.succeed();
+    }
+
     @GameTest public void bulkMapCopiesRequireRoomForEachPair(GameTestHelper h) {
         var player=h.makeMockServerPlayerInLevel();
         var menu=table(h,player);

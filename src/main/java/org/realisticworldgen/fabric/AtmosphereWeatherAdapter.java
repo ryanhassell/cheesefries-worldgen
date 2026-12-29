@@ -176,8 +176,8 @@ public final class AtmosphereWeatherAdapter {
         return sampleAt(s, x, y, z, ground, weatherTick, surface, false);
     }
 
-    // First-send powder can draw on stored snow without a second block sample. Require the
-    // same live bracket as loaded growth. General weather observations may still hold a frame.
+    // Require a live bracket for the cell's powder event as well as for flakes at the receiving
+    // column. General weather observations may still hold a frame.
     static WeatherSample sampleAt(AtmosphereService.AtmosphereSnapshot s, double x, double y, double z, double ground,
                                   long weatherTick, WeatherSampler.Surface surface, boolean powder) {
         FramePair pair = powder ? liveStorms(s, weatherTick) : framesAt(s, weatherTick);

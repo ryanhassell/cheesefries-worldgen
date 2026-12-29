@@ -159,4 +159,60 @@ class RainImpactTests {
         assertFalse(columns.impact(live, 0, west.west(2048), false, 96, this::sample));
         assertEquals(1, reads);
     }
+
+    @Test void fadingStormCannotKeepSplashingOnACachedDryLanding() throws Exception {
+        var field = AtmosphereView.class.getDeclaredField("TIMELINE");
+        field.setAccessible(true);
+        var timeline = (AtmosphereTimeline) field.get(null);
+        AtmosphereView.forget();
+        AtmosphereSky.forget();
+        try {
+            var grid = new AtmosGrid(1, 32, 512, 4, 16384, PlanetConfig.Topology.BOUNDED);
+            for (int step = 0; step <= 3; step++) {
+                var state = new AtmosState(step, 100, grid.count());
+                var d = new AtmosDiagnostics(grid.count());
+                Arrays.fill(state.ts, 20);
+                Arrays.fill(state.ta, 4);
+                Arrays.fill(d.tDay, 20);
+                Arrays.fill(d.hMeanY, 96);
+                Arrays.fill(d.rainFrac, 1);
+                if (step < 3) {
+                    var cell = new ConvectiveCell();
+                    cell.id = 33;
+                    cell.kind = ConvectiveCell.Kind.COMMANDED;
+                    cell.stage = ConvectiveCell.Stage.MATURE;
+                    cell.x = 40 - step * 20;
+                    cell.z = 8;
+                    cell.vx = -4;
+                    cell.r = cell.rTarget = 500;
+                    cell.age = 800 + 100 * step;
+                    cell.life = 2400;
+                    cell.w = 10;
+                    cell.lobePhase = .6;
+                    cell.baseY = 190;
+                    cell.topY = 350;
+                    cell.elY = 385;
+                    state.cells.add(cell);
+                    d.setCoreRate(cell.id, .055);
+                }
+                timeline.offerFrame(0, FrameQuantizer.build(state, d, grid, 847, 0, .5f, 0), null);
+            }
+            timeline.offerClock(new WindowCodec.Clock(0, 0, 1));
+            var eye = new AtmosphereTimeline.Probe(420.5, 98.62, 8.5, 96);
+            var landing = new BlockPos(434, 96, 8);
+            timeline.advance(0, eye, eye);
+            for (int tick = 200; tick <= 234; tick++) {
+                var now = timeline.advance(tick, eye, eye);
+                AtmosphereView.publishForTest(now, eye.x(), eye.y(), eye.z());
+                if (tick < 230) continue;
+                assertTrue(AtmosphereView.rainVisible(null));
+                assertTrue(AtmosphereSky.impactAt(tick, landing, false, 96));
+                assertEquals(tick < 234, AtmosphereSky.liquidLanding(landing));
+                assertTrue(AtmosphereSky.liquidLanding(landing.west(14)));
+            }
+        } finally {
+            AtmosphereSky.forget();
+            AtmosphereView.forget();
+        }
+    }
 }

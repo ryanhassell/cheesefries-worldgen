@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "realistic_worldgen:block/hardened_laterite_bricks_slab"
+    },
+    "type=double": {
+      "model": "realistic_worldgen:block/hardened_laterite_bricks"
+    },
+    "type=top": {
+      "model": "realistic_worldgen:block/hardened_laterite_bricks_slab_top"
+    }
+  }
+}

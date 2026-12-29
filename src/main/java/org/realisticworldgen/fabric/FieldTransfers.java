@@ -41,6 +41,10 @@ public final class FieldTransfers {
         }
     }
 
+    public interface SurveyPickup {
+        boolean cheesefries$carryingChange(SurveyChange sale, ItemStack cursor);
+    }
+
     public static boolean active(AbstractContainerMenu menu) {
         if (menu instanceof net.minecraft.world.inventory.SmithingMenu smith) {
             // The player owns the inputs and cursor, never the preview.
@@ -65,9 +69,10 @@ public final class FieldTransfers {
             var extra = menu.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem();
             if (AtlasProspects.isAtlas(extra) || SurveyTable.lead(map) != null
                     || AtlasProspects.isAtlas(menu.getCarried()) || SurveyTable.lead(menu.getCarried()) != null) return true;
-            return map.isEmpty() && !extra.isEmpty()
-                    && menu.getSlot(CartographyTableMenu.RESULT_SLOT) instanceof SurveyChange change
-                    && change.cheesefries$hasSurveyChange(extra);
+            if (!map.isEmpty() || !(menu.getSlot(CartographyTableMenu.RESULT_SLOT) instanceof SurveyChange change)) return false;
+            if (!extra.isEmpty() && change.cheesefries$hasSurveyChange(extra)) return true;
+            return !menu.getCarried().isEmpty() && menu.getSlot(CartographyTableMenu.ADDITIONAL_SLOT) instanceof SurveyPickup pickup
+                    && pickup.cheesefries$carryingChange(change, menu.getCarried());
         }
         if (menu instanceof BrewingStandMenu) return gemBottle(menu.getCarried());
         if (!(menu instanceof MerchantMenu trade)) return false;

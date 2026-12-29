@@ -21,6 +21,7 @@ import org.realisticworldgen.fabric.mob.MobSpawns;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverFlowSample;
 import org.realisticworldgen.planet.SalmonRuns;
+import org.realisticworldgen.planet.SodaLakes;
 import org.realisticworldgen.planet.riverform.ChannelLayer;
 import org.realisticworldgen.planet.riverform.RiverFeatures;
 
@@ -149,10 +150,15 @@ public final class SalmonRun {
     public static boolean inChannel(LevelAccessor level,BlockPos pos) {
         if(!level.hasChunkAt(pos)||!level.getFluidState(pos).is(FluidTags.WATER)) return false;
         var planet=MobSpawns.planet(level);
-        if(planet==null) return false;
+        return planet!=null&&channelColumn(planet,pos);
+    }
+
+    static boolean channelColumn(PlanetModel planet,BlockPos pos) {
         var column=planet.column(pos.getX(),pos.getZ());
         return column.channelDistance()<CHANNEL&&Double.isFinite(column.riverWater())
-                &&pos.getY()<=column.riverWater()+1&&pos.getY()>Math.floor(column.height());
+                &&pos.getY()<=column.riverWater()+1&&pos.getY()>Math.floor(column.height())
+                // The outer channel margin can overlap a soda lake. Keep the fresh inlet.
+                &&SodaLakes.of(planet).bathing(column,pos.getX(),pos.getZ(),pos.getY())<0;
     }
     /** How far from a channel's centre, in channel widths, still counts as being in the river. Tighter than the
      *  wader's margin ({@link MobSpawns#CHANNEL_MARGIN}) because a fish is IN the water and a heron is beside it. */

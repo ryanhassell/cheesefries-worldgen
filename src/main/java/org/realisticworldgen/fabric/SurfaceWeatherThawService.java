@@ -186,8 +186,10 @@ final class SurfaceWeatherThawService {
             if(!cover.snow()) {
                 if(settledWarmth(model,cover,warmth)) {
                     var state=level.getBlockState(cover.pos());
-                    if(state.is(WorldgenContent.SEASONAL_ICE))
-                        WorldgenContent.SEASONAL_ICE.meltSeasonally(level,cover.pos());
+                    if(state.is(WorldgenContent.SEASONAL_ICE)) {
+                        if(SeasonalIceService.iceClockReady(clock))
+                            WorldgenContent.SEASONAL_ICE.meltSeasonally(level,cover.pos());
+                    }
                     else if(SurfaceFrostBlock.weatherOwned(state))
                         level.removeBlock(cover.pos(),false);
                 }

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab_top",
+  "textures": {
+    "bottom": "realistic_worldgen:block/hardened_laterite_bricks",
+    "side": "realistic_worldgen:block/hardened_laterite_bricks",
+    "top": "realistic_worldgen:block/hardened_laterite_bricks"
+  }
+}

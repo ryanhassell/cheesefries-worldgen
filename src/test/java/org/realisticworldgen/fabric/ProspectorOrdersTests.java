@@ -87,6 +87,26 @@ class ProspectorOrdersTests {
         }
     }
 
+    @Test void closeInFlightStillReceivesOnlyTheChargedInventorySlots() {
+        var d=new Desk();
+        var view=new Desk();
+        var sale=d.buy(DIAMOND,10);
+        assertEquals(new MapId(1),sale.chart().get(DataComponents.MAP_ID));
+        // The local screen already closed. Its container-id packets will be ignored.
+        assertEquals(List.of(0,8,35),sale.debits().stream().map(packet->packet.slot()).toList());
+        for(var packet:sale.debits()) {
+            view.inventory.setItem(packet.slot(),packet.contents());
+        }
+        for(int slot=0;slot<36;slot++)
+            assertTrue(ItemStack.matches(d.inventory.getItem(slot),view.inventory.getItem(slot)));
+        assertTrue(view.inventory.getItem(0).isEmpty());
+        assertEquals(1,view.inventory.getItem(8).getCount());
+        assertEquals(32,view.inventory.getItem(35).getCount());
+        assertTrue(d.buy(DIAMOND,11).debits().isEmpty());
+        assertEquals(1,d.ids);
+        assertEquals(1,d.inventory.getTimesChanged());
+    }
+
     @Test void oneChargeAcrossStacksAndOneIdEvenOnImmediateReopen() {
         var d=new Desk();
         var result=d.buy(DIAMOND,10);

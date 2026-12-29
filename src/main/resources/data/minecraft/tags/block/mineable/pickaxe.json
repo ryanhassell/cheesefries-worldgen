@@ -128,6 +128,10 @@
     "realistic_worldgen:granitic_pegmatite_columbite_ore",
     "realistic_worldgen:platinum_block",
     "realistic_worldgen:granitic_pegmatite_tourmaline_ore",
-    "realistic_worldgen:kiln"
+    "realistic_worldgen:kiln",
+    "realistic_worldgen:hardened_laterite_bricks",
+    "realistic_worldgen:hardened_laterite_bricks_slab",
+    "realistic_worldgen:hardened_laterite_bricks_stairs",
+    "realistic_worldgen:hardened_laterite_bricks_wall"
   ]
 }

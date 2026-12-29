@@ -82,6 +82,13 @@ public final class AtmosphereSky {
         return RainPuddlePolicy.forms(site.rainIntensity, site.snowIntensity, true, true, true);
     }
 
+    // Only a selected landing, once per spot. The survey's cached column can stay wet
+    // as the storm edge passes. The spot is at the first free no-leaves height.
+    static boolean liquidLanding(BlockPos pos) {
+        var site = AtmosphereView.sampleAt(pos.getX() + .5, pos.getY() + 1, pos.getZ() + .5, pos.getY(), 0, SCRATCH);
+        return site.rainIntensity > AtmosphereWeatherAdapter.PHASE_MIN && site.rainIntensity >= site.snowIntensity;
+    }
+
     private static boolean exposed(ClientLevel level, BlockPos pos) {
         return level.canHaveWeather() && PrecipitationPass.loadedColumn(level, pos.getX(), pos.getZ())
                 && level.canSeeSky(pos)

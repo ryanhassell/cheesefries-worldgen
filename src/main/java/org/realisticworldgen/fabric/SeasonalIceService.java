@@ -146,10 +146,15 @@ public final class SeasonalIceService {
         return true;
     }
 
+    // Both the saved seasonal_ice block and today's attached ice must wait out skipped weather.
+    static boolean iceClockReady(WeatherClockService.Advance clock) {
+        return clock.pendingTicks()==0;
+    }
+
     // Two visits during catch-up can spend an entire thaw on the skipped afternoon.
     // Leave the stage and its timestamp intact for the next settled visit.
     static boolean reviewDue(List<WinterIce> records,WeatherClockService.Advance clock) {
-        return !records.isEmpty()&&clock.pendingTicks()==0;
+        return !records.isEmpty()&&iceClockReady(clock);
     }
 
     /** Share the loaded-chunk weather sweep. Never schedule block ticks on brittle ice:
@@ -220,7 +225,7 @@ public final class SeasonalIceService {
     // A random shore tick can land on a skipped cold night between two warm days.
     // Match reviewDue: only settled weather can change the surface.
     static boolean canStart(WeatherClockService.Advance clock,double temperature) {
-        return clock.pendingTicks()==0&&WinterIce.starts(temperature);
+        return iceClockReady(clock)&&WinterIce.starts(temperature);
     }
 
     static boolean geothermal(RiverTypes types,RiverCurrents.Current current) {
@@ -229,7 +234,9 @@ public final class SeasonalIceService {
 
     static boolean warmEnough(ServerLevel level,PlanetModel model,BlockPos pos) {
         int cell=model.grid.cellAt(pos.getX(),pos.getZ());
-        var climate=history(level,model,cell,WeatherClockService.observe(level));
+        var clock=WeatherClockService.observe(level);
+        if(!iceClockReady(clock))return false;
+        var climate=history(level,model,cell,clock);
         return WeatherThawExposure.aboveFreezing(climate.current()-lapse(model,cell,pos));
     }
 

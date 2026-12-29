@@ -5,7 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.LevelReader;
 
-/** Registered metals and the pending laterite brick rule. Only AgeingRegistry creates block sets. */
+/** Registered metals and the one-way laterite brick rule. Only AgeingRegistry creates block sets. */
 public final class AgeingMetals {
     private AgeingMetals() {}
     /** Vanilla's rate, goes green only under the sky or by water ({@link BronzeRule}, MU-2), and salt may move it on (MU-4). */

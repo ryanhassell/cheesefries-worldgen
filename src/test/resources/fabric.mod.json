@@ -13,6 +13,7 @@
       "org.realisticworldgen.fabric.CalamineGameTests",
       "org.realisticworldgen.fabric.RockCrystalGameTests",
       "org.realisticworldgen.fabric.GarnetPolishGameTests",
+      "org.realisticworldgen.fabric.LateriteBrickGameTests",
       "org.realisticworldgen.fabric.KaolinGameTests",
       "org.realisticworldgen.fabric.TinStorageGameTests",
       "org.realisticworldgen.fabric.FuseCordGameTests",

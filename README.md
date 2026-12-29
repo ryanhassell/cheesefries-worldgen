@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.135
+# Cheesefries’ World Generator 0.15.136
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+The cartography table returns spare empty maps and glass panes when you disconnect after copying or locking the last survey. If your inventory is full, the overflow drops as usual.
+
+Salmon check the space where fry will hatch before laying eggs, including waterlogged roots. On wrapped planets, matching locations on newly generated ice shelves now agree on powder snow and the brittle ice above pits. Existing chunks stay as saved.
+
+Increasing Cloud Distance while moving now schedules newly visible tiles earlier. Skipping a cold night no longer lets open water start freezing while the weather clock is catching up.
+
+## Earlier changes in r151
 
 Compare a **tested peridot** with an exposed flow. Hold the gem in your off hand and use the Hand Lens on the basalt next to the nodule. Look for one glint for a neutral reading, two beside exposed peridotite and three beside visible crystals. Covered edges stay hidden.
 
@@ -510,9 +518,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.135. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.136. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.135.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.136.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -526,7 +534,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.135 · World Generator 0.15.135 · Biomes 0.6.135 · Mobs 0.62.135 · Weather & Effects 0.1.135
+Core 0.14.136 · World Generator 0.15.136 · Biomes 0.6.136 · Mobs 0.62.136 · Weather & Effects 0.1.136
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

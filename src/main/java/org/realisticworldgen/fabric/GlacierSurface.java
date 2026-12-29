@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.realisticworldgen.planet.Glaciers;
 import org.realisticworldgen.planet.IceShelves;
 import org.realisticworldgen.planet.Noise;
+import org.realisticworldgen.planet.PlanetConfig;
 
 /** Read neighbouring columns only from the immutable terrain model. Block reads and
  * writes stay in the current column, even where a crevasse crosses a chunk edge. */
@@ -63,13 +64,24 @@ final class GlacierSurface {
         dress(seed,x,top,z,ground,new Rim(flat,a.firn(),drop,water,recess),store,sx,sz);
     }
 
+    // Sample a wrapped shelf in the image nearest its outlet centre. Across a
+    // pole the neighbouring columns then use one continuous pit and drift field.
+    // Keep rim queries and all block access at the actual chunk coordinates.
+    private static int shelfCoordinate(PlanetConfig config,int block,double outlet) {
+        if(config.topology()!=PlanetConfig.Topology.WRAPPED) return block;
+        int side=config.side();
+        return block+(int)Math.round((outlet-(block+.5))/side)*side;
+    }
+
     static void shelf(IceShelves shelves,IceShelves.At a,int x,int z,int ground,int sea,Store store) {
         if(a.part()==IceShelves.Part.BERG||a.crack()||a.water()!=DRY) return;
         int top=a.top(),base=Math.max(ground,(int)Math.ceil(a.keel())-1);
         if(top-base<3) return;
+        var config=shelves.model().config;
+        int sx=shelfCoordinate(config,x,a.shelf().x()),sz=shelfCoordinate(config,z,a.shelf().z());
         var rim=shelfRim(shelves,a,x,z,sea);
-        if(rim.flat&&rim.interior&&pit(a.shelf().seed(),x,top,z,base,sea,store)) return;
-        dress(a.shelf().seed(),x,top,z,base,new Rim(rim.flat,true,rim.water==DRY?0:top-rim.water,rim.water,false),store);
+        if(rim.flat&&rim.interior&&pit(a.shelf().seed(),x,top,z,base,sea,store,sx,sz)) return;
+        dress(a.shelf().seed(),x,top,z,base,new Rim(rim.flat,true,rim.water==DRY?0:top-rim.water,rim.water,false),store,sx,sz);
     }
 
     private record ShelfRim(boolean flat,boolean interior,int water) {}
@@ -91,11 +103,13 @@ final class GlacierSurface {
 
     private static final double FIRN_BLUE=.70;
 
-    // The locator has already excluded cracks, pools and pits. Predict the drift on
-    // intact shelf ice without loading blocks. A steep rim or blue vein stays firm.
-    static boolean shelfDrift(IceShelves shelves,IceShelves.At a,int x,int z,int sea) {
+    // The locator excludes pit footprints and predicted drifts in the same image as the painter.
+    static boolean shelfHazard(IceShelves shelves,IceShelves.At a,int x,int z,int sea) {
+        var config=shelves.model().config;
+        int sx=shelfCoordinate(config,x,a.shelf().x()),sz=shelfCoordinate(config,z,a.shelf().z());
         long seed=a.shelf().seed();
-        return drift(seed,x,z,true)&&vein(seed,x,z)<=FIRN_BLUE&&shelfRim(shelves,a,x,z,sea).flat;
+        return pitRadiusSquared(seed,sx,sz)<1
+                ||drift(seed,sx,sz,true)&&vein(seed,sx,sz)<=FIRN_BLUE&&shelfRim(shelves,a,x,z,sea).flat;
     }
 
     private static boolean drift(long seed,int x,int z,boolean firn) {
@@ -149,11 +163,15 @@ final class GlacierSurface {
     }
 
     static boolean pit(long seed,int x,int top,int z,int base,int sea,Store store) {
-        double r2=pitRadiusSquared(seed,x,z);
+        return pit(seed,x,top,z,base,sea,store,x,z);
+    }
+
+    private static boolean pit(long seed,int x,int top,int z,int base,int sea,Store store,int sx,int sz) {
+        double r2=pitRadiusSquared(seed,sx,sz);
         if(r2>=1) return false;
         // Half an ellipsoid gives steep sides and a broad, rounded bottom. Leave
         // two solid layers above the keel or bed and keep the entire void dry.
-        int depth=Math.min(top-Math.max(sea+1,base+2),18+(int)Math.round(4*field(seed^0xC04DL,x,z,37)));
+        int depth=Math.min(top-Math.max(sea+1,base+2),18+(int)Math.round(4*field(seed^0xC04DL,sx,sz,37)));
         if(depth<9||!store.get(x,top+1,z).isAir()) return false;
         int floor=top-4-(int)Math.round((depth-4)*Math.sqrt(1-r2));
         for(int y=top;y>=floor-1;y--) if(!ice(store.get(x,y,z))) return false;

@@ -66,6 +66,23 @@ class DistanceMotionTests {
         assertTrue(worker.due(1, -50, 384, null, new SceneSnapshot.Drift(-3, 0), null));
     }
 
+    @Test void combinedGrowthAndTravelCannotSkipTheFirstWideTile() {
+        CloudDistanceFade.set(384); // 24 chunks, a 96-block fade band
+        plan(-385);
+        CloudDistanceFade.advanceCloudDistance(32, 50_000_000);
+        assertFalse(worker.due(1, -383, 384), "neither movement nor expansion alone is due");
+        assertTrue(worker.due(1, -383, 384, null, null, null));
+        plan(-383);
+        for (int g = 0; g < SkyTileGrid.GROUPS; g++) {
+            assertEquals(0, worker.lastBuilt(SkyTileGrid.id(new SkyTileGrid.TileKey(g, 0, 0))));
+        }
+        for (int tick = 2; tick <= 14; tick++) {
+            CloudDistanceFade.advanceCloudDistance(32, 50_000_000);
+            assertFalse(worker.due(tick, -385 + 2 * tick, 384, null, null, null), "no repeated replanning");
+        }
+        assertEquals(1, CloudDistanceFade.opacity(357, CloudDistanceFade.fadeEnd()));
+    }
+
     @Test void wideFadeKeepsItsNormalCadence() {
         CloudDistanceFade.set(2048);
         plan(384);

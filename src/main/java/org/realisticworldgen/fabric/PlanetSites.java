@@ -1881,20 +1881,19 @@ public final class PlanetSites {
             int x=l.ox+i*l.step,z=l.oz+j*l.step;
             double rank=Math.abs(f-30)-.02*Math.hypot(x-s.x(),z-s.z());
             if(rank>=best) continue;
-            // The pit pattern is applied at the actual block in the displayed repeat.
+            // Return the local image of the site. The shelf painter shares its pattern across repeats.
             double[] image=q.image(x+.5,z+.5);
             if(Math.hypot(image[0]-q.x(),image[1]-q.z())>q.radius()) continue;
             int bx=(int)Math.floor(image[0]),bz=(int)Math.floor(image[1]);
             var a=shelves.at(bx,bz);
             var site=shelfLanding(a,bx,bz,l.summary,claims,matches);
-            if(site==null||GlacierSurface.shelfDrift(shelves,a,bx,bz,q.model().config.seaLevel())) continue;
+            if(site==null||GlacierSurface.shelfHazard(shelves,a,bx,bz,q.model().config.seaLevel())) continue;
             best=rank;landing=site;
         }
         return landing==null?List.of():List.of(landing);
     }
     static Site shelfLanding(IceShelves.At a,int x,int z,String note,Voxel claims,Voxel matches) {
         if(a==null||a.part()!=IceShelves.Part.SHELF||a.crack()||a.water()!=Integer.MIN_VALUE) return null;
-        if(GlacierSurface.pitRadiusSquared(a.shelf().seed(),x,z)<1) return null;
         int y=a.top()+1;
         if(!claims.at(centre(x),centre(y),centre(z))||!matches.at(x,y,z)) return null;
         return new Site(x,y,z,note);

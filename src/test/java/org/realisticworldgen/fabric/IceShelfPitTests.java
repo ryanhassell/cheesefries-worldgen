@@ -94,6 +94,32 @@ class IceShelfPitTests {
         assertTrue(bowls>30&&seams>5,"rounded sections "+bowls+", seam crossings "+seams);
     }
 
+    @Test void wrappedShelfKeepsFirmSnowAndPitFloorsAcrossThePole() {
+        var model=new PlanetModel(-8017371772679740918L,new PlanetConfig(
+                4096,64,8,.70,1,.45,SEA,PlanetConfig.Topology.WRAPPED,true));
+        var shelves=IceShelves.of(model);
+        var a=wrappedPlot(shelves,1024,2032);
+        var b=wrappedPlot(shelves,1024,-2064);
+        assertEquals(shelves.at(1031,2047),shelves.at(1031,-2049));
+        assertTrue(b.get(1031,75,-2049).is(Blocks.POWDER_SNOW));
+        assertSame(b.get(1031,75,-2049),a.get(1031,75,2047));
+        assertArrayEquals(b.blocks,a.blocks);
+        assertArrayEquals(a.blocks,wrappedPlot(shelves,-3072,-2064).blocks);
+
+        var inner=wrappedPlot(shelves,1008,-2048);
+        var outer=wrappedPlot(shelves,1008,2048);
+        assertTrue(inner.get(1019,79,-2037).is(Blocks.BRITTLE_ICE));
+        assertTrue(inner.get(1019,78,-2037).isAir());
+        assertArrayEquals(inner.blocks,outer.blocks);
+    }
+
+    private static Plot wrappedPlot(IceShelves shelves,int x,int z) {
+        var plot=new Plot(x,z);
+        IceShelfBlocks.build(shelves,x,z,MIN,MAX,SEA,
+                (bx,bz)->shelves.model().column(bx,bz).top(SEA),plot);
+        return plot;
+    }
+
     @Test void nearSkipsThePreferredDriftAndKeepsTheFirmAlternative() {
         var model=new PlanetModel(-8017371772679740918L,new PlanetConfig(
                 4096,64,8,.70,1,.45,SEA,PlanetConfig.Topology.BOUNDED,true));

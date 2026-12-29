@@ -31,6 +31,16 @@ public final class FieldTransfers {
                 || material.unwrapKey().filter(FieldMineralTrims.MATERIALS::contains).isPresent());
     }
 
+    /** The survey can be gone after checkout, leaving only spare blanks or panes. */
+    public interface SurveyChange {
+        boolean cheesefries$hasSurveyChange(ItemStack stack);
+
+        static boolean track(ItemStack spent, ItemStack payment) {
+            return payment.getCount() > 1 && (payment.is(Items.MAP) || payment.is(Items.GLASS_PANE))
+                    && SurveyTable.lead(spent) != null;
+        }
+    }
+
     public static boolean active(AbstractContainerMenu menu) {
         if (menu instanceof net.minecraft.world.inventory.SmithingMenu smith) {
             // The player owns the inputs and cursor, never the preview.
@@ -51,9 +61,13 @@ public final class FieldTransfers {
         if (menu instanceof net.minecraft.world.inventory.CraftingMenu table) return salting(table);
         if (menu instanceof net.minecraft.world.inventory.InventoryMenu inventory) return salting(inventory);
         if (menu instanceof CartographyTableMenu) {
-            return AtlasProspects.isAtlas(menu.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem())
-                    || SurveyTable.lead(menu.getSlot(CartographyTableMenu.MAP_SLOT).getItem()) != null
-                    || AtlasProspects.isAtlas(menu.getCarried()) || SurveyTable.lead(menu.getCarried()) != null;
+            var map = menu.getSlot(CartographyTableMenu.MAP_SLOT).getItem();
+            var extra = menu.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem();
+            if (AtlasProspects.isAtlas(extra) || SurveyTable.lead(map) != null
+                    || AtlasProspects.isAtlas(menu.getCarried()) || SurveyTable.lead(menu.getCarried()) != null) return true;
+            return map.isEmpty() && !extra.isEmpty()
+                    && menu.getSlot(CartographyTableMenu.RESULT_SLOT) instanceof SurveyChange change
+                    && change.cheesefries$hasSurveyChange(extra);
         }
         if (menu instanceof BrewingStandMenu) return gemBottle(menu.getCarried());
         if (!(menu instanceof MerchantMenu trade)) return false;

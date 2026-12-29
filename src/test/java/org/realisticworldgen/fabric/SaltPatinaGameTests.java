@@ -13,6 +13,9 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -76,6 +79,36 @@ public final class SaltPatinaGameTests {
                 && salt.getCount() == 1, "One salt preserves slab half and water");
         test.assertTrue(!use(player, pos, Direction.WEST).consumesAction() && level.getBlockState(pos) == bloom
                 && salt.getCount() == 1, "Bloom cannot consume another salt");
+        test.succeed();
+    }
+
+    @GameTest public void onlyBrightLeadStorageReturnsIngots(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(pos, Workshop.KILN.defaultBlockState());
+        var kiln = (Kiln)level.getBlockEntity(pos);
+        var recipes = level.getServer().getRecipeManager();
+        var lead = AgeingRegistry.sets().stream().filter(set -> set.metal() == AgeingMetals.LEAD).findFirst().orElseThrow();
+        var storage = lead.block(0, AgeShape.BLOCK, false);
+        test.assertTrue(lead.entries().size() == 24 && !Workshop.cuts(new ItemStack(Items.OAK_LOG)).isEmpty()
+                && kiln.canPlaceItem(0, new ItemStack(Items.SAND)) && kiln.canPlaceItem(1, new ItemStack(Items.COAL))
+                && recipes.getRecipeFor(RecipeType.BLASTING, new SingleRecipeInput(new ItemStack(NewOreItems.RAW_LEAD)), level).isPresent(),
+                "Lead ladder, log cuts, firing inputs and raw lead blasting are active");
+        for (var entry : lead.entries()) {
+            var stack = new ItemStack(entry.block());
+            test.assertTrue(Workshop.cuts(stack).isEmpty() && !kiln.canPlaceItemThroughFace(0, stack, Direction.UP)
+                    && !kiln.canPlaceItemThroughFace(1, stack, Direction.NORTH) && !FluxBlastFurnaceMenu.isFlux(stack),
+                    "Building lead cannot feed the woodcutter, kiln or flux slot: " + entry.name());
+            var input = new SingleRecipeInput(stack);
+            test.assertTrue(recipes.getRecipeFor(RecipeType.SMELTING, input, level).isEmpty()
+                    && recipes.getRecipeFor(RecipeType.BLASTING, input, level).isEmpty(),
+                    "No smelting recovery for " + entry.name());
+            var grid = CraftingInput.of(1, 1, List.of(stack));
+            var result = recipes.getRecipeFor(RecipeType.CRAFTING, grid, level)
+                    .map(recipe -> recipe.value().assemble(grid)).orElse(ItemStack.EMPTY);
+            var expected = entry.block() == storage ? new ItemStack(NewOreItems.LEAD_INGOT, 9) : ItemStack.EMPTY;
+            test.assertTrue(ItemStack.matches(expected, result), "Wrong single-item recovery for " + entry.name());
+        }
         test.succeed();
     }
 

@@ -209,11 +209,18 @@ public final class SeasonalIceService {
                     &&model.lakes.lake(cell)<0;
             if(Double.isFinite(column.fallingWater())||channelOwnsSurface)return false;
         }
-        var climate=history(level,model,cell,WeatherClockService.observe(level));
-        if(!WinterIce.starts(climate.current()-lapse(model,cell,pos)))return false;
+        var clock=WeatherClockService.observe(level);
+        var climate=history(level,model,cell,clock);
+        if(!canStart(clock,climate.current()-lapse(model,cell,pos)))return false;
         // Match the river's winter biome and steam. Reuse the current's reach and
         // station only for a cold, slow channel. Standing lakes have no current.
         return !current.present()||!geothermal(model.riverTypes(),current);
+    }
+
+    // A random shore tick can land on a skipped cold night between two warm days.
+    // Match reviewDue: only settled weather can change the surface.
+    static boolean canStart(WeatherClockService.Advance clock,double temperature) {
+        return clock.pendingTicks()==0&&WinterIce.starts(temperature);
     }
 
     static boolean geothermal(RiverTypes types,RiverCurrents.Current current) {

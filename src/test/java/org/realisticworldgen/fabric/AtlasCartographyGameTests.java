@@ -447,6 +447,60 @@ public class AtlasCartographyGameTests {
         h.succeed();
     }
 
+    @GameTest public void lastSurveyShiftReturnsUnusedSuppliesBeforeDisconnect(GameTestHelper h) {
+        for (boolean lock : new boolean[]{false, true}) {
+            var player = h.makeMockServerPlayerInLevel();
+            player.setGameMode(GameType.SURVIVAL);
+            var menu = table(h, player);
+            player.containerMenu = menu;
+            var bag = player.getInventory();
+            var map = chart(h.getLevel(), 256, -256, Ore.COPPER);
+            var payment = new ItemStack(lock ? Items.GLASS_PANE : Items.MAP, 3);
+            payment.set(DataComponents.CUSTOM_NAME, Component.literal("Survey supplies"));
+            for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) bag.setItem(i, new ItemStack(Items.STONE, 64));
+            bag.setItem(0, lock ? ItemStack.EMPTY : map.copyWithCount(62));
+            bag.setItem(6, payment.copyWithCount(62));
+            menu.getSlot(0).set(map.copy());
+            menu.getSlot(1).set(payment.copy());
+            for (int i = 0; i < 2; i++) menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+            h.assertTrue(!menu.getSlot(0).hasItem() && !menu.getSlot(2).hasItem() && menu.getCarried().isEmpty()
+                    && ItemStack.matches(payment.copyWithCount(2), menu.getSlot(1).getItem()),
+                    "Only two spare supplies remain after taking the last survey");
+            player.disconnect();
+            h.assertTrue(player.containerMenu == player.inventoryMenu && !menu.getSlot(1).hasItem()
+                    && ItemStack.matches(payment.copyWithCount(64), bag.getItem(6)),
+                    "Return named change before saving even without a free slot");
+            menu.removed(player);
+            var result = bag.getItem(0);
+            h.assertTrue(bag.countItem(payment.getItem()) == 64 && bag.countItem(Items.FILLED_MAP) == (lock ? 1 : 64)
+                    && SurveyTable.lead(map).equals(SurveyTable.lead(result))
+                    && (lock ? MapItem.getSavedData(result, h.getLevel()).locked : ItemStack.matches(map.copyWithCount(64), result)),
+                    "One lock or one complete pair, with the same X and no second charge");
+        }
+        h.succeed();
+    }
+
+    @GameTest public void spareBlankProtectionFollowsOnlyThePaidSurveyStack(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        var menu = table(h, player);
+        player.containerMenu = menu;
+        var chart = chart(h.getLevel(), 256, -256, Ore.GOLD);
+        var plain = chart.copy();
+        plain.remove(DataComponents.MAP_DECORATIONS);
+        menu.getSlot(0).set(chart);
+        menu.getSlot(1).set(new ItemStack(Items.MAP, 3));
+        menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+        h.assertTrue(FieldTransfers.active(menu), "Paid survey with change");
+        player.getInventory().setItem(4, new ItemStack(Items.MAP, 2));
+        menu.clicked(1, 4, ContainerInput.SWAP, player);
+        h.assertTrue(!FieldTransfers.active(menu), "Identical replacement blanks do not belong to the prior survey");
+        menu.getSlot(0).set(plain);
+        menu.clicked(2, 0, ContainerInput.QUICK_MOVE, player);
+        h.assertTrue(!FieldTransfers.active(menu) && menu.getSlot(1).getItem().getCount() == 1
+                && player.getInventory().countItem(Items.FILLED_MAP) == 4, "Ordinary copy stays vanilla");
+        h.succeed();
+    }
+
     @GameTest public void bulkMapCopiesRequireRoomForEachPair(GameTestHelper h) {
         var player=h.makeMockServerPlayerInLevel();
         var menu=table(h,player);

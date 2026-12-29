@@ -565,7 +565,10 @@ public final class CloudWorker<R> implements AutoCloseable {
         // During a slider fade the old pose was planned at a different radius.
         // Check newly visible tiles before the next full fade-band replan.
         double r = CloudDistanceFade.fadeEnd();
-        if (closed || !cycleHasSource || !(r > 0) || r - CloudDistanceFade.fadeStart(r) >= SkyTileGrid.RECOMPUTE_BLOCKS
+        // While the slider grows, travel and edge expansion can each spend just under
+        // 96 blocks before the ordinary replan. Together they can cross a whole fade band.
+        double reach = SkyTileGrid.RECOMPUTE_BLOCKS * (r > lastFadeEnd ? 2 : 1);
+        if (closed || !cycleHasSource || !(r > 0) || r - CloudDistanceFade.fadeStart(r) >= reach
                 || !mesher.mapDriven()) return false;
         for (int g = 0; g < SkyTileGrid.GROUPS; g++) {
             SceneSnapshot.Drift drift = g == 0 ? low : g == 1 ? mid : high;
@@ -574,7 +577,7 @@ public final class CloudWorker<R> implements AutoCloseable {
             var old = lastView.drift(g);
             double ox = lastView.camX() - old.x(), oz = lastView.camZ() - old.z();
             if (x == ox && z == oz && r <= lastFadeEnd) continue;
-            // Diameter below one tile: at most four candidates per group.
+            // Diameter below two tiles while growing: at most nine candidates per group.
             int x1 = SkyTileGrid.tileIndex(x + r), z1 = SkyTileGrid.tileIndex(z + r);
             for (int tx = SkyTileGrid.tileIndex(x - r); tx <= x1; tx++) {
                 for (int tz = SkyTileGrid.tileIndex(z - r); tz <= z1; tz++) {

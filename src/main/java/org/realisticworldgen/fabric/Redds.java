@@ -243,14 +243,16 @@ public final class Redds {
     }
 
     /** The surface of the water standing over a bed block, or -1 where there is none, where it is too deep for a redd,
-     *  or where it is capped by anything but open air. A redd is in SHALLOW water a player can see into. */
+     *  where the fry cell is obstructed, or where the surface is capped. A redd is in SHALLOW water a player can see into. */
     public static int surfaceY(LevelReader level,BlockPos bed) {
         var cursor=new BlockPos.MutableBlockPos();
         for(int up=1;up<=DEEPEST+1;up++) {
             cursor.set(bed.getX(),bed.getY()+up,bed.getZ());
-            if(level.getFluidState(cursor).is(FluidTags.WATER)) continue;
-            // The first thing that is not water. It has to be open air, and there has to have been water under it.
-            return up>1&&level.getBlockState(cursor).isAir()?bed.getY()+up-1:-1;
+            var state=level.getBlockState(cursor);
+            if(!state.getFluidState().is(FluidTags.WATER))
+                return up>1&&state.isAir()?bed.getY()+up-1:-1;
+            // Fry emerge in this first cell. A waterlogged solid would trap them inside it.
+            if(up==1&&!state.getCollisionShape(level,cursor).isEmpty()) return -1;
         }
         return -1;
     }

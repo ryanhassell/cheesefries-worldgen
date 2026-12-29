@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.124
+# Cheesefries’ World Generator 0.15.125
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Add one loose ruby to a fueled brewing stand holding up to three Awkward Potions. A Potion of Health Boost makes room for two extra hearts for three minutes. You’ll need to heal to fill them. Add gunpowder to make a splash potion and dragon’s breath to make a lingering potion. To record the discovery, add the ruby by hand last and leave it in place until brewing finishes.
+
+Tornadoes now count debris already in the air when the server turns the clock back. This prevents a second burst of particles after a time correction.
+
+## Earlier changes in r140
 
 Closing a Lead-Lined Chest on death or disconnect now accounts for the stack on your cursor. The blast furnace has hover hints for the empty flux slot and lower output, without revealing unidentified samples.
 
@@ -422,9 +428,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.124. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.125. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.124.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.125.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -438,7 +444,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.124 · World Generator 0.15.124 · Biomes 0.6.124 · Mobs 0.62.124 · Weather & Effects 0.1.124
+Core 0.14.125 · World Generator 0.15.125 · Biomes 0.6.125 · Mobs 0.62.125 · Weather & Effects 0.1.125
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

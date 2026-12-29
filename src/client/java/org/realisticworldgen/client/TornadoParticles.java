@@ -69,17 +69,24 @@ public final class TornadoParticles {
         return FunnelGeometryE.hash(FunnelGeometryE.mix(it.id + 77), (int) tick, i, salt);
     }
 
+    static boolean beginTick(long tick, boolean levelChanged) {
+        // A server clock correction can rewind game time without removing a single particle.
+        // Skip a repeated or stale feed, but keep charging the pieces until remove() runs.
+        boolean advance = tick > lastTick;
+        lastTick = tick;
+        if (levelChanged) clearCounters();
+        return !levelChanged && advance;
+    }
+
+    static int[] counterFor(long id) {
+        return COUNTERS.computeIfAbsent(id, ignored -> new int[1]);
+    }
+
     static void tick(ClientLevel level) {
         long tick = level.getGameTime();
         boolean changed = counterLevel != null && counterLevel.get() != level;
         if (counterLevel == null || changed) counterLevel = new WeakReference<>(level);
-        if (!changed && tick == lastTick) return;
-        boolean rewound = tick < lastTick;
-        lastTick = tick;
-        if (changed || rewound) {
-            clearCounters();
-            return; // The renderer may still be publishing the previous tick's feed.
-        }
+        if (!beginTick(tick, changed)) return;
         boolean enabled = ParticleSettings.tornadoLook() == 4 && ParticleSettings.tornadoFunnelEnabled()
                 && ParticleSettings.tornadoDebrisEnabled();
         if (!enabled && COUNTERS.isEmpty()) return;
@@ -122,10 +129,7 @@ public final class TornadoParticles {
             Surface axis = sample(level, it.ax, it.az);
             if (axis == null) continue;
             boolean bulk = axis.bulk() && it.kind != FunnelGeometry.KIND_WATERSPOUT;
-            if (counter == null) {
-                counter = new int[1];
-                COUNTERS.put(it.id, counter);
-            }
+            if (counter == null) counter = counterFor(it.id);
             // Replace regular slots, never add to the old 40 + near-eye budget.
             int near = bulk && it.distance < 4 * it.rc + 30 ? Math.min(room, (int) Math.round(3 * factor)) : 0;
             int deficit = Math.min(40, room - near);

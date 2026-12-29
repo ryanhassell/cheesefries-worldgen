@@ -23,6 +23,7 @@
         "alpine_lake_beds": true,
         "tapered_sea_stacks": true,
         "lowland_river_rocks": true,
+        "rooted_ventifacts": true,
         "rare_host_beds": true,
         "bauxite_crusts": true,
         "cave_onyx": true,

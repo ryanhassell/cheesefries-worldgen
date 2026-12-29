@@ -36,7 +36,7 @@ abstract class OpalMenuMixin extends AbstractContainerMenu {
                 && player.containerMenu == this && getSlot(3).container instanceof BrewingStandBlockEntity stand
                 && stand.getItem(3).isEmpty() && stand.getLevel() == player.level() && stillValid(player)) {
             var source = realisticWorldgen$source(index, button, action, player);
-            if (source.is(NewOreItems.OPAL) || source.is(NewOreItems.FLUORITE)) {
+            if (source.is(NewOreItems.OPAL) || source.is(NewOreItems.FLUORITE) || source.is(NewOreItems.RUBY)) {
                 int before = source.getCount();
                 super.clicked(index, button, action, player);
                 if (player.containerMenu == this && stand instanceof OpalExperiment.Stand proof

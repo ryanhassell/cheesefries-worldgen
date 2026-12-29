@@ -360,6 +360,128 @@ public final class SampleUseGameTests {
     }
 
     @GameTest(maxTicks = 460)
+    public void minedRubyTeachesOnlyItsBrewerAndSuppliesDrinksAndArrows(GameTestHelper test) {
+        var stand = prepared(test);
+        var level = test.getLevel();
+        var supplier = actor(test);
+        var collector = actor(test);
+        var bottles = new Item[]{Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION};
+        for (int i = 1; i < bottles.length; i++)
+            stand.setItem(i, PotionContents.createItemStack(bottles[i], Potions.AWKWARD));
+
+        var ore = site(test).east();
+        level.setBlockAndUpdate(ore, HostOreContent.modBlock("realistic_worldgen:marble_ruby_ore").defaultBlockState());
+        supplier.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+        test.assertTrue(supplier.gameMode.destroyBlock(ore), "Survival mining rejected");
+        var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(ore).inflate(0.5));
+        test.assertTrue(drops.size() == 1 && ItemStack.matches(drops.getFirst().getItem(), new ItemStack(NewOreItems.RUBY)),
+                "Expected one loose ruby without Fortune");
+        var drop = drops.getFirst();
+        drop.setNoPickUpDelay();
+        drop.playerTouch(supplier);
+        var brew = open(test, supplier, site(test), BrewingStandMenu.class);
+        var source = brew.slots.stream().filter(s -> s.container == supplier.getInventory() && s.getItem().is(NewOreItems.RUBY))
+                .findFirst().orElseThrow();
+        test.assertTrue(SampleKnowledge.unknown(supplier, source.getItem()), "Pickup must keep the sample hidden");
+        brew.clicked(source.index, 0, ContainerInput.PICKUP, supplier);
+        brew.clicked(3, 0, ContainerInput.PICKUP, supplier);
+        test.assertTrue(stand.getItem(3).is(NewOreItems.RUBY) && brew.getCarried().isEmpty(), "Missing ruby");
+        supplier.closeContainer();
+        var menu = (BrewingStandMenu) open(test, collector, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(menu.getBrewingTicks() > 0 && SampleKnowledge.unknown(collector, stand.getItem(3)),
+                    "Observer must see an unidentified sample during brewing");
+            known(test, supplier);
+            known(test, collector);
+        });
+        test.runAfterDelay(420, () -> {
+            var boost = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(OpalExperiment.HEALTH_BOOST);
+            test.assertTrue(stand.getItem(3).isEmpty() && stand.getItem(4).isEmpty(), "Expected one gem and fuel spent");
+            for (int i = 0; i < bottles.length; i++)
+                test.assertTrue(ItemStack.matches(stand.getItem(i), PotionContents.createItemStack(bottles[i], boost)),
+                        "Incorrect Health Boost bottle " + i);
+            known(test, supplier, "ruby");
+            known(test, collector);
+            menu.clicked(0, 0, ContainerInput.SWAP, collector);
+            menu.clicked(2, 1, ContainerInput.SWAP, collector);
+            collector.closeContainer();
+            var hand = collector.getMainHandItem();
+            test.assertTrue(hand.is(Items.POTION), "Collect brewed drink");
+            float max = collector.getMaxHealth(), health = collector.getHealth();
+            var empty = hand.finishUsingItem(level, collector);
+            collector.setItemInHand(InteractionHand.MAIN_HAND, empty);
+            var effect = collector.getEffect(net.minecraft.world.effect.MobEffects.HEALTH_BOOST);
+            test.assertTrue(empty.is(Items.GLASS_BOTTLE) && effect != null && effect.getAmplifier() == 0
+                    && effect.getDuration() == 3600 && collector.getMaxHealth() == max + 4 && collector.getHealth() == health,
+                    "Drink raises capacity by two hearts for three minutes without healing");
+            collector.removeEffect(net.minecraft.world.effect.MobEffects.HEALTH_BOOST);
+            test.assertTrue(collector.getMaxHealth() == max, "No permanent boost");
+
+            var table = site(test).north();
+            level.setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
+            var craft = open(test, collector, table, CraftingMenu.class);
+            craft.clicked(5, 1, ContainerInput.SWAP, collector);
+            for (int i = 1; i <= 8; i++) if (i != 5) put(test, collector, i, Items.ARROW);
+            test.assertTrue(!craft.getSlot(0).hasItem(), "Seven arrows must not suffice");
+            put(test, collector, 9, Items.ARROW);
+            craft.clicked(0, 0, ContainerInput.PICKUP, collector);
+            var tipped = PotionContents.createItemStack(Items.TIPPED_ARROW, boost);
+            tipped.setCount(8);
+            test.assertTrue(ItemStack.matches(tipped, craft.getCarried()), "One lingering bottle must tip eight arrows");
+            for (int i = 1; i <= 9; i++) test.assertTrue(!craft.getSlot(i).hasItem(), "Unspent arrow input");
+            known(test, collector);
+            collector.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void hopperRubyAndBottleConversionsGiveNoDiscovery(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = site(test);
+        var stand = prepared(test);
+        var boost = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(OpalExperiment.HEALTH_BOOST);
+        stand.setItem(1, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        stand.setItem(2, PotionContents.createItemStack(Items.POTION, boost));
+        level.setBlockAndUpdate(pos.above(), Blocks.HOPPER.defaultBlockState());
+        var hopper = (net.minecraft.world.level.block.entity.HopperBlockEntity) level.getBlockEntity(pos.above());
+        hopper.setItem(0, new ItemStack(NewOreItems.RUBY));
+
+        var player = actor(test);
+        var inputs = new Item[]{Items.POTION, Items.SPLASH_POTION};
+        var reagents = new Item[]{Items.GUNPOWDER, Items.DRAGON_BREATH};
+        var outputs = new Item[]{Items.SPLASH_POTION, Items.LINGERING_POTION};
+        var stations = new BrewingStandBlockEntity[2];
+        for (int i = 0; i < 2; i++) {
+            var p = i == 0 ? pos.west(2) : pos.east(2);
+            level.setBlockAndUpdate(p.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(p, Blocks.BREWING_STAND.defaultBlockState());
+            stations[i] = (BrewingStandBlockEntity) level.getBlockEntity(p);
+            stations[i].setItem(0, PotionContents.createItemStack(inputs[i], boost));
+            stations[i].setItem(4, new ItemStack(Items.BLAZE_POWDER));
+            open(test, player, p, BrewingStandMenu.class);
+            put(test, player, 3, reagents[i]);
+            player.closeContainer();
+        }
+        player.snapTo(Vec3.atBottomCenterOf(pos.east(2).above()));
+        test.runAfterDelay(420, () -> {
+            test.assertTrue(hopper.isEmpty() && stand.getItem(3).isEmpty()
+                    && ItemStack.matches(stand.getItem(0), PotionContents.createItemStack(Items.POTION, boost))
+                    && ItemStack.matches(stand.getItem(1), PotionContents.createItemStack(Items.POTION, Potions.WATER))
+                    && ItemStack.matches(stand.getItem(2), PotionContents.createItemStack(Items.POTION, boost)),
+                    "Only the Awkward Potion may change");
+            for (int i = 0; i < stations.length; i++)
+                test.assertTrue(ItemStack.matches(stations[i].getItem(0), PotionContents.createItemStack(outputs[i], boost)),
+                        "Wrong conversion " + i);
+            test.assertTrue(stations[0].getItem(3).isEmpty() && stations[1].getItem(3).is(Items.GLASS_BOTTLE),
+                    "Spend powder and return the dragon breath bottle");
+            known(test, player);
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
     public void oneFluoriteMarksOnlyItsBrewerAfterAllThreeBottlesChange(GameTestHelper test) {
         var stand = prepared(test);
         var bottles = new Item[]{Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION};

@@ -103,6 +103,7 @@ public final class OreTooltips {
         if(item==GoldPanContent.BLACK_SAND_PINCH) key="tooltip.realistic_worldgen.black_sand_pinch";
         if(item==NewOreItems.OPAL) key="tooltip.realistic_worldgen.opal.brew";
         if(item==NewOreItems.FLUORITE) key="tooltip.realistic_worldgen.fluorite.brew";
+        if(item==NewOreItems.RUBY) key="tooltip.realistic_worldgen.ruby.brew";
         if(item==NewOreItems.GARNET) {
             lines.add(1,Component.translatable("tooltip.realistic_worldgen.garnet.pipe").withStyle(ChatFormatting.GRAY));
             lines.add(2,Component.translatable("tooltip.realistic_worldgen.garnet.gravel").withStyle(ChatFormatting.GRAY));

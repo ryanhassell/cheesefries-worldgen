@@ -26,6 +26,44 @@ class TornadoSkirtTests {
         return FrameQuantizer.build(state, new AtmosDiagnostics(grid.count()), grid, 847, 0, 0, 0);
     }
 
+    @Test void clockCorrectionKeepsTheSameAirborneDebrisChargedUntilRemoval() {
+        try {
+            assertFalse(TornadoParticles.beginTick(60, true));
+            assertTrue(TornadoParticles.beginTick(61, false));
+            int[] first = TornadoParticles.counterFor(17);
+            first[0] = 400;
+            TornadoParticles.counterFor(18)[0] = 400;
+            assertFalse(TornadoParticles.beginTick(61, false));
+            assertFalse(TornadoParticles.beginTick(60, false));
+            assertEquals(800, TornadoParticles.live());
+            assertTrue(TornadoParticles.beginTick(61, false));
+            assertSame(first, TornadoParticles.counterFor(17));
+            first[0]--;
+            assertEquals(799, TornadoParticles.live());
+        } finally {
+            TornadoParticles.beginTick(Long.MIN_VALUE, true);
+        }
+    }
+
+    @Test void levelSwapAndParticleReloadStillDetachOldOwners() {
+        try {
+            TornadoParticles.beginTick(100, true);
+            int[] before = TornadoParticles.counterFor(17);
+            before[0]++;
+            assertFalse(TornadoParticles.beginTick(100, true));
+            assertEquals(0, TornadoParticles.live());
+            int[] after = TornadoParticles.counterFor(17);
+            after[0]++;
+            before[0]--;
+            assertEquals(1, TornadoParticles.live());
+            TornadoParticles.clearCounters();
+            assertEquals(0, TornadoParticles.live());
+            assertNotSame(after, TornadoParticles.counterFor(17));
+        } finally {
+            TornadoParticles.beginTick(Long.MIN_VALUE, true);
+        }
+    }
+
     @Test void reachingTheLastWireCodeBeforeTouchdownDoesNotLiftDirt() {
         var feed = new VortexFeed();
         var before = frame(false, .999, 1);

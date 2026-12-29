@@ -23,6 +23,14 @@ public final class OpalExperiment {
     static final ResourceKey<Potion> GLOWING = ResourceKey.create(Registries.POTION,
             Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "glowing"));
 
+    static final ResourceKey<Potion> HEALTH_BOOST = ResourceKey.create(Registries.POTION,
+            Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "health_boost"));
+
+    static void registerRuby() {
+        Registry.register(BuiltInRegistries.POTION, HEALTH_BOOST,
+                new Potion(RealisticWorldgen.ID + ".health_boost", new MobEffectInstance(MobEffects.HEALTH_BOOST, 3 * 60 * 20)));
+    }
+
     static void registerFluorite() {
         Registry.register(BuiltInRegistries.POTION, GLOWING,
                 new Potion(RealisticWorldgen.ID + ".glowing", new MobEffectInstance(MobEffects.GLOWING, 200)));
@@ -53,6 +61,8 @@ public final class OpalExperiment {
     public static OpalExperiment start(ServerPlayer supplier, Container stand) {
         var gem = stand.getItem(3);
         if (gem.getCount() != 1) return null;
+        if (gem.is(NewOreItems.RUBY))
+            return witness(supplier, stand, BuiltInRegistries.POTION.getOrThrow(HEALTH_BOOST), "ruby");
         if (gem.is(NewOreItems.FLUORITE))
             return witness(supplier, stand, BuiltInRegistries.POTION.getOrThrow(GLOWING), "fluorite");
         return gem.is(NewOreItems.OPAL) ? witness(supplier, stand) : null;

@@ -61,6 +61,7 @@ public final class RealisticWorldgen implements ModInitializer {
         WorldgenContent.register();
         Workshop.register();
         OpalExperiment.registerFluorite();
+        OpalExperiment.registerRuby();
         // MU-1. Vanilla's stage and wax maps are opened by Fabric's mixin, so the ladders' transitions are the initializer's, never WorldgenContent's.
         org.realisticworldgen.fabric.ageing.AgeingRegistry.registerTransitions();
         // NO-19: the five-slot blast furnace menu, opened by BlastFurnaceBlockEntityMixin. Here and not in WorldgenContent.register(),

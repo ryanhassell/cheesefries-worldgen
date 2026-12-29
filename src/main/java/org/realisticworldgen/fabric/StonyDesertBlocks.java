@@ -67,6 +67,10 @@ public final class StonyDesertBlocks {
     }
     /** The boulder a lattice cell holds, or null: a pure function of the planet and the cell. */
     public static Ventifact candidate(PlanetModel model,int ix,int iz,StonyDesert desert) {
+        return candidate(model,ix,iz,desert,false);
+    }
+
+    static Ventifact candidate(PlanetModel model,int ix,int iz,StonyDesert desert,boolean rooted) {
         long h=Noise.mix(model.seed^SALT^((long)ix*0x9E3779B97F4A7C15L)^((long)iz*0xC2B2AE3D27D4EB4FL));
         double x=(ix+.5+(Noise.unit(h^1)-.5)*.9)*SPACING,z=(iz+.5+(Noise.unit(h^2)-.5)*.9)*SPACING;
         int bx=(int)Math.floor(x),bz=(int)Math.floor(z);
@@ -76,6 +80,9 @@ public final class StonyDesertBlocks {
         double scatter=.5+.5*Noise.value(model.seed^(SALT+1),x/57.0,0,z/57.0);
         if(Noise.unit(h^3)>=.40*Math.min(1,w*1.5)*(.35+.65*scatter)) return null;
         if(desert.wash(x,z)>0) return null;
+        // The wash is cut at the centre of the actual root block. A dry fractional
+        // site inside that cut can otherwise leave two separate fins on its banks.
+        if(rooted&&desert.wash(bx+.5,bz+.5)>0) return null;
         double radius=.9+(MAX_RADIUS-.9)*Math.pow(Noise.unit(h^4),2.0);
         int height=(int)Math.clamp(Math.round(1+radius*.8),1,StonyDesert.MAX_BOULDER);
         double heading=Winds.heading(model,x,z)+(Noise.unit(h^5)-.5)*.5;
@@ -100,6 +107,11 @@ public final class StonyDesertBlocks {
 
     public static void build(PlanetModel model,StonyDesert desert,int minX,int minZ,int minY,int maxY,
                              java.util.function.IntBinaryOperator ground,Palette palette,Store store) {
+        build(model,desert,minX,minZ,minY,maxY,ground,palette,store,false);
+    }
+
+    static void build(PlanetModel model,StonyDesert desert,int minX,int minZ,int minY,int maxY,
+                      java.util.function.IntBinaryOperator ground,Palette palette,Store store,boolean rooted) {
         if(desert.cells()==0) return;
         if(!reachesChunk(model,desert,minX,minZ)) return;
         int sea=model.config.seaLevel();
@@ -109,7 +121,7 @@ public final class StonyDesertBlocks {
         int i0=(int)Math.floor((minX-MAX_RADIUS*1.5-1)/SPACING),i1=(int)Math.floor((minX+16+MAX_RADIUS*1.5+1)/SPACING);
         int k0=(int)Math.floor((minZ-MAX_RADIUS*1.5-1)/SPACING),k1=(int)Math.floor((minZ+16+MAX_RADIUS*1.5+1)/SPACING);
         for(int iz=k0;iz<=k1;iz++) for(int ix=i0;ix<=i1;ix++) {
-            var b=candidate(model,ix,iz,desert);
+            var b=candidate(model,ix,iz,desert,rooted);
             if(b!=null) found.add(b);
         }
         long seed=model.seed;

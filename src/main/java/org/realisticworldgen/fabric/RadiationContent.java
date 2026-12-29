@@ -109,6 +109,10 @@ public final class RadiationContent {
         }
     };
 
+    private static final Identifier FEVER_ID = id("fever_thermometer");
+    public static final Item FEVER_THERMOMETER = new FeverThermometerItem(
+            new Item.Properties().setId(ResourceKey.create(Registries.ITEM, FEVER_ID)).stacksTo(1));
+
     // ---------------------------------------------------------------- what a player carries
 
     /** The item paths of the uranium ore blocks: the uranium rows of {@code HostOreTable.MOD_ROWS}, so a renamed ore block (a mineral name)
@@ -149,6 +153,10 @@ public final class RadiationContent {
         registered=true;
         sicknessHolder=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,SICKNESS_ID,SICKNESS);
         Registry.register(BuiltInRegistries.ITEM,GEIGER_ID,GEIGER);
-        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(e->e.accept(GEIGER));
+        Registry.register(BuiltInRegistries.ITEM, FEVER_ID, FEVER_THERMOMETER);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
+            entries.accept(GEIGER);
+            entries.accept(FEVER_THERMOMETER);
+        });
     }
 }

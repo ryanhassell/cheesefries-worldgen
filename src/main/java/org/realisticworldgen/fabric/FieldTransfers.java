@@ -23,7 +23,23 @@ public final class FieldTransfers {
     private static final Identifier PAGE = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "field_page");
     private static final Identifier BOOK = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "fauna_minecraftia");
 
+    private static boolean fieldTrim(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        var trim = stack.get(DataComponents.TRIM);
+        var material = trim == null ? stack.get(DataComponents.PROVIDES_TRIM_MATERIAL) : trim.material();
+        return material != null && (material.is(NewOreItems.CHROMIUM_TRIM)
+                || material.unwrapKey().filter(FieldMineralTrims.MATERIALS::contains).isPresent());
+    }
+
     public static boolean active(AbstractContainerMenu menu) {
+        if (menu instanceof net.minecraft.world.inventory.SmithingMenu smith) {
+            // The player owns the inputs and cursor, never the preview.
+            if (fieldTrim(smith.getCarried())) return true;
+            for (int slot = 0; slot < smith.getResultSlot(); slot++) {
+                if (fieldTrim(smith.getSlot(slot).getItem())) return true;
+            }
+            return false;
+        }
         // Only the cursor belongs to the player. The chest keeps its own inventory.
         if (menu instanceof LeadLinedChestMenu) return !menu.getCarried().isEmpty();
         // The five-slot blast furnace owns its stock, even if the player dies with a split stack.

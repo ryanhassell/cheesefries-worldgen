@@ -91,6 +91,11 @@ public final class StyleBBackend implements CloudBackend {
         }
         this.environment = environment;
         this.mesher = new StyleBTileMesher(org.realisticworldgen.client.clouds.CloudStyleRouter.cloudMap());
+        // A live fade can reject a finished tile after the worker consumed its dirty mark.
+        // Return it to the normal map cadence. Storms have their own refresh schedule.
+        this.objects.onDropped(key -> {
+            if (!CloudWorker.isStormKey(key)) mesher.markDirty(key);
+        });
         this.worker = new CloudWorker<>(mesher, executor);
     }
 

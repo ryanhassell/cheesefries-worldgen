@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import java.util.Set;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.planet.FluxSlots;
+import org.realisticworldgen.planet.Radiation;
 
 /** Disposable in-level tests. Only supply inputs. The world ticks the furnaces and menus deliver the results. */
 public final class SampleUseGameTests {
@@ -299,6 +301,62 @@ public final class SampleUseGameTests {
         known(test, player, "saltpeter");
         known(test, other);
         player.closeContainer();
+        test.succeed();
+    }
+
+    @GameTest
+    public void feverThermometerCraftAndShare(GameTestHelper test) {
+        var pos = site(test);
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var miner = actor(test);
+        var friend = actor(test);
+        var menu = open(test, miner, pos, CraftingMenu.class);
+        put(test, miner, 1, Items.GLASS_BOTTLE);
+        put(test, miner, 2, NewOreItems.BRASS_INGOT);
+        put(test, miner, 3, NewOreItems.TIN_NUGGET);
+        for (int slot : new int[]{4, 5}) put(test, miner, slot, NewOreItems.GALLIUM_NUGGET);
+        test.assertTrue(!menu.getSlot(0).hasItem(), "Two beads are insufficient");
+        put(test, miner, 6, NewOreItems.GALLIUM_NUGGET);
+        var tool = RadiationContent.FEVER_THERMOMETER;
+        test.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(), new ItemStack(tool)), "Missing instrument");
+        known(test, miner);
+        blockedShift(test, miner, 0);
+        menu.clicked(0, 0, ContainerInput.PICKUP, miner);
+        var stack = menu.getCarried();
+        test.assertTrue(ItemStack.matches(stack, new ItemStack(tool)), "Take one thermometer");
+        for (int i = 1; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unspent input");
+        menu.setCarried(ItemStack.EMPTY);
+        miner.closeContainer();
+        known(test, miner, "tin", "gallium_nugget");
+
+        var dose = RadiationDose.TYPE;
+        var exposed = (AttachmentTarget) miner;
+        exposed.setAttached(dose, Radiation.TIER_1);
+        miner.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        test.assertTrue(FeverThermometerItem.indicated(miner, stack) == 0, "Unread instrument");
+        test.assertTrue(miner.gameMode.useItem(miner, level, stack, InteractionHand.MAIN_HAND).consumesAction()
+                && miner.getCooldowns().isOnCooldown(stack), "Main hand reading");
+        test.assertTrue(exposed.getAttachedOrElse(dose, 0.0) == Radiation.TIER_1
+                && FeverThermometerItem.indicated(miner, stack.copy()) == 3, "Fever indication without dose change");
+        var snapshot = stack.copy();
+        exposed.setAttached(dose, Radiation.TIER_3);
+        test.assertTrue(!tool.use(level, miner, InteractionHand.MAIN_HAND).consumesAction()
+                && ItemStack.matches(snapshot, stack) && FeverThermometerItem.indicated(miner, stack) == 3,
+                "Cooldown must keep the last reading");
+        test.assertTrue(FeverThermometerItem.indicated(miner, new ItemStack(tool)) == 0,
+                "Another instrument in the same inventory stays blank");
+
+        miner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        friend.setItemInHand(InteractionHand.OFF_HAND, stack);
+        test.assertTrue(FeverThermometerItem.indicated(friend, stack) == 0, "No inherited indication");
+        test.assertTrue(friend.gameMode.useItem(friend, level, stack, InteractionHand.OFF_HAND).consumesAction()
+                && friend.getCooldowns().isOnCooldown(stack), "Independent offhand reading");
+        test.assertTrue(FeverThermometerItem.indicated(friend, friend.getOffhandItem()) == 1
+                && FeverThermometerItem.indicated(miner, stack) == 0
+                && !((AttachmentTarget) friend).hasAttached(dose), "Only the new reader sees the new reading");
+        test.assertTrue(stack.is(tool) && stack.getCount() == 1 && !stack.isDamaged(), "No consumption or wear");
+        known(test, friend);
         test.succeed();
     }
 

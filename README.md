@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.129
+# Cheesefries’ World Generator 0.15.130
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Craft a **Fever Thermometer** with three gallium nuggets from blasting raw bauxite, one tin nugget, a glass bottle and a brass ingot. Use it in either hand to sample your radiation dose. Read the height of the bar and use it again to refresh. A borrowed thermometer starts blank for its new reader.
+
+The wonder locator now accounts for water above the terrain when suggesting a destination. Interrupted smithing with mineral trims keeps track of the items you paid for, including when a player dies with the result on the cursor or logs out before taking it.
+
+## Earlier changes in r145
 
 Craft four blocks of Cave Onyx in a square to get four Polished Cave Onyx blocks. For an upward bubble lift, place plain peridotite under a shaft filled with water source blocks.
 
@@ -468,9 +474,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.129. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.130. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.129.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.130.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -484,7 +490,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.129 · World Generator 0.15.129 · Biomes 0.6.129 · Mobs 0.62.129 · Weather & Effects 0.1.129
+Core 0.14.130 · World Generator 0.15.130 · Biomes 0.6.130 · Mobs 0.62.130 · Weather & Effects 0.1.130
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

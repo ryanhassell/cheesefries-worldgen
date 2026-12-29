@@ -231,6 +231,64 @@ public final class FieldMineralGameTests {
         }
     }
 
+    @GameTest public void interruptedFieldTrimReturnsOnlyTheInputsOnLogout(GameTestHelper test) {
+        interruptedTrim(test, false);
+    }
+
+    @GameTest public void paidFieldTrimFollowsDeathLootBeforeTableRemoval(GameTestHelper test) {
+        interruptedTrim(test, true);
+    }
+
+    private static void interruptedTrim(GameTestHelper test, boolean take) {
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.above()));
+        var menu = smith(test, player, pos);
+        var template = new ItemStack(Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE);
+        var helmet = new ItemStack(Items.IRON_HELMET);
+        helmet.setDamageValue(19);
+        helmet.set(DataComponents.CUSTOM_NAME, Component.literal("Ridge"));
+        var additive = new ItemStack(take ? NewOreItems.RUBY : NewOreItems.CHROMIUM_INGOT);
+        insert(test, player, menu, SmithingMenu.TEMPLATE_SLOT, template);
+        insert(test, player, menu, SmithingMenu.BASE_SLOT, helmet);
+        insert(test, player, menu, SmithingMenu.ADDITIONAL_SLOT, new ItemStack(Items.GOLD_INGOT));
+        test.assertTrue(menu.getSlot(SmithingMenu.RESULT_SLOT).hasItem() && !FieldTransfers.active(menu),
+                "Ordinary gold trim stays vanilla");
+        menu.clicked(SmithingMenu.ADDITIONAL_SLOT, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(menu.getCarried().is(Items.GOLD_INGOT), "Remove the control material");
+        menu.setCarried(ItemStack.EMPTY);
+        insert(test, player, menu, SmithingMenu.ADDITIONAL_SLOT, additive);
+        var result = menu.getSlot(SmithingMenu.RESULT_SLOT).getItem().copy();
+        var trim = result.get(DataComponents.TRIM);
+        test.assertTrue(trim != null && trim.material().equals(additive.get(DataComponents.PROVIDES_TRIM_MATERIAL)),
+                "Expected a field trim preview");
+        if (!take) {
+            player.disconnect();
+            menu.removed(player);
+            checkInventory(test, player, "unpaid preview on logout", template, helmet, additive);
+        } else {
+            menu.clicked(SmithingMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+            test.assertTrue(ItemStack.matches(result, menu.getCarried()) && menu.getSlot(SmithingMenu.ADDITIONAL_SLOT).getItem().isEmpty(),
+                    "Only the paid helmet is on the cursor");
+            boolean keep = level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
+            player.setHealth(0);
+            player.die(player.damageSources().generic());
+            test.assertTrue(player.containerMenu == player.inventoryMenu && menu.getCarried().isEmpty(),
+                    "Return the helmet before death loot");
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+            menu.removed(player);
+            var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    player.getBoundingBox().inflate(3)).stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)
+                    .filter(stack -> ItemStack.matches(stack, result)).count();
+            test.assertTrue(drops == (keep ? 0 : 1), "Drop the exact paid helmet once unless kept");
+            checkInventory(test, player, "paid field trim", keep ? new ItemStack[]{result} : new ItemStack[0]);
+        }
+        test.succeed();
+    }
+
     @GameTest public void mineralSmithingCostsAndCancellation(GameTestHelper test) {
         var pos = test.absolutePos(new BlockPos(3, 2, 3));
         test.getLevel().setBlockAndUpdate(pos, Blocks.SMITHING_TABLE.defaultBlockState());

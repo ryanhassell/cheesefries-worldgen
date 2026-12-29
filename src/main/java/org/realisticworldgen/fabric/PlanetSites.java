@@ -208,7 +208,7 @@ public final class PlanetSites {
         register(new Kind("frozen_waterfall","frozen waterfalls",null,Ground.SURFACE,sites(m->FrozenFalls.of(m).falls(),(m,f)->new double[]{f.x()+.5,f.z()+.5},
                 PlanetSites::frozenFallSite,0,m->"none of its waterfalls stands where the winter freezes moving water")));
         register(new Kind("wonder","great landforms",null,Ground.SURFACE,sites(m->m.wonders,(m,w)->cellCentre(m,w.cell()),
-                (m,w)->List.of(surface(m,cellCentre(m,w.cell()),w.kind().label)),0,m->"its terrain offered no site for a great landform")));
+                (m,w)->List.of(wonderSite(m,w)),0,m->"its terrain offered no site for a great landform")));
         register(new Kind("salt_flats","salt flats","realistic_worldgen:salt_flats",Ground.SURFACE,checkedCells(PlanetSites::saltGate,PlanetSites::saltProbe,
                 m->"it has no arid, unfrozen evaporite basin above the sea")));
         register(new Kind("soda_lakes","soda lakes","realistic_worldgen:soda_lakes",Ground.SURFACE,cells((m,c)->sodaGate(m,c,false),(m,c)->sodaProbe(m,c,false),
@@ -656,6 +656,16 @@ public final class PlanetSites {
 
     // ---- Shared geometry. ----
     static double[] cellCentre(PlanetModel m,int cell) {return m.grid.block(m.grid.face(cell),m.grid.x(cell),m.grid.z(cell));}
+    // A wonder records its cell, not a landing height. Both reports must clear the current
+    // column, including the water over a drowned trough and the rounded ground on dry land.
+    static Site wonderSite(PlanetModel m,Wonders.Wonder w) {
+        double[] at=cellCentre(m,w.cell());
+        int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);
+        var s=m.column(x,z);
+        int top=s.top(m.config.seaLevel());
+        if(Double.isFinite(s.water())) top=Math.max(top,(int)Math.floor(s.water()));
+        return new Site(x,top+1,z,w.kind().label);
+    }
     /** Standing on the ground, or on the water where there is water. */
     static Site surface(PlanetModel m,double[] at,String note) {
         int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);var s=m.column(x,z);

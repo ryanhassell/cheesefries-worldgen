@@ -1859,6 +1859,8 @@
   "tooltip.realistic_worldgen.salted": "Salted",
   "item.realistic_worldgen.geiger_counter": "Geiger Counter",
   "tooltip.realistic_worldgen.geiger_counter": "Clicks faster near uranium",
+  "item.realistic_worldgen.fever_thermometer": "Fever Thermometer",
+  "tooltip.realistic_worldgen.fever_thermometer": "Use to sample your radiation dose. A higher bar means a higher dose.",
   "effect.realistic_worldgen.radiation_sickness": "Radiation Sickness",
   "block.realistic_worldgen.uranium_glass": "Uranium Glass",
   "block.realistic_worldgen.uranium_glass_pane": "Uranium Glass Pane",

@@ -61,14 +61,12 @@ public final class PlanetCommands {
                 model.drainage.accumulation(cell),model.drainage.dischargeClass(cell),
                 model.drainage.divide(grid,cell)?"drainage divide":"receives upslope flow",reach);
     }
-    /** Block centre of a wonder's cell, in the same frame the waterfall locator reports. Defined once here
-     *  rather than inlined twice, because a duplicated coordinate conversion is the kind of thing that goes
-     *  stale silently the next time the grid changes. */
-    private static double[] position(org.realisticworldgen.planet.PlanetModel model,org.realisticworldgen.planet.Wonders.Wonder wonder) {
-        var grid=model.grid;double cellWidth=model.config.cellWidth(),half=model.config.side()/2.0;
-        if(model.config.topology()==org.realisticworldgen.planet.PlanetConfig.Topology.CUBE)
-            return grid.block(grid.face(wonder.cell()),grid.x(wonder.cell()),grid.z(wonder.cell()));
-        return new double[]{(grid.x(wonder.cell())+.5)*cellWidth-half,(grid.z(wonder.cell())+.5)*cellWidth-half};
+    static MutableComponent wonderText(org.realisticworldgen.planet.PlanetModel model,org.realisticworldgen.planet.Wonders.Wonder w) {
+        var site=PlanetSites.wonderSite(model,w);
+        double width=2*w.halfWidth()*model.config.cellWidth(),length=2*w.halfLength()*model.config.cellWidth();
+        return Component.literal(capital(site.note())+" at ")
+                .append(coordinates(site.x(),site.y(),site.z()))
+                .append(String.format(java.util.Locale.ROOT,": %.1f km by %.1f km, %.0f m of relief, %.0f m cut.",length/1000,width/1000,w.rise(),w.drop()));
     }
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher,access,environment)->dispatcher.register(tree()));
@@ -375,17 +373,9 @@ public final class PlanetCommands {
             // six on a planet and they are deliberately far apart, so the useful answer is
             // where they all are, not which one happens to be closest to the caller.
             model.wonders.stream().sorted(java.util.Comparator.comparingDouble(w->{
-                double[] at=position(model,w);
+                double[] at=PlanetSites.cellCentre(model,w.cell());
                 return (at[0]-origin.x)*(at[0]-origin.x)+(at[1]-origin.z)*(at[1]-origin.z);
-            })).forEach(w->{
-                double[] at=position(model,w);
-                double width=2*w.halfWidth()*model.config.cellWidth(),length=2*w.halfLength()*model.config.cellWidth();
-                int x=(int)Math.floor(at[0]),z=(int)Math.floor(at[1]);
-                int y=(int)Math.floor(model.column(x,z).height())+1;
-                source.sendSuccess(()->Component.literal(w.kind().label.substring(0,1).toUpperCase(java.util.Locale.ROOT)+w.kind().label.substring(1)+" at ")
-                        .append(coordinates(x,y,z))
-                        .append(String.format(java.util.Locale.ROOT,": %.1f km by %.1f km, %.0f m of relief, %.0f m cut.",length/1000,width/1000,w.rise(),w.drop())),false);
-            });
+            })).forEach(w->source.sendSuccess(()->wonderText(model,w),false));
             return model.wonders.size();
         }));
         for(var kind:PlanetSites.kinds()) {

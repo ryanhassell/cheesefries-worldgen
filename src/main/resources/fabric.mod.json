@@ -16,7 +16,8 @@
     "client": [
       "org.realisticworldgen.client.PlanetClient",
       "org.realisticworldgen.client.ChromiumTrimModels",
-      "org.realisticworldgen.fabric.GuideCoverModels"
+      "org.realisticworldgen.fabric.GuideCoverModels",
+      "org.realisticworldgen.fabric.FeverThermometerModels"
     ]
   },
   "mixins": [

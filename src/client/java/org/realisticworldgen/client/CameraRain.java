@@ -70,7 +70,10 @@ final class CameraRain {
                 && moisture > (float) AtmosColumn.BAND_MOISTURE_ON && moisture <= 1
                 && !now.holding() && now.jumpBlend() == 0 && now.introRamp() == 1 && now.staleFactor() == 1
                 && now.extrapolateTicks() <= AtmosState.STEP_TICKS;
-        lightTicks = !light ? 0 : continued && now.gameTime() == game + 1 ? Math.min(CONFIRM, lightTicks + 1) : 1;
+        // A server time update can skip one predicted tick. Count the new observation once,
+        // never credit the skipped tick. Duplicates returned above and larger gaps start over.
+        boolean adjacent = continued && (now.gameTime() == game + 1 || now.gameTime() == game + 2);
+        lightTicks = !light ? 0 : adjacent ? Math.min(CONFIRM, lightTicks + 1) : 1;
         world = level;
         viewer = player;
         source = now.sourceId();

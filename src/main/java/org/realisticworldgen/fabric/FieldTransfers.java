@@ -20,6 +20,8 @@ public final class FieldTransfers {
     private static final Identifier BOOK = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "fauna_minecraftia");
 
     public static boolean active(AbstractContainerMenu menu) {
+        // Only the cursor belongs to the player. The chest keeps its own inventory.
+        if (menu instanceof LeadLinedChestMenu) return !menu.getCarried().isEmpty();
         // Worldgen can run without Mobs. Match the registered table, never a vanilla anvil or smithy.
         if (menu instanceof ItemCombinerMenu) {
             return BuiltInRegistries.MENU.getOptional(NATURALIST).filter(type -> type == menu.getType()).isPresent();

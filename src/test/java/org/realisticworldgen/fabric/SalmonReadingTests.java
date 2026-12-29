@@ -49,11 +49,24 @@ class SalmonReadingTests {
     }
 
     @Test void aCastCanReportOnlyOnceEvenIfThePlayerTogglesCrouch() {
-        var last=new Cast(8,20);
-        assertTrue(last.blocks(8,300));
-        assertTrue(last.blocks(9,79));
-        assertFalse(last.blocks(9,80));
-        assertFalse(last.blocks(9,1)); // New player lifetime
+        var last=new Cast(8,20,null);
+        assertTrue(last.blocks(8,300,HOOK.west()));
+        assertTrue(last.blocks(9,79,HOOK));
+        assertFalse(last.blocks(9,80,HOOK));
+        assertFalse(last.blocks(9,1,HOOK)); // New player lifetime
+    }
+
+    @Test void aSilentSpillLipCannotConsumeTheLineOrSilenceARecast() {
+        var lip=HOOK.above();
+        var miss=new Cast(8,15,lip);
+        assertTrue(miss.blocks(8,20,lip));
+        assertFalse(miss.blocks(8,25,HOOK));
+        assertFalse(miss.blocks(8,30,lip.west()));
+        assertFalse(miss.blocks(9,35,lip));
+        var read=new Cast(8,35,null);
+        assertTrue(read.blocks(8,100,lip));
+        assertTrue(read.blocks(9,94,HOOK));
+        assertFalse(read.blocks(9,95,HOOK));
     }
 
     @Test void needsDirectionalCurrentInTheRealWaterSpan() {

@@ -187,6 +187,62 @@ public final class WorkshopGameTests {
         h.succeed();
     }
 
+    private static ItemStack chestLot(int count) {
+        var stack=new ItemStack(Items.DIAMOND,count);
+        stack.set(DataComponents.CUSTOM_NAME,Component.literal("Blue lot"));
+        return stack;
+    }
+
+    private static ServerPlayer splitChestLot(GameTestHelper h,boolean full) {
+        var player=openWorkshop(h,h.absolutePos(new BlockPos(2,2,2)),LeadContent.CHEST);
+        var menu=(LeadLinedChestMenu)player.containerMenu;
+        var bag=player.getInventory();
+        if(full)for(int i=0;i<36;i++)bag.setItem(i,new ItemStack(Items.STONE,64));
+        bag.setItem(0,chestLot(57));
+        bag.setItem(9,chestLot(62));
+        menu.getSlot(0).set(chestLot(17));
+        menu.clicked(0,0,ContainerInput.PICKUP,player);
+        // Left drag over an empty chest slot and a player stack with room for two.
+        menu.clicked(-999,0,ContainerInput.QUICK_CRAFT,player);
+        menu.clicked(1,1,ContainerInput.QUICK_CRAFT,player);
+        menu.clicked(menu.findSlot(bag,9).orElseThrow(),1,ContainerInput.QUICK_CRAFT,player);
+        menu.clicked(-999,2,ContainerInput.QUICK_CRAFT,player);
+        h.assertTrue(!menu.getSlot(0).hasItem()&&ItemStack.matches(chestLot(8),menu.getSlot(1).getItem())
+                &&ItemStack.matches(chestLot(64),bag.getItem(9))&&ItemStack.matches(chestLot(7),menu.getCarried()),
+                "split left seven diamonds on the cursor");
+        return player;
+    }
+
+    @GameTest public void leadChestRemainderMergesBeforeDisconnect(GameTestHelper h) {
+        var player=splitChestLot(h,true);
+        var menu=player.containerMenu;
+        var bag=player.getInventory();
+        player.disconnect();
+        h.assertTrue(player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty(),"closed before save");
+        h.assertTrue(ItemStack.matches(chestLot(64),bag.getItem(0))&&bag.countItem(Items.DIAMOND)==128
+                &&bag.countItem(Items.STONE)==34*64&&menu.getSlot(1).container.countItem(Items.DIAMOND)==8,
+                "last seven fit the matching stack without moving the chest contents");
+        h.succeed();
+    }
+
+    @GameTest public void leadChestRemainderFollowsDeathLoot(GameTestHelper h) {
+        var player=splitChestLot(h,false);
+        var menu=player.containerMenu;
+        var level=h.getLevel();
+        boolean keep=level.getGameRules().get(GameRules.KEEP_INVENTORY);
+        player.setHealth(0);
+        player.die(player.damageSources().generic());
+        h.assertTrue(player.containerMenu==player.inventoryMenu&&menu.getCarried().isEmpty(),"close before death loot");
+        var lot=chestLot(1);
+        int spilled=level.getEntitiesOfClass(ItemEntity.class,player.getBoundingBox().inflate(2)).stream()
+                .map(ItemEntity::getItem).filter(s->ItemStack.isSameItemSameComponents(s,lot)).mapToInt(ItemStack::getCount).sum();
+        h.assertTrue(spilled==(keep?0:128)&&player.getInventory().countItem(Items.DIAMOND)==(keep?128:0),
+                "cursor and bag follow the same death rule exactly once");
+        h.assertTrue(menu.getSlot(1).container.countItem(Items.DIAMOND)==8
+                &&ItemStack.matches(chestLot(8),menu.getSlot(1).getItem()),"deposited half stays in chest");
+        h.succeed();
+    }
+
     @GameTest public void kilnCursorFollowsDeathRulesWithoutEmptyingTheKiln(GameTestHelper h) {
         var pos=h.absolutePos(new BlockPos(2,2,2));
         var level=h.getLevel();

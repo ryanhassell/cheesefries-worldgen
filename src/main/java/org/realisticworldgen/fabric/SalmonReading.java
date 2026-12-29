@@ -19,8 +19,11 @@ final class SalmonReading {
     // Server thread only. Neither a hook nor a level is retained by the value.
     private static final WeakHashMap<ServerPlayer,Cast> CASTS=new WeakHashMap<>();
 
-    record Cast(int id,int tick) {
-        boolean blocks(int nextId,int now) {
+    // A wet hook can still be on the thin lip above the run. Remember a miss only
+    // in that block. Only an actual reading consumes the cast and starts the cooldown.
+    record Cast(int id,int tick,BlockPos missedAt) {
+        boolean blocks(int nextId,int now,BlockPos at) {
+            if(missedAt!=null) return id==nextId&&missedAt.equals(at);
             return id==nextId||(now-tick>=0&&now-tick<60);
         }
     }
@@ -33,16 +36,17 @@ final class SalmonReading {
                 ||hook.level()!=player.level()||hook.getPlayerOwner()!=player
                 ||!(hook.level() instanceof ServerLevel level)) return;
         var last=CASTS.get(player);
-        if(last!=null&&last.blocks(hook.getId(),player.tickCount)) return;
         var at=hook.blockPosition();
+        if(last!=null&&last.blocks(hook.getId(),player.tickCount,at)) return;
         if(!level.hasChunkAt(at)) return;
         // A dropped flow tile may still be in preparation when the float lands.
         boolean pending=RiverFlowField.preparing(level,at.getX()>>4,at.getZ()>>4);
         var flow=RiverFlow.sample(level,at.getX(),at.getY(),at.getZ());
         if(pending&&flow==null) return;
-        CASTS.put(player,new Cast(hook.getId(),player.tickCount));
-        if(!moving(flow,at.getY())||!SalmonRun.swimWater(level.getBlockState(at))
-                ||!SalmonRun.inRunChannel(level,at)) return;
+        boolean readable=moving(flow,at.getY())&&SalmonRun.swimWater(level.getBlockState(at))
+                &&SalmonRun.inRunChannel(level,at);
+        CASTS.put(player,new Cast(hook.getId(),player.tickCount,readable?null:at.immutable()));
+        if(!readable) return;
         var leap=latest(level,level.getGameTime(),at,player.blockPosition());
         float share=leap==null&&SupplementalSpawns.stock(level)?SalmonRun.season(level,at):0;
         player.sendOverlayMessage(message(flow,player.blockPosition(),leap,share));

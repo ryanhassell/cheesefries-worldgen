@@ -24,9 +24,11 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.planet.FluxSlots;
@@ -211,10 +213,45 @@ public final class SampleUseGameTests {
     }
 
     @GameTest(maxTicks = 160)
+    public void sideFluxAndBottomCollectionDoNotIdentifyEitherSample(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = site(test);
+        var furnace = start(test, true, NewOreItems.RAW_CHROMITE, 1);
+        level.setBlockAndUpdate(pos.west(), Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.EAST));
+        level.setBlockAndUpdate(pos.below(), Blocks.HOPPER.defaultBlockState());
+        var feed = (HopperBlockEntity) level.getBlockEntity(pos.west());
+        var drain = (HopperBlockEntity) level.getBlockEntity(pos.below());
+        feed.setItem(0, new ItemStack(NewOreItems.FLUORITE, 2));
+        var player = actor(test);
+        test.runAfterDelay(140, () -> {
+            var left = furnace.getItem(FluxSlots.FLUX);
+            test.assertTrue(feed.isEmpty() && left.is(NewOreItems.FLUORITE) && (left.getCount() == 1 || left.getCount() == 2),
+                    "Side must feed both units and extraction must leave unspent flux");
+            test.assertTrue(furnace.getItem(0).isEmpty() && furnace.getItem(2).isEmpty()
+                    && furnace.getItem(FluxSlots.BYPRODUCT).isEmpty() && drain.countItem(Items.IRON_NUGGET) == 1
+                    && drain.countItem(NewOreItems.CHROMIUM_NUGGET) == 1, "Bottom must drain both actual outputs");
+            var hopper = open(test, player, pos.below(), HopperMenu.class);
+            hopper.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+            hopper.clicked(1, 0, ContainerInput.QUICK_MOVE, player);
+            test.assertTrue(drain.isEmpty() && player.getInventory().countItem(Items.IRON_NUGGET) == 1
+                    && player.getInventory().countItem(NewOreItems.CHROMIUM_NUGGET) == 1, "Missing hopper pickups");
+            known(test, player);
+            player.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 160)
     public void fluxByproductCannotTeachBeforeMainResult(GameTestHelper test) {
         var furnace = start(test, true, NewOreItems.RAW_CHROMITE, 1);
-        furnace.setItem(FluxSlots.FLUX, new ItemStack(NewOreItems.FLUORITE));
         var player = actor(test);
+        var initial = open(test, player, site(test), FluxBlastFurnaceMenu.class);
+        put(test, player, 3, NewOreItems.FLUORITE);
+        initial.clicked(3, 0, ContainerInput.QUICK_MOVE, player);
+        test.assertTrue(!initial.getSlot(3).hasItem() && furnace.getItem(FluxSlots.FLUX).is(NewOreItems.FLUORITE),
+                "Shift-click must move the sample into the flux slot");
+        known(test, player);
+        player.closeContainer();
         test.runAfterDelay(125, () -> {
             var menu = open(test, player, site(test), FluxBlastFurnaceMenu.class);
             test.assertTrue(furnace.getItem(0).isEmpty() && furnace.getItem(2).is(Items.IRON_NUGGET)

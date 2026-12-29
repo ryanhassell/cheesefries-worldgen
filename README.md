@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.123
+# Cheesefries’ World Generator 0.15.124
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Closing a Lead-Lined Chest on death or disconnect now accounts for the stack on your cursor. The blast furnace has hover hints for the empty flux slot and lower output, without revealing unidentified samples.
+
+A cast that misses an active salmon run can pick it up after the bobber drifts into the run. Successful readings stay limited to one per cast.
+
+Light rain no longer disappears when the server repeatedly adjusts the clock by two ticks.
+
+## Earlier changes in r139
 
 Brew a Potion of Glowing with loose fluorite and up to three Awkward Potions. Put one fluorite into a fueled stand by hand after the bottles and leave it in place until brewing finishes to record your discovery. The full dose outlines the drinker for ten seconds. Use gunpowder for a splash potion and dragon’s breath for a lingering one.
 
@@ -414,9 +422,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.123. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.124. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.123.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.124.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -430,7 +438,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.123 · World Generator 0.15.123 · Biomes 0.6.123 · Mobs 0.62.123 · Weather & Effects 0.1.123
+Core 0.14.124 · World Generator 0.15.124 · Biomes 0.6.124 · Mobs 0.62.124 · Weather & Effects 0.1.124
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

@@ -95,6 +95,45 @@ class LightShowerTests {
         assertFalse(gate.visible(this));
     }
 
+    @Test void alternatingTimePacketDelaysCannotStarveAContinuousShower() {
+        var gate = new CameraRain();
+        int observations = 0, last = -1;
+        // Each second time packet arrives one client tick later. A repeated tick is
+        // followed by a +2 correction on the next synchronization, every 40 ticks.
+        for (int tick = 0; tick < 160; tick++) {
+            int game = tick % 40 > 20 ? tick - 1 : tick;
+            gate.update(sample(game, .12f, 0), this, this, tick * .2, 65 + tick / 8, 8, true, .38f);
+            if (last != game) observations++;
+            last = game;
+            assertEquals(observations >= LocalWeatherPackets.SEND_TICKS, gate.visible(this), "tick " + tick);
+        }
+    }
+
+    @Test void theSkippedTickDoesNotCountTowardConfirmation() {
+        var gate = new CameraRain();
+        int ticks = LocalWeatherPackets.SEND_TICKS;
+        for (int i = 0; i < ticks; i++) {
+            int game = i < 12 ? i : i + 1;
+            gate.update(sample(game, .12f, 0), this, this, 0, 64, 0, true, .38f);
+            assertEquals(i == ticks - 1, gate.visible(this));
+        }
+    }
+
+    @Test void aSmallClockCorrectionDoesNotBridgeLostRainOrALargerGap() {
+        for (String stop : List.of("gap", "rewind", "move", "dry", "snow", "moisture", "window")) {
+            var gate = new CameraRain();
+            int ticks = LocalWeatherPackets.SEND_TICKS;
+            for (int i = 0; i < ticks; i++)
+                gate.update(sample(i, .12f, 0), this, this, 0, 64, 0, true, .38f);
+            assertTrue(gate.visible(this));
+            int game = stop.equals("gap") ? ticks + 2 : stop.equals("rewind") ? ticks - 2 : ticks + 1;
+            var next = sample(game, stop.equals("dry") ? 0 : .12f, stop.equals("snow") ? .2f : 0);
+            gate.update(next, this, this, stop.equals("move") ? 32 : 0, 64, 0,
+                    !stop.equals("window"), stop.equals("moisture") ? .12f : .38f);
+            assertFalse(gate.visible(this), stop);
+        }
+    }
+
     @Test void sustainedIntermediateShowerIsVisibleButDoesNotOpenTheDryBand() {
         // Small 1 at (2776, -3944) has real light rain at .380442 regional moisture.
         var gate = new CameraRain();

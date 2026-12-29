@@ -36,6 +36,59 @@ class MapAtlasReturnTests {
         assertEquals(List.of(OLD), cached.others());
     }
 
+    @Test void unfillWhileClosedRetiresOtherLevelsAndPendingWorkButKeepsOrdinaryReuse() {
+        var live=view(102,0,List.of());
+        var base=view(101,1,List.of(OLD));
+        // More than one compressed batch so the real validator and ground cache engage.
+        var wide=base.withPoints(java.util.Collections.nCopies(513,base.points().getFirst()));
+        var elsewhere=new View(101,"elsewhere",wide.side(),wide.topology(),wide.seaLevel(),2,false,false,12,
+                40,32,0,0,false,List.of(),0,true,wide.points());
+        var window=new MapSurveyWindow(1,0,0);
+        var key=window.key(true,wide.dimension(),wide.side(),false);
+        var other=new MapSurveyWindow(2,0,0).key(true,elsewhere.dimension(),elsewhere.side(),false);
+        var globe=window.key(false,wide.dimension(),wide.side(),false);
+        var cache=PlanetMapScreen.VIEWS;
+        var slot=PlanetMapScreen.REOPEN;
+        var request=new org.realisticworldgen.fabric.AtlasPackets.Request(103,0,0,1,false,false);
+        var pose=MapRaster.Camera.of(new MapCamera(MapProjection.bounded(wide.side())),63,
+                MapRaster.Layer.RELIEF,MapStyle.defaults(),1);
+        try {
+            cache.put(key,wide);
+            cache.put(globe,wide);
+            cache.put(other,elsewhere);
+            assertTrue(window.matches(cache.get(key),live));
+            var preview=MapAtlasPages.withHeader(cache.get(key),live);
+            assertSame(wide.points(),preview.points());
+            assertTrue(preview.others().isEmpty());
+            slot.prepare(preview,wide,Runnable::run);
+            var check=slot.offer(request,wide);
+            assertNotNull(check);
+            var ground=slot.ground(wide,pose,216);
+            assertNotNull(ground);
+            assertSame(ground,slot.ground(preview,pose,216));
+            var late=new org.realisticworldgen.fabric.AtlasPackets.Unchanged(
+                    new View(103,wide.dimension(),wide.side(),wide.topology(),63,1,false,false,29,
+                            64,32,0,0,false,List.of(),0,true,List.of()),check.stamp());
+            assertSame(wide.points(),slot.restore(check,late,wide).points());
+
+            var jobs=new java.util.ArrayDeque<Runnable>();
+            slot.prepare(elsewhere,jobs::add);
+            PlanetMapScreen.forgetSurvey(null);
+            jobs.remove().run();
+            assertFalse(window.matches(cache.get(key),live));
+            assertNull(MapAtlasPages.withHeader(cache.get(key),live));
+            assertNull(cache.get(globe));
+            assertNull(cache.get(other));
+            assertNull(slot.offer(request,elsewhere));
+            assertNull(slot.restore(check,late,wide));
+            assertNull(slot.surface(elsewhere.dimension()));
+            assertNotSame(ground,slot.ground(wide,pose,216));
+        } finally {
+            cache.clear();
+            slot.clear();
+        }
+    }
+
     @Test void lateReplyMovesTheMarkerWithoutSwitchingTerrainAndRejectsTheOldJob() {
         var shown = view(102, 4, List.of(OLD));
         var moved = new PlayerMarker("Alex", 354, 344);

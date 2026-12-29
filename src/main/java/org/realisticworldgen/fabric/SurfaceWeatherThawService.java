@@ -67,9 +67,15 @@ final class SurfaceWeatherThawService {
             }
         });
         ServerTickEvents.END_LEVEL_TICK.register(level->WeatherTickGuard.run(level,"SurfaceWeatherThawService",level.getGameTime(),()->{
-            if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator))return;
-            if(SurfaceSnowMigrationRuntimeGate.mode(level)==SurfaceSnowMigrationRuntimeGate.Mode.FROZEN)return;
-            visits(level).tick(LoadedSnowChunks.activeView(level),(cx,cz,generatedPass)->
+            if(!(level.getChunkSource().getGenerator() instanceof PlanetChunkGenerator generator))return;
+            var mode=SurfaceSnowMigrationRuntimeGate.mode(level);
+            if(mode==SurfaceSnowMigrationRuntimeGate.Mode.FROZEN)return;
+            var queue=visits(level);
+            if(!queue.waiting.isEmpty()) {
+                if(mode==SurfaceSnowMigrationRuntimeGate.Mode.FULL)queue.waiting.clear();
+                else queue.retryLedger(()->SurfaceSnowService.ledgerForcing(level,generator.model())!=null);
+            }
+            queue.tick(LoadedSnowChunks.activeView(level),(cx,cz,generatedPass)->
                     level.getChunkSource().getChunkNow(cx,cz)!=null&&thaw(level,cx,cz,generatedPass));
         }));
         ServerLevelEvents.UNLOAD.register((server,level)->VISITS.remove(level));
@@ -87,18 +93,29 @@ final class SurfaceWeatherThawService {
     /** Generated layers melt once on load and once per ordinary maintenance visit.
      *  Extra ledger or powder work must not accelerate an entire chunk's thaw. */
     static final class Visits {
+        private static final int RETRIES=2;
         private final LinkedHashMap<Long,Boolean> pending=new LinkedHashMap<>();
+        // Only sparse ledger work waits. A fresh load, join or ordinary sweep still checks the chunk.
+        private final LinkedHashSet<Long> waiting=new LinkedHashSet<>();
         // A load ahead of this sweep's cursor already had its generated-snow turn.
         private final Set<Long> loadedEarly=new HashSet<>();
         private int cursor;
         private long lastServed;
 
         void request(long key,boolean firstLoad) {
+            waiting.remove(key);
             if(firstLoad)pending.put(key,true);
             else pending.putIfAbsent(key,false);
         }
 
-        void forget(long key) {pending.remove(key);loadedEarly.remove(key);}
+        void forget(long key) {pending.remove(key);loadedEarly.remove(key);waiting.remove(key);}
+
+        void awaitLedger(long key) {waiting.add(key);}
+
+        void retryLedger(java.util.function.BooleanSupplier ready) {
+            if(waiting.isEmpty()||!ready.getAsBoolean())return;
+            for(int n=0;n<RETRIES&&!waiting.isEmpty();n++)request(waiting.removeFirst(),false);
+        }
 
         void tick(List<Long> active,Visit visit) {
             // LoadedSnowChunks sorts by packed key. An insertion or removal before
@@ -118,7 +135,7 @@ final class SurfaceWeatherThawService {
             if(cursor>0)lastServed=active.get(cursor-1);
             // Take at most two keys already waiting. Retries go to the back for a
             // later tick. Merge a coincident maintenance turn into the same visit.
-            int count=Math.min(2,pending.size());
+            int count=Math.min(RETRIES,pending.size());
             for(int i=0;i<count;i++) {
                 var next=pending.pollFirstEntry();
                 if(next==null)break;
@@ -130,6 +147,7 @@ final class SurfaceWeatherThawService {
             }
             for(long key:due) {
                 pending.remove(key);
+                waiting.remove(key);
                 if(visit.thaw(ChunkPos.getX(key),ChunkPos.getZ(key),!loadedEarly.remove(key)))request(key,false);
             }
             if(cursor>=active.size()) {
@@ -277,7 +295,12 @@ final class SurfaceWeatherThawService {
         var source=new SurfaceSnowService.Source(clock.source().modelFingerprint(),SurfaceSnowService.sourceId(router));
         SurfaceSnowService.DaySource dry=(cell,dayStart)->SurfaceSnowService.dryDay(model,cell,dayStart,dayStart+Year.TICKS_A_DAY);
         var advance=replay(snow,source,now,cells,router,dry,SurfaceSnowService.routedSource(level,model,router,dry));
-        if(advance==null)return true;
+        if(advance==null) {
+            // A saved ledger can outlive the atmosphere run. No amount of surface scanning
+            // can supply its missing forcing. Ice and powder still get their normal retries.
+            if(!pending)visits(level).awaitLedger(chunk.getPos().pack());
+            return pending;
+        }
         var removed=new HashMap<Integer,Set<Long>>();
         var swept=SurfaceSnowProjectionService.thawSurface(level,chunk.getPos().pack(),powder,clock.source().modelFingerprint());
         for(var cover:marked) {

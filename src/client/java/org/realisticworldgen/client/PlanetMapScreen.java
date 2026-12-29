@@ -107,6 +107,30 @@ public final class PlanetMapScreen extends Screen {
     private final MapAtlasPages incoming=new MapAtlasPages();
     private int expectedPage;
     static final MapAtlasReopen REOPEN=new MapAtlasReopen();
+    // Settings can temporarily hide a map that still holds an uploaded page.
+    private static long grantRevision;
+    private long seenGrants=grantRevision;
+    static void forgetSurvey(PlanetMapScreen visible) {
+        VIEWS.clear();
+        REOPEN.clear();
+        grantRevision++;
+        if(visible!=null) visible.checkGrants();
+    }
+    private void checkGrants() {
+        if(seenGrants==grantRevision) return;
+        seenGrants=grantRevision;
+        token++;
+        pendingKeys.clear();
+        checking=null;
+        requestedWindow=null;
+        requestedKey=shownKey=candidateKey=null;
+        incoming.begin(null);
+        view=terrain=null;
+        // Even a discarded job can finish planning stamps. Keep those
+        // anchors with the retired survey, reusing only the loaded sheets.
+        if(ink!=null) ink=new AtlasInk(minecraft.getResourceManager());
+        invalidateAccess();
+    }
     private AtlasPackets.Check checking;
     private final Map<Integer,String> pendingKeys=new HashMap<>();
     private String shownKey,requestedKey,candidateKey;
@@ -1624,6 +1648,7 @@ public final class PlanetMapScreen extends Screen {
         if(gamepad!=0) {SDLGamepad.SDL_CloseGamepad(gamepad);gamepad=0;}
     }
     @Override public void added() {
+        checkGrants();
         // Vanilla dialogs can restore the exact screen that removed() shut down.
         if(worker.isShutdown()) {worker=newWorker();token++;}
         closed=false;

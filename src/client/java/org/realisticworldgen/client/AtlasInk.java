@@ -116,13 +116,6 @@ final class AtlasInk {
         }
     }
 
-    private static byte grassland(AtlasSample s) {
-        return switch(s.biome()) {
-            case "minecraft:plains","minecraft:sunflower_plains" -> (byte)(s.has(AtlasSample.SNOW)?SNOW:PLAINS);
-            default -> FIELD;
-        };
-    }
-
     // These features keep their glyph over water. A land biome can share the
     // same artwork (e.g. stony shore and block field) without sharing this rule.
     private static int feature(String b) {
@@ -163,7 +156,10 @@ final class AtlasInk {
     private static byte kind(AtlasSample s,int sea,int symbol) {
         boolean wet=s.has(AtlasSample.WATER|AtlasSample.RIVER|AtlasSample.LAKE);
         if(symbol!=0) return (byte)(symbol|(wet?64:0));
-        if(wet) return WATER;
+        return wet?WATER:land(s,s.height()-sea,s.has(AtlasSample.SNOW));
+    }
+
+    private static byte land(AtlasSample s,int rise,boolean snow) {
         String b=s.biome();
         if(b.startsWith("minecraft:")) {
             byte icon=switch(b.substring(10)) {
@@ -180,19 +176,20 @@ final class AtlasInk {
                 case "snowy_slopes","frozen_peaks","jagged_peaks","stony_peaks" -> PEAK;
                 case "grove","snowy_taiga","old_growth_pine_taiga","old_growth_spruce_taiga" -> FIR;
                 case "wooded_badlands_plateau","windswept_hills" -> HILL;
-                case "meadow","plains","sunflower_plains" -> grassland(s);
+                case "meadow" -> FIELD;
+                case "plains","sunflower_plains" -> (byte)(snow?SNOW:PLAINS);
                 case "pale_garden" -> GROVE;
                 default -> 0;
             };
             if(icon!=0) return icon;
         }
-        if(s.height()>sea+88||b.contains("peak")||b.contains("mountain")) return PEAK;
+        if(rise>88||b.contains("peak")||b.contains("mountain")) return PEAK;
         if(b.contains("swamp")||b.contains("bog")||b.contains("marsh")||b.contains("mangrove")) return MARSH;
         if(b.contains("desert")||b.contains("badlands")||b.contains("dune")||b.contains("beach")) return SAND;
         if(b.contains("taiga")||b.contains("spruce")||b.contains("pine_")||b.contains("boreal")) return FIR;
         if(b.contains("forest")||b.contains("grove")||b.contains("jungle")||b.contains("woodland")) return GROVE;
-        if(s.has(AtlasSample.SNOW)||b.contains("snow")||b.contains("ice_")) return SNOW;
-        if(s.height()>sea+38||b.contains("hill")||b.contains("plateau")) return HILL;
+        if(snow||b.contains("snow")||b.contains("ice_")) return SNOW;
+        if(rise>38||b.contains("hill")||b.contains("plateau")) return HILL;
         return FIELD;
     }
 
@@ -275,7 +272,11 @@ final class AtlasInk {
                     if(AtlasPress.wet(fill)&&s.has(AtlasSample.SNOW)) fill|=FROZEN;
                     for(int row=t;row<b;row++) Arrays.fill(mask,row*n+l,row*n+r,fill);
                 } else {
-                    byte dry=k==WATER?grassland(s):(byte)(k&63);
+                    // A river or lake can share a chunk with a measured dry bank. On a wet
+                    // survey SNOW describes ice, and a submerged centre gives no land height.
+                    byte dry=(byte)(k&63);
+                    if(k==WATER&&bits.wet()!=-1L)
+                        dry=land(s,s.has(AtlasSample.WATER)?0:s.height()-c.sea(),false);
                     byte wet=symbol==0?water:(byte)(symbol|64);
                     for(int row=t;row<b;row++) {
                         int sampleRow=(rows[row]-top)>>1;

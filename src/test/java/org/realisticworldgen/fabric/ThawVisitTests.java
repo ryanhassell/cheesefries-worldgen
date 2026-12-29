@@ -123,4 +123,63 @@ class ThawVisitTests {
         }
         assertEquals(new HashSet<>(active), generated);
     }
+
+    @Test void ledgerWaitSleepsUntilReadyAndForgetsUnloadedChunks() {
+        var visits = new SurfaceWeatherThawService.Visits();
+        visits.request(WEST, false); // already loaded on JOIN
+        visits.request(EAST, true);  // new load
+        var turns = new ArrayList<Long>();
+        var generated = new ArrayList<Long>();
+        for (int tick = 0; tick < 40; tick++) {
+            visits.retryLedger(() -> false);
+            visits.tick(List.of(), (x, z, first) -> {
+                long key = ChunkPos.pack(x, z);
+                turns.add(key);
+                if (first) generated.add(key);
+                visits.awaitLedger(key);
+                return false;
+            });
+        }
+        assertEquals(List.of(WEST, EAST), turns);
+        assertEquals(List.of(EAST), generated);
+        visits.forget(EAST);
+        for (int i = 0; i < 3; i++) {
+            visits.retryLedger(() -> true);
+            visits.tick(List.of(), (x, z, first) -> {
+                assertFalse(first);
+                turns.add(ChunkPos.pack(x, z));
+                return false;
+            });
+        }
+        assertEquals(List.of(WEST, EAST, WEST), turns);
+    }
+
+    @Test void ledgerWaitPreservesOrdinaryTurnsAndBoundsTheWakeup() {
+        var visits = new SurfaceWeatherThawService.Visits();
+        var waiting = new ArrayList<Long>();
+        for (int x = 0; x < 7; x++) {
+            long key = ChunkPos.pack(x, 0);
+            waiting.add(key);
+            visits.awaitLedger(key);
+        }
+        visits.retryLedger(() -> false);
+        visits.tick(List.of(waiting.get(2)), (x, z, generated) -> {
+            assertEquals(2, x);
+            assertTrue(generated);
+            return false;
+        });
+        visits.request(waiting.get(4), true);
+        var resumed = new ArrayList<Integer>();
+        for (int tick = 0; tick < 5; tick++) {
+            visits.retryLedger(() -> true);
+            int before = resumed.size();
+            visits.tick(List.of(), (x, z, generated) -> {
+                assertEquals(x == 4, generated);
+                resumed.add(x);
+                return false;
+            });
+            assertTrue(resumed.size() - before <= 2);
+        }
+        assertEquals(List.of(4, 0, 1, 3, 5, 6), resumed);
+    }
 }

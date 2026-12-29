@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.147
+# Cheesefries’ World Generator 0.15.148
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+The Pocket Atlas keeps the correct land color on dry riverbanks. Frozen water no longer paints snow onto the surrounding plains. Withdrawing a shared survey clears its old map pages, even if an earlier reply arrives late. The server can now send six small survey pages together.
+
+In winter, fast chutes stay open even where the rest of the river runs slowly. When weather history is unavailable after a player returns, the server spaces out snow checks.
+
+Newly generated Heather Moor hilltops can have a weathered outcrop with a trail of smaller rocks downslope. The formation needs a hard-rock crest, a clear downhill run and solid ground in a bounded world. Existing chunks stay as you built them.
+
+## Earlier changes in r163
 
 The Pocket Atlas can reuse the terrain from your last visit to a page while updating the player markers. The server prepares more of the terrain away from the main game thread and retries missing samples. Player dots refresh after a respawn or disconnect.
 
@@ -633,9 +641,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.146. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.147. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.147.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.148.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -649,7 +657,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.146 · World Generator 0.15.147 · Biomes 0.6.147 · Mobs 0.62.147 · Weather & Effects 0.1.147
+Core 0.14.147 · World Generator 0.15.148 · Biomes 0.6.148 · Mobs 0.62.148 · Weather & Effects 0.1.148
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

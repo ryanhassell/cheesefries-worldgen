@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
+import org.realisticworldgen.planet.RiverFlowChunk;
+import org.realisticworldgen.planet.RiverFlowLaw;
 import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.riverform.RiverType;
 import org.realisticworldgen.planet.Year;
@@ -77,6 +79,19 @@ class WinterIceTests {
         assertTrue(SeasonalIceService.calmEnough(.012));
         assertFalse(SeasonalIceService.calmEnough(.0121));
         assertFalse(SeasonalIceService.calmEnough(Double.NaN));
+    }
+
+    @Test void aSlowReachDoesNotFreezeItsFastBank() {
+        // Small 1, cascade at (3092,97,-3144). Only the speeds and scale key matter here.
+        var columns=new RiverCurrents.Flow[256];
+        columns[132]=new RiverCurrents.Flow(20400,20400,.375,1,0,0,0,RiverFlowLaw.RAPID_NONE,.034140535,97,97);
+        var bank=RiverFlowChunk.of(193,-197,0,columns);
+        assertTrue(SeasonalIceService.calmEnough(.003611746));
+        assertFalse(SeasonalIceService.calmColumn(bank.sample(132,1),false));
+        assertFalse(SeasonalIceService.calmColumn(bank.sample(132,.1),false));
+        assertTrue(SeasonalIceService.calmColumn(bank.sample(132,.05),false));
+        assertFalse(SeasonalIceService.calmColumn(null,false));
+        assertTrue(SeasonalIceService.calmColumn(null,true));
     }
 
     @Test void slowWinterChannelKeepsOnlyItsGeothermalStationsOpen() {

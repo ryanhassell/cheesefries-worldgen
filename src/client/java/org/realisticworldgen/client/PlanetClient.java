@@ -223,6 +223,8 @@ public final class PlanetClient implements ClientModInitializer {
         org.realisticworldgen.client.season.SeasonClient.register();
         ClientPlayNetworking.registerGlobalReceiver(GlobeChartPackets.Reply.TYPE,
                 (packet,context)->PlanetMapScreen.receiveChart(packet));
+        ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.ForgetSurvey.TYPE,(packet,context)->
+                PlanetMapScreen.forgetSurvey(context.client().gui.screen() instanceof PlanetMapScreen map?map:null));
         ClientPlayNetworking.registerGlobalReceiver(AtlasPackets.View.TYPE,(packet,context)->{
             if(context.client().gui.screen() instanceof PlanetMapScreen screen) screen.receive(packet);
         });

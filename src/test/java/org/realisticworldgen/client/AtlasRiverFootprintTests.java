@@ -35,7 +35,9 @@ class AtlasRiverFootprintTests {
         var shores=new HashMap<Long,AtlasShores.Mask>();
         for(int z=-4;z<4;z++) for(int x=-4;x<4;x++) {
             long wet=x==z?DIAGONAL:0;
-            var s=new AtlasSample(-349+x,-69+z,71,63,0,0,"minecraft:stony_shore",0,0,0,0,0,0,0,0,0,0,
+            // Keep the field test's meadow confined to the diagonal river chunks.
+            String biome=!rock&&wet!=0?"minecraft:meadow":"minecraft:stony_shore";
+            var s=new AtlasSample(-349+x,-69+z,71,63,0,0,biome,0,0,0,0,0,0,0,0,0,0,
                     wet==0?0:AtlasSample.RIVER|(frozen?AtlasSample.SNOW:0));
             cells.add(new AtlasStore.Cell(s,1));
             shores.put(AtlasShores.key(s),new AtlasShores.Mask(wet,frozen?wet:0));

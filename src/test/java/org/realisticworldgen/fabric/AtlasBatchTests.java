@@ -79,12 +79,70 @@ class AtlasBatchTests {
     @Test void shortTailAndOversizeGroupUseOrdinaryPagesInOrder() {
         for(int count:new int[]{0,1,129,256,257,384,512,769,1024})
             assertEquals(1,transmit(view(count,false,0),true,32));
-        // The last one or two pages have no batch. Never add v2 to a partial tick.
-        for(int count:new int[]{513,768,1025,1280,1536,1793,2048})
+        // Never add plain v2 pages to a partial tick.
+        for(int count:new int[]{513,640,1025,1280,1536,1793,2048})
             assertEquals(2,transmit(view(count,false,0),true,32));
-        assertEquals(3,transmit(view(1792,false,0),true,32));
+        assertEquals(2,transmit(view(1792,false,0),true,32));
         // Four maximum-ID pages exceed the inflated limit even though their data compress well.
         assertEquals(5,transmit(view(1024,false,512),true,32));
+    }
+
+    @Test void sixRemainingPagesCanUseTwoTriplesButNeverExceedTheTickBudget() {
+        for(int count:new int[]{641,695,735,749,750,768,1665,1792,2689,2816,3713,3840}) {
+            var v=view(count,false,0);
+            assertEquals(Math.ceilDiv(count,1024),transmit(v,true,32));
+        }
+        // Force a raw overflow only on the second triple. The old four-page group still fits.
+        var small=view(768,false,0);
+        var mixed=new ArrayList<>(small.points());
+        var big=view(768,false,768);
+        for(int i=384;i<mixed.size();i++) mixed.set(i,big.points().get(i));
+        var unbalanced=small.withPoints(mixed);
+        assertEquals(4,new AtlasService.Delivery(null,unbalanced,true).takeBatch(true).pages().size());
+        assertEquals(3,transmit(unbalanced,true,32));
+
+        // Individual packets can fit while the pair does not. Preserve the old fallback here too.
+        var noisy=scientific(768,3);
+        var pages=new AtlasService.Delivery(null,noisy);
+        var left=AtlasPackets.Batch.prepare(3,i->pages.next())[0];
+        var right=AtlasPackets.Batch.prepare(3,i->pages.next())[0];
+        assertNotNull(left);
+        assertNotNull(right);
+        assertTrue(left.budgetBytes()+right.budgetBytes()>AtlasPackets.MAX_PAGE_BYTES);
+        var fallback=new AtlasService.Delivery(null,noisy,true).takeBatch(true);
+        assertNotNull(fallback);
+        assertEquals(4,fallback.pages().size());
+        assertEquals(2,transmit(noisy,true,32));
+        var large=scientific(768,11);
+        assertEquals(transmit(large,false,32),transmit(large,true,32));
+    }
+
+    @Test void sixPageSplitResumesAtItsExactBoundaryAndForgetsWithdrawnMarkers() {
+        var v=view(735,false,0);
+        var d=new AtlasService.Delivery(null,v,true);
+        var marker=v.others().getFirst();
+        d.track(new ArrayList<>(List.of(new AtlasService.Tracked(new java.lang.ref.WeakReference<>(null),marker))),false);
+        var first=d.takeBatch(true);
+        assertEquals(3,first.pages().size());
+        assertNull(d.takeBatch(false));
+        assertNull(d.takeBatch(true,0));
+        assertEquals(3,d.page);
+        d.retainPlayers(row->false);
+        assertNull(d.takeBatch(true));
+        for(int page=3;page<6;page++) {
+            var next=d.next();
+            assertEquals(page,next.page());
+            assertTrue(next.others().isEmpty());
+            assertEquals(v.points().subList(page*128,Math.min((page+1)*128,735)),next.points());
+        }
+
+        var partial=new AtlasService.Delivery(null,v,true);
+        for(int i=0;i<3;i++) {
+            assertNull(partial.takeBatch(false));
+            assertEquals(i,partial.next().page());
+            if(i!=2)assertNull(partial.takeBatch(true)); // must not jump ahead to page three
+        }
+        assertEquals(3,partial.takeBatch(true).pages().getFirst().page());
     }
 
     @Test void exactBudgetAndCapabilityLossLeaveNoGap() {

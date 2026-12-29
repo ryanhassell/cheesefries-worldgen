@@ -17,6 +17,7 @@ import org.realisticworldgen.planet.FrozenFalls;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.PlanetModel;
 import org.realisticworldgen.planet.RiverCurrents;
+import org.realisticworldgen.planet.RiverFlowSample;
 import org.realisticworldgen.planet.RiverTypes;
 import org.realisticworldgen.planet.riverform.RiverType;
 import org.realisticworldgen.planet.SeasonalTemperature;
@@ -226,6 +227,10 @@ public final class SeasonalIceService {
         if(current.present()) {
             double speed=routedSpeed(current.speedBlocksPerTick(),SurfaceRiverFlowService.currentScale(level,current.reach()));
             if(!calmEnough(speed))return false;
+            // A slow reach can still have a fast chute. Use the same scaled column as the river push.
+            int x=pos.getX(),z=pos.getZ();
+            var flow=RiverFlow.sample(level,x,pos.getY(),z);
+            if(!calmColumn(flow,flow==null&&StandingWater.contains(level,x,z)))return false;
         } else {
             // A waterfall or unsupported current has no horizontal Current record. Do not let its source cells freeze;
             // a standing lake sharing the coarse outlet cell remains eligible.
@@ -285,6 +290,11 @@ public final class SeasonalIceService {
     }
 
     static double routedSpeed(double authored,double scale) {return authored*scale;}
+
+    // A registered pond masks its river. Otherwise wait for a prepared column before making ice.
+    static boolean calmColumn(RiverFlowSample flow,boolean pond) {
+        return flow==null?pond:calmEnough(flow.speed());
+    }
 
     static boolean calmEnough(double speedBlocksPerTick) {
         return Double.isFinite(speedBlocksPerTick)&&speedBlocksPerTick>=0

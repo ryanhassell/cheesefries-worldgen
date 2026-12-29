@@ -109,10 +109,13 @@ public final class AtlasService implements AutoCloseable {
             return takeBatch(supported,AtlasPackets.MAX_PAGE_BYTES);
         }
         AtlasPackets.Batch takeBatch(boolean supported,int remaining) {
-            int width=AtlasPackets.Batch.PAGES;
-            if(!supported||batches==null||page%width!=0||page/width>=batches.length) return null;
-            var batch=batches[page/width];
-            if(batch==null||batch.budgetBytes()>remaining) return null;
+            if(!supported||batches==null) return null;
+            // A paired tail can start its second group one page early. After
+            // plain pages, resume only at the actual first unsent page.
+            int slot=Math.ceilDiv(page,AtlasPackets.Batch.PAGES);
+            if(slot>=batches.length) return null;
+            var batch=batches[slot];
+            if(batch==null||batch.pages().getFirst().page()!=page||batch.budgetBytes()>remaining) return null;
             page+=batch.pages().size();
             return batch;
         }
@@ -203,6 +206,15 @@ public final class AtlasService implements AutoCloseable {
         deliveries.clear();
         activeRequests.values().forEach(ViewTask::cancel);
         activeRequests.clear();
+    }
+    // Unfill can withdraw a cached window without changing shared or debug.
+    // Include viewers in other dimensions who could return to that window.
+    private void forgetSurveys(Set<String> owners) {
+        if(owners.isEmpty()) return;
+        boolean all=owners.contains("shared");
+        for(var player:server.getPlayerList().getPlayers())
+            if((all||owners.contains(player.getUUID().toString()))&&ServerPlayNetworking.canSend(player,AtlasPackets.ForgetSurvey.TYPE))
+                ServerPlayNetworking.send(player,new AtlasPackets.ForgetSurvey());
     }
     private int cursor;
     private final AtomicLong observations=new AtomicLong(),observeNanos=new AtomicLong(),maxObserveNanos=new AtomicLong(),
@@ -407,6 +419,7 @@ public final class AtlasService implements AutoCloseable {
     private static int setRevealAll(CommandSourceStack source,boolean value) {
         var service=active;if(service==null||!service.canChangeSettings(source)) return 0;
         service.revealAll=value;service.invalidateViews();service.saveSettings();
+        if(!value) service.forgetSurveys(Set.of("shared"));
         if(!value) service.submit(()->{
             // Every per-atlas grant goes with it: "everyone" back to explored-only means every atlas.
             service.grants.clear();
@@ -443,16 +456,20 @@ public final class AtlasService implements AutoCloseable {
     private void changeGrant(CommandSourceStack source,List<Target> targets,GrantChange change,String success,String refused) {
         boolean accepted=submit(()->{
             boolean ok=true;
+            var revoked=new HashSet<String>();
             for(var target:targets) {
                 var key=new GrantKey(target.dimension(),target.owner());
                 var grant=grant(key);
+                boolean hadGrant=!grant.isEmpty();
                 if(!change.apply(grant)) {ok=false;continue;}
                 grant.write(grantFile(key));
+                if(hadGrant&&grant.isEmpty()) revoked.add(target.owner());
             }
             boolean done=ok;
             server.execute(()->{
                 // Views already paging out were made under the old grant.
                 invalidateViews();
+                forgetSurveys(revoked);
                 if(done) source.sendSuccess(()->Component.literal(success),true);
                 else source.sendFailure(Component.literal(refused));
             });
@@ -561,7 +578,7 @@ public final class AtlasService implements AutoCloseable {
                     iterator.remove();break;
                 }
                 // Recheck permission and capability before taking a second group. Never mix
-                // encodings within a tick: a short tail or over-budget batch waits in place.
+                // encodings within a tick: a plain tail or over-budget batch waits in place.
                 if(sent==0||remaining<AtlasPackets.MAX_PAGE_BYTES) {
                     var batch=delivery.takeBatch(delivery.batches!=null&&ServerPlayNetworking.canSend(player,AtlasPackets.Batch.TYPE),remaining);
                     if(batch!=null) {

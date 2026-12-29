@@ -85,6 +85,13 @@ public final class AtlasPackets {
                 b->new Unchanged(View.CODEC.decode(b),Stamp.read(b)));
         @Override public Type<Unchanged> type() {return TYPE;}
     }
+    /** Previously granted terrain may no longer be used for a local preview. */
+    public record ForgetSurvey() implements CustomPacketPayload {
+        public static final Type<ForgetSurvey> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_forget_v1"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,ForgetSurvey> CODEC=StreamCodec.of(
+                (b,p)->{},b->new ForgetSurvey());
+        @Override public Type<ForgetSurvey> type() {return TYPE;}
+    }
     /** Optional stop signal for an unfinished survey. Version 2 request and view layouts stay unchanged. */
     public record Cancel(int token) implements CustomPacketPayload {
         public static final Type<Cancel> TYPE=new Type<>(Identifier.fromNamespaceAndPath(RealisticWorldgen.ID,"atlas_cancel_v1"));
@@ -178,23 +185,40 @@ public final class AtlasPackets {
             try(var zip=new Deflater(Deflater.BEST_SPEED)) {
                 byte[] dest=new byte[MAX_WIRE];
                 for(int start=0;start+2<count;start+=PAGES) {
-                    bytes.clear();
-                    var group=new ArrayList<View>(PAGES);
-                    for(int i=start;i<Math.min(start+PAGES,count);i++) {
-                        var part=page.apply(i);
-                        group.add(part);
-                        View.CODEC.encode(bytes,part);
-                        if(bytes.readableBytes()>MAX_RAW) break;
+                    int slot=start/PAGES;
+                    // Six pages left at a pair boundary normally mean four now and
+                    // two plain pages next tick. Try two legal triples in the same
+                    // budget. Keep the four-page fallback if either triple cannot fit.
+                    if((slot&1)==0&&count-start==6) {
+                        var first=pack(page,start,start+3,bytes,zip,dest);
+                        var last=first==null?null:pack(page,start+3,count,bytes,zip,dest);
+                        if(last!=null&&first.budgetBytes()+last.budgetBytes()<=MAX_PAGE_BYTES) {
+                            result[slot]=first;
+                            result[slot+1]=last;
+                            break;
+                        }
                     }
-                    if(bytes.readableBytes()>MAX_RAW) continue;
-                    zip.reset();
-                    zip.setInput(bytes.nioBuffer());
-                    zip.finish();
-                    int size=zip.deflate(dest);
-                    if(zip.finished()) result[start/PAGES]=new Batch(Arrays.copyOf(dest,size),group);
+                    result[slot]=pack(page,start,Math.min(start+PAGES,count),bytes,zip,dest);
                 }
-                return result;
             } finally {bytes.release();}
+            return result;
+        }
+
+        private static Batch pack(java.util.function.IntFunction<View> page,int start,int end,
+                                  RegistryFriendlyByteBuf bytes,Deflater zip,byte[] dest) {
+            bytes.clear();
+            var group=new ArrayList<View>(PAGES);
+            for(int i=start;i<end;i++) {
+                var part=page.apply(i);
+                group.add(part);
+                View.CODEC.encode(bytes,part);
+                if(bytes.readableBytes()>MAX_RAW) return null;
+            }
+            zip.reset();
+            zip.setInput(bytes.nioBuffer());
+            zip.finish();
+            int size=zip.deflate(dest);
+            return zip.finished()?new Batch(Arrays.copyOf(dest,size),group):null;
         }
 
         private static Batch decode(byte[] data) {
@@ -232,6 +256,7 @@ public final class AtlasPackets {
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE,Request.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Check.TYPE,Check.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Unchanged.TYPE,Unchanged.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ForgetSurvey.TYPE,ForgetSurvey.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Cancel.TYPE,Cancel.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(View.TYPE,View.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Batch.TYPE,Batch.CODEC);

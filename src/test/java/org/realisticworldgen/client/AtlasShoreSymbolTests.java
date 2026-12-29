@@ -36,6 +36,26 @@ class AtlasShoreSymbolTests {
         }
     }
 
+    @Test void aRiverOrFrozenLakeDoesNotReclassifyItsMeasuredDryBank() {
+        var c=camera();
+        int n=128;
+        for(String biome:List.of("minecraft:snowy_taiga","minecraft:forest","minecraft:snowy_plains",
+                "minecraft:plains","minecraft:stony_shore","minecraft:swamp","realistic_worldgen:clear_river")) {
+            for(long ice:new long[]{WEST,0L}) {
+                var local=Map.of(0L,new AtlasShores.Mask(WEST,ice));
+                // Same biome and measured columns, with or without a coarse water flag.
+                var reference=AtlasInk.survey(n,c,shore(biome,0),local);
+                for(int flag:new int[]{AtlasSample.RIVER,AtlasSample.LAKE,AtlasSample.WATER}) {
+                    var scene=shore(biome,flag|(ice==0?0:AtlasSample.SNOW));
+                    var actual=AtlasInk.survey(n,c,scene,local);
+                    assertArrayEquals(reference,actual,biome+" flag "+flag+" ice "+ice);
+                    var distant=AtlasInk.survey(n,c,scene);
+                    assertTrue(AtlasPress.wet(distant[64*n+72]),"Keep the survey when local readings are absent");
+                }
+            }
+        }
+    }
+
     @Test void rockyBankStillPrintsButNoRockIsAnchoredInTheFrozenOrOpenBay() {
         int n=512,tag=0xff4b3023;
         int[] landforms=new int[128*16];

@@ -391,6 +391,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     @Override protected NoiseBiomeResolver decorateBiomeResolver(Blender blender,ProtoChunk chunk,NoiseBiomeResolver resolver) {
         return RetroGen.getBiomeResolver(blender.getBiomeResolver(resolver),chunk);
     }
+    private final MoorTors moorTors=new MoorTors();
+
     /** 26.3 (R267) made the noise fill, the surface and the carvers one chunk status, TERRAIN, and one generator call.
      *  NoiseBasedChunkGenerator runs the three back to back inside one noise chunk; the planet runs the same three steps in
      *  that same noise chunk with its own work between them exactly where the NOISE, SURFACE and CARVERS statuses used to
@@ -422,6 +424,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 applyCarvers(chunk,noise,blender,carverBiomeRegion,r);
                 // The ore: every deposit reaching this chunk, in the rock it belongs in, over the carved ground (Deposits).
                 buildDeposits(chunk,r);
+                // SB-HM3. Set the rock on the finished, carved terrain before vegetation.
+                if(blender.isEmpty()&&planetBiomes.hasHeatherMoor())
+                    moorTors.place(r.model,planetBiomes,chunk,r.materials()::lithology);
             }
             return chunk;
         },Util.backgroundExecutor().forName("buildTerrain"));

@@ -2409,6 +2409,8 @@
   "gui.realistic_worldgen.notebook.more": "Scroll or use Shift and the arrow keys.",
   "gui.realistic_worldgen.notebook.section_hint": "Switch sections with Tab.",
   "gui.realistic_worldgen.notebook.empty_tip": "No entry yet",
+  "gui.realistic_worldgen.notebook.atlas": "Atlas",
+  "gui.realistic_worldgen.notebook.atlas_tip": "A opens your last recorded site. Esc returns.",
   "gui.realistic_worldgen.notebook.chart_tip": "Order a chart at a Prospecting Table.",
   "gui.realistic_worldgen.notebook.tip_match": "%s · Rock matched",
   "gui.realistic_worldgen.notebook.page_read": "Page %1$s of %2$s",

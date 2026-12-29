@@ -3,6 +3,7 @@ package org.realisticworldgen.fabric;
 import net.minecraft.server.level.ServerLevel;
 import org.realisticworldgen.planet.*;
 import org.realisticworldgen.planet.atmosphere.LedgerView;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -50,7 +51,7 @@ final class SurfaceFullSnowSliceHandoff {
         long cursor=river.snapshot().tick();
         if(held.pending()==null&&cursor==held.routeTo()){installNextSlice(level,model,flow,router,river,held,graph);return;}
         try {
-            var prep=prepare(level,model,flow,router,river,held,cursor,graph);
+            var prep=prepare(level,model,flow,router,held,clock,graph);
             if(prep==null||!prep.slice().isDone()||!prep.inflow().isDone())return;
             var session=SESSION.get(level);
             if(session==null) {
@@ -94,13 +95,14 @@ final class SurfaceFullSnowSliceHandoff {
 
     /** The prepared slice for the held record, started once per cursor/graph/snow state; null while statics or the ledger are not ready. */
     private static Prep prepare(ServerLevel level,PlanetModel model,SurfaceRiverFlowModel flow,PrecipitationRouter router,
-                                SurfaceRiverFlowSavedData river,HydrologySliceRecord held,long cursor,long graph) {
+                                HydrologySliceRecord held,WeatherClockService.Advance clock,long graph) {
         var prep=PREP.get(level);
         if(prep!=null&&prep.start()==held.canopy().sliceStart()&&prep.graph()==graph&&prep.bridge()==held.bridge())return prep;
         var ledger=SurfaceSnowService.ledgerForcing(level,model);if(ledger==null)return null;
         long start=held.canopy().sliceStart();
         var runoff=RUNOFF.computeIfAbsent(level,ignored->new WeatherRunoffAdapter(model));
-        var slice=requestSlice(model,ledger,router,AtmosphereService.ledgerView(level),held,runoff,WORKER);
+        var slice=requestSlice(model,ledger,router,AtmosphereService.ledgerView(level),held,runoff,WORKER,
+                AtmosphereService.calendar(level,clock));
         if(slice==null)return null;
         var inflow=slice.thenApplyAsync(done->SurfaceFullSnowRouteTransaction.prepareSliceInflow(flow,done.slice()),WORKER);
         prep=new Prep(start,graph,held.bridge(),slice,inflow);
@@ -112,16 +114,34 @@ final class SurfaceFullSnowSliceHandoff {
     static CompletableFuture<SurfaceFullSnowRiverPendingBoundary.SlicePrepared> requestSlice(
             PlanetModel model,LedgerSnowForcing ledger,PrecipitationRouter router,LedgerView view,
             HydrologySliceRecord held,WeatherRunoffAdapter runoff,java.util.concurrent.Executor worker) {
+        return requestSlice(model,ledger,router,view,held,runoff,worker,SeasonCalendar.identity());
+    }
+
+    static CompletableFuture<SurfaceFullSnowRiverPendingBoundary.SlicePrepared> requestSlice(
+            PlanetModel model,LedgerSnowForcing ledger,PrecipitationRouter router,LedgerView view,
+            HydrologySliceRecord held,WeatherRunoffAdapter runoff,java.util.concurrent.Executor worker,SeasonCalendar calendar) {
         long start=held.sliceStart(),ticks=held.canopy().sliceTicks();
         boolean fromLedger=router.modeAt(start)==PrecipitationRouter.Mode.LEDGER;
         if(fromLedger&&(view==null||view.closedThrough()<held.sliceEnd()))return null;
         var closed=fromLedger?router.slice(start):null;
-        var adapter=new PlanetSnowForcingAdapter(model,ledger,router,
-                PlanetSnowForcingAdapter.TemperaturePolicy.surfaceMicroclimate());
-        // Use the same immutable closed slice for the gap decision and the worker's spatial forcing.
-        java.util.function.Supplier<PlanetSnowpackCheckpoint.Forcing> forcing=closed!=null&&ticks==PrecipitationRouter.SLICE
-                ?()->ledger.prepare(closed):()->adapter.sliceForcing(start,ticks);
-        return SurfaceFullSnowRiverPendingBoundary.prepareSliceAsync(held.bridge(),held.canopy(),forcing,
+        // Fast weather closes a single interval up to midnight. Consume that exact record once.
+        // Leave the existing single-quantum route alone if the store compacted after canopy capture.
+        boolean recorded=closed!=null&&(ticks==PrecipitationRouter.SLICE||closed.endTick()==held.sliceEnd());
+        long mid=start+ticks/2;
+        var prepared=SurfaceFullSnowRiverPendingBoundary.prepareSliceAsync(held.bridge(),held.canopy(),
+                ()->recorded?ledger.prepare(closed):dry(model,mid,calendar.seasonTick(mid)),
                 SurfaceSnowBudget.Policy.temperate(),runoff,closed==null,worker);
+        // Older saves used raw-clock dry forcing for gaps and even retained coarse spans.
+        // Only try it for an already pending span. Reconciliation still checks both digests and cursor.
+        if(held.pending()==null||closed!=null&&ticks==PrecipitationRouter.SLICE)return prepared;
+        return prepared.thenCompose(current->SurfaceSnowRunoffBoundary.pendingMatches(held.pending(),current.slice())
+                ?CompletableFuture.completedFuture(current)
+                :SurfaceFullSnowRiverPendingBoundary.prepareSliceAsync(held.bridge(),held.canopy(),
+                        dry(model,mid,mid),SurfaceSnowBudget.Policy.temperate(),runoff,closed==null,worker));
+    }
+
+    private static PlanetSnowpackCheckpoint.Forcing dry(PlanetModel model,long mid,long seasonTick) {
+        return cell->new PlanetSnowpackCheckpoint.Day(new CellPrecipitation(0,0),
+                SurfaceSnowService.dryCelsius(model,cell,mid,seasonTick));
     }
 }

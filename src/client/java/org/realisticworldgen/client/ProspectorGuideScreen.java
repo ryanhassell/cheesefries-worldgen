@@ -19,12 +19,14 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.realisticworldgen.client.GuideSelection.Rect;
+import org.realisticworldgen.client.ProspectingSites.Site;
+import org.realisticworldgen.client.season.SeasonClientField;
 import org.realisticworldgen.fabric.GuideFolio;
 import org.realisticworldgen.fabric.GuideFolio.Plate;
 
 import static org.realisticworldgen.client.GuideSelection.*;
 
-/** A leather collector's case and its facing field notebook. No live survey or player data. */
+/** The volume supplies the notes. Only the reader's own Atlas can supply a return trip. */
 public final class ProspectorGuideScreen extends Screen {
     private static final int INK = 0xff362621, VERDIGRIS = 0xff17554e, OXIDE = 0xff8c3b24;
     private static final int CREAM = 0xffffefd0, GOLD = 0xffffcd78, GHOST = 0xff44736b;
@@ -179,6 +181,37 @@ public final class ProspectorGuideScreen extends Screen {
         return plate.survey() < 0 ? null : new Rect(270, mountY(compact) - 8, 16, 16);
     }
 
+    static Rect atlasArea(boolean compact) {
+        return new Rect(173, mountY(compact) - 8, 32, 16);
+    }
+
+    // Use the Atlas's already filtered history. A chart or a borrowed entry alone proves nothing.
+    static Site latestFind(GuideFolio book, GuideSelection selection, String dimension, List<Site> sites) {
+        if (selection.pairs() || selection.selected() >= book.minerals().size()) return null;
+        var plate = book.minerals().get(selection.selected());
+        if (plate.survey() < 0) return null;
+        for (int i = sites.size() - 1; i >= 0; i--) {
+            var site = sites.get(i);
+            if (!site.ore().isEmpty() && site.ore().equals(plate.key()) && site.dimension().equals(dimension))
+                return site;
+        }
+        return null;
+    }
+
+    private Site latestFind() {
+        if (leaf == null || leaf.chart() == null || minecraft.player == null || minecraft.level == null) return null;
+        var dimension = minecraft.level.dimension().identifier();
+        if (SeasonClientField.windowFor(dimension) == null) return null;
+        return latestFind(book, selection, dimension.toString(), ProspectingSites.entries());
+    }
+
+    private boolean revisit() {
+        var site = latestFind();
+        if (site == null) return false;
+        minecraft.gui.setScreen(new PlanetMapScreen(this, site));
+        return true;
+    }
+
     private Leaf describe() {
         String title;
         ItemStack first = ItemStack.EMPTY, second = ItemStack.EMPTY, rock = ItemStack.EMPTY;
@@ -252,7 +285,11 @@ public final class ProspectorGuideScreen extends Screen {
             GuideBinding.outcrop(g, MID - 28, 39);
         } else if (leaf.second().isEmpty()) {
             enlarged(g, leaf.first(), MID, centre, leaf.compact() ? 2 : 3);
-            g.fill(EDGE + 5, centre, MID - 31, centre + 1, BRASS);
+            if (latestFind() != null) {
+                var link = atlasArea(leaf.compact());
+                heading(g, label("atlas").getString(), link.cx(), centre - 4, over(link) ? OXIDE : VERDIGRIS, link.w());
+                g.fill(link.x(), centre + 5, link.x() + link.w(), centre + 6, over(link) ? OXIDE : BRASS);
+            } else g.fill(EDGE + 5, centre, MID - 31, centre + 1, BRASS);
             if (leaf.chart() != null) g.item(chartIcon, leaf.chart().x(), leaf.chart().y());
             else g.fill(MID + 31, centre, EDGE + TEXT_WIDTH - 5, centre + 1, BRASS);
         } else {
@@ -306,6 +343,7 @@ public final class ProspectorGuideScreen extends Screen {
         if (selection.page() + 1 < selection.pages() && over(NEXT)) return label("next");
         if (leaf.limit() > 0 && (over(PREVIOUS_LINE) || over(NEXT_LINE))) return label("more");
         if (leaf.chart() != null && over(leaf.chart())) return label("chart_tip");
+        if (over(atlasArea(leaf.compact())) && latestFind() != null) return label("atlas_tip");
         int hit = selection.hit(mx, my);
         if (hit == -1) return null;
         if (hit >= found()) return label("empty_tip");
@@ -326,6 +364,7 @@ public final class ProspectorGuideScreen extends Screen {
             voice.append(" ").append(label(leaf.matched() ? "matched" : "host")).append(" ").append(leaf.host()).append(".");
         if (leaf.detail() != null) voice.append(" ").append(leaf.detail());
         if (leaf.chart() != null) voice.append(" ").append(label("chart_tip"));
+        if (latestFind() != null) voice.append(" ").append(label("atlas_tip"));
         return voice.append(" ").append(label("key_help"));
     }
 
@@ -348,6 +387,7 @@ public final class ProspectorGuideScreen extends Screen {
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, twice);
         double x = (event.x() - left) / scale, y = (event.y() - top) / scale;
         if (CLOSE.hit(x, y)) { onClose(); return true; }
+        if (atlasArea(leaf.compact()).hit(x, y) && revisit()) return true;
         if (MINERALS.hit(x, y)) return change(selection.show(false));
         if (PAIRS.hit(x, y)) return change(selection.show(true));
         if (selection.pages() > 1 && BACK.hit(x, y)) return change(selection.turn(-1));
@@ -368,6 +408,7 @@ public final class ProspectorGuideScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent key) {
+        if (key.key() == InputConstants.KEY_A && !key.hasControlDown() && !key.hasAltDown() && revisit()) return true;
         return switch (key.key()) {
             case InputConstants.KEY_LEFT -> change(selection.move(-1));
             case InputConstants.KEY_RIGHT -> change(selection.move(1));

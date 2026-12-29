@@ -14,6 +14,7 @@ import org.realisticworldgen.planet.SurfaceSnowClimatology;
 import org.realisticworldgen.planet.Year;
 import org.realisticworldgen.planet.atmosphere.AtmosStatics;
 import org.realisticworldgen.planet.atmosphere.LedgerSlice;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -213,10 +214,11 @@ public final class SurfaceSnowService {
         if(ledger==null&&hasLedgerSegment(router))return null;
         var view=AtmosphereService.ledgerView(level);
         long origin=PrecipitationRouterService.ledgerOriginTick(level);
+        var calendar=AtmosphereService.calendar(level,WeatherClockService.observe(level));
         return new Routed(router,catalog,
                 (cell,slice)->{var day=ledger.lookup(slice).day(cell);return new Day(day.precipitation(),day.meanSurfaceCelsius());},
-                (cell,from,to)->dryDay(model,cell,from,to),()->dryHorizon(view==null?-1:view.firstRetainedTick(),origin),
-                (cell,empty)->climatologicalStart(model,cell,empty));
+                (cell,from,to)->dryDay(model,cell,from,to,calendar),()->dryHorizon(view==null?-1:view.firstRetainedTick(),origin),
+                (cell,empty)->climatologicalStart(model,cell,empty,calendar));
     }
 
     /**
@@ -231,10 +233,15 @@ public final class SurfaceSnowService {
     }
 
     /** The cell's snowpack at {@code empty}'s tick from its climate and the point of the year (zero for warm cells). */
-    static SurfaceSnowBudget.State climatologicalStart(PlanetModel model,int cell,SurfaceSnowBudget.State empty) {
+    static SurfaceSnowBudget.State climatologicalStart(PlanetModel model,int cell,SurfaceSnowBudget.State empty,
+                                                         SeasonCalendar calendar) {
+        // Anchor the two synthetic climate years at the recorded season. Mapping each synthetic
+        // step would shorten the spin-up or freeze it on a locked date. Keep the real cursor.
+        long at=empty.nextWeatherTick();
+        long shift=Math.floorMod(calendar.seasonTick(at),Year.TICKS)-Math.floorMod(at,Year.TICKS);
         double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));
         return SurfaceSnowClimatology.seed(POLICY,empty,AtmosphereInputs.annualRainMm(model.moisture(cell)),
-                tick->SurfaceMicroclimate.sample(model,p[0],p[1],tick,0,0).surfaceCelsius());
+                tick->SurfaceMicroclimate.sample(model,p[0],p[1],tick+shift,0,0).surfaceCelsius());
     }
 
     private static void registerConsumer(ServerLevel level,SurfaceSnowSavedData data,long now) {
@@ -281,8 +288,17 @@ public final class SurfaceSnowService {
     }
 
     static Day dryDay(PlanetModel model,int cell,long from,long to) {
-        double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));long mid=from+(to-from)/2;
-        return new Day(new CellPrecipitation(0,0),SurfaceMicroclimate.sample(model,p[0],p[1],mid,0,0).surfaceCelsius());
+        return dryDay(model,cell,from,to,SeasonCalendar.identity());
+    }
+
+    static Day dryDay(PlanetModel model,int cell,long from,long to,SeasonCalendar calendar) {
+        long mid=from+(to-from)/2;
+        return new Day(new CellPrecipitation(0,0),dryCelsius(model,cell,mid,calendar.seasonTick(mid)));
+    }
+
+    static double dryCelsius(PlanetModel model,int cell,long mid,long seasonTick) {
+        double[] p=model.grid.block(model.grid.face(cell),model.grid.x(cell),model.grid.z(cell));
+        return SurfaceMicroclimate.sampleAtSeason(model,p[0],p[1],mid,0,seasonTick,0,0).surfaceCelsius();
     }
 
     /**

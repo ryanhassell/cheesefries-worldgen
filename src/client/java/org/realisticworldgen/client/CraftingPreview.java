@@ -26,7 +26,7 @@ import org.realisticworldgen.fabric.SampleCatalog;
 import org.realisticworldgen.fabric.UraniumGlassContent;
 import org.realisticworldgen.mixin.SampleRecipeLookup;
 
-/** Mask identifying result text only in previews that use the untested ingredient. */
+/** Keep identifying recipe previews private until the viewer knows the sample. */
 public final class CraftingPreview {
     private CraftingPreview() {}
 
@@ -98,6 +98,12 @@ public final class CraftingPreview {
             case SlotDisplay.TagSlotDisplay tag when tag.tag().size() == 1 -> tag.tag().get(0).value();
             default -> null;
         };
+    }
+
+    // The unlock toast draws an item directly, bypassing both search and tooltip masking.
+    public static ItemStack unlockIcon(RecipeDisplay display, ItemStack result, Predicate<ItemStack> unknown) {
+        if (result.isEmpty()) return result;
+        return unknown.test(result) || reveals(display, unknown) ? new ItemStack(Items.KNOWLEDGE_BOOK) : result;
     }
 
     public static boolean reveals(RecipeDisplay display, Predicate<ItemStack> unknown) {

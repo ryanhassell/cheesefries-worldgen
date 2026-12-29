@@ -21,6 +21,7 @@ import org.realisticworldgen.planet.SurfaceSnowVisualLedger;
 import org.realisticworldgen.planet.SurfaceMicroclimate;
 import org.realisticworldgen.planet.WeatherEventState;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
+import org.realisticworldgen.planet.season.SeasonCalendar;
 
 import java.util.*;
 import java.util.function.Predicate;
@@ -37,6 +38,18 @@ public final class SurfaceSnowProjectionService {
     static double powderCelsius(double climateCelsius,double anomalyC,double lapseC) {
         return org.realisticworldgen.planet.SurfaceTemperatureAnomaly.withAnomaly(climateCelsius,anomalyC)-lapseC;
     }
+    // Keep weather time for wind and daylight. Only the annual air term follows the level calendar.
+    static double projectionCelsius(PlanetModel model,double x,double z,long tick,long sunOffset,
+                                    SeasonCalendar calendar,double intensity) {
+        return SurfaceMicroclimate.sampleAtSeason(model,x,z,tick,sunOffset,calendar.seasonTick(tick),intensity,0).surfaceCelsius();
+    }
+
+    static double openCelsius(PlanetModel model,double x,double z,SeasonCalendar calendar,long from,long to,double totalMm) {
+        double intensity=Math.clamp(totalMm/10,0,1);long elapsed=to-from;
+        return (projectionCelsius(model,x,z,from+elapsed/4,0,calendar,intensity)
+                +projectionCelsius(model,x,z,from+elapsed*3/4,0,calendar,intensity))*.5;
+    }
+
     private record LiveCell(double intradaySweMm,double depthMetres,boolean blizzard,WeatherEventState event,boolean snowing) {}
     /** The projected pack of one cell: its water (mm), its depth (m) and whether the ledger projection (not the stored state) made it. */
     private record PackDepth(double sweMm,double metres,boolean projected) {}
@@ -45,6 +58,7 @@ public final class SurfaceSnowProjectionService {
         private final ServerLevel level;private final PlanetModel model;private final long fingerprint,now,boundary;
         private final WeatherClockService.Advance clock;
         private final long sunOffset;
+        private final SeasonCalendar calendar;
         /** ledgerWorld is true when the router answers LEDGER at the canonical tick; only that world has projected snow. */
         private final PrecipitationRouter router;private final boolean ledgerWorld,atmosphereEvents;
         private final Map<Integer,LiveCell> cells=new HashMap<>();
@@ -59,6 +73,7 @@ public final class SurfaceSnowProjectionService {
             this.field=field;this.level=level;this.model=model;this.fingerprint=fingerprint;clock=WeatherClockService.observe(level);
             now=clock.canonicalProcessedTick();boundary=now-Math.floorMod(now,org.realisticworldgen.planet.Year.TICKS_A_DAY);
             sunOffset=clock.sunOffsetTicks();
+            calendar=AtmosphereService.calendar(level,clock);
             router=PrecipitationRouterService.router(level);
             ledgerWorld=ledgerWorld(router,now);
             atmosphereEvents=ledgerWorld&&AtmosphereWeatherAdapter.active(level);
@@ -84,8 +99,8 @@ public final class SurfaceSnowProjectionService {
             double lapse=elevation*PlanetModel.LAPSE_PER_METRE
                     *org.realisticworldgen.planet.SeasonalTemperature.CELSIUS_PER_MODEL_UNIT;
             // LW-31: the climate plus the atmosphere's surface anomaly (0 where the atmosphere does not serve), then the lapse.
-            double temperature=powderCelsius(SurfaceMicroclimate.sampleWithSunOffset(model,pos.getX()+.5,pos.getZ()+.5,now,
-                    sunOffset,live.event().intensity(),0).surfaceCelsius(),
+            double temperature=powderCelsius(projectionCelsius(model,pos.getX()+.5,pos.getZ()+.5,now,
+                    sunOffset,calendar,live.event().intensity()),
                     org.realisticworldgen.fabric.season.SurfaceAir.frame(level,model,cell,clock).anomalyC(),lapse);
             double blended=SnowDepthField.blend(model.grid,pos.getX()+.5,pos.getZ()+.5,neighbourPack(cell,physical));
             int natural=naturalCandidate&&(existing||temperature<=PowderSnowStormPolicy.MAX_TEMPERATURE_C)
@@ -112,11 +127,7 @@ public final class SurfaceSnowProjectionService {
                     // LEDGER: the cursor is the snowpack's slice cursor; the closed slices after it and the open remainder
                     // up to now are the projection, read from the router (never the legacy bridge).
                     SurfaceSnowService.SliceSource slices=(c,slice)->SurfaceSnowService.ledgerSliceDay(level,model,c,slice);
-                    OpenTemperature temperature=(from,to,totalMm)->{
-                        double intensity=Math.clamp(totalMm/10,0,1);long elapsed=to-from;
-                        return (SurfaceMicroclimate.sample(model,p[0],p[1],from+elapsed/4,intensity,0).surfaceCelsius()
-                                +SurfaceMicroclimate.sample(model,p[0],p[1],from+elapsed*3/4,intensity,0).surfaceCelsius())*.5;
-                    };
+                    OpenTemperature temperature=(from,to,totalMm)->openCelsius(model,p[0],p[1],calendar,from,to,totalMm);
                     var projected=firstPacket?projectForSend(router,slices,temperature,cell,physical,now)
                             :projectLedger(router,slices,temperature,cell,physical,now);
                     swe=projected.sweMm();depth=SurfaceSnowVisualLedger.depthMetresFor(projected.state());projectedLedger=true;

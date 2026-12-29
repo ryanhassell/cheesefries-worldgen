@@ -147,6 +147,10 @@ public final class PlanetMapScreen extends Screen {
     private double inkX,inkZ;
     private MapRaster.Marker printedPlayer;
     public PlanetMapScreen(Screen parent) {this(parent,false);}
+    PlanetMapScreen(ProspectorGuideScreen guide, ProspectingSites.Site site) {
+        this(guide,true);
+        minerals.revisit(site);
+    }
     public PlanetMapScreen(Screen parent,boolean pocket) {
         super(Component.translatable(pocket?"item.realistic_worldgen.atlas":"gui.realistic_worldgen.map"));
         this.parent=parent;
@@ -365,6 +369,11 @@ public final class PlanetMapScreen extends Screen {
     /** Recentres on the player and eases into a 256 m regional view. */
     private void nearYou() {camera.setMode(MapCamera.Mode.REGION,preferences.animate());recenter();camera.zoomTo(256,preferences.animate());}
     private void openPage() {
+        // Aim before init requests its first survey, keeping the guide as the return screen.
+        if(minerals.centerFind(camera,dimension(),ProspectingSites::entries)) {
+            camera.zoomTo(384,false);
+            return;
+        }
         if(highlight==null) recenterNow();
         else camera.lookAt(highlight.x()+.5,highlight.z()+.5,false);
         camera.zoomTo(384,false);

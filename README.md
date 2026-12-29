@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.115
+# Cheesefries’ World Generator 0.15.116
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+In the Prospector’s Guide, select a survey mineral you’ve found on your planet. Click **Atlas** or press **A** to center your newest recorded site for that mineral in the current dimension. **Esc** returns to the guide. A borrowed guide or a purchased chart alone won’t reveal a site.
+
+Recipe unlocks now show a book icon when the result picture would give away an unidentified sample. Picking up a finished silver ingot teaches the storage block recipe. Picking up a fresh, unwaxed silver block teaches the reverse recipe.
+
+Snow accumulation follows the local season, including after time skips. Previously, some snow calculations advanced ten times faster than the season calendar. Rapids in sandy channels keep their original bed height between boulders in newly generated terrain.
+
+## Earlier changes in r131
 
 When your inventory is nearly full, shift-clicking copies at a Cartography Table stops before spending a map on a pair you cannot carry. Dying with the Prospecting Table open now lets Minecraft apply the normal death and inventory rules to your items, including a paid chart.
 
@@ -350,9 +358,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.115. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.116. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.115.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.116.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -366,7 +374,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.115 · World Generator 0.15.115 · Biomes 0.6.115 · Mobs 0.62.115 · Weather & Effects 0.1.115
+Core 0.14.116 · World Generator 0.15.116 · Biomes 0.6.116 · Mobs 0.62.116 · Weather & Effects 0.1.116
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

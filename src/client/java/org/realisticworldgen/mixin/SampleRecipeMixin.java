@@ -1,5 +1,6 @@
 package org.realisticworldgen.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.ArrayList;
@@ -8,6 +9,8 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.toasts.RecipeToast;
+import net.minecraft.client.gui.components.toasts.ToastManager;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeButton;
 import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
@@ -33,6 +36,16 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(RecipeToast.class)
+abstract class SampleRecipeToastMixin {
+    // Vanilla resolves the workstation first, then the unlocked result. Keep the station and the unlock.
+    @ModifyExpressionValue(method = "addOrUpdate", require = 1, allow = 1, at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lnet/minecraft/world/item/crafting/display/SlotDisplay;resolveForFirstStack(Lnet/minecraft/util/context/ContextMap;)Lnet/minecraft/world/item/ItemStack;"))
+    private static ItemStack realistic_worldgen$unlockIcon(ItemStack result, ToastManager manager, RecipeDisplay display) {
+        return CraftingPreview.unlockIcon(display, result, SampleDisplay::hidden);
+    }
+}
 
 @Mixin(RecipeBookComponent.class)
 abstract class SampleRecipeMixin {

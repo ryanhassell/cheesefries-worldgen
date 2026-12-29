@@ -38,6 +38,45 @@ final class AtlasMinerals {
     private List<Site> charts=List.of();
     private int focus=-1;
 
+    private Site revisit;
+    private List<Site> snapshot, ordered;
+
+    void revisit(Site site) { revisit=site; snapshot=ordered=null; }
+
+    boolean centerFind(org.realisticworldgen.atlas.MapCamera camera,String dimension,
+                       java.util.function.Supplier<List<Site>> current) {
+        if(revisit==null) return false;
+        if(revisit.ore().isEmpty()||!revisit.dimension().equals(dimension)) {
+            revisit(null);
+            return false;
+        }
+        prioritize(current.get());
+        if(revisit==null) return false;
+        camera.lookAt(revisit.x()+.5,revisit.z()+.5,false);
+        return true;
+    }
+
+    // Nearby seals compete for space. Give this verified find first place, never a chart X.
+    // Rebuild only on a new immutable projection, dropping the preference if it was revoked.
+    List<Site> prioritize(List<Site> visible) {
+        if(revisit==null) return visible;
+        if(snapshot==visible) return ordered;
+        int index=visible.indexOf(revisit);
+        if(index<0) {
+            revisit(null);
+            return visible;
+        }
+        snapshot=visible;
+        if(index==0) {
+            ordered=visible;
+            return visible;
+        }
+        var copy=new ArrayList<>(visible);
+        copy.addFirst(copy.remove(index));
+        ordered=List.copyOf(copy);
+        return ordered;
+    }
+
     void bind(List<org.realisticworldgen.fabric.AtlasProspects.Mark> marks) {
         charts=marks.reversed().stream().map(m->new Site(m.ore(),"minecraft:overworld",m.x(),m.z())).toList();
         focus=-1;
@@ -110,7 +149,7 @@ final class AtlasMinerals {
 
     void draw(GuiGraphicsExtractor g,Font font,MapRaster.Camera cam,AtlasBook book,String dimension,
               List<MapLabels.Request> labels,double[] player,int resolution) {
-        draw(g,font,cam,book,dimension,labels,player,resolution,ProspectingSites.entries());
+        draw(g,font,cam,book,dimension,labels,player,resolution,prioritize(ProspectingSites.entries()));
     }
 
     // A chart carries its own coordinates and does not need an explored terrain tile.

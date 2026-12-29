@@ -294,6 +294,9 @@ final class RiverDecorPainters {
         }
         double cd = s.channelDistance();
         if (ix.anySand && cd < 1 && Double.isFinite(s.water()) && Double.isFinite(s.riverWater())) {
+            // A sand-bed reach can contain a rapid. Keep its rough bed intact between the boulders
+            // (SMALL 847 at -3391, 1964). A falling face has its own water column and keeps its trough.
+            if (s.rapid() > 0 && !Double.isFinite(s.fallingWater())) return Reading.none(s);
             double depth = s.water() - s.height();
             if (depth >= RiverDecorLaw.MIN_DEPTH && depth <= RiverDecorLaw.MAX_DEPTH) {
                 var at = RiverTypes.where(model, x, z);

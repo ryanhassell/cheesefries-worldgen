@@ -1,5 +1,6 @@
 package org.realisticworldgen.fabric;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -44,5 +45,56 @@ class BeaconMetalTests {
     @Test void bothIngotsJoinTheExistingOptionalPearl() throws IOException {
         assertEquals(Set.of("silver_ingot", "platinum_ingot", "freshwater_pearl"),
                 additions("item/beacon_payment_items"));
+    }
+
+    private static JsonObject data(String path) throws IOException {
+        try (var in = BeaconMetalTests.class.getResourceAsStream("/data/realistic_worldgen/" + path + ".json")) {
+            assertNotNull(in, path);
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    private static JsonObject storageRecipe(String category, String name, String input) throws IOException {
+        var unlock = data("advancement/recipes/" + category + "/" + name);
+        assertEquals("minecraft:recipes/root", unlock.get("parent").getAsString());
+        assertFalse(unlock.has("display"));
+        var criteria = unlock.getAsJsonObject("criteria");
+        String has = "has_" + input;
+        assertEquals(Set.of(has, "has_the_recipe"), criteria.keySet());
+        assertEquals("minecraft:inventory_changed", criteria.getAsJsonObject(has).get("trigger").getAsString());
+        assertEquals(JsonParser.parseString("""
+                {"items":[{"items":"%s"}]}
+                """.formatted(ID + input)), criteria.getAsJsonObject(has).get("conditions"));
+        var known = criteria.getAsJsonObject("has_the_recipe");
+        assertEquals("minecraft:recipe_unlocked", known.get("trigger").getAsString());
+        assertEquals(ID + name, known.getAsJsonObject("conditions").get("recipes").getAsString());
+        assertEquals(JsonParser.parseString("""
+                [["%s","has_the_recipe"]]
+                """.formatted(has)), unlock.get("requirements"));
+        assertEquals(JsonParser.parseString("""
+                {"recipes":["%s"]}
+                """.formatted(ID + name)), unlock.get("rewards"));
+        return data("recipe/" + name);
+    }
+
+    @Test void finishedIngotsTeachTheFullBeaconBlockWithoutTestingASample() throws IOException {
+        var pack = storageRecipe("building_blocks", "silver_block", "silver_ingot");
+        assertEquals("minecraft:crafting_shaped", pack.get("type").getAsString());
+        assertEquals(JsonParser.parseString("""
+                ["###","###","###"]
+                """), pack.get("pattern"));
+        assertEquals(ID + "silver_ingot", pack.getAsJsonObject("key").get("#").getAsString());
+        assertEquals(ID + "silver_block", pack.getAsJsonObject("result").get("id").getAsString());
+        assertTrue(additions("block/beacon_base_blocks").contains("silver_block"));
+    }
+
+    @Test void onlyTheBrightStorageBlockTeachesTheNineIngotReturn() throws IOException {
+        var unpack = storageRecipe("misc", "silver_ingot_from_silver_block", "silver_block");
+        assertEquals("minecraft:crafting_shapeless", unpack.get("type").getAsString());
+        assertEquals(JsonParser.parseString("""
+                ["realistic_worldgen:silver_block"]
+                """), unpack.get("ingredients"));
+        assertEquals(ID + "silver_ingot", unpack.getAsJsonObject("result").get("id").getAsString());
+        assertEquals(9, unpack.getAsJsonObject("result").get("count").getAsInt());
     }
 }

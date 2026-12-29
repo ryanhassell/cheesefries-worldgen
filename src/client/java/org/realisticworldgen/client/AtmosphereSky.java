@@ -92,7 +92,7 @@ public final class AtmosphereSky {
     }
 
     /** Whether the planet client answers {@code Level.isRaining()} true: the shown rain or snow at the camera is above 0 (WX-3), never the overcast. */
-    public static boolean raining() {return AtmosphereSkyMapping.raining(AtmosphereFacade.skyRain());}
+    public static boolean raining() {return AtmosphereSkyMapping.raining(AtmosphereFacade.skyRain(AtmosphereView.localSky()));}
 
     /** The displayed vanilla thunder level for the sky. */
     public static float thunderLevel() {
@@ -109,7 +109,7 @@ public final class AtmosphereSky {
         }
         running = true;
         double renderEnd = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
-        AtmosphereNow now = AtmosphereView.player();
+        AtmosphereNow now = AtmosphereView.localSky();
         if (!now.ready()) {
             SMOOTHER.step(AtmosphereSkyMapping.Input.clear(renderEnd));
             return;

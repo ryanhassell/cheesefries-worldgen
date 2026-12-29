@@ -150,6 +150,7 @@ public final class SalmonRunGoal extends Goal {
     private boolean onRun;
     /** R397. The nest this fish cut, once it has cut one. */
     private BlockPos redd;
+    private BlockPos diggingBed;
     private SalmonReddWarning warning;
     /** Where it is heading this push, and the height of the water there, so it does not re-derive upstream every tick. */
     private BlockPos heading;
@@ -211,6 +212,7 @@ public final class SalmonRunGoal extends Goal {
         fish.setXRot(0);
         heading=null;
         recheck=0;
+        diggingBed=null;
         crest=null;
         launch=null;
         hop=null;
@@ -420,7 +422,11 @@ public final class SalmonRunGoal extends Goal {
         if(fish.tickCount<tryGravelAfter||(fish.tickCount+fish.getId())%LEAP_CHECK!=0
                 ||!level.getGameRules().get(GameRules.MOB_GRIEFING)) return false;
         var bed=bedBelow(level,fish.blockPosition());
-        return bed!=null&&Redds.canCut(level,bed);
+        if(bed==null||!Redds.canCut(level,bed)) return false;
+        // A locally deepened bar may extend below the mapped channel. Never steer
+        // the salmon out of its run to reach it, even at the periodic recheck.
+        diggingBed=SalmonRun.inChannel(level,bed.above())?bed:null;
+        return true;
     }
 
     /** Working up the channel. RL-20: the heading is the river's own upstream (the flow field), the speed comes from
@@ -628,14 +634,28 @@ public final class SalmonRunGoal extends Goal {
      *  one in five for a fresh fish and one in fifty for a spent one, most of them do. */
     private float leapOdds() {return (float)SalmonSwim.fallOdds(brain.vigour()/VIGOUR);}
 
+    // Damping alone holds the salmon high in the pool. Ease down to a fin's
+    // clearance above the gravel, leaving the horizontal station stroke alone.
+    static double diggingY(BlockPos chosen,BlockPos below,double y,double velocity) {
+        double damped=velocity*.4;
+        if(chosen==null||!chosen.equals(below)) return damped;
+        if(Math.abs(velocity)>SalmonSwim.BURST) return damped;
+        double error=chosen.getY()+1.10-y;
+        return Math.max(-.085,damped+Math.clamp(error*.18,-.054,.010));
+    }
+
     /** Work the gravel for one cut interval. A displaced fish, failed write or rule
      *  change leaves an unspawned fish free to keep swimming and try the next riffle. */
     private void onTheGravel(ServerLevel level) {
         fish.setXRot(20);
         readFlow(level);station();
-        fish.setDeltaMovement(fish.getDeltaMovement().multiply(.5,.4,.5));
-        if(++onGravel<CUT_EVERY) return;
         var bed=bedBelow(level,fish.blockPosition());
+        var v=fish.getDeltaMovement();
+        double y=fish.hurtTime==0&&level.getGameRules().get(GameRules.MOB_GRIEFING)
+                ?diggingY(diggingBed,bed,fish.getY(),v.y):v.y*.4;
+        fish.setDeltaMovement(v.x*.5,y,v.z*.5);
+        if(++onGravel<CUT_EVERY) return;
+        diggingBed=null;
         var cut=bed==null?null:Redds.cut(level,bed);
         if(cut==null) {
             tryGravelAfter=(long)fish.tickCount+CUT_EVERY;

@@ -46,6 +46,8 @@ public final class AtmosphereView {
     private static final AtmosphereTimeline TIMELINE = new AtmosphereTimeline();
     private static final CameraRain CAMERA_RAIN = new CameraRain();
     private static volatile AtmosphereNow now = AtmosphereNow.EMPTY;
+    // The timeline can still serve covered sites while the camera is past the packet edge.
+    private static volatile AtmosphereNow localSky = AtmosphereNow.EMPTY;
     private static Object owner;
     private static long lastLogTick = Long.MIN_VALUE;
     private static int dropped;
@@ -126,6 +128,7 @@ public final class AtmosphereView {
         CAMERA_RAIN.clear();
         HEALTH.reset();
         fade = precipitationFade = 1;
+        localSky = AtmosphereNow.EMPTY;
         now = AtmosphereNow.EMPTY;
         owner = null;
         lastLogTick = Long.MIN_VALUE;
@@ -149,6 +152,7 @@ public final class AtmosphereView {
         var player = Minecraft.getInstance().player;
         if (player == null) {
             CAMERA_RAIN.clear();
+            localSky = AtmosphereNow.EMPTY;
             return;
         }
         Vec3 eye = player.getEyePosition();
@@ -164,8 +168,7 @@ public final class AtmosphereView {
         var raw = TIMELINE.advance(game, camera, feet);
         precipitationFade = HEALTH.remainingPrecipitation(f, raw.staleFactor());
         var state = AtmosphereHealthFade.apply(raw, f, precipitationFade);
-        CAMERA_RAIN.update(state, level, player, cx, eye.y, cz, CameraRain.covered(state, cx, cz));
-        now = state;
+        publish(state, level, player, cx, eye.y, cz, CameraRain.covered(state, cx, cz));
         if (game % 20 == 0) {
             WeatherFrame newest = TIMELINE.pair().b();
             if (newest != null) {
@@ -222,13 +225,22 @@ public final class AtmosphereView {
 
     /** Hand-built, locally covered test samples have no level, player or packet frames. */
     static void publishForTest(AtmosphereNow state) {
-        CAMERA_RAIN.update(state, null, null, 0, 0, 0, true);
-        now = state;
+        publish(state, null, null, 0, 0, 0, true);
     }
 
     /** Packet fixtures use the live window check at the published eye, before Air moves again. */
     static void publishForTest(AtmosphereNow state, double x, double y, double z) {
-        CAMERA_RAIN.update(state, null, null, x, y, z, CameraRain.covered(state, x, z));
+        publish(state, null, null, x, y, z, CameraRain.covered(state, x, z));
+    }
+
+    /** Sky and fog need coverage, even for a dry overcast. Reuse the tick's check, not the liquid latch. */
+    static AtmosphereNow localSky() {
+        return ClientAtmosphereGuard.disabled() ? AtmosphereNow.EMPTY : localSky;
+    }
+
+    private static void publish(AtmosphereNow state, Object level, Object viewer, double x, double y, double z, boolean covered) {
+        CAMERA_RAIN.update(state, level, viewer, x, y, z, covered);
+        localSky = covered ? state : AtmosphereNow.EMPTY;
         now = state;
     }
 

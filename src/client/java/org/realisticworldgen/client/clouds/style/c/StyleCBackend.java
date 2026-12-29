@@ -134,7 +134,7 @@ public final class StyleCBackend implements CloudBackend {
     private StyleCScene.Pack previous, uploaded;
     private short[] deckData;
     private int deckPage;
-    private double handoverTick, captureEnd, activeRadius, previousRadius;
+    private double handoverTick, lastBlendTick, captureEnd, activeRadius, previousRadius;
     private Object captureWindow;
     private boolean restartedWindow;
     private boolean stormTexturesInitialized;
@@ -256,6 +256,10 @@ public final class StyleCBackend implements CloudBackend {
         double camY = frame.cameraY();
         double camZ = frame.cameraZ();
         double renderTick = frame.gameTime() + (double) frame.partialTicks();
+        // Server time can repeat a predicted level tick at a smaller partial.
+        // Preserve the age of this handover. A real source reset already dropped previous.
+        if (previous != null && renderTick < lastBlendTick) handoverTick -= lastBlendTick - renderTick;
+        lastBlendTick = renderTick;
         CloudFrameValues values = frameValues.get();
         // High detail casts crepuscular rays out to 14 km, even on a miss. Retain the whole window in that tier.
         double distance = values == null || budget.tier().airLight() ? 0 : values.fadeEnd;

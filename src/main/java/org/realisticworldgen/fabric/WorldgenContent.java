@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.SandBlock;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.TransparentBlock;
 import org.realisticworldgen.planet.Sands;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -839,5 +840,11 @@ public final class WorldgenContent {
         var tin=registerBlockItem("tin_block",new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)
                 .setId(ResourceKey.create(Registries.BLOCK,id("tin_block")))));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(entries->entries.accept(tin));
+
+        // MU-51. Keep glass visibility and placement rules, with obsidian's blast resistance.
+        var window=registerBlockItem("sapphire_glass",new TransparentBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS)
+                .setId(ResourceKey.create(Registries.BLOCK,id("sapphire_glass")))
+                .strength(.6F,Blocks.OBSIDIAN.getExplosionResistance())));
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.COLORED_BLOCKS).register(entries->entries.accept(window));
     }
 }

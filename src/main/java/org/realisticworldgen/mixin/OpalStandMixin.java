@@ -28,14 +28,18 @@ abstract class OpalStandMixin extends BaseContainerBlockEntity implements OpalEx
     }
 
     @Override public void setChanged() {
-        // Ordinary edits and hopper merges use the instance method. Vanilla brewing itself
-        // writes the slot list directly and marks it dirty via the static three-argument method.
-        realisticWorldgen$opal = null;
+        // Keep the witness only across dirty notifications with all five slots intact.
+        if (realisticWorldgen$opal != null && !realisticWorldgen$opal.unchanged(this))
+            realisticWorldgen$opal = null;
         super.setChanged();
     }
 
     @Override public void realisticWorldgen$settle(boolean brewed) {
-        if (realisticWorldgen$opal == null || brewTime != 0) return;
+        if (realisticWorldgen$opal == null) return;
+        if (brewTime != 0) {
+            realisticWorldgen$opal.fuelTick(this);
+            return;
+        }
         var batch = realisticWorldgen$opal;
         realisticWorldgen$opal = null;
         if (brewed) batch.finish((BrewingStandBlockEntity)(Object)this);

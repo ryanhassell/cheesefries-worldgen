@@ -19,6 +19,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class AtlasWaterTests {
@@ -64,6 +66,47 @@ class AtlasWaterTests {
             }
             assertEquals(y==SEA?0:16,inland,"ice y="+y+", snow="+covered);
         }
+    }
+
+    @Test void theSeasonalSourceKeepsItsShallowShoreVoteUntilThaw() {
+        var chunk=sheet(SEA+1,true);
+        var p=new BlockPos(2,SEA+1,2);
+        chunk.setBlockState(p.below(),Blocks.STONE.defaultBlockState(),0);
+        var thin=new WinterIce(WinterIce.column(p),p.getY(),WinterIce.Stage.FREEZING,0);
+        var hard=thin.advance(WinterIce.FREEZE,-3,false);
+        var soft=hard.advance(hard.since()+1,1,false);
+        var weak=soft.advance(soft.since()+WinterIce.SOFTEN,1,false);
+        var cover=p.above();
+        var snow=chunk.getBlockState(cover);
+        for(var stage:List.of(thin,hard,soft,weak)) {
+            var owned=List.of(stage);
+            var ice=(stage.stage().solid()?Blocks.ICE:Blocks.BRITTLE_ICE).defaultBlockState();
+            chunk.setBlockState(p,ice,0);
+            assertNotNull(SeasonalIceService.surfaceReport(owned,cover,true,chunk::getBlockState));
+            assertTrue(AtlasWater.isFrozenAbove(chunk,p,ice,Integer.MIN_VALUE,owned));
+            assertTrue(AtlasWater.isFrozenAbove(chunk,cover,snow,SEA,owned));
+            assertFalse(AtlasWater.isFrozenAbove(chunk,cover,snow,p.getY(),owned));
+            assertFalse(AtlasWater.isFrozenAbove(chunk,cover,snow,SEA,List.of()));
+        }
+        assertNull(weak.advance(weak.since()+WinterIce.MELT,1,false));
+        chunk.setBlockState(cover,Blocks.AIR.defaultBlockState(),0);
+        chunk.setBlockState(p,Blocks.WATER.defaultBlockState(),0);
+        assertTrue(SeasonalIceService.surfaceReport(List.of(),p,true,chunk::getBlockState).startsWith("Open water"));
+        assertFalse(AtlasWater.isFrozenAbove(chunk,p,chunk.getBlockState(p),SEA,List.of(weak)));
+    }
+
+    @Test void noShallowIceVoteForDifferentColumnHeightOrBlock() {
+        var chunk=sheet(SEA+1,false);
+        var p=new BlockPos(2,SEA+1,2);
+        chunk.setBlockState(p.below(),Blocks.STONE.defaultBlockState(),0);
+        var brittle=Blocks.BRITTLE_ICE.defaultBlockState();
+        for(var other:List.of(p.east(),p.below())) {
+            var record=new WinterIce(WinterIce.column(other),other.getY(),WinterIce.Stage.FREEZING,0);
+            assertFalse(AtlasWater.isFrozenAbove(chunk,p,brittle,SEA,List.of(record)));
+        }
+        var owned=List.of(new WinterIce(WinterIce.column(p),p.getY(),WinterIce.Stage.FREEZING,0));
+        for(var other:List.of(Blocks.ICE,Blocks.FROSTED_ICE,Blocks.PACKED_ICE,Blocks.BLUE_ICE))
+            assertFalse(AtlasWater.isFrozenAbove(chunk,p,other.defaultBlockState(),SEA,owned));
     }
 
     @Test void aDryShelfDoesNotBecomeAnInlandWaterVote() {

@@ -17,6 +17,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
+import static net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+import static net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT;
 import static net.minecraft.world.level.block.state.properties.BlockStateProperties.POWER;
 
 public final class MicaCapacitorGameTests {
@@ -54,6 +56,39 @@ public final class MicaCapacitorGameTests {
         test.assertTrue(pick.isCorrectToolForDrops(state) && recovered.size() == 1
                 && ItemStack.matches(recovered.getFirst(), result), "Recover the device without stored power");
         test.succeed();
+    }
+
+    @GameTest(maxTicks = 60)
+    public void chargedPistonLandingPowersThroughStone(GameTestHelper test) {
+        var level = test.getLevel();
+        var target = test.absolutePos(new BlockPos(3, 2, 3));
+        var start = target.west();
+        var piston = start.west();
+        var lamp = target.north(2);
+        var source = Blocks.REDSTONE_BLOCK.defaultBlockState();
+        var capacitor = GreisenContent.CAPACITOR;
+        level.setBlockAndUpdate(target.north(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(lamp, Blocks.REDSTONE_LAMP.defaultBlockState());
+        level.setBlockAndUpdate(start.south(), source);
+        level.setBlockAndUpdate(target.south(), source);
+        level.setBlockAndUpdate(start, capacitor.defaultBlockState());
+        level.setBlockAndUpdate(piston, Blocks.PISTON.defaultBlockState().setValue(FACING, Direction.EAST));
+        test.assertTrue(level.getSignal(start, Direction.SOUTH) == 15 && !level.hasNeighborSignal(lamp)
+                && !level.getBlockState(lamp).getValue(LIT), "Charged at origin, destination circuit dark");
+
+        // Push sideways onto an already powered input. No change in stored power will wake the lamp.
+        level.setBlockAndUpdate(piston.below(), source);
+        test.runAfterDelay(10, () -> {
+            test.assertTrue(level.getBlockState(target).is(capacitor) && level.getSignal(target, Direction.SOUTH) == 15
+                    && level.hasNeighborSignal(lamp), "Moved capacitor must strongly power the stone");
+            test.assertTrue(level.getBlockState(lamp).getValue(LIT), "Landing must light the lamp beyond the stone");
+            level.setBlockAndUpdate(target.south(), Blocks.AIR.defaultBlockState());
+        });
+        test.runAfterDelay(48, () -> {
+            test.assertTrue(level.getBlockState(target).is(capacitor) && level.getSignal(target, Direction.SOUTH) == 0
+                    && !level.getBlockState(lamp).getValue(LIT), "Lamp must go out after discharge");
+            test.succeed();
+        });
     }
 
     @GameTest(maxTicks = 150)

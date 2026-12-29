@@ -659,7 +659,8 @@ public final class AtlasService implements AutoCloseable {
             var pos=new BlockPos(bx,y,bz);var block=chunk.getBlockState(pos);var biome=level.getBiome(pos);
             if(model==null) model=generator.model();
             var column=model.column(bx,bz);
-            boolean frozen=AtlasWater.isFrozen(chunk,pos,block);
+            var winterIce=SeasonalIceService.entries(chunk);
+            boolean frozen=AtlasWater.isFrozenAbove(chunk,pos,block,Integer.MIN_VALUE,winterIce);
             boolean water=frozen||block.getFluidState().is(FluidTags.WATER);
             // OCEAN_FLOOR treats the ice itself as solid. Leave the depth unmeasured
             // here so AtlasStore can retain the player's last real depth measurement.
@@ -675,7 +676,7 @@ public final class AtlasService implements AutoCloseable {
                 var state=chunk.getBlockState(probe);
                 if(snowOrIce(state)) snow++;
                 if(top<=sea) continue;
-                if(AtlasWater.isFrozenAbove(chunk,probe,state,sea)) iced++;
+                if(AtlasWater.isFrozenAbove(chunk,probe,state,sea,winterIce)) iced++;
                 else if(!state.getFluidState().is(FluidTags.WATER)) continue;
                 if(inland++==0) river=model.column(x*16+ox,z*16+oz).channelDistance()<1.25;
             }

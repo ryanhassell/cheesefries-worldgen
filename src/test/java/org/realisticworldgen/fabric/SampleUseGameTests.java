@@ -279,6 +279,57 @@ public final class SampleUseGameTests {
     }
 
     @GameTest
+    public void onlyTakingTheBlastWindowTeachesSapphire(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = site(test);
+        level.setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var player = actor(test);
+        var other = actor(test);
+        var menu = open(test, player, pos, CraftingMenu.class);
+        put(test, player, 5, NewOreItems.SAPPHIRE);
+        for (int i = 1; i <= 8; i++) if (i != 5) put(test, player, i, Items.GLASS);
+        test.assertTrue(!menu.getSlot(0).hasItem(), "Incomplete window");
+        put(test, player, 9, Items.GLASS);
+        var window = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(
+                net.minecraft.resources.Identifier.parse("realistic_worldgen:sapphire_glass"));
+        test.assertTrue(window != Blocks.AIR, "Missing Sapphire Glass");
+        test.assertTrue(ItemStack.matches(menu.getSlot(0).getItem(), new ItemStack(window, 8)), "Wrong preview");
+        known(test, player);
+        blockedShift(test, player, 0);
+        for (int i = 1; i <= 9; i++) test.assertTrue(menu.getSlot(i).getItem().getCount() == 1, "Lost input");
+        menu.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
+        test.assertTrue(player.getInventory().countItem(window.asItem()) == 8, "Expected eight windows");
+        for (int i = 0; i <= 9; i++) test.assertTrue(!menu.getSlot(i).hasItem(), "Unexpected remainder");
+        player.closeContainer();
+        known(test, player, "sapphire");
+        known(test, other);
+
+        var base = pos.east(2);
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(base.above()), Direction.UP, base, false);
+        for (int i = 0; i < 36; i++) {
+            var stack = player.getInventory().getItem(i);
+            if (!stack.is(window.asItem())) continue;
+            player.getInventory().setItem(i, ItemStack.EMPTY);
+            player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            break;
+        }
+        player.getMainHandItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        var state = level.getBlockState(base.above());
+        test.assertTrue(state.is(window) && player.getMainHandItem().getCount() == 7, "Survival placement");
+        test.assertTrue(window.getExplosionResistance() == Blocks.OBSIDIAN.getExplosionResistance()
+                && !state.canOcclude() && state.propagatesSkylightDown(), "Expected a clear blast window");
+        var pick = new ItemStack(Items.IRON_PICKAXE);
+        test.assertTrue(net.minecraft.world.level.block.Block.getDrops(state, level, base.above(), null, player, pick)
+                .isEmpty(), "Glass recovered without Silk Touch");
+        pick.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
+        var drops = net.minecraft.world.level.block.Block.getDrops(state, level, base.above(), null, player, pick);
+        test.assertTrue(drops.size() == 1 && ItemStack.matches(drops.getFirst(), new ItemStack(window)), "Silk drop");
+        test.succeed();
+    }
+
+    @GameTest
     public void saltpeterRequiresTakingThePowderAndOnlyTeachesTheCrafter(GameTestHelper test) {
         var pos = site(test);
         test.getLevel().setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
@@ -850,6 +901,122 @@ public final class SampleUseGameTests {
                     "Other player collected the result");
             known(test, collector);
             collector.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void rejectedStandClicksKeepOpalDiscovery(GameTestHelper test) {
+        rejectedStandClicks(test, NewOreItems.OPAL, "opal", PotionContents.createItemStack(Items.POTION, Potions.LUCK));
+    }
+
+    @GameTest(maxTicks = 460)
+    public void rejectedStandClicksKeepJadeDiscovery(GameTestHelper test) {
+        rejectedStandClicks(test, NewOreItems.JADE, "jade", antidoteBottle());
+    }
+
+    private static ItemStack antidoteBottle() {
+        var potion = net.minecraft.core.registries.BuiltInRegistries.POTION.getOrThrow(OpalExperiment.ANTIDOTE);
+        return PotionContents.createItemStack(Items.POTION, potion);
+    }
+
+    private static void rejectedStandClicks(GameTestHelper test, Item reagent, String sample, ItemStack result) {
+        var stand = prepared(test);
+        var brewer = actor(test);
+        open(test, brewer, site(test), BrewingStandMenu.class);
+        put(test, brewer, 3, reagent);
+        brewer.closeContainer();
+        var visitor = actor(test);
+        var menu = (BrewingStandMenu) open(test, visitor, site(test), BrewingStandMenu.class);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(menu.getBrewingTicks() > 0 && menu.getTotalFuel() > 0
+                    && menu.getFuel() == menu.getTotalFuel() - 1 && stand.getItem(4).isEmpty(),
+                    "The stand must consume the powder and start one batch");
+            // Stone brews Infestation. Check this filler against the active recipes first.
+            var filler = new ItemStack(Items.COBBLESTONE);
+            test.assertTrue(menu.getSlot(3).mayPlace(new ItemStack(Items.STONE))
+                    && !menu.getSlot(3).mayPlace(filler) && !menu.getSlot(0).mayPlace(filler),
+                    "Expected stone to be a reagent and cobblestone to be rejected");
+            var gem = stand.getItem(3);
+            var bottle = stand.getItem(0);
+            for (int i = 0; i < 36; i++) visitor.getInventory().setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+            menu.clicked(3, 0, ContainerInput.QUICK_MOVE, visitor);
+            menu.clicked(3, 0, ContainerInput.SWAP, visitor);
+            menu.clicked(1, 0, ContainerInput.PICKUP, visitor);
+            menu.clicked(5, 0, ContainerInput.PICKUP, visitor);
+            menu.clicked(3, 0, ContainerInput.PICKUP, visitor);
+            menu.clicked(0, 1, ContainerInput.PICKUP, visitor);
+            test.assertTrue(ItemStack.matches(menu.getCarried(), new ItemStack(Items.COBBLESTONE, 64)),
+                    "A rejected click must leave the cursor intact");
+            menu.clicked(5, 0, ContainerInput.PICKUP, visitor);
+            test.assertTrue(menu.getCarried().isEmpty() && visitor.getInventory().countItem(Items.COBBLESTONE) == 36 * 64
+                    && gem == stand.getItem(3) && gem.is(reagent) && gem.getCount() == 1
+                    && bottle == stand.getItem(0) && stand.getItem(1).isEmpty(), "A blocked click moved stock");
+            known(test, brewer);
+            known(test, visitor);
+        });
+        test.runAfterDelay(420, () -> {
+            menu.clicked(0, 0, ContainerInput.QUICK_MOVE, visitor);
+            test.assertTrue(stand.getItem(3).isEmpty() && ItemStack.matches(stand.getItem(0), result)
+                    && menu.getFuel() == menu.getTotalFuel() - 1 && visitor.getInventory().countItem(Items.POTION) == 0,
+                    "A full pack must leave the completed brew in place");
+            known(test, brewer, sample);
+            known(test, visitor);
+            visitor.closeContainer();
+            test.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 460)
+    public void identicalBottleSwapCancelsJadeDiscovery(GameTestHelper test) {
+        interruptedJade(test, false);
+    }
+
+    @GameTest(maxTicks = 460)
+    public void sideHopperFuelEditCancelsJadeDiscovery(GameTestHelper test) {
+        interruptedJade(test, true);
+    }
+
+    // The original gem is spent and the result still matches in both cases.
+    // Neither the supplier nor the visitor may learn from a changed batch.
+    private static void interruptedJade(GameTestHelper test, boolean hopper) {
+        var stand = prepared(test);
+        var side = site(test).east();
+        if (hopper) test.getLevel().setBlockAndUpdate(side,
+                Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST));
+        var brewer = actor(test);
+        open(test, brewer, site(test), BrewingStandMenu.class);
+        put(test, brewer, 3, NewOreItems.JADE);
+        brewer.closeContainer();
+        var visitor = actor(test);
+        var menu = (BrewingStandMenu) open(test, visitor, site(test), BrewingStandMenu.class);
+        var gem = stand.getItem(3);
+        var bottle = stand.getItem(0);
+        test.runAfterDelay(30, () -> {
+            test.assertTrue(menu.getBrewingTicks() > 0 && stand.getItem(4).isEmpty(), "Expected an active brew");
+            if (hopper) {
+                ((HopperBlockEntity) test.getLevel().getBlockEntity(side)).setItem(0, new ItemStack(Items.BLAZE_POWDER));
+            } else {
+                visitor.getInventory().setItem(0, bottle.copy());
+                menu.clicked(0, 0, ContainerInput.SWAP, visitor);
+                test.assertTrue(stand.getItem(0) != bottle && ItemStack.matches(stand.getItem(0), bottle)
+                        && visitor.getInventory().getItem(0) == bottle, "Expected a genuine bottle exchange");
+            }
+        });
+        test.runAfterDelay(60, () -> {
+            if (hopper) test.assertTrue(((HopperBlockEntity) test.getLevel().getBlockEntity(side)).isEmpty()
+                    && ItemStack.matches(stand.getItem(4), new ItemStack(Items.BLAZE_POWDER))
+                    && stand.getItem(0) == bottle, "Only the reserve fuel should change");
+            test.assertTrue(gem == stand.getItem(3) && menu.getBrewingTicks() > 0, "Reagent must remain in place");
+            known(test, brewer);
+            known(test, visitor);
+        });
+        test.runAfterDelay(420, () -> {
+            test.assertTrue(gem.isEmpty() && stand.getItem(3).isEmpty() && ItemStack.matches(stand.getItem(0), antidoteBottle()),
+                    "The changed batch must still produce Antidote");
+            known(test, brewer);
+            known(test, visitor);
+            visitor.closeContainer();
             test.succeed();
         });
     }

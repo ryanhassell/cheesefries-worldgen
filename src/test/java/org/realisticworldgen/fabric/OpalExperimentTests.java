@@ -47,6 +47,35 @@ class OpalExperimentTests {
         assertFalse(Modifier.isFinal(click.getModifiers()));
     }
 
+    @Test void dirtyNotificationsNeedARealEditToInvalidateTheBatch() {
+        var stand = new SimpleContainer(5);
+        var bottle = PotionContents.createItemStack(Items.POTION, Potions.AWKWARD);
+        var gem = new ItemStack(Items.AMETHYST_SHARD);
+        stand.setItem(0, bottle);
+        stand.setItem(3, gem);
+        var fuel = new ItemStack(Items.AMETHYST_SHARD, 3);
+        stand.setItem(4, fuel);
+        var proof = OpalExperiment.witness(null, stand);
+        assertNotNull(proof);
+        assertTrue(proof.unchanged(stand));
+        fuel.shrink(1);
+        assertFalse(proof.unchanged(stand));
+        proof.fuelTick(stand);
+        assertTrue(proof.unchanged(stand));
+        stand.setItem(0, bottle.copy());
+        assertFalse(proof.unchanged(stand), "An identical replacement is a different bottle");
+        stand.setItem(0, bottle);
+        stand.setItem(3, gem.copy());
+        assertFalse(proof.unchanged(stand), "An identical replacement is a different reagent");
+        stand.setItem(3, gem);
+        gem.grow(1);
+        assertFalse(proof.unchanged(stand), "Merging another reagent changes the same stack");
+        gem.shrink(1);
+        assertTrue(proof.unchanged(stand));
+        bottle.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.WATER));
+        assertFalse(proof.unchanged(stand), "A component change matters even at the same count");
+    }
+
     // Vanilla bootstrap has no mod items. This exercises the bottle and consumption proof
     // after the real opal check, covered with the registered item in SampleUseGameTests.
     @Test void spentObjectAndConvertedSlotAreBothRequired() {

@@ -73,7 +73,13 @@ public final class MicaCapacitorBlock extends Block {
     }
 
     @Override protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
-        if (level instanceof ServerLevel server && !old.is(this)) refresh(server, pos, false);
+        if (!(level instanceof ServerLevel server) || old.is(this)) return;
+        refresh(server, pos, false);
+        // A piston can deliver an already charged stack. If refresh left it unchanged,
+        // the conductor in front still needs to notify the devices beyond it.
+        if (state.getValue(POWER) > 0 && server.getBlockState(pos) == state) {
+            notifyOutput(server, pos, state.getValue(HORIZONTAL_FACING));
+        }
     }
 
     @Override protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block source,

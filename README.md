@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.132
+# Cheesefries’ World Generator 0.15.133
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Surround one loose sapphire with eight glass blocks to craft eight **Sapphire Glass** blocks. They resist explosions and need Silk Touch to collect. Taking the result identifies the sample. A visitor’s rejected clicks at a brewing stand no longer cost the brewer a discovery. Charged Mica Capacitors moved by a piston now power devices through the block in front.
+
+Salmon descend toward the gravel when digging a nest and avoid taking shelter inside river rocks. Resurvey shallow lakes in the Atlas to see seasonal ice even where the water was just one block deep.
+
+## Earlier changes in r148
 
 Brew a **Jade Antidote** with one loose jade gem from serpentinite and up to three Awkward Potions in a fueled brewing stand. Each drink protects you against new Poison effects for four minutes. Existing Poison runs its course. You can also make splash potions, lingering potions and tipped arrows.
 
@@ -488,9 +494,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.132. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.133. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.132.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.133.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -504,7 +510,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.132 · World Generator 0.15.132 · Biomes 0.6.132 · Mobs 0.62.132 · Weather & Effects 0.1.132
+Core 0.14.133 · World Generator 0.15.133 · Biomes 0.6.133 · Mobs 0.62.133 · Weather & Effects 0.1.133
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

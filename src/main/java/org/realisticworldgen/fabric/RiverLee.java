@@ -1,7 +1,10 @@
 package org.realisticworldgen.fabric;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -59,20 +62,46 @@ public final class RiverLee {
      * For fish and otters (RL-20, RL-25): the nearest water cell W at 1 to 3 cells along {@code up} and -2 to +2 along
      * {@code normal} (unit horizontal cell steps) whose upstream neighbour (W + up) has a collision block, as a packed
      * {@link BlockPos#asLong} at the entity's own y; {@link Long#MIN_VALUE} when there is none. Candidates are tried
-     * nearest first (depth, then sideways distance), ONE block read each (the obstacle test), so at most 15 reads. W is
-     * taken as open water: a solid W would have been found as the obstacle of the candidate one cell nearer in its own
-     * column, except at depth 1, which is the entity's immediate neighbour.
+     * nearest first (depth, then sideways distance). Each lane costs at most three reads. A blocked first
+     * neighbour closes the lane instead of leaving another target inside the same rock.
      */
     public static long pocketNear(BlockGetter level,BlockPos pos,int upX,int upZ,int normalX,int normalZ) {
         BlockPos.MutableBlockPos at=new BlockPos.MutableBlockPos();
+        int closed=0;
         for(int d=1;d<=UPSTREAM;d++)
             for(int s=0;s<=2;s++)
                 for(int sign=1;sign>=(s==0?1:-1);sign-=2) {
-                    int side=s*sign;
+                    int side=s*sign,bit=1<<(side+2);
+                    if((closed&bit)!=0)continue;
                     int wx=pos.getX()+upX*d+normalX*side,wz=pos.getZ()+upZ*d+normalZ*side;
-                    if(solid(level,at.set(wx+upX,pos.getY(),wz+upZ)))return BlockPos.asLong(wx,pos.getY(),wz);
+                    at.set(wx+upX,pos.getY(),wz+upZ);
+                    if(!loaded(level,pos,at)) {closed|=bit;continue;}
+                    var obstacle=level.getBlockState(at);
+                    if(obstacle.getCollisionShape(level,at).isEmpty()) {
+                        // This same cell will be the next candidate in its lane.
+                        if(!water(obstacle))closed|=bit;
+                        continue;
+                    }
+                    if(d==1) {
+                        // Only the immediate candidate has not already been read.
+                        at.set(wx,pos.getY(),wz);
+                        if(!loaded(level,pos,at)) {closed|=bit;continue;}
+                        var target=level.getBlockState(at);
+                        if(!water(target)||!target.getCollisionShape(level,at).isEmpty()) {closed|=bit;continue;}
+                    }
+                    return BlockPos.asLong(wx,pos.getY(),wz);
                 }
         return Long.MIN_VALUE;
+    }
+
+    // Continuing past a rejected pocket may expose the next chunk. Keep the search local to loaded water.
+    private static boolean loaded(BlockGetter level,BlockPos from,BlockPos at) {
+        int x=at.getX()>>4,z=at.getZ()>>4;
+        return x==from.getX()>>4&&z==from.getZ()>>4||!(level instanceof LevelReader reader)||reader.hasChunk(x,z);
+    }
+
+    private static boolean water(BlockState state) {
+        return state.is(Blocks.WATER)||state.getFluidState().is(FluidTags.WATER);
     }
 
     /** The number of cells upstream, 1 to 3, of the nearest collision block (y or y + 1), or 0 when none. At most 6 reads. */

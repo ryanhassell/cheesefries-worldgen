@@ -1869,6 +1869,7 @@
   "item.realistic_worldgen.fever_thermometer": "Fever Thermometer",
   "tooltip.realistic_worldgen.fever_thermometer": "Use to sample your radiation dose. A higher bar means a higher dose.",
   "effect.realistic_worldgen.radiation_sickness": "Radiation Sickness",
+  "block.realistic_worldgen.sapphire_glass": "Sapphire Glass",
   "block.realistic_worldgen.uranium_glass": "Uranium Glass",
   "block.realistic_worldgen.uranium_glass_pane": "Uranium Glass Pane",
   "tag.item.realistic_worldgen.bronze_tool_materials": "Bronze Tool Materials",

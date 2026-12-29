@@ -83,4 +83,38 @@ class SalmonGravelTests {
         assertNull(SalmonRunGoal.bedBelow(reach(bed,Blocks.MUD.defaultBlockState(),
                 Blocks.SEAGRASS.defaultBlockState()),bed.above(3)));
     }
+
+    @Test void cuttingFishComesWithinFinReachBeforeTheThrow() {
+        var bed=new BlockPos(-4385,100,4441);
+        // FishMoveControl adds buoyancy when the eye is immersed. AbstractFish
+        // applies drag and sink after travel. Exercise both sides of the waterline.
+        for(double start:new double[]{.12,.69,1.62,2.72})for(double buoyancy:new double[]{0,.005}) {
+            double y=bed.getY()+1+start,vy=0;
+            for(int t=0;t<SalmonRunGoal.CUT_EVERY;t++) {
+                var below=SalmonRunGoal.bedBelow(reach(bed,Blocks.GRAVEL.defaultBlockState()),
+                        BlockPos.containing(bed.getX(),y,bed.getZ()));
+                double step=SalmonRunGoal.diggingY(bed,below,y,vy)+buoyancy;
+                assertTrue(step>=-.085&&step<=.015);
+                y+=step;
+                vy=.9*step-.005;
+                assertTrue(y>bed.getY()+1,"sank into gravel");
+            }
+            assertTrue(y<=bed.getY()+1.17,"cut above the bed at "+y);
+        }
+    }
+
+    @Test void theFishNeverDivesAfterAChangedBedOrThroughAReplacement() {
+        var bed=new BlockPos(15,99,-17);
+        var at=bed.above(2);
+        var ledge=reach(bed,Blocks.GRAVEL.defaultBlockState(),Blocks.STONE.defaultBlockState());
+        for(double v:new double[]{-.04,0,.04}) {
+            assertEquals(v*.4,SalmonRunGoal.diggingY(bed,SalmonRunGoal.bedBelow(ledge,at),101.5,v));
+            assertEquals(v*.4,SalmonRunGoal.diggingY(bed,bed.east(),101.5,v));
+            assertEquals(v*.4,SalmonRunGoal.diggingY(bed,bed.below(),101.5,v));
+            assertEquals(v*.4,SalmonRunGoal.diggingY(null,bed,101.5,v));
+            assertEquals(v*.4,SalmonRunGoal.diggingY(bed,bed,100.10,v));
+        }
+        assertEquals(-.4*.4,SalmonRunGoal.diggingY(bed,bed,101.5,-.4));
+        assertEquals(.4*.4,SalmonRunGoal.diggingY(bed,bed,101.5,.4));
+    }
 }

@@ -65,14 +65,15 @@ public final class OpalExperiment {
     private final Holder<Potion> expected;
     private final String sample;
 
-    private OpalExperiment(ServerPlayer supplier, ItemStack gem, int slot, ItemStack bottle,
+    private OpalExperiment(ServerPlayer supplier, Container stand, int slot, ItemStack bottle,
                            Holder<Potion> expected, String sample) {
         this.supplier = new WeakReference<>(supplier);
-        this.gem = gem;
+        this.gem = stand.getItem(3);
         this.slot = slot;
         this.bottle = bottle;
         this.expected = expected;
         this.sample = sample;
+        for (int i = 0; i < stacks.length; i++) remember(i, stand.getItem(i));
     }
 
     public static OpalExperiment start(ServerPlayer supplier, Container stand) {
@@ -97,9 +98,35 @@ public final class OpalExperiment {
             if (stack.getCount() == 1 && (stack.is(Items.POTION) || stack.is(Items.SPLASH_POTION)
                     || stack.is(Items.LINGERING_POTION))
                     && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.AWKWARD))
-                return new OpalExperiment(supplier, stand.getItem(3), i, stack, expected, sample);
+                return new OpalExperiment(supplier, stand, i, stack, expected, sample);
         }
         return null;
+    }
+
+    // A vanilla PICKUP calls Slot.setChanged even when it moves nothing. Keep the
+    // exact five stacks as well as their values so even a like-for-like swap,
+    // an in-place merge or a component edit still breaks the original proof.
+    private final ItemStack[] stacks = new ItemStack[5];
+    private final ItemStack[] contents = new ItemStack[5];
+
+    private void remember(int index, ItemStack stack) {
+        stacks[index] = stack;
+        contents[index] = stack.copy();
+    }
+
+    public boolean unchanged(Container stand) {
+        for (int i = 0; i < stacks.length; i++) {
+            var current = stand.getItem(i);
+            if (current != stacks[i] || !ItemStack.matches(current, contents[i])) return false;
+        }
+        return true;
+    }
+
+    // Vanilla pays for fuel directly in the slot list, without an instance
+    // setChanged. Only the stand's own tick may advance this baseline.
+    public void fuelTick(Container stand) {
+        var fuel = stand.getItem(4);
+        if (fuel != stacks[4] || fuel.getCount() != contents[4].getCount()) remember(4, fuel);
     }
 
     // Vanilla shrinks the actual reagent and puts that same (now empty) stack back in slot 3.

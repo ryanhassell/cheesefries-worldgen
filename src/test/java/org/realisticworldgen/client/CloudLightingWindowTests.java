@@ -152,6 +152,61 @@ class CloudLightingWindowTests {
         assertEquals(.2f, AtmosphereFacade.skyDarkness());
     }
 
+    @Test void aWetEdgeCannotStartSkyRainBeforeTheDestinationWindowArrives() {
+        var grid = AtmosGrid.of(new PlanetConfig(16384, 128, 32, .70, 1, .45, 63, Topology.BOUNDED, true));
+        var start = new AtmosphereTimeline.Probe(8, 65, 8, 63);
+        var end = new AtmosphereTimeline.Probe(6152, 65, 8, 63);
+        for (boolean snow : new boolean[]{false, true}) {
+            var timeline = new AtmosphereTimeline();
+            var full = new WeatherFrame[5];
+            for (int step = 0; step < full.length; step++) {
+                var state = new AtmosState(step, 100, grid.count());
+                var d = new AtmosDiagnostics(grid.count());
+                for (int i = 0; i < grid.count(); i++) {
+                    d.tDay[i] = state.ts[i] = snow ? -7 : 17;
+                    state.ta[i] = state.ts[i] - 8;
+                    d.rainFrac[i] = snow ? 0 : 1;
+                    d.hMeanY[i] = 63;
+                    if (grid.x(i) >= 14 && grid.x(i) <= 24) {
+                        state.c[i] = 1;
+                        d.cloudLow[i] = .97f;
+                        d.precip[i] = .045f;
+                    }
+                }
+                full[step] = FrameQuantizer.build(state, d, grid, 847, .25f, .5f, 0);
+            }
+            for (int t = 0; t <= 200; t++) {
+                if (t % 100 == 0) {
+                    var clock = new WindowCodec.Clock(t, t, 1);
+                    for (int step = t == 0 ? 0 : t / 100 + 2; step <= t / 100 + 2; step++) {
+                        var near = WeatherFrame.packetWindow(full[step], 16, 16);
+                        timeline.offerWindow(t, WindowCodec.decode(WindowCodec.encode(near, null, clock)));
+                    }
+                }
+                AtmosphereView.publishForTest(timeline.advance(t, start, start), start.x(), start.y(), start.z());
+            }
+            assertTrue(AtmosphereSky.raining(), "covered storm");
+            for (int t = 201; t < 207; t++) {
+                var outside = timeline.advance(t, end, end);
+                AtmosphereView.publishForTest(outside, end.x(), end.y(), end.z());
+                assertTrue((snow ? outside.camera().snow() : outside.camera().rain()) > .15f);
+                assertFalse(CameraRain.covered(outside, end.x(), end.z()));
+                assertEquals(0, AtmosphereFacade.cloudDarkness(end.x(), end.z()));
+                assertFalse(AtmosphereSky.raining(), "old window cannot supply the destination sky");
+                assertSame(outside, AtmosphereView.player(), "keep the frame for other sites");
+            }
+            for (int step = 2; step < full.length; step++) {
+                var near = WeatherFrame.packetWindow(full[step], 28, 16);
+                timeline.offerWindow(207, WindowCodec.decode(WindowCodec.encode(near, null, new WindowCodec.Clock(207, 207, 1))));
+            }
+            var local = timeline.advance(207, end, end);
+            AtmosphereView.publishForTest(local, end.x(), end.y(), end.z());
+            assertTrue(CameraRain.covered(local, end.x(), end.z()));
+            assertFalse(AtmosphereSky.raining());
+            AtmosphereView.forget();
+        }
+    }
+
     @Test void onlyContributingWindowsMayDarkenTheCloudFrame() {
         var grid = frame(Topology.BOUNDED);
         var west = WeatherFrame.packetWindow(grid, 16, 16);

@@ -496,6 +496,37 @@ class StyleCContinuityTests {
         assertTrue(last > .98);
     }
 
+    @Test void repeatingAPredictedLevelTickCannotCutOrReverseAMovingDeckBlend() {
+        for (int correction : new int[]{0, 5}) {
+            Sky sky = new Sky();
+            sky.distance(2);
+            sky.values.lightY = 1;
+            sky.first();
+            sky.base += 4;
+            sky.x = 520;
+            sky.plan(1009);
+            sky.jobs.removeFirst().run();
+            int reads = sky.reads;
+            var column = new SoftMarchReference.Column();
+            double last = 200;
+            for (int i = 0; i <= 23; i++) {
+                // A time confirmation repeats a predicted tick at 40 FPS. Same level and source.
+                double t = 1010.75 + i * .5 - (i > correction ? 1 : 0);
+                sky.x += .125;
+                var plan = sky.plan(t);
+                mirror(plan).column(plan.camera().x, plan.camera().z, column);
+                double base = column.v[0];
+                assertTrue(base >= last - 1e-6 && base <= last + .31, "base " + last + " -> " + base);
+                if (i == correction + 1) assertEquals(last, base, 1e-6);
+                last = base;
+            }
+            assertEquals(204, last, 1e-6);
+            assertEquals(reads, sky.reads);
+            assertEquals(2, sky.backend.packs());
+            assertTrue(sky.jobs.isEmpty());
+        }
+    }
+
     @Test void movingAgainCannotCutThePreviousTransitionShort() {
         Sky sky = new Sky();
         sky.first();

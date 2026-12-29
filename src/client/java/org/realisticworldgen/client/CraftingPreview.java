@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.inventory.CraftingScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.ResultSlot;
@@ -29,6 +30,7 @@ import org.realisticworldgen.mixin.SampleRecipeLookup;
 /** Keep identifying recipe previews private until the viewer knows the sample. */
 public final class CraftingPreview {
     private CraftingPreview() {}
+    private static final Identifier SAPPHIRE_GLASS = Identifier.fromNamespaceAndPath("realistic_worldgen", "sapphire_glass");
 
     public static Component label() {
         return Component.translatable("gui.realistic_worldgen.crafting_result");
@@ -48,6 +50,8 @@ public final class CraftingPreview {
         if (nuggetGrid(menu.getInputGridSlots(), shown, unknown)) return true;
         if (shown.is(Items.GOLD_NUGGET) && shown.getCount() == 1)
             return matches(menu.getInputGridSlots(), GoldPanContent.GOLD_FLAKE, GoldPanContent.GOLD_FLAKE, unknown);
+        if (shown.getCount() == 8 && SAPPHIRE_GLASS.equals(BuiltInRegistries.ITEM.getKey(shown.getItem())))
+            return matches(menu.getInputGridSlots(), NewOreItems.SAPPHIRE, Items.GLASS, unknown);
         if (shown.is(UraniumGlassContent.GLASS_ITEM) && shown.getCount() == 8)
             return matches(menu.getInputGridSlots(), NewOreItems.RAW_URANIUM, Items.GLASS, unknown);
         return false;
@@ -128,6 +132,13 @@ public final class CraftingPreview {
         if (inputs == null) return false;
         var product = single(display.result());
         if (product == null) return false;
+        if (SAPPHIRE_GLASS.equals(BuiltInRegistries.ITEM.getKey(product))
+                && display instanceof ShapedCraftingRecipeDisplay shaped
+                && shaped.width() == 3 && shaped.height() == 3 && inputs.size() == 9) {
+            for (int i = 0; i < 9; i++)
+                if (single(inputs.get(i)) != (i == 4 ? NewOreItems.SAPPHIRE : Items.GLASS)) return false;
+            return unknown.test(new ItemStack(NewOreItems.SAPPHIRE));
+        }
         var nugget = grain(product);
         if (nugget == null) return false;
         if (ingot(product)) {

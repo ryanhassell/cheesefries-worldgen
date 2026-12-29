@@ -12,6 +12,7 @@ import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.gamerules.GameRules;
 
 /** Server close policy for the optional Naturalist and for field work in shared menus. */
@@ -37,8 +38,27 @@ public final class FieldTransfers {
                     || AtlasProspects.isAtlas(menu.getCarried()) || SurveyTable.lead(menu.getCarried()) != null;
         }
         if (menu instanceof BrewingStandMenu) return gemBottle(menu.getCarried());
-        // Exact payment can leave the output slot empty with the purchase still on the cursor.
-        return menu instanceof MerchantMenu && (fieldSale(menu.getCarried()) || fieldSale(menu.getSlot(2).getItem()));
+        if (!(menu instanceof MerchantMenu trade)) return false;
+        var result = trade.getSlot(2).getItem();
+        if (fieldSale(trade.getCarried()) || fieldSale(result)) return true;
+
+        // Shift-click or a hotbar swap can buy the last page or journal and leave
+        // only change. There may no longer be an active offer or a cursor stack.
+        if (!result.isEmpty() || !BuiltInRegistries.ITEM.containsKey(PAGE)) return false;
+        var first = trade.getSlot(0).getItem();
+        var second = trade.getSlot(1).getItem();
+        if (first.isEmpty() && second.isEmpty()) return false;
+        for (var offer : trade.getOffers()) {
+            if (offer.getUses() == 0 || !naturalistSale(offer.getResult())) continue;
+            if (change(offer, first, second) || change(offer, second, first)) return true;
+        }
+        return false;
+    }
+
+    // Check both payment orientations and allow either cost to have been spent in full.
+    private static boolean change(MerchantOffer offer, ItemStack first, ItemStack second) {
+        return (first.isEmpty() || offer.getItemCostA().test(first))
+                && (second.isEmpty() || offer.getItemCostB().filter(cost -> cost.test(second)).isPresent());
     }
 
     // Only protect the two distinct gem brews. Opal produces ordinary vanilla Luck.
@@ -50,9 +70,13 @@ public final class FieldTransfers {
     }
 
     private static boolean fieldSale(ItemStack stack) {
+        return naturalistSale(stack) || SurveyTable.lead(stack) != null;
+    }
+
+    private static boolean naturalistSale(ItemStack stack) {
         if (stack.isEmpty()) return false;
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return PAGE.equals(id) || BOOK.equals(id) || SurveyTable.lead(stack) != null;
+        return PAGE.equals(id) || BOOK.equals(id);
     }
 
     public static void closeBeforeLoot(ServerPlayer player) {

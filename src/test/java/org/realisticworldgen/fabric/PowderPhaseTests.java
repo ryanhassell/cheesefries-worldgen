@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import org.junit.jupiter.api.Test;
+import org.realisticworldgen.fabric.AtmosphereService.Health;
 import org.realisticworldgen.planet.PlanetConfig;
 import org.realisticworldgen.planet.WeatherEventState;
 import org.realisticworldgen.planet.atmosphere.AtmosColumn;
@@ -11,6 +12,8 @@ import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -76,5 +79,26 @@ class PowderPhaseTests {
         assertEquals(n.rain(), powder.rain());
         var calm = AtmosphereWeatherAdapter.Natural.CALM;
         assertSame(calm, AtmosphereWeatherAdapter.powderWeather(null, calm));
+    }
+
+    @Test void heldBlizzardCannotTurnStoredSnowIntoPowderWhenSendingAChunk() {
+        var a = frame(10, -8, -16);
+        var b = frame(11, -8, -16);
+        var ahead = frame(12, -8, -16);
+        for (var health : List.of(Health.RUNNING, Health.CATCHING_UP, Health.PAUSED)) {
+            var snapshot = new AtmosphereService.AtmosphereSnapshot(health, "", a, b, ahead, 12, 1150, 1000,
+                    health == Health.PAUSED ? 500 : Long.MIN_VALUE, 0, 0, 0, 0, 0, 0, 0, 0, null, null, null);
+            for (int tick : new int[]{999, 1000, 1150, 1200, 1201, 1500}) {
+                var ordinary = AtmosphereWeatherAdapter.sampleAt(snapshot, 8, 70, 8, 70, tick, null);
+                assertTrue(PowderSnowStormPolicy.suitable(event(ordinary, 1), -8));
+                var local = AtmosphereWeatherAdapter.sampleAt(snapshot, 8, 70, 8, 70, tick, null, true);
+                boolean forms = local != null && PowderSnowStormPolicy.suitable(event(local, 1), -8);
+                boolean live = health == Health.RUNNING && tick >= 1000 && tick <= 1200;
+                assertEquals(live, forms, health + " at " + tick);
+                assertEquals(live ? 3 : 0, SurfaceSnowProjectionService.retainedPowderTarget(0, 3, forms));
+                assertEquals(live ? 3 : 1, SurfaceSnowProjectionService.retainedPowderTarget(1, 3, forms));
+                assertEquals(1, SurfaceSnowProjectionService.retainedPowderTarget(2, 1, forms));
+            }
+        }
     }
 }

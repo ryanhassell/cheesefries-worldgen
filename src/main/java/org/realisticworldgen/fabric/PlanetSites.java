@@ -881,7 +881,13 @@ public final class PlanetSites {
     }
 
     // ---- Waterfalls. ----
-    private static double[] fall(PlanetModel m,RiverNetwork.Waterfall f) {return m.grid.block(m.grid.face(f.from()),f.x(),f.z());}
+    // Rank the reported block centre. A continuous lip just outside the radius can round inside it.
+    static double[] fall(PlanetModel m,RiverNetwork.Waterfall f) {
+        double[] at=m.grid.block(m.grid.face(f.from()),f.x(),f.z());
+        at[0]=Math.floor(at[0])+.5;
+        at[1]=Math.floor(at[1])+.5;
+        return at;
+    }
     private static List<Site> fallSite(PlanetModel m,RiverNetwork.Waterfall f) {
         double[] at=fall(m,f);
         return List.of(new Site((int)Math.floor(at[0]),f.top()+1,(int)Math.floor(at[1]),

@@ -11,6 +11,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -97,6 +99,45 @@ public final class RockCrystalGameTests {
         int shards = drops.stream().map(ItemEntity::getItem).filter(s -> s.is(CavePurposeContent.ROCK_CRYSTAL_SHARD))
                 .mapToInt(ItemStack::getCount).sum();
         test.assertTrue(shards >= 1 && shards <= 3, "Wrong shard count " + shards);
+        test.succeed();
+    }
+
+    @GameTest public void polishQuarriedOnyx(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west(2).below(), Blocks.STONE.defaultBlockState());
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        var pick = new ItemStack(Items.IRON_PICKAXE);
+        var stones = new java.util.ArrayList<ItemStack>();
+        for (int i = 0; i < CaveOnyxBlock.VARIANTS; i++) {
+            var raw = WorldgenContent.CAVE_ONYX.defaultBlockState().setValue(CaveOnyxBlock.VARIANT, i);
+            var loot = Block.getDrops(raw, level, pos, null, player, pick);
+            test.assertTrue(loot.size() == 1 && ItemStack.matches(loot.getFirst(), new ItemStack(WorldgenContent.CAVE_ONYX)),
+                    "Each band pattern yields one interchangeable stone");
+            stones.add(loot.getFirst());
+        }
+        var grid = CraftingInput.of(2, 2, stones);
+        var recipe = level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level).orElseThrow();
+        var result = recipe.value().assemble(grid);
+        var block = CavePurposeContent.POLISHED_CAVE_ONYX;
+        test.assertTrue(ItemStack.matches(result, new ItemStack(block, 4)), "Four stones make four polished blocks");
+        test.assertTrue(SampleCatalog.key(stones.getFirst()) == null && SampleCatalog.key(result) == null, "No assay proof");
+        player.setItemInHand(InteractionHand.MAIN_HAND, result);
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false);
+        player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        var placed = level.getBlockState(pos);
+        test.assertTrue(placed.is(block) && player.getMainHandItem().getCount() == 3, "Place one polished block");
+        test.assertTrue(ItemStack.matches(placed.getCloneItemStack(level, pos, false), new ItemStack(block)), "Pick polished");
+        test.assertTrue(placed.requiresCorrectToolForDrops() && pick.isCorrectToolForDrops(placed)
+                && !new ItemStack(Items.IRON_AXE).isCorrectToolForDrops(placed), "Requires pickaxe");
+        player.setItemInHand(InteractionHand.MAIN_HAND, pick);
+        test.assertTrue(player.gameMode.destroyBlock(pos) && level.getBlockState(pos).isAir(), "Mining failed");
+        var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1));
+        test.assertTrue(drops.size() == 1 && ItemStack.matches(drops.getFirst().getItem(), new ItemStack(block)),
+                "Mining returns the finish");
         test.succeed();
     }
 }

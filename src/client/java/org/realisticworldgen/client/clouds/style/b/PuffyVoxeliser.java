@@ -5,7 +5,7 @@ import org.realisticworldgen.planet.Noise;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -102,11 +102,11 @@ public final class PuffyVoxeliser {
         }
     }
 
-    /**
-     * Insertion-ordered, so {@link #tiles()} lists tiles in a fixed order (shape order, then tile order) that consumers may
-     * rely on. A {@code HashMap} would make that order depend on hash internals.
-     */
-    private final Map<Long, Tile> tiles = new LinkedHashMap<>();
+    // The view clip bounds both axes. Allocate only occupied rows, so the millions of face and lighting
+    // samples per build never box tile keys. Keep insertion order separate for deterministic packing.
+    private static final int SPAN = 2 * VIEW_RADIUS_TILES + 1;
+    private final Tile[][] rows = new Tile[SPAN][];
+    private final List<Tile> tiles = new ArrayList<>();
     private final List<PuffyShapes.Shape> shapes;
     private final double camX, camY, camZ;
     private final int camTx, camTz;
@@ -226,12 +226,17 @@ public final class PuffyVoxeliser {
 
     /** The tiles built by the last {@link #voxelise}. */
     public Collection<Tile> tiles() {
-        return tiles.values();
+        return Collections.unmodifiableList(tiles);
     }
 
     /** The tile at tile indices (tx, tz), or null when no shape reached it. */
     public Tile tileAt(int tx, int tz) {
-        return tiles.get(key(tx, tz));
+        int x = tx - camTx + VIEW_RADIUS_TILES;
+        int z = tz - camTz + VIEW_RADIUS_TILES;
+        if (x < 0 || x >= SPAN || z < 0 || z >= SPAN || rows[z] == null) {
+            return null;
+        }
+        return rows[z][x];
     }
 
     // ---- voxelise -----------------------------------------------------------------------------------------------
@@ -239,6 +244,7 @@ public final class PuffyVoxeliser {
     /** Builds every tile's voxel grid and rims from the shapes. Call once; it starts from an empty set of tiles. */
     public void voxelise() {
         tiles.clear();
+        Arrays.fill(rows, null);
         clippedShapes = 0;
         rejectedShapes = 0;
         cappedTileShapes = 0;
@@ -250,13 +256,13 @@ public final class PuffyVoxeliser {
         for (PuffyShapes.Shape s : shapes) {
             addShape(s);
         }
-        for (Tile t : tiles.values()) {
+        for (Tile t : tiles) {
             solidSamples(t);
         }
-        for (Tile t : tiles.values()) {
+        for (Tile t : tiles) {
             markRims(t);
         }
-        for (Tile t : tiles.values()) {
+        for (Tile t : tiles) {
             tally(t);
         }
     }
@@ -281,12 +287,16 @@ public final class PuffyVoxeliser {
             return;
         }
         for (int tz = tz0; tz <= tz1; tz++) {
+            int z = tz - loZ;
+            if (rows[z] == null) {
+                rows[z] = new Tile[SPAN];
+            }
             for (int tx = tx0; tx <= tx1; tx++) {
-                long key = key(tx, tz);
-                Tile t = tiles.get(key);
+                Tile t = rows[z][tx - loX];
                 if (t == null) {
                     t = new Tile(tx, tz);
-                    tiles.put(key, t);
+                    rows[z][tx - loX] = t;
+                    tiles.add(t);
                 }
                 if (t.shapes.size() >= MAX_TILE_SHAPES) {
                     cappedTileShapes++;
@@ -443,7 +453,7 @@ public final class PuffyVoxeliser {
         if (!(Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z))) {
             return EMPTY;
         }
-        Tile t = tiles.get(key(floorTile(x), floorTile(z)));
+        Tile t = tileAt(floorTile(x), floorTile(z));
         if (t == null) {
             return EMPTY;
         }
@@ -461,7 +471,7 @@ public final class PuffyVoxeliser {
      * size. A neighbour in a tile of another size counts as empty.
      */
     byte rawFilled(double x, double y, double z, int v) {
-        Tile t = tiles.get(key(floorTile(x), floorTile(z)));
+        Tile t = tileAt(floorTile(x), floorTile(z));
         if (t == null || t.size != v) {
             return EMPTY;
         }
@@ -481,7 +491,7 @@ public final class PuffyVoxeliser {
     public long countFaces() {
         Arrays.fill(facesPerSize, 0);
         long total = 0;
-        for (Tile t : tiles.values()) {
+        for (Tile t : tiles) {
             int si = sizeIndex(t.size);
             int v = t.size;
             double x0 = t.tx * (double) TILE, z0 = t.tz * (double) TILE;

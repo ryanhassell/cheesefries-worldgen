@@ -321,6 +321,25 @@ public final class PlanetCommands {
     });
     static {SEARCH.allowCoreThreadTimeOut(true);}
 
+    record WaterfallHit(org.realisticworldgen.planet.RiverNetwork.Waterfall fall,int x,int z) {}
+
+    // Keep the discharge and rock of the winning reach while measuring the same block as locate near.
+    static WaterfallHit nearestWaterfall(org.realisticworldgen.planet.PlanetModel model,double x,double z) {
+        var query=new PlanetSites.Query(model,x,z,Double.POSITIVE_INFINITY,1,Long.MAX_VALUE);
+        WaterfallHit best=null;
+        double distance=Double.POSITIVE_INFINITY;
+        for(var fall:model.rivers.waterfalls()) {
+            double[] at=PlanetSites.fall(model,fall);
+            double[] here=query.image(at[0],at[1]);
+            double dx=here[0]-x,dz=here[1]-z,d=dx*dx+dz*dz;
+            if(d<distance) {
+                distance=d;
+                best=new WaterfallHit(fall,(int)Math.floor(here[0]),(int)Math.floor(here[1]));
+            }
+        }
+        return best;
+    }
+
     static LiteralArgumentBuilder<CommandSourceStack> locate() {
         var locate=Commands.literal("locate");
         locate.then(Commands.literal("waterfall").executes(context->{
@@ -329,14 +348,10 @@ public final class PlanetCommands {
                 source.sendFailure(Component.literal("This dimension does not use a planet generator."));return 0;
             }
             var model=generator.model();var origin=source.getPosition();
-            // Through the topology's layout, so a cube reports the waterfall's own face.
-            var fall=model.rivers.waterfalls().stream().min(java.util.Comparator.comparingDouble(f->{
-                double[] at=model.grid.block(model.grid.face(f.from()),f.x(),f.z());
-                return (at[0]-origin.x)*(at[0]-origin.x)+(at[1]-origin.z)*(at[1]-origin.z);
-            })).orElse(null);
-            if(fall==null) {source.sendFailure(Component.literal("No resistant river knickpoints were found in this planet."));return 0;}
-            double[] fallAt=model.grid.block(model.grid.face(fall.from()),fall.x(),fall.z());
-            int x=(int)Math.floor(fallAt[0]),z=(int)Math.floor(fallAt[1]);
+            var hit=nearestWaterfall(model,origin.x,origin.z);
+            if(hit==null) {source.sendFailure(Component.literal("No resistant river knickpoints were found in this planet."));return 0;}
+            var fall=hit.fall();
+            int x=hit.x(),z=hit.z();
             source.sendSuccess(()->Component.literal(String.format(java.util.Locale.ROOT,"Nearest %s waterfall at ",fall.kind().name().toLowerCase(java.util.Locale.ROOT)))
                     .append(coordinates(x,fall.top()+1,z))
                     .append(String.format(java.util.Locale.ROOT,": %s %s, %d m drop to Y %d, discharge %.1f, %s bedrock.",

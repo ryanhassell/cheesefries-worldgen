@@ -6,6 +6,7 @@
   "entrypoints": {
     "fabric-gametest": [
       "org.realisticworldgen.fabric.AtlasWaterGameTests",
+      "org.realisticworldgen.fabric.PeridotiteLiftGameTests",
       "org.realisticworldgen.fabric.MagicMirrorGameTests",
       "org.realisticworldgen.fabric.FieldMineralGameTests",
       "org.realisticworldgen.fabric.RockCrystalGameTests",

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "realistic_worldgen:spring_vent"
+    "realistic_worldgen:spring_vent",
+    "realistic_worldgen:peridotite"
   ]
 }

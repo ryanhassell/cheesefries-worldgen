@@ -7,6 +7,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -34,12 +35,18 @@ public final class CavePurposeContent {
     public static final Block BANDED_AGATE = new Block(BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, AGATE))
             .mapColor(MapColor.TERRACOTTA_ORANGE).strength(1.5F).sound(BlockSoundSets.AMETHYST_BLOCK).requiresCorrectToolForDrops());
 
-    private static void registerStone(Identifier id, Block block) {
+    private static final Identifier POLISHED_ONYX = Identifier.fromNamespaceAndPath(RealisticWorldgen.ID, "polished_cave_onyx");
+    public static final Block POLISHED_CAVE_ONYX = new Block(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, POLISHED_ONYX)).mapColor(MapColor.TERRACOTTA_YELLOW)
+            .sound(BlockSoundSets.CALCITE).strength(1.5F, 4F).requiresCorrectToolForDrops()
+            .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASEDRUM));
+
+    private static void registerStone(Identifier id, Block block, ResourceKey<CreativeModeTab> tab) {
         Registry.register(BuiltInRegistries.BLOCK, id, block);
         var item = new BlockItem(block, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).useBlockDescriptionPrefix());
         Registry.register(BuiltInRegistries.ITEM, id, item);
         item.registerBlocks(Item.BY_BLOCK, item);
-        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries -> entries.accept(item));
+        CreativeModeTabEvents.modifyOutputEvent(tab).register(entries -> entries.accept(item));
     }
 
     static void register() {
@@ -49,8 +56,9 @@ public final class CavePurposeContent {
         Registry.register(BuiltInRegistries.ITEM, CLUSTER, cluster);
         cluster.registerBlocks(Item.BY_BLOCK, cluster);
         Registry.register(BuiltInRegistries.ITEM, SHARD, ROCK_CRYSTAL_SHARD);
-        registerStone(RIND, GEODE_RIND);
-        registerStone(AGATE, BANDED_AGATE);
+        registerStone(RIND, GEODE_RIND, CreativeModeTabs.NATURAL_BLOCKS);
+        registerStone(AGATE, BANDED_AGATE, CreativeModeTabs.NATURAL_BLOCKS);
+        registerStone(POLISHED_ONYX, POLISHED_CAVE_ONYX, CreativeModeTabs.BUILDING_BLOCKS);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries -> entries.accept(cluster));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries -> entries.accept(ROCK_CRYSTAL_SHARD));
     }

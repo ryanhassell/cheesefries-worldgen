@@ -1,10 +1,16 @@
-# Cheesefries’ World Generator 0.15.128
+# Cheesefries’ World Generator 0.15.129
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Craft four blocks of Cave Onyx in a square to get four Polished Cave Onyx blocks. For an upward bubble lift, place plain peridotite under a shaft filled with water source blocks.
+
+Waterfall searches measure the center of the reported block, including at the edge of the search radius. Buying the last field page or journal from a Naturalist now returns leftover payment to available inventory slots on logout.
+
+## Earlier changes in r144
 
 Smith a loose gem into a piece of armor with a trim template. Each sapphire trim adds 0.05 water movement efficiency up to the normal cap. Each opal adds 0.25 Luck. Each jade trim shortens a fresh Poison dose by 10%, up to 40%. Equipping jade after a bite leaves the current timer alone.
 
@@ -418,6 +424,10 @@ A gold pan now follows the supply of the river at your feet through a bend. This
 - Thin cloud streaks break up more naturally. Growing rain banks suppress short, detached columns and fade in as they fill. Distant tornadoes meet the cloud base more closely.
 - The Globe blends the edge of the precipitation layer across the closing meridian. The Atlas reuses unchanged survey data when you reopen it. First visits and changed areas still need a survey.
 
+## Building a water lift
+
+Mine plain peridotite with a pickaxe. Fill a shaft with water source blocks, then place the rock under the lowest source. Bubbles rise after about a second and carry you up. A gap or flowing water breaks the column. To stop the lift, swap the rock for stone.
+
 ## Finding chromite and making stainless gear
 
 Look for black seams in green peridotite in newly explored cliffs and caves. Mine Massive Chromite with a stone pickaxe or better for Raw Chromite. If you’re unsure what you brought back, test the sample at the table.
@@ -458,9 +468,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.128. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.129. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.128.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.129.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -474,7 +484,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.128 · World Generator 0.15.128 · Biomes 0.6.128 · Mobs 0.62.128 · Weather & Effects 0.1.128
+Core 0.14.129 · World Generator 0.15.129 · Biomes 0.6.129 · Mobs 0.62.129 · Weather & Effects 0.1.129
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

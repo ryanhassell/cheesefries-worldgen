@@ -1,6 +1,7 @@
 package org.realisticworldgen.fabric;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
@@ -98,6 +99,54 @@ class ProspectorFallbackTests {
         assertTrue(result.chart().isEmpty());
         assertEquals(0,ids.get());
         assertEquals(0,bag.getTimesChanged());
+    }
+
+    @Test void leavingDuringSearchCannotChargeOrCancelAnotherPlayersQueuedReplacement() throws InterruptedException {
+        // The other player has already ruled out one mined column.
+        var retry=reject(order());
+        assertNotNull(retry);
+        var leaving=new Inventory(null,new EntityEquipment());
+        leaving.setItem(0,new ItemStack(Items.EMERALD,26));
+        leaving.setItem(8,new ItemStack(Items.COMPASS));
+        var started=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var interruptedOrder=new ProspectorOrders.Pending(16,stop->{
+            started.countDown();
+            try {
+                if(!release.await(10,TimeUnit.SECONDS))throw new AssertionError("release timed out");
+            } catch(InterruptedException e) {throw new AssertionError(e);}
+            // A final geometry step can still return a valid draft after cancel(false).
+            var target=new MineralSurvey.Find(Ore.DIAMOND,new BlockPos(320,112,64),10);
+            return new ProspectorOrders.Draft(target,new byte[128*128]);
+        });
+        try {
+            assertFalse(interruptedOrder.ready());
+            assertTrue(started.await(5,TimeUnit.SECONDS));
+            assertFalse(retry.ready());
+            interruptedOrder.cancel();
+            release.countDown();
+
+            var paid=finish(retry,new ProspectorTests.Bed());
+            assertEquals(new SurveyTable.Lead(Ore.DIAMOND,-111,-104),SurveyTable.lead(paid.chart()));
+            assertEquals(26,bag.countItem(Items.EMERALD));
+            assertEquals(1,bag.countItem(Items.COMPASS));
+            assertEquals(2,searches.get());
+
+            // Poll the old ticket after the other checkout, even with a valid connection and funds.
+            assertTrue(interruptedOrder.ready());
+            var stale=ProspectorOrders.finish(leaving,interruptedOrder,(x,z)->fail("stale terrain lookup"),
+                    ()->true,map->new MapId(ids.incrementAndGet()));
+            assertTrue(stale.chart().isEmpty());
+            assertNull(stale.retry());
+            assertNull(stale.resume());
+            assertEquals(26,leaving.countItem(Items.EMERALD));
+            assertEquals(1,leaving.countItem(Items.COMPASS));
+            assertEquals(1,ids.get());
+        } finally {
+            release.countDown();
+            interruptedOrder.cancel();
+            retry.cancel();
+        }
     }
 
     @Test void paymentIsRecheckedBeforeAnyReplacementLookup() throws InterruptedException {

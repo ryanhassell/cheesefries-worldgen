@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "realistic_worldgen:cave_onyx",
+    "realistic_worldgen:polished_cave_onyx",
     "realistic_worldgen:polished_jaspilite",
     "realistic_worldgen:polished_jaspilite_slab",
     "realistic_worldgen:polished_jaspilite_stairs",

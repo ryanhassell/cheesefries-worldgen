@@ -44,6 +44,7 @@ final class RainCurtain implements AirEffect {
     /** One column the curtain may fall through: where it is and how far up the rain reaches. */
     private record Column(double x,double z,int ground) {}
     private final List<Column> wet=new ArrayList<>();
+    private final Air.SurveyClock clock=new Air.SurveyClock();
     private int gate;
     private double strength,leadX,leadZ,distance;
 
@@ -51,6 +52,8 @@ final class RainCurtain implements AirEffect {
     @Override public double cap() {return 44;}
 
     @Override public double want(Air.State s) {
+        // A new level can start at the same rain strength. Never reuse another level's wet front.
+        if(clock.changed(s)) {wet.clear();gate=0;}
         float rain=s.rain;
         distance=0;
         // R367. The front is Air's now, and the reason is that four things were about to keep four copies of it: the

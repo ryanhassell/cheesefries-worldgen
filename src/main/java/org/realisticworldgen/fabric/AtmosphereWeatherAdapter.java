@@ -173,7 +173,14 @@ public final class AtmosphereWeatherAdapter {
     /** The sample at a point from the snapshot's frames, or null when the snapshot has no frames yet. */
     static WeatherSample sampleAt(AtmosphereService.AtmosphereSnapshot s, double x, double y, double z, double ground,
                                   long weatherTick, WeatherSampler.Surface surface) {
-        FramePair pair = framesAt(s, weatherTick);
+        return sampleAt(s, x, y, z, ground, weatherTick, surface, false);
+    }
+
+    // First-send powder can draw on stored snow without a second block sample. Require the
+    // same live bracket as loaded growth. General weather observations may still hold a frame.
+    static WeatherSample sampleAt(AtmosphereService.AtmosphereSnapshot s, double x, double y, double z, double ground,
+                                  long weatherTick, WeatherSampler.Surface surface, boolean powder) {
+        FramePair pair = powder ? liveStorms(s, weatherTick) : framesAt(s, weatherTick);
         return pair == null ? null : pair.sample(x, y, z, ground, surface);
     }
 
@@ -420,7 +427,7 @@ public final class AtmosphereWeatherAdapter {
         int cell = model.grid.cellAt(x, z);
         double ground = ground(level, x, z);
         double y = Double.isNaN(ground) ? model.height(cell) : ground;
-        WeatherSample sample = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model));
+        WeatherSample sample = sampleAt(snapshot, x, y, z, ground, clock.targetWeatherTick(), surface(model), powder);
         Natural n = naturalOf(sample, snapshot, game);
         if (powder) n = powderWeather(sample, n);
         return classify(n, AeolianDustLiveService.intensity(level, model, cell), null, game).event();

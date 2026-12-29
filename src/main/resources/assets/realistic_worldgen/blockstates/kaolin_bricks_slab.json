@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "realistic_worldgen:block/kaolin_bricks_slab"
+    },
+    "type=double": {
+      "model": "realistic_worldgen:block/kaolin_bricks"
+    },
+    "type=top": {
+      "model": "realistic_worldgen:block/kaolin_bricks_slab_top"
+    }
+  }
+}

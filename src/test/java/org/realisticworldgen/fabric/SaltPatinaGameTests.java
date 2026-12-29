@@ -22,8 +22,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.realisticworldgen.fabric.ageing.AgeShape;
@@ -289,6 +293,96 @@ public final class SaltPatinaGameTests {
                 && level.getBlockState(pos) == slab.weathered().withPropertiesOf(wet)
                 && level.getBlockState(pos.above()).isAir(), "Second click must spend only the offhand and retain slab properties");
         test.succeed();
+    }
+
+    @GameTest public void saltAndRestoreBuildingFinishes(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        level.setBlockAndUpdate(pos.west(2).below(), Blocks.STONE.defaultBlockState());
+        // Leave a valid pile site against the clicked face to catch accidental placement.
+        level.setBlockAndUpdate(pos.west().below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.above(2), Blocks.STONE.defaultBlockState());
+        player.snapTo(Vec3.atBottomCenterOf(pos.west(2)));
+        for (var family : List.of(Blocks.COPPER_BLOCK, Blocks.CUT_COPPER, Blocks.CUT_COPPER_SLAB, Blocks.CUT_COPPER_STAIRS)) {
+            var bare = family.weathering();
+            var wax = family.waxed();
+            checkFinish(test, player, pos,
+                    List.of(bare.unaffected(), bare.exposed(), bare.weathered(), bare.oxidized()),
+                    List.of(wax.unaffected(), wax.exposed(), wax.weathered(), wax.oxidized()));
+        }
+        for (var metal : List.of(AgeingMetals.BRONZE, AgeingMetals.LEAD)) {
+            var set = AgeingRegistry.sets().stream().filter(s -> s.metal() == metal).findFirst().orElseThrow();
+            var stages = java.util.stream.IntStream.range(0, metal.stageCount()).boxed().toList();
+            for (var shape : AgeShape.values()) {
+                checkFinish(test, player, pos, stages.stream().map(i -> set.block(i, shape, false)).toList(),
+                        stages.stream().map(i -> set.block(i, shape, true)).toList());
+            }
+        }
+        var salt = new ItemStack(WorldgenContent.SALT);
+        player.setItemInHand(InteractionHand.MAIN_HAND, salt);
+        level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atLowerCornerOf(pos).add(0, .75, .5), Direction.WEST, pos, false);
+        test.assertTrue(player.gameMode.useItemOn(player, level, salt, InteractionHand.MAIN_HAND, hit).consumesAction()
+                && salt.isEmpty() && level.getBlockState(pos.west()).is(WorldgenContent.SALT_PILE),
+                "The same side click on plain stone must place a pile");
+        test.succeed();
+    }
+
+    private static void checkFinish(GameTestHelper test, ServerPlayer player, BlockPos pos,
+                                    List<Block> bare, List<Block> wax) {
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos.east(), Blocks.AIR.defaultBlockState());
+        var start = bare.getFirst().defaultBlockState();
+        if (start.getBlock() instanceof SlabBlock)
+            start = start.setValue(SlabBlock.TYPE, SlabType.TOP).setValue(SlabBlock.WATERLOGGED, true);
+        if (start.getBlock() instanceof StairBlock)
+            start = start.setValue(StairBlock.FACING, Direction.EAST).setValue(StairBlock.HALF, Half.TOP);
+        level.setBlockAndUpdate(pos, start);
+        if (start.getBlock() instanceof StairBlock) {
+            // A real neighbour sustains the corner through shape updates.
+            level.setBlockAndUpdate(pos.east(), Blocks.STONE_STAIRS.defaultBlockState()
+                    .setValue(StairBlock.FACING, Direction.NORTH).setValue(StairBlock.HALF, Half.TOP));
+            start = start.setValue(StairBlock.SHAPE, StairsShape.OUTER_LEFT);
+        }
+        test.assertTrue(level.getBlockState(pos) == start, "Bad geometry fixture " + start);
+
+        // The exposed upper half of the west face exists on every shape here.
+        var hit = new BlockHitResult(Vec3.atLowerCornerOf(pos).add(0, .75, .5), Direction.WEST, pos, false);
+        var salt = new ItemStack(WorldgenContent.SALT, bare.size());
+        var comb = new ItemStack(Items.HONEYCOMB, bare.size());
+        var axe = new ItemStack(Items.IRON_AXE);
+        for (int i = 0; i < bare.size(); i++) {
+            var current = bare.get(i).withPropertiesOf(start);
+            var sealed = wax.get(i).withPropertiesOf(start);
+            checkClick(test, player, hit, comb, true, sealed);
+            checkClick(test, player, hit, salt, false, sealed);
+            checkClick(test, player, hit, axe, true, current);
+            boolean advances = i + 1 < bare.size();
+            checkClick(test, player, hit, salt, advances, advances ? bare.get(i + 1).withPropertiesOf(start) : current);
+        }
+        test.assertTrue(salt.getCount() == 1 && comb.isEmpty(), "Wrong material total for " + start);
+        for (int i = bare.size() - 2; i >= 0; i--)
+            checkClick(test, player, hit, axe, true, bare.get(i).withPropertiesOf(start));
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+    }
+
+    private static void checkClick(GameTestHelper test, ServerPlayer player, BlockHitResult hit, ItemStack stack,
+                                   boolean success, BlockState expected) {
+        var level = test.getLevel();
+        var hand = InteractionHand.MAIN_HAND;
+        player.setItemInHand(hand, stack);
+        int cost = success && !stack.is(Items.IRON_AXE) ? 1 : 0;
+        int remaining = stack.getCount() - cost;
+        var result = player.gameMode.useItemOn(player, level, stack, hand, hit);
+        test.assertTrue(result.consumesAction() == success && player.getMainHandItem().getCount() == remaining
+                && level.getBlockState(hit.getBlockPos()) == expected
+                && level.getBlockState(hit.getBlockPos().west()).isAir(),
+                "After " + stack.getItem() + " expected " + expected + " and " + remaining + " left, got "
+                        + level.getBlockState(hit.getBlockPos()) + " and " + player.getMainHandItem());
     }
 
     @GameTest public void saltLeavesBothDoorHalvesToVanilla(GameTestHelper test) {

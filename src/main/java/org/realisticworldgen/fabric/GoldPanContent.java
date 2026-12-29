@@ -1,7 +1,9 @@
 package org.realisticworldgen.fabric;
 
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.core.Registry;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -25,6 +27,7 @@ public final class GoldPanContent {
 
     public static final Item GOLD_PAN=new GoldPanItem(new Item.Properties().setId(itemKey("gold_pan")).durability(PAN_DURABILITY));
     public static final Item HAND_LENS=new HandLensItem(new Item.Properties().setId(itemKey("hand_lens")).stacksTo(1));
+    public static final SimpleParticleType GARNET_WASH=FabricParticleTypes.simple();
     /** Nine flakes make a gold nugget. */
     public static final Item GOLD_FLAKE=new Item(new Item.Properties().setId(itemKey("gold_flake")));
     /** Four pinches make a black sand block. */
@@ -54,6 +57,7 @@ public final class GoldPanContent {
 
     public static void register() {
         GoldPanStockService.register();
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE,id("garnet_wash"),GARNET_WASH);
         Registry.register(BuiltInRegistries.ITEM,id("gold_pan"),GOLD_PAN);
         Registry.register(BuiltInRegistries.ITEM,id("gold_flake"),GOLD_FLAKE);
         Registry.register(BuiltInRegistries.ITEM,id("black_sand_pinch"),BLACK_SAND_PINCH);

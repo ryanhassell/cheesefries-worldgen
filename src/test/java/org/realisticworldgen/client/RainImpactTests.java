@@ -10,11 +10,13 @@ import org.realisticworldgen.planet.atmosphere.AtmosDiagnostics;
 import org.realisticworldgen.planet.atmosphere.AtmosGrid;
 import org.realisticworldgen.planet.atmosphere.AtmosState;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
+import org.realisticworldgen.planet.atmosphere.AtmosphereTimeline;
 import org.realisticworldgen.planet.atmosphere.ConvectiveCell;
 import org.realisticworldgen.planet.atmosphere.FrameQuantizer;
 import org.realisticworldgen.planet.atmosphere.WeatherFrame;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
+import org.realisticworldgen.planet.atmosphere.WindowCodec;
 
 import static net.minecraft.world.level.biome.Biome.Precipitation.RAIN;
 import static org.junit.jupiter.api.Assertions.*;
@@ -108,6 +110,43 @@ class RainImpactTests {
             var live = now(++generation, false, 0, 1);
             assertEquals(pair[0] > .05 && pair[0] >= pair[1], columns.impact(live, 0, west, false, 96, (x, z, ground) -> scratch));
             assertEquals(pair[0] >= .8 && pair[0] > pair[1], columns.impact(live, 0, west, true, 96, (x, z, ground) -> scratch));
+        }
+    }
+
+    @Test void runoffStopsAtTheHollowBeforeTheCameraOrChunkCacheDries() throws Exception {
+        var field = AtmosphereView.class.getDeclaredField("TIMELINE");
+        field.setAccessible(true);
+        var timeline = (AtmosphereTimeline) field.get(null);
+        AtmosphereView.forget();
+        AtmosphereSky.forget();
+        try {
+            var grid = new AtmosGrid(1, 32, 512, 4, 16384, PlanetConfig.Topology.BOUNDED);
+            for (int step = 0; step <= 3; step++) {
+                var state = new AtmosState(step, 100, grid.count());
+                var d = new AtmosDiagnostics(grid.count());
+                Arrays.fill(state.ts, 20);
+                Arrays.fill(state.ta, 4);
+                Arrays.fill(d.tDay, 20);
+                Arrays.fill(d.hMeanY, 96);
+                Arrays.fill(d.rainFrac, 1);
+                for (int i = 0; i < grid.count(); i++) if (step < 3 && grid.x(i) <= 16) d.precip[i] = .036f;
+                timeline.offerFrame(0, FrameQuantizer.build(state, d, grid, 847, 0, .5f, 0), null);
+            }
+            timeline.offerClock(new WindowCodec.Clock(0, 0, 1));
+            var eye = new AtmosphereTimeline.Probe(308.5, 98.62, 8.5, 97);
+            var hollow = new BlockPos(325, 96, 8);
+            timeline.advance(0, eye, eye);
+            for (int tick = 200; tick <= 201; tick++) {
+                var now = timeline.advance(tick, eye, eye);
+                AtmosphereView.publishForTest(now, eye.x(), eye.y(), eye.z());
+                assertTrue(now.camera().rain() > .8);
+                assertTrue(AtmosphereSky.impactAt(tick, hollow, false, 96));
+                assertEquals(tick == 200, AtmosphereSky.impactAt(tick, hollow, true, 96));
+                assertFalse(AtmosphereSky.impactAt(tick, hollow.east(5), true, 96));
+            }
+        } finally {
+            AtmosphereSky.forget();
+            AtmosphereView.forget();
         }
     }
 

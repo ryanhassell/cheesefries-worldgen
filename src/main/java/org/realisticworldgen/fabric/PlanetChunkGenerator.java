@@ -37,9 +37,9 @@ import java.util.concurrent.CompletableFuture;
 /** Selectable generator: composes Minecraft's pipeline with the seed-bound planetary density. */
 public final class PlanetChunkGenerator extends ChunkGenerator {
     // Keep the options flat in generator JSON. The outer codec is already at DFU's 16-field limit.
-    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes,boolean lowlandRocks,boolean rootedVentifacts) {
+    record MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes,boolean lowlandRocks,boolean rootedVentifacts,boolean kaolin) {
         MineralBeds(boolean rare,boolean bauxite,boolean onyx,boolean geodes) {
-            this(rare,bauxite,onyx,geodes,false,false);
+            this(rare,bauxite,onyx,geodes,false,false,false);
         }
         static final MapCodec<MineralBeds> CODEC=RecordCodecBuilder.mapCodec(i->i.group(
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("rare_host_beds",false).forGetter(MineralBeds::rare),
@@ -49,7 +49,9 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
                 // Missing in a saved generator means no new river rocks, even in its unexplored chunks.
                 com.mojang.serialization.Codec.BOOL.optionalFieldOf("lowland_river_rocks",false).forGetter(MineralBeds::lowlandRocks),
                 // Keep the old outcrop silhouettes on saved planets, including unexplored chunks.
-                com.mojang.serialization.Codec.BOOL.optionalFieldOf("rooted_ventifacts",false).forGetter(MineralBeds::rootedVentifacts)
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("rooted_ventifacts",false).forGetter(MineralBeds::rootedVentifacts),
+                // Neither old saves nor their unexplored chunks opt in.
+                com.mojang.serialization.Codec.BOOL.optionalFieldOf("kaolin_pockets",false).forGetter(MineralBeds::kaolin)
         ).apply(i,MineralBeds::new));
     }
 
@@ -2272,6 +2274,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         var pos=new BlockPos.MutableBlockPos();
         DepositBlocks.lay(r.model,Deposits.of(r.model),minX,minZ,Deposits.FLOOR,
                 (bx,bz)->Heights.top(chunk,Heightmap.Types.OCEAN_FLOOR_WG,bx-minX,bz-minZ),new DepositBlocks.Store() {
+            @Override public boolean kaolinPockets() {return mineralBeds.kaolin();}
             @Override public boolean bauxiteCrusts() {return mineralBeds.bauxite();}
             @Override public boolean openForRib(int x,int y,int z) {
                 return chunk.getAllReferences().isEmpty()&&chunk.getAllStarts().isEmpty()

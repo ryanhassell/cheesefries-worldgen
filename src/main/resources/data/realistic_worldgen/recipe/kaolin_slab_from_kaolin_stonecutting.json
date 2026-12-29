@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:kaolin",
+  "result": {
+    "count": 2,
+    "id": "realistic_worldgen:kaolin_slab"
+  }
+}

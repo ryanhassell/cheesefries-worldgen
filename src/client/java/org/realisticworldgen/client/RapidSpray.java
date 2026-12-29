@@ -26,7 +26,6 @@ import java.util.function.BooleanSupplier;
  *  Waterfalls are {@link WaterfallSpray}'s, and only falls (a river's step is this class's). Only the puffs
  *  use the four-frame spray. The cap is {@link RapidSprayModel#CAP} particles a tick. */
 final class RapidSpray implements AirEffect {
-    private static final RapidSprayModel.Live LIVE=RapidSprayModel.Live.of(RiverCurrentView::sprayColumn);
     private RapidSprayModel.Plan pending;
     private final RapidSprayModel model=new RapidSprayModel();
 
@@ -36,7 +35,10 @@ final class RapidSpray implements AirEffect {
     @Override public double want(Air.State s) {
         pending=Surf.emitters(s.level);
         if(pending==null||pending.isEmpty()) return 0;
-        return model.want(pending,s.x,s.y,s.z,deepUnder(s),LIVE,
+        var field=Surf.current(s.level);
+        if(field==null||Surf.emitters(s.level)!=pending) return 0;
+        var live=RapidSprayModel.Live.of(RiverCurrentView.surfaceSampler(field));
+        return model.want(pending,s.x,s.y,s.z,deepUnder(s),live,
                 (x,y,z)->Air.inSight(s,x,y,z),s.level.getGameTime());
     }
 

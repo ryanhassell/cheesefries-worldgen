@@ -29,8 +29,15 @@ public final class SampleBatch {
             return;
         }
         boolean same = output == result && previous > 0 && previous <= limit;
-        other = same && ingredient != null && ingredient.equals(sample) ? Math.min(previous, other) : previous;
-        sample = ingredient;
+        if (ingredient != null) {
+            other = same && ingredient.equals(sample) ? Math.min(previous, other) : previous;
+            sample = ingredient;
+        } else if (same && sample != null && other < previous) {
+            // Ordinary salvage can join an ore result. Count every new unit against proof of that ore.
+            other += added;
+        } else {
+            sample = null;
+        }
         if (spentFlux != null) {
             unfluxed = same && spentFlux.equals(flux) ? Math.min(previous, unfluxed) : previous;
             flux = spentFlux;

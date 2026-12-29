@@ -589,7 +589,7 @@ public final class WorldgenContent {
         return BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK,id(name)))
                 .mapColor(MapColor.COLOR_CYAN).pushReaction(PushReaction.POPPED);
     }
-    private static BlockItem registerBlockItem(String name,Block block) {
+    static BlockItem registerBlockItem(String name,Block block) {
         Registry.register(BuiltInRegistries.BLOCK,id(name),block);
         var item=new BlockItem(block,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id(name))).useBlockDescriptionPrefix());
         Registry.register(BuiltInRegistries.ITEM,id(name),item);item.registerBlocks(Item.BY_BLOCK,item);
@@ -775,6 +775,7 @@ public final class WorldgenContent {
         GreisenContent.register();
         JaspiliteContent.register();
         LateriteContent.register();
+        KaolinContent.register();
         SpeleoContent.register();
         VolcanoContent.register();// R440
         GossanContent.register();

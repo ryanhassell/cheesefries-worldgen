@@ -78,6 +78,55 @@ class CloudWorkerBudgetTests {
         public Long build(CloudWorker.Job job) { return job.key(); }
     };
 
+    @Test void aRejectedPumpResumesOnDrainWithoutAnotherCycleOrPacket() {
+        var source = new SceneFixtureSource(SceneFixtureSource.Scene.S3);
+        var view = new SceneSnapshot.View(384, 90, 384, 0, 6000, 192, 192, null, null, null);
+        for (boolean first : new boolean[]{true, false}) {
+            var tasks = new java.util.ArrayDeque<Runnable>();
+            var full = new java.util.concurrent.atomic.AtomicBoolean(first);
+            try (var worker = new CloudWorker<Long>(CloudWorker.Job::key, task -> {
+                if (full.get()) throw new java.util.concurrent.RejectedExecutionException();
+                tasks.add(task);
+            })) {
+                var visible = worker.cycle(source, view, GroundSnapshot.EMPTY).visible();
+                assertEquals(3, visible.length);
+                if (!first) {
+                    full.set(true);
+                    tasks.remove().run(); // fail the continuation after one successful build
+                }
+                assertTrue(worker.rejectedPumps() > 0);
+                assertTrue(tasks.isEmpty());
+                full.set(false);
+                worker.drain(null);
+                worker.drain(null);
+                assertEquals(1, tasks.size(), "resume once even if no more jobs are submitted");
+                for (int i = 0; i < 3 && !tasks.isEmpty(); i++) tasks.remove().run();
+                worker.drain(null);
+                assertTrue(tasks.isEmpty());
+                assertTrue(worker.readyForHandover(visible));
+                assertEquals(3, worker.completed());
+                assertEquals(0, worker.outstanding());
+                assertEquals(1, worker.cycles());
+            }
+        }
+    }
+
+    @Test void resettingAfterRejectionDoesNotResurrectWork() {
+        var worker = new CloudWorker<Long>(CloudWorker.Job::key, task -> {
+            throw new java.util.concurrent.RejectedExecutionException();
+        });
+        try (worker) {
+            worker.cycle(new SceneFixtureSource(SceneFixtureSource.Scene.S3),
+                    new SceneSnapshot.View(384, 90, 384, 0, 6000, 192, 192, null, null, null), GroundSnapshot.EMPTY);
+            long rejected = worker.rejectedPumps();
+            assertTrue(rejected > 0);
+            worker.reset();
+            worker.drain(null);
+            assertEquals(0, worker.outstanding());
+            assertEquals(rejected, worker.rejectedPumps());
+        }
+    }
+
     @Test void shortFadeCannotLoseTheWholeDeckInsideOneMovementInterval() {
         var source = new SceneFixtureSource(SceneFixtureSource.Scene.S3);
         double saved = CloudDistanceFade.fadeEnd();

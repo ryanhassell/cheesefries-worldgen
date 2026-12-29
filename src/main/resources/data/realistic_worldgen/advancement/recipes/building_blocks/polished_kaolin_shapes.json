@@ -1,0 +1,25 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_block": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:polished_kaolin"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:polished_kaolin_slab",
+      "realistic_worldgen:polished_kaolin_slab_from_polished_kaolin_stonecutting",
+      "realistic_worldgen:polished_kaolin_stairs",
+      "realistic_worldgen:polished_kaolin_stairs_from_polished_kaolin_stonecutting",
+      "realistic_worldgen:polished_kaolin_wall",
+      "realistic_worldgen:polished_kaolin_wall_from_polished_kaolin_stonecutting"
+    ]
+  }
+}

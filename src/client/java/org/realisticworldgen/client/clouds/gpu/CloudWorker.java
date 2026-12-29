@@ -954,12 +954,15 @@ public final class CloudWorker<R> implements AutoCloseable {
     public int drain(int max, Consumer<Result<R>> sink) {
         int delivered = 0;
         int budget = Math.max(0, max);
+        boolean resume = false;
         while (delivered < budget) {
             Done done;
             boolean current;
             synchronized (lock) {
                 done = finished.pollFirst();
                 if (done == null) {
+                    // Rejection leaves queued work without a pump. A paused handover may never submit another job.
+                    resume = !pumpActive && (!maps.isEmpty() || !queue.isEmpty());
                     break;
                 }
                 current = done.job().generation() == generation;
@@ -1016,6 +1019,10 @@ public final class CloudWorker<R> implements AutoCloseable {
             if (sink != null) {
                 sink.accept(new Result<>(done.job(), output));
             }
+        }
+        // Submit outside the worker lock. Avoid repeated exceptions while the shared queue is still full.
+        if (resume && (executor != Shared.EXECUTOR || Shared.EXECUTOR.getQueue().remainingCapacity() > 0)) {
+            kick();
         }
         return delivered;
     }
@@ -1286,7 +1293,7 @@ public final class CloudWorker<R> implements AutoCloseable {
         return stale;
     }
 
-    /** Times the executor refused the worker's task (it is tried again at the next cycle). */
+    /** Times the executor refused the worker's task (the render thread can resume it on drain). */
     public long rejectedPumps() {
         synchronized (lock) {
             return rejectedPumps;

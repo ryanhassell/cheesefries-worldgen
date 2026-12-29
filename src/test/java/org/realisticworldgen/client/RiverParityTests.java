@@ -12,6 +12,7 @@ import org.realisticworldgen.planet.RiverFlowChunk;
 import org.realisticworldgen.planet.RiverFlowLaw;
 import org.realisticworldgen.planet.RiverFlowSample;
 import org.realisticworldgen.planet.RiverScaleTrack;
+import org.realisticworldgen.surf.SurfField;
 
 import java.io.*;
 import java.util.List;
@@ -71,6 +72,35 @@ class RiverParityTests {
         assertEquals(client.speed(), client.baseSpeed());
         assertEquals(0f, client.lateral());
         return client;
+    }
+
+    @Test void rapidSurfaceCannotBorrowSpeedFromAnotherHeightAcrossAChunkSeam() {
+        try (var f = new RiverParityFixture()) {
+            RiverCurrentView.Window view = null;
+            long sequence = 0;
+            for (double scale : new double[]{1, 3, .375}) {
+                f.route(sequence * 1280, Map.of(REACH, scale));
+                view = receive(view, ++sequence, 0, f.send(-1), f.send(0));
+                for (int x : new int[]{-1, 0}) {
+                    var server = f.at(x);
+                    var column = view.sample(x, Z);
+                    for (int y = server.minY() - 1; y <= server.maxY() + RiverFlow.LIP + 1; y++) {
+                        var sample = RiverCurrentView.surfaceSample(column, y + SurfField.WATER_TOP);
+                        assertEquals(immersed(y, server), sample != null, "surface y=" + y);
+                        if (sample != null) {
+                            assertEquals(server.speed(), sample.speed(), SPEED_ERROR);
+                            assertEquals(server.rapidClass(), sample.rapidClass());
+                            assertEquals(server.rapid(), sample.rapid());
+                        }
+                    }
+                    assertNull(RiverCurrentView.surfaceSample(column, Float.NaN));
+                }
+            }
+            f.pond(-1, true);
+            view = receive(view, ++sequence, 0, f.send(-1));
+            assertNull(RiverCurrentView.surfaceSample(view.sample(-1, Z), 62 + SurfField.WATER_TOP));
+            assertNotNull(RiverCurrentView.surfaceSample(view.sample(0, Z), 62 + SurfField.WATER_TOP));
+        }
     }
 
     @Test void v2CachedColumnsUseTheNewScaleOnBothSidesOfTheNegativeSeam() {

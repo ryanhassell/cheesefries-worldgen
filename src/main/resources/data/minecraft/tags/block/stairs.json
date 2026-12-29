@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
+    "realistic_worldgen:kaolin_stairs",
+    "realistic_worldgen:polished_kaolin_stairs",
+    "realistic_worldgen:kaolin_bricks_stairs",
     "realistic_worldgen:polished_jaspilite_stairs",
     "realistic_worldgen:schist_flagstone_stairs"
   ]

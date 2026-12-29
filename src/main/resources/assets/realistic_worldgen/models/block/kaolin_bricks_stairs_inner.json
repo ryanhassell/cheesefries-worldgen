@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/inner_stairs",
+  "textures": {
+    "bottom": "realistic_worldgen:block/kaolin_bricks",
+    "side": "realistic_worldgen:block/kaolin_bricks",
+    "top": "realistic_worldgen:block/kaolin_bricks"
+  }
+}

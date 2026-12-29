@@ -2,7 +2,6 @@ package org.realisticworldgen.client;
 
 import net.minecraft.client.Minecraft;
 import org.realisticworldgen.fabric.AtmosphereContent;
-import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.surf.RapidVoice;
 import org.realisticworldgen.surf.SurfField;
 import java.lang.ref.WeakReference;
@@ -223,7 +222,7 @@ final class WaterVoices implements AirEffect {
         var field=Surf.field(s.level,s.x,s.z);
         if(field==null) return null;
         var rapid=RapidVoice.of(field,s.x,s.z,RAPID_REACH,RAPID_STRIDE,
-                RapidVoice.LiveScale.ofSpeed(field,(x,z)->RiverFlow.sampleColumn(s.level,x,z)));
+                RapidVoice.LiveScale.ofSpeed(field,RiverCurrentView.surfaceSampler(field)));
         return survey(rapid,s);
     }
 

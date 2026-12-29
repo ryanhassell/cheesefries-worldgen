@@ -97,6 +97,33 @@ final class SavedSampleBatchTests {
         assertNull(again.flux(2));
     }
 
+    @Test void ordinaryRecyclingDoesNotEraseOrMultiplyEvidence() {
+        for (String key : List.of("raw_bauxite", "raw_chromite")) {
+            var pile = new ItemStack(Items.IRON_NUGGET);
+            var batch = new SampleBatch();
+            batch.finished(pile, 0, key, null);
+            for (int previous = 1; previous <= 2; previous++) {
+                pile.grow(1);
+                batch.finished(pile, previous, null, null);
+            }
+            var saved = save(batch, pile, true);
+            var next = pile.copy();
+            var loaded = load(saved, next, true);
+            assertEquals(key, loaded.sample(3));
+            assertNull(loaded.sample(2), "Both could be ordinary salvage");
+            assertNull(loaded.flux(3));
+            assertEquals(saved, save(loaded, next, true));
+
+            next.shrink(1); // A hopper may have removed the one informative unit.
+            assertTrue(save(loaded, next, true).isEmpty());
+            next.grow(1);
+            loaded.finished(next, 2, null, null);
+            assertFalse(loaded.owns(next));
+            assertNull(loaded.sample(3));
+            assertTrue(save(loaded, next, true).isEmpty());
+        }
+    }
+
     @Test void hopperRemovalNeverRestoresAnEmptyResultOrAttributesVanillaInputs() {
         var pile = new ItemStack(Items.IRON_INGOT, 2);
         var batch = new SampleBatch();

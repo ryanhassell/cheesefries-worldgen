@@ -12,6 +12,7 @@ import org.realisticworldgen.client.clouds.CloudPalette;
 import org.realisticworldgen.client.clouds.LowDeck;
 import org.realisticworldgen.client.clouds.CloudStyleRouter;
 import org.realisticworldgen.fabric.AtmosphereWeatherAdapter;
+import org.realisticworldgen.fabric.RainPuddlePolicy;
 import org.realisticworldgen.planet.atmosphere.AtmosphereNow;
 import org.realisticworldgen.planet.atmosphere.WeatherSample;
 import org.realisticworldgen.planet.atmosphere.WeatherSampler;
@@ -69,7 +70,16 @@ public final class AtmosphereSky {
 
     static boolean rainImpact(ClientLevel level, BlockPos pos, boolean pool) {
         return AtmosphereView.rainVisible(level) && exposed(level, pos)
-                && COLUMNS.impact(AtmosphereView.player(), level.getGameTime(), pos, pool, ground(level, pos), READER);
+                && impactAt(level.getGameTime(), pos, pool, ground(level, pos));
+    }
+
+    static boolean impactAt(long game, BlockPos pos, boolean pool, int ground) {
+        if (!COLUMNS.impact(AtmosphereView.player(), game, pos, pool, ground, READER)) return false;
+        if (!pool) return true;
+        // A cached rainy chunk can outlast the downpour at a hollow. RainPuddleService
+        // checks the actual block centre, so confirm only these runoff splashes there.
+        var site = AtmosphereView.sampleAt(pos.getX() + .5, ground + 1, pos.getZ() + .5, ground, 0, SCRATCH);
+        return RainPuddlePolicy.forms(site.rainIntensity, site.snowIntensity, true, true, true);
     }
 
     private static boolean exposed(ClientLevel level, BlockPos pos) {

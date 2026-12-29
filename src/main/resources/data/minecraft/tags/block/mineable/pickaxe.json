@@ -1,6 +1,14 @@
 {
   "replace": false,
   "values": [
+    "realistic_worldgen:polished_kaolin",
+    "realistic_worldgen:polished_kaolin_slab",
+    "realistic_worldgen:polished_kaolin_stairs",
+    "realistic_worldgen:polished_kaolin_wall",
+    "realistic_worldgen:kaolin_bricks",
+    "realistic_worldgen:kaolin_bricks_slab",
+    "realistic_worldgen:kaolin_bricks_stairs",
+    "realistic_worldgen:kaolin_bricks_wall",
     "realistic_worldgen:cave_onyx",
     "realistic_worldgen:polished_cave_onyx",
     "realistic_worldgen:polished_jaspilite",

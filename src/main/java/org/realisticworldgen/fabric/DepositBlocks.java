@@ -33,6 +33,7 @@ final class DepositBlocks {
 
     /** The chunk, as this pass sees it. {@code top} is the original highest solid block of a column. */
     interface Store {
+        default boolean kaolinPockets() {return false;}
         default boolean bauxiteCrusts() {return false;}
         /** A store must certify open sky, build height and clearance from structure chunks before a rib may rise. */
         default boolean openForRib(int x,int y,int z) {return false;}
@@ -194,6 +195,7 @@ final class DepositBlocks {
         ChromitePod.lay(model,minX,minZ,top,store,nearby);
         FieldMineralDeposits.lay(model,deposits,minX,minZ,floor,top,store,nearby);
         AdditionalMineralDeposits.lay(model,deposits,minX,minZ,floor,top,store,nearby);
+        if(store.kaolinPockets()) KaolinPocket.lay(model,minX,minZ,floor,top,store);
     }
     /** The deposits of {@code list} laid into the chunk, nothing else: the seam a test lays a fixture body through. */
     static QuartzRibs layBodies(PlanetModel model,java.util.List<Deposit> list,int minX,int minZ,int floor,Top top,Store store) {

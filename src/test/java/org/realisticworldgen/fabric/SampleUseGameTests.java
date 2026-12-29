@@ -158,6 +158,39 @@ public final class SampleUseGameTests {
         });
     }
 
+    @GameTest(maxTicks = 380)
+    public void recycledShovelCannotEraseWaitingChromite(GameTestHelper test) {
+        var furnace = start(test, true, NewOreItems.RAW_CHROMITE, 1);
+        var first = actor(test);
+        var second = actor(test);
+        test.runAfterDelay(120, () -> {
+            test.assertTrue(ItemStack.matches(furnace.getItem(2), new ItemStack(Items.IRON_NUGGET)), "Chromite finished");
+            var menu = open(test, first, site(test), FluxBlastFurnaceMenu.class);
+            put(test, first, 0, Items.IRON_SHOVEL);
+            first.closeContainer();
+            known(test, first);
+        });
+        test.runAfterDelay(340, () -> {
+            test.assertTrue(ItemStack.matches(furnace.getItem(2), new ItemStack(Items.IRON_NUGGET, 2)), "Mixed nuggets");
+            var restored = reload(test, furnace);
+            var menu = open(test, second, site(test), FluxBlastFurnaceMenu.class);
+            blockedShift(test, second, 2);
+            var bag = second.getInventory();
+            bag.setItem(0, new ItemStack(Items.IRON_NUGGET, 62));
+            bag.setItem(1, new ItemStack(Items.GOLD_NUGGET, 5));
+            menu.clicked(2, 0, ContainerInput.QUICK_MOVE, second);
+            known(test, first);
+            known(test, second, "raw_chromite");
+            test.assertTrue(restored.getItem(2).isEmpty() && !restored.saveWithFullMetadata(test.getLevel().registryAccess())
+                    .contains(SampleBatch.TAG) && ItemStack.matches(bag.getItem(0), new ItemStack(Items.IRON_NUGGET, 64))
+                    && ItemStack.matches(bag.getItem(1), new ItemStack(Items.GOLD_NUGGET, 5))
+                    && SampleKnowledge.unknown(second, bag.getItem(0)) && SampleKnowledge.unknown(second, bag.getItem(1)),
+                    "Whole take credits only the input, never the output family or nearby stacks");
+            second.closeContainer();
+            test.succeed();
+        });
+    }
+
     @GameTest(maxTicks = 460)
     public void leadSplitCreditsEachActualTaker(GameTestHelper test) {
         var furnace = start(test, false, NewOreItems.RAW_LEAD, 2);

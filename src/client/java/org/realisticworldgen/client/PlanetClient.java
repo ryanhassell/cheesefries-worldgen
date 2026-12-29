@@ -22,6 +22,7 @@ import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.BioBayContent;
 import org.realisticworldgen.fabric.AtmosphereMapPackets;
 import org.realisticworldgen.fabric.RealisticWorldgen;
+import org.realisticworldgen.fabric.GoldPanContent;
 import org.realisticworldgen.fabric.WorldgenContent;
 
 public final class PlanetClient implements ClientModInitializer {
@@ -162,6 +163,7 @@ public final class PlanetClient implements ClientModInitializer {
         particles.register(AtmosphereContent.GLINT,GlintParticle::provider);
         particles.register(AtmosphereContent.SEA_FOAM,AirPuffParticle::foam);
         particles.register(AtmosphereContent.RIPPLE,RippleParticle::provider);
+        particles.register(GoldPanContent.GARNET_WASH,GarnetWashParticle::provider);
         particles.register(AtmosphereContent.AURORA,AuroraParticle::provider);
         particles.register(AtmosphereContent.BIRD,SkeinParticle::provider);
         particles.register(AtmosphereContent.FRAGMENT,GroundParticle::fragment);

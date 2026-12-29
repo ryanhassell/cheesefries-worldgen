@@ -1,10 +1,11 @@
 {
-  "amount": 3,
+  "amount": 4,
   "allow_duplicates": false,
   "random_sequence": "realistic_worldgen:trade_set/prospector/level_2",
   "trades": [
     "realistic_worldgen:prospector/flint",
     "realistic_worldgen:prospector/lens",
-    "realistic_worldgen:prospector/workings"
+    "realistic_worldgen:prospector/workings",
+    "realistic_worldgen:prospector/kaolin"
   ]
 }

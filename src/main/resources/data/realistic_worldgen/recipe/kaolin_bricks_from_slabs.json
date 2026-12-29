@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "realistic_worldgen:kaolin_bricks_slab",
+    "realistic_worldgen:kaolin_bricks_slab"
+  ],
+  "result": {
+    "id": "realistic_worldgen:kaolin_bricks",
+    "count": 1
+  }
+}

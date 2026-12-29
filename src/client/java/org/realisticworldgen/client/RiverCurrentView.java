@@ -10,6 +10,8 @@ import org.realisticworldgen.fabric.RiverCurrentPackets;
 import org.realisticworldgen.fabric.RiverCurrentRuntime;
 import org.realisticworldgen.fabric.RiverFlow;
 import org.realisticworldgen.planet.RiverFlowSample;
+import org.realisticworldgen.surf.RapidSprayModel;
+import org.realisticworldgen.surf.SurfField;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Immutable current snapshot safe for chunk render workers and ordinary client fluid queries. */
@@ -130,12 +132,19 @@ public final class RiverCurrentView {
         return velocityAt(sample(pos.getX(), pos.getZ()), pos.getY());
     }
 
-    // Spray weights need the same sample for up to 256 emitters per tick. Read the window once
-    // per emitter instead of three times with a temporary range and block position.
-    static RiverFlowSample sprayColumn(int x,int z) {
-        var c=sample(x,z);
-        if(c==null) return null;
-        var v=velocityAt(c,c.minY());
+    // The surveyed surface may be a different stream above the authored channel.
+    // Share one window lookup per wet site between the range, velocity and rapid reads.
+    static RapidSprayModel.FlowSampler surfaceSampler(SurfField field) {
+        return (x,z)->{
+            if(!field.holds(x,z)) return null;
+            int i=field.index(x,z);
+            return field.water(i)?surfaceSample(sample(x,z),field.surface[i]):null;
+        };
+    }
+
+    static RiverFlowSample surfaceSample(RiverCurrentPackets.Column c,float surface) {
+        if(c==null||!Float.isFinite(surface)) return null;
+        var v=velocityAt(c,(int)Math.floor(surface));
         return v==null?null:RiverFlow.clientSample(v,c.rapid()&255,c.minY(),c.maxY());
     }
 

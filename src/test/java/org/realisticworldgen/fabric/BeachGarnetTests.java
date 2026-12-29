@@ -76,6 +76,10 @@ class BeachGarnetTests {
         assertEquals(BeachGarnet.KEY+"worked",((TranslatableContents)BeachGarnet.Wash.WORKED.line().getContents()).getKey());
         var lang=JsonParser.parseString(Files.readString(Path.of(
                 "src/main/resources/assets/realistic_worldgen/lang/en_us.json"))).getAsJsonObject();
-        for(String key:List.of("find","worked")) assertTrue(lang.has(BeachGarnet.KEY+key));
+        // Both the productive shore and ordinary shallow sand use the same tan sand block.
+        for(String key:List.of("find","worked")) {
+            var line=lang.get(BeachGarnet.KEY+key).getAsString();
+            assertFalse(line.matches("(?i).*wine[- ]red (?:beach )?sand\\b.*"),line);
+        }
     }
 }

@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
+    "realistic_worldgen:kaolin",
+    "realistic_worldgen:kaolin_slab",
+    "realistic_worldgen:kaolin_stairs",
+    "realistic_worldgen:kaolin_wall",
     "realistic_worldgen:salt_pile",
     "#realistic_worldgen:gravels",
     "#realistic_worldgen:sands",

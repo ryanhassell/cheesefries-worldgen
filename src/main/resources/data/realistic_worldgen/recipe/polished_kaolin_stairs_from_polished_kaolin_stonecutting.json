@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "realistic_worldgen:polished_kaolin",
+  "result": {
+    "id": "realistic_worldgen:polished_kaolin_stairs"
+  }
+}

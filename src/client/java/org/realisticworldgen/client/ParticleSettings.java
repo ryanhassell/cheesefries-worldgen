@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import org.realisticworldgen.fabric.AtmosphereContent;
 import org.realisticworldgen.fabric.BioBayContent;
 import org.realisticworldgen.fabric.GeyserContent;
+import org.realisticworldgen.fabric.GoldPanContent;
 import org.realisticworldgen.fabric.RiverLifeContent;
 import org.realisticworldgen.fabric.WorldgenContent;
 
@@ -84,6 +85,7 @@ public final class ParticleSettings {
             entry(Group.WATER,"sea_foam",AtmosphereContent.SEA_FOAM),
             entry(Group.WATER,"ripple",AtmosphereContent.RIPPLE),
             entry(Group.WATER,"silt",AtmosphereContent.SILT),
+            entry(Group.WATER,"garnet_wash",GoldPanContent.GARNET_WASH),
             entry(Group.WATER,"rapid_spray",RiverLifeContent.RAPID_SPRAY),
             entry(Group.WATER,"river_leaf",RiverLifeContent.RIVER_LEAF),
             entry(Group.SKY,"sun_haze",AtmosphereContent.SUN_HAZE),

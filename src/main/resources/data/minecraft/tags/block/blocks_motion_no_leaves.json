@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
+    "realistic_worldgen:kaolin",
+    "realistic_worldgen:polished_kaolin",
+    "realistic_worldgen:kaolin_bricks",
     "realistic_worldgen:cave_onyx",
     "realistic_worldgen:polished_jaspilite",
     "realistic_worldgen:schist_flagstone",

@@ -1,0 +1,25 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_block": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "realistic_worldgen:kaolin"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "realistic_worldgen:kaolin_slab",
+      "realistic_worldgen:kaolin_slab_from_kaolin_stonecutting",
+      "realistic_worldgen:kaolin_stairs",
+      "realistic_worldgen:kaolin_stairs_from_kaolin_stonecutting",
+      "realistic_worldgen:kaolin_wall",
+      "realistic_worldgen:kaolin_wall_from_kaolin_stonecutting"
+    ]
+  }
+}

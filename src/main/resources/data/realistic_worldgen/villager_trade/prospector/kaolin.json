@@ -1,0 +1,13 @@
+{
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 2
+  },
+  "gives": {
+    "id": "realistic_worldgen:kaolin",
+    "count": 4
+  },
+  "xp": 5,
+  "max_uses": 4,
+  "reputation_discount": 0.05
+}

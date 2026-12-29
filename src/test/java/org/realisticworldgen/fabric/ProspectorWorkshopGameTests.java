@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
@@ -20,17 +21,25 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSetting
 
 /** One workshop at a time so a different villager cannot claim the ticket. */
 public final class ProspectorWorkshopGameTests {
-    @GameTest(environment = "realistic_worldgen:prospector_workday", maxTicks = 1200)
+    private static final int MAX_TICKS = 1200;
+
+    @GameTest(environment = "realistic_worldgen:prospector_workday", maxTicks = MAX_TICKS)
     public void residentClaimsTheLocalTable(GameTestHelper test) {
         var sequence = test.startSequence();
+        var trace = new Trace();
         for (String style : ProspectorHouses.STYLES) {
             for (boolean abandoned : List.of(false, true)) {
-                var shop = new Workshop(test, style, abandoned);
+                var shop = new Workshop(test, style, abandoned, trace);
                 sequence.thenExecute(shop::place).thenWaitUntil(shop::checkClaim)
                         .thenExecute(shop::remove).thenWaitUntil(shop::checkRemoved);
             }
         }
         sequence.thenSucceed();
+    }
+
+    private static final class Trace {
+        final StringBuilder cleared = new StringBuilder();
+        boolean reported;
     }
 
     private static final class Workshop {
@@ -42,7 +51,12 @@ public final class ProspectorWorkshopGameTests {
         BlockPos table;
         Villager resident;
 
-        Workshop(GameTestHelper test, String style, boolean abandoned) {
+        final Trace trace;
+        long placedAt;
+        long removalAt;
+
+        Workshop(GameTestHelper test, String style, boolean abandoned, Trace trace) {
+            this.trace = trace;
             this.test = test;
             this.abandoned = abandoned;
             path = "village/" + style + "/" + (abandoned ? "zombie/" : "");
@@ -51,6 +65,7 @@ public final class ProspectorWorkshopGameTests {
         }
 
         void place() {
+            placedAt = test.getTick();
             var level = test.getLevel();
             var houses = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL)
                     .getValue(Identifier.withDefaultNamespace(path + "houses"));
@@ -75,6 +90,15 @@ public final class ProspectorWorkshopGameTests {
         }
 
         void checkClaim() {
+            try {
+                assertClaim();
+            } catch (GameTestAssertException failure) {
+                traceTimeout(false);
+                throw failure;
+            }
+        }
+
+        private void assertClaim() {
             var level = test.getLevel();
             var pois = level.getPoiManager();
             test.assertTrue(pois.existsAtPosition(ProspectorContent.SITE, table), path + "missing table POI");
@@ -91,6 +115,7 @@ public final class ProspectorWorkshopGameTests {
         }
 
         void remove() {
+            removalAt = test.getTick();
             if (resident != null) resident.discard();
             var level = test.getLevel();
             BlockPos.betweenClosedStream(box).filter(p -> !level.getBlockState(p).isAir()).forEach(p ->
@@ -99,8 +124,44 @@ public final class ProspectorWorkshopGameTests {
         }
 
         void checkRemoved() {
-            test.assertFalse(test.getLevel().getPoiManager().existsAtPosition(ProspectorContent.SITE, table),
-                    path + "table POI survived fixture cleanup");
+            try {
+                test.assertFalse(test.getLevel().getPoiManager().existsAtPosition(ProspectorContent.SITE, table),
+                        path + "table POI survived fixture cleanup");
+            } catch (GameTestAssertException failure) {
+                traceTimeout(true);
+                throw failure;
+            }
+            trace.cleared.append(path).append('@').append(table.toShortString()).append(' ')
+                    .append(removalAt - placedAt).append('+').append(test.getTick() - removalAt).append(" | ");
+        }
+
+        private void traceTimeout(boolean cleanup) {
+            // GameTestSequence polls by assertion until tick > maxTicks. Finishing can poll again.
+            long tick = test.getTick();
+            if (tick <= MAX_TICKS || trace.reported) return;
+            trace.reported = true;
+            var level = test.getLevel();
+            var poi = level.getPoiManager().getDebugPoiInfo(table);
+            String ticket = poi == null ? "absent" : poi.poiType().getRegisteredName() + " free=" + poi.freeTicketCount();
+            System.out.println("QA_PROSPECTOR_WORKSHOP_TIMEOUT " + path + " phase=" + (cleanup ? "cleanup" : "claim")
+                    + " tick=" + tick + " placedAt=" + placedAt + " elapsed=" + (tick - placedAt)
+                    + " wait=" + (tick - (cleanup ? removalAt : placedAt))
+                    + " dayTime=" + Math.floorMod(level.getDefaultClockTime(), 24000L) + " gameTime=" + level.getGameTime()
+                    + " table=" + table.toShortString() + " poi=" + ticket + " resident=" + residentState()
+                    + " cleared[claim+cleanup ticks]=" + trace.cleared);
+        }
+
+        private String residentState() {
+            if (resident == null) return "none";
+            var brain = resident.getBrain();
+            return resident.position() + " alive=" + resident.isAlive() + " removed=" + resident.isRemoved()
+                    + " profession=" + resident.getVillagerData().profession().getRegisteredName()
+                    + " job=" + brain.getMemory(MemoryModuleType.JOB_SITE).orElse(null)
+                    + " potential=" + brain.getMemory(MemoryModuleType.POTENTIAL_JOB_SITE).orElse(null)
+                    + " activity=" + brain.getActiveNonCoreActivity().orElse(null)
+                    + " walk=" + brain.getMemory(MemoryModuleType.WALK_TARGET)
+                            .map(walk -> walk.getTarget().currentBlockPosition()).orElse(null)
+                    + " navigationDone=" + resident.getNavigation().isDone();
         }
     }
 }

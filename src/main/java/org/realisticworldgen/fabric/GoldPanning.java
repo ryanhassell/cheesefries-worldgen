@@ -123,6 +123,11 @@ public final class GoldPanning {
         public boolean found() {return !find.isEmpty();}
     }
 
+    // A glimpse of the grains just washed out, private to the pan that actually won the claim.
+    static boolean showGarnetWash(BeachGarnet.Wash wash,boolean unknown,boolean lens) {
+        return wash==BeachGarnet.Wash.FRESH&&!unknown&&!lens;
+    }
+
     /** The pan finishes at {@code pos} (the bed block, already passed by {@code PanAction.check}) with the player's hands on {@code tool}.
      *  Gives the find to the player, plays the feedback and reports the bed visually with an offhand lens. Server only. */
     public static Result complete(ServerLevel level,ServerPlayer player,BlockPos pos,BlockState state,ItemStack tool,Vec3 at) {
@@ -159,7 +164,11 @@ public final class GoldPanning {
             if(beach!=null) {
                 var gem=beach.find();
                 deliver(level,player,at,gem);
-                report(player,pos,gem,SampleKnowledge.unknown(player,gem)?null:beach.line(),LensCue.Tier.NEUTRAL);
+                boolean unknown=SampleKnowledge.unknown(player,gem);
+                if(showGarnetWash(beach,unknown,player.isHolding(GoldPanContent.HAND_LENS))&&player.connection!=null)
+                    level.sendParticles(player,GoldPanContent.GARNET_WASH,false,false,
+                            pos.getX()+.5,pos.getY()+1.0+1.0/128,pos.getZ()+.5,1,0,0,0,0);
+                report(player,pos,gem,unknown?null:beach.line(),LensCue.Tier.NEUTRAL);
                 return new Result(Kind.PLAIN,gem,empty);
             }
             deliver(level,player,at,ItemStack.EMPTY);

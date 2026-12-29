@@ -1,10 +1,18 @@
-# Cheesefries’ World Generator 0.15.130
+# Cheesefries’ World Generator 0.15.131
 
 For Minecraft Java **26.4.1**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
 
 [Install](#install) · [Build from source](#build-from-source) · [Full modpack](https://github.com/ryanhassell/cheesefries-planet/releases/latest)
 
 ## What’s new
+
+Mine greisen around tin deposits with a pickaxe for a chance at a **Mica Flake**. Fortune improves the odds. Silk Touch keeps the rock intact.
+
+Craft a **Mica Capacitor** with tin, mica and tin across the top, redstone dust on each side of an empty center, and three stone blocks along the bottom. Point the arrow toward the output. A pulse at the back charges the front to 15. Use an empty hand to switch between 1.5, 3 and 6 seconds of fading power.
+
+Granite-hosted uraninite can now make adjacent uranium glass fluoresce at night outside a natural uranium field. Narrow streams stay connected on the Pocket Atlas where the survey shows continuous water. A full inventory no longer locks a shared survey before you can take it. Interrupted salt crafting now protects the ingredients and any paid result.
+
+## Earlier changes in r146
 
 Craft a **Fever Thermometer** with three gallium nuggets from blasting raw bauxite, one tin nugget, a glass bottle and a brass ingot. Use it in either hand to sample your radiation dose. Read the height of the bar and use it again to refresh. A borrowed thermometer starts blank for its new reader.
 
@@ -474,9 +482,9 @@ Switching off seasons restores ordinary bee activity. The sound of surf stops wh
 
 ## Install
 
-Use Core 0.14.130. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
+Use Core 0.14.131. Select a Planet preset for a new world. Back up existing generation 243 saves before testing.
 
-Place `cheesefries-worldgen-0.15.130.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
+Place `cheesefries-worldgen-0.15.131.jar` and its dependencies in the instance’s `mods` folder. Remove older copies and match the server’s versions for shared mods.
 
 ## Build from source
 
@@ -490,7 +498,7 @@ Allow extra time for the first world load, especially for large planets. Start w
 
 ## Matching versions for 26.4.1
 
-Core 0.14.130 · World Generator 0.15.130 · Biomes 0.6.130 · Mobs 0.62.130 · Weather & Effects 0.1.130
+Core 0.14.131 · World Generator 0.15.131 · Biomes 0.6.131 · Mobs 0.62.131 · Weather & Effects 0.1.131
 
 <details>
 <summary>Previous release notes and historical version requirements</summary>

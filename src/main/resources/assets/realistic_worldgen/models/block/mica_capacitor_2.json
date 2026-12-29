@@ -1,0 +1,17 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "realistic_worldgen:block/mica_capacitor_side",
+    "side": "realistic_worldgen:block/mica_capacitor_side",
+    "top": "realistic_worldgen:block/mica_capacitor_top",
+    "bottom": "realistic_worldgen:block/tin_block"
+  },
+  "elements": [
+    {"from": [0, 0, 0], "to": [16, 16, 16], "faces": {"north": {"texture": "#side", "cullface": "north"}, "east": {"texture": "#side", "cullface": "east"}, "south": {"texture": "#side", "cullface": "south"}, "west": {"texture": "#side", "cullface": "west"}, "down": {"texture": "#bottom", "cullface": "down"}}},
+    {"from": [0, 15, 0], "to": [16, 16, 10], "faces": {"up": {"texture": "#top", "uv": [0, 0, 16, 10], "cullface": "up"}}},
+    {"from": [0, 15, 10], "to": [7, 16, 13], "faces": {"up": {"texture": "#top", "uv": [0, 10, 7, 13], "cullface": "up"}}},
+    {"from": [7, 15, 10], "to": [9, 16, 13], "faces": {"up": {"texture": "#top", "uv": [7, 0, 9, 2], "cullface": "up"}}},
+    {"from": [9, 15, 10], "to": [16, 16, 13], "faces": {"up": {"texture": "#top", "uv": [9, 10, 16, 13], "cullface": "up"}}},
+    {"from": [0, 15, 13], "to": [16, 16, 16], "faces": {"up": {"texture": "#top", "uv": [0, 13, 16, 16], "cullface": "up"}}}
+  ]
+}

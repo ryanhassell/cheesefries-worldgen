@@ -4,6 +4,8 @@ import org.realisticworldgen.planet.atmosphere.AtmosMath;
 import org.realisticworldgen.planet.atmosphere.CellShape;
 import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 
+import java.util.function.DoubleBinaryOperator;
+
 /**
  * The rain shaft under a storm (CLOUD-RENDERER.md 1.3, task CR3): a vertical column of rain from the ground up to the rain
  * core. It is drawn by every style and is at true scale.
@@ -22,7 +24,7 @@ import org.realisticworldgen.planet.atmosphere.CloudGeometry;
  *
  * <p>Clamped and counted, never thrown on: a NaN ground is sea level, a ground outside the physics range is held inside it,
  * and a NaN or negative deck rate is zero. {@link #clamped} says how many replacements the shaft made.
- * Pure: imports only the planet's atmosphere package.
+ * Pure: only JDK and planet atmosphere dependencies.
  */
 public final class RainShaft {
     /** Shaft radius as a fraction of the cell radius (0.3 r). */
@@ -75,6 +77,19 @@ public final class RainShaft {
      * cell's deck (0 when there is none). Rates are in mm per tick, as {@link CloudGeometry#P0} is.
      */
     public static RainShaft of(StormVolume storm, double groundY, double deckRateMmPerTick) {
+        return of(storm, groundY, deckRateMmPerTick, null);
+    }
+
+    /** Sample at the displaced shaft in world space. Keep the old updraft estimate if its trailing chunk is missing. */
+    public static RainShaft of(StormVolume storm, double groundY, double deckRateMmPerTick, DoubleBinaryOperator groundAt) {
+        double shift = CellShape.shaftOffset(storm.radius());
+        double cx = storm.centreX() + storm.motionUnitX() * shift;
+        double cz = storm.centreZ() + storm.motionUnitZ() * shift;
+        if (groundAt != null) {
+            double y = groundAt.applyAsDouble(cx, cz);
+            if (!Double.isFinite(y)) y = groundAt.applyAsDouble(storm.centreX(), storm.centreZ());
+            if (Double.isFinite(y)) groundY = y;
+        }
         int clamps = 0;
         double ground;
         if (Double.isNaN(groundY)) {
@@ -97,9 +112,6 @@ public final class RainShaft {
         double rain = 1 - StrictMath.exp(-rate / CloudGeometry.P0);
         double gap = Math.max(0, storm.baseY() - ground);
         double baseCore = Math.max(ground, storm.baseY() - CORE_LOWER_FRACTION * gap * rain);
-        double shift = CellShape.shaftOffset(storm.radius());
-        double cx = storm.centreX() + storm.motionUnitX() * shift;
-        double cz = storm.centreZ() + storm.motionUnitZ() * shift;
         return new RainShaft(cx, cz, RADIUS_FRACTION * storm.radius(), ground, baseCore, AtmosMath.clamp(rain, 0, 1),
                 storm.baseY() - ground > VIRGA_HEIGHT, clamps);
     }

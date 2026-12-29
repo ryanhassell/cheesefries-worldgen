@@ -1,5 +1,6 @@
 {
   "values": [
+    "realistic_worldgen:granite_uranium_ore",
     {
       "id": "realistic_worldgen:pitchblende",
       "required": false

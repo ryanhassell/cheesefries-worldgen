@@ -44,7 +44,7 @@ final class AtlasPress {
     // Low channel is water, high channel is measured area. Keep the layers
     // separate so an unexplored coast never gains an invented shoreline.
     private static final int HAS_CLEAR=1;
-    private int contours(byte[] mask,int n,int r) {
+    private int contours(byte[] mask,int n,int r,boolean local) {
         if(coverage==null||coverage.length!=mask.length) {
             coverage=new int[mask.length];
             scratch=new int[mask.length];
@@ -64,6 +64,11 @@ final class AtlasPress {
             boolean nw=wet(mask[p-n-1]),ne=wet(mask[p-n]);
             if(nw==ne||nw!=(wet(mask[p]))||ne!=(wet(mask[p-1]))) continue;
             if(mask[p]==0||mask[p-1]==0||mask[p-n]==0||mask[p-n-1]==0) continue;
+            // A thin measured crossing is anchored below. Inflating its
+            // corners as well would put a pond on every diagonal step.
+            int d=2*r;
+            if(local&&x>d&&x<n-d&&y>d&&y<n-d
+                    &&stream(mask,n,nw?p-n-1:p-n,d)&&stream(mask,n,nw?p:p-1,d)) continue;
             for(int j=0;j<reach;j++) for(int i=0;i<reach-j;i++) {
                 int u=nw?x+i:x-1-i,v=nw?x-1-i:x+i;
                 if(y>j&&u>=0&&u<n) {
@@ -804,6 +809,22 @@ final class AtlasPress {
         classifyPools(n,span,pools,scratch);
     }
 
+    // A close-up channel narrower than the blur can vanish, or the pen
+    // can pull its two ends apart. Anchor a measured crossing like a small
+    // pool. Require both banks and continuing water, never fill dry pixels.
+    private static boolean stream(byte[] mask,int n,int p,int d) {
+        if(!wet(mask[p])) return false;
+        int row=d*n;
+        return bank(mask[p-d])&&bank(mask[p+d])
+                &&(wet(mask[p-n-1])||wet(mask[p-n])||wet(mask[p-n+1]))
+                &&(wet(mask[p+n-1])||wet(mask[p+n])||wet(mask[p+n+1]))
+                ||bank(mask[p-row])&&bank(mask[p+row])
+                &&(wet(mask[p-n-1])||wet(mask[p-1])||wet(mask[p+n-1]))
+                &&(wet(mask[p-n+1])||wet(mask[p+1])||wet(mask[p+n+1]));
+    }
+
+    private static boolean bank(byte sample) {return sample!=0&&!wet(sample);}
+
     // Each queue entry owns a complete horizontal run, marked on enqueue.
     // Look one pixel past each end in the adjacent rows to preserve diagonal
     // connections. The existing scratch can hold even one entry per wet pixel.
@@ -882,8 +903,15 @@ final class AtlasPress {
         int radius=Math.clamp(Math.round(cell*(local?.07+.10*weight:.32)),1,Math.min(24,n/12));
         int washRadius=Math.clamp(Math.round(cell*.60),1,Math.min(15,n-1));
         int sway=washRadius/2;
-        int kinds=contours(mask,n,radius);
+        int kinds=contours(mask,n,radius,local&&c.level()==0);
         findPools(n,Math.max(2,(int)Math.ceil(cell*1.35)));
+        if(local&&c.level()==0) {
+            int d=2*radius; // support of the two box passes
+            for(int y=d;y<n-d;y++) for(int x=d;x<n-d;x++) {
+                int p=y*n+x;
+                if(stream(mask,n,p,d)) pools[p]=3;
+            }
+        }
         if((kinds&AtlasInk.FROZEN)!=0) waterInk(mask,out,n,radius,true);
         if((kinds&HAS_CLEAR)!=0) {
             // At most 255 samples per line fit the two unsigned 16-bit running sums.

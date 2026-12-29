@@ -13,6 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.MapPostProcessing;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
@@ -49,6 +50,11 @@ public final class AtlasProspects {
     private static SurveyTable.Lead supportedLead(ItemStack chart,Level level) {
         var lead=SurveyTable.lead(chart);
         return lead!=null&&SurveyTable.supported(lead,MapItem.getSavedData(chart,level))?lead:null;
+    }
+
+    // Capacity check only. Clients can see the marker before they receive the saved page.
+    public static boolean pendingSurveyLock(ItemStack preview) {
+        return preview.get(DataComponents.MAP_POST_PROCESSING)==MapPostProcessing.LOCK&&SurveyTable.lead(preview)!=null;
     }
 
     /** Scaling would spend the chart on a different map ID and an unsupported survey scale. */

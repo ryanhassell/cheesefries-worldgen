@@ -28,10 +28,17 @@ abstract class AtlasCartographyMixin {
     // A partial merge still calls onTake and spends both maps. Check each pair
     // before vanilla moves anything, including repeated batches in one shift-click.
     @Inject(method="quickMoveStack",at=@At("HEAD"),cancellable=true)
-    private void cheesefries$fitMapPair(Player player,int index,CallbackInfoReturnable<ItemStack> result) {
+    private void cheesefries$fitMapResult(Player player,int index,CallbackInfoReturnable<ItemStack> result) {
         if(index!=CartographyTableMenu.RESULT_SLOT)return;
         var table=(CartographyTableMenu)(Object)this;
         var pair=resultContainer.getItem(index);
+        // Vanilla locks the preview before attempting the move. The new ID cannot
+        // stack with any existing map, even another copy of this survey.
+        if(pair.getCount()==1&&table.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem().is(Items.GLASS_PANE)
+                &&AtlasProspects.pendingSurveyLock(pair)&&player.getInventory().getFreeSlot()<0) {
+            result.setReturnValue(ItemStack.EMPTY);
+            return;
+        }
         if(pair.getCount()!=2||!pair.is(Items.FILLED_MAP)
                 ||!table.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem().is(Items.MAP))return;
 

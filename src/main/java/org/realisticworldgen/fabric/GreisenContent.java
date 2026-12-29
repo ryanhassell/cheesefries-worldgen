@@ -24,10 +24,25 @@ public final class GreisenContent {
             .sound(BlockSoundSets.STONE).strength(1.8F,6F).requiresCorrectToolForDrops()
             .instrument(NoteBlockInstrument.BASEDRUM));
 
+    public static final Item MICA_FLAKE = new Item(new Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, id("mica_flake"))));
+    public static final MicaCapacitorBlock CAPACITOR = new MicaCapacitorBlock(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, id("mica_capacitor"))).mapColor(MapColor.METAL)
+            .sound(BlockSoundSets.METAL).strength(2F, 4F).requiresCorrectToolForDrops());
+
     static void register() {
         Registry.register(BuiltInRegistries.BLOCK,id("greisen"),GREISEN);
         var item=new BlockItem(GREISEN,new Item.Properties().setId(ResourceKey.create(Registries.ITEM,id("greisen"))).useBlockDescriptionPrefix());
         Registry.register(BuiltInRegistries.ITEM,id("greisen"),item);item.registerBlocks(Item.BY_BLOCK,item);
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.NATURAL_BLOCKS).register(entries->entries.accept(item));
+
+        Registry.register(BuiltInRegistries.ITEM, id("mica_flake"), MICA_FLAKE);
+        Registry.register(BuiltInRegistries.BLOCK, id("mica_capacitor"), CAPACITOR);
+        var device = new BlockItem(CAPACITOR, new Item.Properties()
+                .setId(ResourceKey.create(Registries.ITEM, id("mica_capacitor"))).useBlockDescriptionPrefix());
+        Registry.register(BuiltInRegistries.ITEM, id("mica_capacitor"), device);
+        device.registerBlocks(Item.BY_BLOCK, device);
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(e -> e.accept(MICA_FLAKE));
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(e -> e.accept(device));
     }
 }

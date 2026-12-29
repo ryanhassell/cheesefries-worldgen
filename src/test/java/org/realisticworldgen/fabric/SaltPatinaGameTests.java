@@ -8,7 +8,11 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.inventory.AbstractCraftingMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -49,6 +53,72 @@ public final class SaltPatinaGameTests {
         var hit = new BlockHitResult(Vec3.atCenterOf(pos).relative(face, .5), face, pos, false);
         var hand = InteractionHand.OFF_HAND;
         return player.getItemInHand(hand).useOn(new UseOnContext(player, hand, hit));
+    }
+
+    @GameTest public void preserveUnspentSaltWhenLeavingCraftingTable(GameTestHelper test) {
+        interruptSalting(test, false, false);
+    }
+
+    @GameTest public void preserveSaltedMealWhenLeavingInventory(GameTestHelper test) {
+        interruptSalting(test, true, true);
+    }
+
+    @GameTest public void paidSaltedMealFollowsDeathLootBeforeTableBreaks(GameTestHelper test) {
+        interruptSalting(test, false, true);
+    }
+
+    private static void interruptSalting(GameTestHelper test, boolean pocket, boolean take) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 2, 3));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(pos.above()));
+        if (!pocket) {
+            level.setBlockAndUpdate(pos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            player.openMenu(level.getBlockState(pos).getMenuProvider(level, pos));
+            test.assertTrue(player.containerMenu instanceof CraftingMenu, "Expected crafting table");
+        }
+        var menu = (AbstractCraftingMenu) player.containerMenu;
+        var beef = new ItemStack(Items.COOKED_BEEF);
+        var salt = new ItemStack(WorldgenContent.SALT);
+        var meal = new ItemStack(SaltedFoods.items().get("salted_cooked_beef"));
+        player.getInventory().setItem(8, salt.copy());
+        menu.setCarried(beef.copy());
+        menu.clicked(1, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(!FieldTransfers.active(menu), "Salt in the hotbar alone must not opt in");
+        menu.setCarried(player.getInventory().removeItemNoUpdate(8));
+        int last = pocket ? 4 : 9;
+        menu.clicked(last, 0, ContainerInput.PICKUP, player);
+        test.assertTrue(menu.getCarried().isEmpty() && ItemStack.matches(menu.getResultSlot().getItem(), meal),
+                "Expected salted steak preview");
+        if (take) {
+            menu.clicked(0, 0, ContainerInput.PICKUP, player);
+            test.assertTrue(ItemStack.matches(menu.getCarried(), meal)
+                    && menu.getInputGridSlots().stream().noneMatch(slot -> slot.hasItem()), "Both ingredients paid once");
+        }
+        boolean death = !pocket && take;
+        boolean drop = death && !level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY);
+        if (death) {
+            player.setHealth(0);
+            player.die(player.damageSources().generic());
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        } else {
+            player.disconnect();
+        }
+        test.assertTrue(player.containerMenu == player.inventoryMenu && menu.getCarried().isEmpty()
+                && menu.getInputGridSlots().stream().noneMatch(slot -> slot.hasItem()), "Settle owned stacks before save or loot");
+        menu.removed(player);
+        var loose = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                player.getBoundingBox().inflate(3));
+        for (var stack : List.of(beef, salt, meal)) {
+            int saved = player.getInventory().countItem(stack.getItem());
+            int ground = loose.stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)
+                    .filter(s -> s.is(stack.getItem())).mapToInt(ItemStack::getCount).sum();
+            int owned = (stack == meal) == take ? 1 : 0;
+            test.assertTrue(saved == (drop ? 0 : owned) && ground == (drop ? owned : 0),
+                    "Expected exact item accounting for " + stack);
+        }
+        test.succeed();
     }
 
     @GameTest public void oneSaltPerStep(GameTestHelper test) {

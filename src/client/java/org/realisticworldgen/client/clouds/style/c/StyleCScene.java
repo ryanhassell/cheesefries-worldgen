@@ -801,7 +801,7 @@ public final class StyleCScene {
      * distance (design 1.5), placed in the camera frame ({@code offX}, {@code offZ}), seeded by its stable id, with its
      * {@link RainShaft} (radius widened by {@code sqrt E}, the ground from {@code groundAt}) and its stepped fade.
      *
-     * @param groundAt the ground under a world XZ (NaN when unknown: the pack's ground is used)
+     * @param groundAt the ground at the shaft's world XZ, falling back to the updraft then the pack if unknown
      */
     public static Storms packStorms(List<CloudCell> cells, double packTick, double tick, double camX, double camZ,
                                     double offX, double offZ, double fallbackGround,
@@ -883,8 +883,7 @@ public final class StyleCScene {
                     s.anvilDirX(), s.anvilDirZ(), mx, mz, 0, e);
             SoftStormPack.pack(st, slot, bubbles, storms);
             SoftStormPack.shear(st, cell.kind(), s.updraft(), s.topY(), slot, bubbles);
-            double g = groundAt == null ? Double.NaN : groundAt.applyAsDouble(s.centreX(), s.centreZ());
-            RainShaft shaft = RainShaft.of(s, Double.isFinite(g) ? g : fallbackGround, 0);
+            RainShaft shaft = RainShaft.of(s, fallbackGround, 0, groundAt);
             SoftStormPack.packShaft(storms, slot, shaft.centreX - offX, shaft.centreZ - offZ,
                     shaft.radius * FarStormScale.horizontalFactor(e), shaft.intensity, shaft.groundY, shaft.baseCoreY,
                     hidden, s.id());

@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "facing=north,rate=1": {
+      "model": "realistic_worldgen:block/mica_capacitor_1",
+      "y": 0
+    },
+    "facing=east,rate=1": {
+      "model": "realistic_worldgen:block/mica_capacitor_1",
+      "y": 90
+    },
+    "facing=south,rate=1": {
+      "model": "realistic_worldgen:block/mica_capacitor_1",
+      "y": 180
+    },
+    "facing=west,rate=1": {
+      "model": "realistic_worldgen:block/mica_capacitor_1",
+      "y": 270
+    },
+    "facing=north,rate=2": {
+      "model": "realistic_worldgen:block/mica_capacitor_2",
+      "y": 0
+    },
+    "facing=east,rate=2": {
+      "model": "realistic_worldgen:block/mica_capacitor_2",
+      "y": 90
+    },
+    "facing=south,rate=2": {
+      "model": "realistic_worldgen:block/mica_capacitor_2",
+      "y": 180
+    },
+    "facing=west,rate=2": {
+      "model": "realistic_worldgen:block/mica_capacitor_2",
+      "y": 270
+    },
+    "facing=north,rate=3": {
+      "model": "realistic_worldgen:block/mica_capacitor_3",
+      "y": 0
+    },
+    "facing=east,rate=3": {
+      "model": "realistic_worldgen:block/mica_capacitor_3",
+      "y": 90
+    },
+    "facing=south,rate=3": {
+      "model": "realistic_worldgen:block/mica_capacitor_3",
+      "y": 180
+    },
+    "facing=west,rate=3": {
+      "model": "realistic_worldgen:block/mica_capacitor_3",
+      "y": 270
+    }
+  }
+}

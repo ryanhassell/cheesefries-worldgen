@@ -5,6 +5,8 @@ import org.realisticworldgen.client.clouds.CloudCell;
 import org.realisticworldgen.client.clouds.CloudSource;
 import org.realisticworldgen.client.clouds.GroundSnapshot;
 import org.realisticworldgen.client.clouds.LayerStack;
+import org.realisticworldgen.client.clouds.RainShaft;
+import org.realisticworldgen.client.clouds.StormVolume;
 import org.realisticworldgen.planet.atmosphere.CloudGeometry;
 
 import java.util.List;
@@ -51,6 +53,41 @@ class StyleCGroundTests {
         var slices = new StyleCScene.SlicedCapture(new Deck(), 0, 350, 0, 260, 0, 0);
         assertTrue(slices.step(Long.MAX_VALUE));
         assertColumn(slices.result(), 224, 32, 320);
+    }
+
+    @Test void movingStormUsesTerrainUnderItsTrailingRainInWorldCoordinates() {
+        double dx = 65536, dz = -65536;
+        // 40 ticks at 10 m/s, 1200-block radius. Core arrives at (232,472)
+        // relative to the origin, the rain shaft trails it by 240 blocks.
+        var cell = new CloudCell(847, CloudCell.KIND_THUNDER, 1, dx + 252, dz + 472, -10, 0, 1200, .5, 20,
+                .05, 1, 280, 800, 800, 650, 790, 1800, 1, 0);
+        for (int underRain : new int[]{64, 228}) {
+            var terrain = new GroundSnapshot.Cache(289).capture((x, z) -> {
+                if (x == 4125 && z == -4067) return underRain;
+                return underRain == 64 ? 228 : 64;
+            }, dx + 352, dz + 472, 8);
+            float[] rows = SoftStormPack.newStormTexture();
+            var packed = StyleCScene.packStorms(List.of(cell), 0, 40, dx + 472, dz + 472, dx, dz,
+                    128, terrain::groundY, SoftFieldPack.newBubbleTexture(), rows);
+            assertEquals(1, packed.written());
+            int shaft = 4 * SoftStormPack.T_SHAFT;
+            assertEquals(472, rows[shaft]);
+            assertEquals(472, rows[shaft + 1]);
+            assertEquals(underRain, rows[shaft + 4]);
+            assertEquals(underRain, packed.low());
+            assertEquals(RainShaft.of(StormVolume.of(cell), underRain, 0).baseCoreY, rows[shaft + 5], 1e-4);
+        }
+    }
+
+    @Test void missingShaftChunkRetainsThePreviousEstimates() {
+        var cell = new CloudCell(847, CloudCell.KIND_THUNDER, 1, 232, 472, -10, 0, 1200, .5, 20,
+                .05, 1, 280, 800, 800, 650, 790, 1800, 1, 0);
+        float[] rows = SoftStormPack.newStormTexture();
+        for (double core : new double[]{96, Double.NaN}) {
+            StyleCScene.packStorms(List.of(cell), 0, 0, 472, 472, 0, 0, 128,
+                    (x, z) -> x == 232 ? core : Double.NaN, SoftFieldPack.newBubbleTexture(), rows);
+            assertEquals(Double.isFinite(core) ? core : 128, rows[4 * SoftStormPack.T_SHAFT + 4]);
+        }
     }
 
     private static void assertColumn(StyleCScene.Capture cap, int x, int z, int expected) {

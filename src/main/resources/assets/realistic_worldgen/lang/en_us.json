@@ -333,6 +333,8 @@
   "block.realistic_worldgen.serpentinite": "Serpentinite",
   "block.realistic_worldgen.peridotite": "Peridotite",
   "block.realistic_worldgen.greisen": "Greisen",
+  "item.realistic_worldgen.mica_flake": "Mica Flake",
+  "block.realistic_worldgen.mica_capacitor": "Mica Capacitor",
   "block.realistic_worldgen.jaspilite": "Jaspilite",
   "block.realistic_worldgen.cave_onyx": "Cave Onyx",
   "block.realistic_worldgen.polished_cave_onyx": "Polished Cave Onyx",

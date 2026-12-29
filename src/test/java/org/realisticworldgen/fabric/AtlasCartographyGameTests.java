@@ -217,6 +217,53 @@ public class AtlasCartographyGameTests {
         h.succeed();
     }
 
+    @GameTest public void aFullPackCannotLockASharedSurveyBeforeCheckout(GameTestHelper h) {
+        var level=h.getLevel();
+        var owner=h.makeMockServerPlayerInLevel();
+        var reader=h.makeMockServerPlayerInLevel();
+        owner.setGameMode(GameType.SURVIVAL);
+        reader.setGameMode(GameType.SURVIVAL);
+        var menu=table(h,owner);
+        var other=table(h,reader);
+        var map=chart(level,256,-256,Ore.DIAMOND);
+        var lead=SurveyTable.lead(map);
+        SurveyNotes.save(map,lead,new SurveyTable.Sample(Blocks.DIAMOND_ORE,23,119),Component.literal("Diamond ore"));
+        SurveyNotes.unconfirmed(map,lead);
+        var note=SurveyNotes.read(map,lead);
+        var bag=owner.getInventory();
+        for(int i=0;i<Inventory.INVENTORY_SIZE;i++)bag.setItem(i,new ItemStack(Items.STONE,64));
+        bag.setItem(0,map.copy()); // A partial stack of the source cannot receive a new locked ID.
+        menu.getSlot(0).set(map.copy());
+        menu.getSlot(1).set(new ItemStack(Items.GLASS_PANE));
+        var preview=menu.getSlot(2).getItem().copy();
+        h.assertTrue(preview.get(DataComponents.MAP_POST_PROCESSING)==net.minecraft.world.item.component.MapPostProcessing.LOCK,
+                "Unlocked survey ready for glass");
+        for(int i=0;i<2;i++)menu.clicked(2,0,ContainerInput.QUICK_MOVE,owner);
+        h.assertTrue(ItemStack.matches(preview,menu.getSlot(2).getItem())&&ItemStack.matches(map,menu.getSlot(0).getItem())
+                &&menu.getSlot(1).getItem().is(Items.GLASS_PANE)&&bag.countItem(Items.FILLED_MAP)==1,
+                "Refused transfers must leave the lock pending and keep both inputs");
+
+        other.getSlot(0).set(map.copy());
+        other.getSlot(1).set(atlas());
+        other.clicked(2,0,ContainerInput.PICKUP,reader);
+        var shared=MapItem.getSavedData(other.getSlot(0).getItem(),level);
+        int pixel=11+29*128;
+        byte ink=(byte)(shared.colors[pixel]==22?26:22);
+        shared.setColor(11,29,ink);
+        menu.clicked(2,0,ContainerInput.PICKUP,owner);
+        var locked=menu.getCarried();
+        var page=MapItem.getSavedData(locked,level);
+        h.assertTrue(page!=null&&page.locked&&page.colors[pixel]==ink&&page!=shared&&!shared.locked
+                &&!menu.getSlot(0).hasItem()&&!menu.getSlot(1).hasItem(),"Lock the latest shared page once on actual pickup");
+        var expected=new SurveyNotes.Note(lead,locked.get(DataComponents.MAP_ID).id(),note.rock(),119,21,true);
+        h.assertTrue(expected.equals(SurveyNotes.read(locked,lead))&&note.equals(SurveyNotes.read(bag.getItem(0),lead)),
+                "Keep both checked bands on their own IDs");
+        h.assertTrue(AtlasProspects.marks(other.getCarried()).equals(List.of(new AtlasProspects.Mark("diamond",256,-256)))
+                &&ItemStack.matches(map,other.getSlot(0).getItem())
+                &&AtlasProspects.transcribe(locked,other.getCarried(),level).isEmpty(),"Same table, separate owners, one X across both IDs");
+        h.succeed();
+    }
+
     @GameTest public void glassPaneKeepsTheCheckedBandAndOneAtlasTarget(GameTestHelper h) {
         var level=h.getLevel();
         var player=h.makeMockServerPlayerInLevel();

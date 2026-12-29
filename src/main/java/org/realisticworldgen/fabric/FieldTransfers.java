@@ -48,6 +48,8 @@ public final class FieldTransfers {
         if (menu instanceof ItemCombinerMenu) {
             return BuiltInRegistries.MENU.getOptional(NATURALIST).filter(type -> type == menu.getType()).isPresent();
         }
+        if (menu instanceof net.minecraft.world.inventory.CraftingMenu table) return salting(table);
+        if (menu instanceof net.minecraft.world.inventory.InventoryMenu inventory) return salting(inventory);
         if (menu instanceof CartographyTableMenu) {
             return AtlasProspects.isAtlas(menu.getSlot(CartographyTableMenu.ADDITIONAL_SLOT).getItem())
                     || SurveyTable.lead(menu.getSlot(CartographyTableMenu.MAP_SLOT).getItem()) != null
@@ -75,6 +77,19 @@ public final class FieldTransfers {
     private static boolean change(MerchantOffer offer, ItemStack first, ItemStack second) {
         return (first.isEmpty() || offer.getItemCostA().test(first))
                 && (second.isEmpty() || offer.getItemCostB().filter(cost -> cost.test(second)).isPresent());
+    }
+
+    private static boolean salting(net.minecraft.world.inventory.AbstractCraftingMenu menu) {
+        // Count the player's cursor and inputs only. The result is still a preview until taken.
+        if (saltOrMeal(menu.getCarried())) return true;
+        for (var slot : menu.getInputGridSlots()) {
+            if (saltOrMeal(slot.getItem())) return true;
+        }
+        return false;
+    }
+
+    private static boolean saltOrMeal(ItemStack stack) {
+        return !stack.isEmpty() && (stack.getItem() instanceof SaltItem || SaltedFoods.isSalted(stack.getItem()));
     }
 
     // Only protect the two distinct gem brews. Opal produces ordinary vanilla Luck.
@@ -105,6 +120,9 @@ public final class FieldTransfers {
             player.closeContainer();
             if (!first.isEmpty()) player.getInventory().placeItemBackInInventory(first, Prediction.SERVER_ONLY);
             if (!second.isEmpty()) player.getInventory().placeItemBackInInventory(second, Prediction.SERVER_ONLY);
+        } else if (player.containerMenu == player.inventoryMenu) {
+            // No external screen to close for the player's own crafting grid.
+            player.doCloseContainer();
         } else {
             player.closeContainer();
         }
